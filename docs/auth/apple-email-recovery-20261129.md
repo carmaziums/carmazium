@@ -23,9 +23,11 @@ Auth logs also contain expired/used verification links. The callback only handle
 - Update MaziuM support knowledge to explain email verification separately from identity/KYC.
 - No database/schema changes, bulk verification, new app binaries or store submissions.
 
-## Remaining external configuration
+## Apple configuration completed
 
-Apple Developer account access is required to inspect and correct the sender registration for the team owning CarMazium Sign in with Apple. The available browser is at Apple sign-in.
+Signed in to the existing CarMazium Apple Developer team `7TX7C837ZF`, confirmed that Email Sources was empty, and registered `carmazium.com`. Apple displayed **Email Source Registration Complete** and the saved domain row shows a green **SPF** validation result. This resolves the missing sender registration for the observed `info@carmazium.com` sender. No app identifiers, signing identities or store submissions were changed.
+
+Operational follow-up: end-to-end receipt in a controlled Apple relay inbox remains untested. The workflow below records the configuration/checks for future maintenance.
 
 1. Select the existing CarMazium app's developer team (do not change bundle IDs, signing identities or app ownership).
 2. In Certificates, Identifiers & Profiles → Services → Sign in with Apple for Email Communication, inspect registered Email Sources.
@@ -41,4 +43,6 @@ Apple guidance: https://developer.apple.com/help/account/capabilities/configure-
 - Web authentication recovery and existing login/session regression tests: 22 passed.
 - Backend typecheck/build and frontend TypeScript check passed.
 - Full backend run: 2,276 passed, 69 skipped; the sole failure requested a refreshed knowledge-source fingerprint after changing login. Knowledge guidance and its manifest were subsequently updated and that check rerun.
-- Live Apple sign-in and end-to-end relay delivery still require Apple account access; no claim of their repair is made here.
+- All six GitHub PR workflows and both Vercel preview builds passed for code commit `7f31739d6f525380972b276e9bf8892f75d252ba`.
+- Production web build passed locally. Browser preview verified fragment-based expired-link recovery, navigation to the resend page and required-email validation; no customer email was sent.
+- Apple sender registration completed with green SPF validation. End-to-end mailbox receipt remains untested.
