@@ -2,7 +2,7 @@
   "reviewedAt": "2026-11-29",
   "sources": {
     "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
-    "backend/prisma/schema.prisma": "f7a24e6bc2f784d7feb12e4876079e729ebff172d79e03bbaa4ae6f6d6141d3b",
+    "backend/prisma/schema.prisma": "0bd421474c63571654ca00f84223938da4942a39a4e48868f0d55a6027f48053",
     "backend/src/admin/admin-user-filters.ts": "0f7afcf5f18e79666b69f346dda04add2024e42fbf71cca4aefb4bd5221118c4",
     "backend/src/admin/admin.controller.ts": "b45767e52f91b61362a4156efe382dc69eb48f483d97a96d58d08351ef175705",
     "backend/src/ai/ai.controller.ts": "9ff65932480e9a99085249bed84354ac513965877b380b25f54f1c6293ad4011",
@@ -77,7 +77,7 @@
     "src/app/services/finance/page.tsx": "c43b4994058a5f8b6759e5229256cdb27e4d8ee707e545ada0ab884d7585d8b7",
     "src/app/services/jobs/[id]/page.tsx": "d5c63bc82a59f3e5a2ee8878efca1b109c3be9ab93e54e93ff6aefd930fd9fd4",
     "src/app/services/warranty/page.tsx": "408aea18fff8040c6e5605a5e48c3b27df8236c53c6d72a30b0802fb7df991b0",
-    "src/app/terms/page.tsx": "a0b246f6f895906c652d8c11cf576911f2256fa12efd30fceab6bde5c204c1e6",
+    "src/app/terms/page.tsx": "122da352f0ac302b3e14e1ec874c02b88ba04ce774d833fb01c4d267e47ac93a",
     "src/components/auctions/AuctionResultsModal.tsx": "0643900661c07ecb8614bea0b610aab20c36cd1c91ea8ab1b37b606bb08866a7",
     "src/components/auctions/HowAuctionsWork.tsx": "61722c6643a6b3727f6c0892b6221508fe3c4a3bb96110f95efdf66a481c4c59",
     "src/components/chat/ChatWindow.tsx": "6098423294caf18c45c02e5dd02b80976b15f5c53864b67a42c8960d93f6e4b4",

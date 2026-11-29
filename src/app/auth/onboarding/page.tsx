@@ -1,5 +1,7 @@
 "use client"
 
+import Link from "next/link"
+import { apiClient } from "@/lib/apiClient"
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { CheckCircle2, Loader2, Mail, MapPin, Phone, RefreshCw, ShieldCheck, User as UserIcon } from "lucide-react"
@@ -7,7 +9,6 @@ import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
 import { useAuth } from "@/context/AuthContext"
 import { updateProfile } from "@/lib/listingApi"
-import Link from "next/link"
 import { supabase } from "@/lib/supabase"
 import { friendlyAuthError } from "@/lib/authErrors"
 import { safeSellReturnPath } from "@/lib/sellPricingIntent"
@@ -26,6 +27,9 @@ export default function OnboardingPage() {
     const [initialized, setInitialized] = useState(false)
     const [pendingEmail, setPendingEmail] = useState<string | null>(null)
     const [pendingLoaded, setPendingLoaded] = useState(false)
+    const [termsAccepted, setTermsAccepted] = useState(false)
+    const [terms, setTerms] = useState<{version:string;sha256:string;accepted:boolean}|null>(null)
+    useEffect(()=>{let active=true;setTerms(null);setTermsAccepted(false);if(user) apiClient<{data:{version:string;sha256:string;accepted:boolean}}>("/legal/terms/status").then(r=>{if(active)setTerms(r.data)}).catch(()=>{});return()=>{active=false}},[user?.id])
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState("")
 
@@ -204,8 +208,10 @@ export default function OnboardingPage() {
             return
         }
 
+        if (!terms || (!terms.accepted && !termsAccepted)) {setError("Please review and accept the Terms before completing your account."); return}
         setSaving(true)
         try {
+            if (!terms.accepted) await apiClient("/legal/terms/accept", {method:"POST",body:JSON.stringify({version:terms.version,sha256:terms.sha256,explicitAcceptance:true,channel:"WEB"})})
             await updateProfile({
                 firstName: trimmedFirstName,
                 lastName: trimmedLastName,
@@ -327,6 +333,8 @@ export default function OnboardingPage() {
                     )}
 
                     <form onSubmit={handleSubmit} className="space-y-5">
+                    {!terms?.accepted && <label className="my-5 flex gap-3"><input type="checkbox" checked={termsAccepted} onChange={e=>setTermsAccepted(e.target.checked)}/><span>I have read and agree to the <Link href="/terms" target="_blank" className="underline">Terms and Conditions</Link>, including public vehicle photograph permissions, and acknowledge the <Link href="/privacy-policy" target="_blank" className="underline">Privacy Policy</Link>.</span></label>}
+
                         <div className="grid gap-4 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <label htmlFor="firstName" className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-gray-300">

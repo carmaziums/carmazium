@@ -374,6 +374,8 @@ enum ServicePaymentStatus {
 // ============================================================================
 
 model User {
+  termsAcceptances TermsAcceptance[]
+  termsNotices TermsNoticeDelivery[]
   guestListingEnquiries GuestListingEnquiry[]
   id                              String    @id @default(uuid())
   email                           String    @unique
@@ -2559,4 +2561,28 @@ model GuestListingEnquiry {
   @@index([sellerId, verifiedAt])
   @@index([notifiedAt, verifiedAt])
   @@map("guest_listing_enquiries")
+}
+
+// Explicit account-level acceptance. Never populated from login, notices or listing consent.
+model TermsAcceptance {
+  id String @id @default(uuid())
+  userId String
+  version String
+  documentSha256 String
+  acceptedAt DateTime @default(now())
+  channel String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, version])
+  @@map("terms_acceptances")
+}
+
+model TermsNoticeDelivery {
+ id String @id @default(uuid())
+ userId String
+ version String
+ documentSha256 String
+ notifiedAt DateTime @default(now())
+ user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+ @@unique([userId, version])
+ @@map("terms_notice_deliveries")
 }

@@ -236,6 +236,7 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
             'For reward/service payouts, the owner may need to complete the authorised bank or Stripe Connect setup in the Payouts section; never request bank information inside the AI chat.',
             'For support, MaziuM can help with generic instructions but cannot personally access/change bank details, account identity, passwords or credentials.',
             'AI interaction and data-sharing details are in /privacy-policy; customers can stop AI sharing through the AI control where present.',
+            'The updated platform Terms can be reviewed and explicitly accepted once at /terms-review. Acceptance is recorded per account and version; no signature is needed for every photo. Existing accounts have at least 30 days from their notice to object at info@carmazium.com. A notice, silence or login never grants new photograph rights, GDPR consent or partner listing eligibility.',
             'For legal data deletion requests, follow the profile/account controls or human support, subject to lawful retention obligations.'
         ].join(' '),
         sources: ['src/app/auth/login/page.tsx','src/app/auth/verify-email/page.tsx','src/app/auth/forgot-password/page.tsx','src/app/profile/page.tsx','src/app/privacy-policy/page.tsx','docs/privacy/ACCOUNT_DELETION_RETENTION.md','backend/src/tasks/unverified-account-cleanup.service.ts','backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql']
