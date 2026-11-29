@@ -78,7 +78,7 @@ export function ZoomableListingPhoto({ src, alt, priority, onSwipe }: {
         onPointerCancel={e => { pointers.current.delete(e.pointerId); begin() }}
     >
         <div className="absolute inset-0 pointer-events-none" style={{ transform: `translate(${position.x}px, ${position.y}px) scale(${position.scale})` }}>
-            <Image src={src} alt={alt} fill sizes="100vw" className="object-contain" priority={priority} draggable={false} />
+            <Image src={src} alt={alt} unoptimized fill sizes="100vw" className="object-contain" priority={priority} draggable={false} />
         </div>
         <div className="absolute bottom-6 md:bottom-28 left-1/2 -translate-x-1/2 flex rounded-full bg-black/75 text-white z-10"
             onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>

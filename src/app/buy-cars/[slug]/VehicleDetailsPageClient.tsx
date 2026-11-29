@@ -552,7 +552,7 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
     }
 
     return (
-        <div className="min-h-screen pt-24 pb-36 lg:pb-12 relative">
+        <div data-copyable-listing className="min-h-screen pt-24 pb-36 lg:pb-12 relative">
             {/* Background gradient */}
             <div className="fixed inset-0 -z-10" style={{ background: 'var(--bg-body)' }} />
 
@@ -1615,7 +1615,7 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
 export function VehicleDetailsPageClient({ params, initialListing }: { params: Promise<{ slug: string }>; initialListing?: Listing | null }) {
     return (
         <React.Suspense fallback={
-            <div data-copyable-listing className="min-h-screen flex items-center justify-center">
+            <div className="min-h-screen flex items-center justify-center">
                 <Loader2 className="w-10 h-10 text-primary animate-spin" />
             </div>
         }>

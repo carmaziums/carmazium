@@ -1,5 +1,6 @@
+import { ListingText as Text } from './ListingText';
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { FontFamily, FontSize } from '../constants/typography';
 
 // Grade is auto-computed server-side from DamageRecord count on every
