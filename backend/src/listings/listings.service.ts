@@ -1,3 +1,4 @@
+import { partnerDisclosureReceipt } from './partner-disclosure-receipt';
 import { capturePurchaseSnapshot } from '../dealers/purchase-listing-record';
 import { applyHistoryFilters } from './history-search';
 import { modelSearchWhere, makeSearchWhere } from './model-search';
@@ -169,6 +170,9 @@ const mapBodyType = (body?: DtoBodyType): BodyType | null => {
 export const PUBLIC_DETAIL_PRIVATE_FIELDS = [
     'rejectionReason',
     'partnerDistributionAcceptedAt',
+    'partnerDisclosureVersion',
+    'partnerDisclosureSha256',
+    'partnerDisclosureChannel',
     'deletedAt',
 ] as const;
 
@@ -1937,7 +1941,7 @@ export class ListingsService {
                 status: listingStatus,
                 description: createListingDto.description ?? null,
                 slug,
-                partnerDistributionAcceptedAt: createListingDto.partnerDistributionAccepted ? new Date() : null,
+                ...partnerDisclosureReceipt(createListingDto),
                 // Vehicle identity
                 make: createListingDto.make ?? null,
                 model: createListingDto.model ?? null,
@@ -2377,6 +2381,9 @@ export class ListingsService {
                 priceMax: _priceMax,
                 rejectionReason: _rejectionReason,
                 partnerDistributionAcceptedAt: _partnerDistributionAcceptedAt,
+                partnerDisclosureVersion: _partnerDisclosureVersion,
+                partnerDisclosureSha256: _partnerDisclosureSha256,
+                partnerDisclosureChannel: _partnerDisclosureChannel,
                 deletedAt: _deletedAt,
                 bids: validBids,
                 ...safe
@@ -2830,7 +2837,12 @@ export class ListingsService {
         if (updateListingDto.deliveryPricePerMile !== undefined) updateData.deliveryPricePerMile = updateListingDto.deliveryPricePerMile ?? null;
         if (updateListingDto.deliveryMaxMiles !== undefined) updateData.deliveryMaxMiles = updateListingDto.deliveryMaxMiles ?? null;
         if (updateListingDto.partnerDistributionAccepted !== undefined) {
-            updateData.partnerDistributionAcceptedAt = updateListingDto.partnerDistributionAccepted ? new Date() : null;
+            Object.assign(updateData, partnerDisclosureReceipt(updateListingDto));
+        }
+
+        // Photo changes without a fresh declaration invalidate distribution evidence.
+        if (updateListingDto.images !== undefined && updateListingDto.partnerDistributionAccepted === undefined) {
+            Object.assign(updateData, partnerDisclosureReceipt({ partnerDistributionAccepted: false }));
         }
 
         if ((updateListingDto.bodyType ?? listing.bodyType) === 'CARAVAN') {

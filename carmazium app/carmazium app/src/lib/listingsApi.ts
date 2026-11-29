@@ -193,6 +193,9 @@ export interface CreateListingPayload {
   deliveryAvailable?: boolean;
   deliveryMaxMiles?: number;
   deliveryPricePerMile?: number;
+  partnerDisclosureVersion?: string;
+  partnerDisclosureSha256?: string;
+  partnerDisclosureChannel?: 'WEB' | 'ANDROID' | 'IOS';
   partnerDistributionAccepted?: boolean;
 }
 

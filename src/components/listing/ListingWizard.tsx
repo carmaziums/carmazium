@@ -1,5 +1,7 @@
 "use client"
 
+import { PARTNER_DISCLOSURE, PARTNER_DISCLOSURE_SHA256 } from "@/lib/partnerDisclosure"
+
 import { VEHICLE_FEATURES, VEHICLE_FEATURE_GROUPS } from "@/lib/vehicleFeatures"
 
 import * as React from "react"
@@ -110,6 +112,7 @@ interface FormData {
     hasOutstandingFinance: boolean | null
     isLegalRegisteredKeeper: boolean | null
     notOwnerRelationship: string
+    declarationVersion?: string
     declarationAcknowledged: boolean
     // UK Compliance
     ulezCompliant: boolean | null
@@ -489,6 +492,8 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 loadedBodyType = l.bodyType || ''
                 setFormData(prev => ({
                     ...prev,
+                    declarationAcknowledged: false,
+                    declarationVersion: undefined,
                     vrm: l.vrm || '',
                     make: l.make || '',
                     model: l.model || '',
@@ -650,6 +655,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
 
             setFormData(prev => ({
                 ...prev, ...parsed,
+                declarationAcknowledged: parsed.declarationVersion === PARTNER_DISCLOSURE.version && parsed.declarationAcknowledged === true,
                 transmission: normalizeSellerTransmission(parsed.transmission),
                 bodyType: normalizeSellerBodyType(parsed.bodyType, getBodyTypeKeysForVehicleType(parsed.vehicleType || 'CAR')),
                 motHistory: normalizeMotHistorySnapshot(parsed.motHistory),
@@ -702,6 +708,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
         const verifiedDraft = parsed
         setFormData({
             ...INITIAL_FORM, ...verifiedDraft,
+            declarationAcknowledged: verifiedDraft.declarationVersion === PARTNER_DISCLOSURE.version && verifiedDraft.declarationAcknowledged === true,
             transmission: normalizeSellerTransmission(verifiedDraft.transmission),
             bodyType: normalizeSellerBodyType(verifiedDraft.bodyType, getBodyTypeKeysForVehicleType(verifiedDraft.vehicleType || 'CAR')),
             motHistory: normalizeMotHistorySnapshot(verifiedDraft.motHistory),
@@ -1901,6 +1908,9 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 images: formData.images,
                 listingType: formData.listingType,
                 partnerDistributionAccepted: formData.declarationAcknowledged,
+                partnerDisclosureVersion: formData.declarationVersion,
+                partnerDisclosureSha256: formData.declarationVersion === PARTNER_DISCLOSURE.version ? PARTNER_DISCLOSURE_SHA256 : undefined,
+                partnerDisclosureChannel: 'WEB',
                 make: formData.make || undefined,
                 model: formData.model || undefined,
                 description: formData.description || undefined,
@@ -4277,7 +4287,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                         id="seller-declaration-acknowledged"
                                         type="checkbox"
                                         checked={formData.declarationAcknowledged}
-                                        onChange={event => set("declarationAcknowledged", event.target.checked)}
+                                        onChange={event => setFormData(prev => ({ ...prev, declarationAcknowledged: event.target.checked, declarationVersion: event.target.checked ? PARTNER_DISCLOSURE.version : undefined }))}
                                         aria-invalid={confirmCheckboxMissing}
                                         aria-describedby={declarationError ? "seller-declaration-error" : "seller-declaration-help"}
                                         className="peer sr-only"
@@ -4294,10 +4304,11 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                     </span>
                                     <span id="seller-declaration-help" className="text-sm sm:text-base font-medium leading-relaxed text-[var(--text-primary)]">
                                         <strong className="block mb-1 font-bold">I confirm these declarations *</strong>
-                                        I confirm that the above declarations are true and accurate to the best of my knowledge. I understand that false declarations void the listing and may result in legal action. I also acknowledge that, while this listing is live, CarMazium may distribute the approved public listing details and vehicle photographs through approved automotive marketplace, dealer-research or referral partners in accordance with the current Terms and Privacy Policy.
+                                        {PARTNER_DISCLOSURE.text}
                                         {!formData.declarationAcknowledged && <span className="block mt-2 text-xs sm:text-sm font-semibold text-[var(--text-secondary)]">Tick this box to continue.</span>}
                                     </span>
                                 </label>
+                                <p className="mt-2 text-sm">Disclosure {PARTNER_DISCLOSURE.version}. Read the <Link href="/terms-review" target="_blank" className="underline">Terms</Link> and <Link href="/privacy-policy" target="_blank" className="underline">Privacy Policy</Link>.</p>
 
                                 {declarationError && (
                                     <p id="seller-declaration-error" role="alert" className="flex items-start gap-2 rounded-lg border border-red-500/50 bg-red-50 px-3 py-2.5 text-sm font-semibold leading-relaxed text-red-800 dark:bg-red-500/15 dark:text-red-200">

@@ -15,6 +15,7 @@ require(path.join(backend,'node_modules/ts-node')).register({project:path.join(b
 const {PrismaClient}=require(path.join(backend,'node_modules/@prisma/client'));
 const {SimpleDmsService}=require(path.join(backend,'src/partner-api/simpledms.service.ts'));
 const {SimpleDmsGuard}=require(path.join(backend,'src/partner-api/simpledms.guard.ts'));
+const {PARTNER_DISCLOSURE,PARTNER_DISCLOSURE_SHA256}=require(path.join(backend,'src/listings/partner-disclosure.ts'));
 const {TermsService,TERMS_VERSION,TERMS_SHA256}=require(path.join(backend,'src/terms/terms.service.ts'));
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'carmazium-synthetic-recovery-'));
 const dbName='carmazium_synthetic_recovery';
@@ -38,11 +39,14 @@ async function main(){
   await server.initialise();await server.start();await server.createDatabase(dbName);
   execFileSync(process.execPath,[path.join(backend,'node_modules/prisma/build/index.js'),'db','push','--skip-generate'],{cwd:backend,env:{PATH:process.env.PATH,DATABASE_URL:url(sourcePort),DIRECT_URL:url(sourcePort)},stdio:'pipe'});
   prisma=new PrismaClient({datasources:{db:{url:url(sourcePort)}}});
+  // Apply the exact additive production migration against the previous shape.
+  await prisma.$executeRawUnsafe('ALTER TABLE listings DROP COLUMN \"partnerDisclosureVersion\", DROP COLUMN \"partnerDisclosureSha256\", DROP COLUMN \"partnerDisclosureChannel\"');
+  await prisma.$executeRawUnsafe(fs.readFileSync(path.join(backend,'prisma/migrations/20261129195000_partner_disclosure_version/migration.sql'),'utf8'));
   const owner=await prisma.user.create({data:{email:'synthetic-recovery@invalid.example',passwordHash:'synthetic',role:'SELLER'}});
   const now=Date.now(), fixedExpiry=new Date(now+3600000);
   const ids=[];
   for(let i=0;i<6;i++){
-   const listing=await prisma.listing.create({data:{sellerId:owner.id,title:`Synthetic recovery ${i}`,slug:`synthetic-recovery-${i}`,price:1000,type:'AUCTION',status:'ACTIVE',images:[`https://assets.carmazium.com/auctions/synthetic-${i}.jpg`,'https://assets.carmazium.com/private/handover/excluded.jpg'],partnerDistributionAcceptedAt:i===5?null:new Date(now)}});
+   const listing=await prisma.listing.create({data:{sellerId:owner.id,title:`Synthetic recovery ${i}`,slug:`synthetic-recovery-${i}`,price:1000,type:'AUCTION',status:'ACTIVE',images:[`https://assets.carmazium.com/auctions/synthetic-${i}.jpg`,'https://assets.carmazium.com/private/handover/excluded.jpg'],partnerDistributionAcceptedAt:new Date(now),partnerDisclosureVersion:i===5?null:PARTNER_DISCLOSURE.version,partnerDisclosureSha256:i===5?null:PARTNER_DISCLOSURE_SHA256,partnerDisclosureChannel:i===5?null:'WEB'}});
    ids.push(listing.id);
    await prisma.auction.create({data:{listingId:listing.id,startTime:new Date(now-60000),endTime:fixedExpiry,reservePrice:900,startingBid:700,minIncrement:25,status:'ACTIVE'}});
   }

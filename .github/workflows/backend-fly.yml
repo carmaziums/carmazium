@@ -6,6 +6,8 @@ on:
     paths:
       - 'backend/**'
       - 'scripts/run-mazium-model-eval-on-fly.mjs'
+      - 'scripts/mazium-evaluation-required.mjs'
+      - 'scripts/test-mazium-evaluation-required.test.mjs'
       - 'scripts/check-unverified-signup-retention-on-fly.mjs'
       - 'scripts/check-terms-readiness-on-fly.mjs'
       - '.github/workflows/backend-fly.yml'
@@ -14,6 +16,8 @@ on:
     paths:
       - 'backend/**'
       - 'scripts/run-mazium-model-eval-on-fly.mjs'
+      - 'scripts/mazium-evaluation-required.mjs'
+      - 'scripts/test-mazium-evaluation-required.test.mjs'
       - 'scripts/check-unverified-signup-retention-on-fly.mjs'
       - 'scripts/check-terms-readiness-on-fly.mjs'
       - '.github/workflows/backend-fly.yml'
@@ -26,6 +30,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  model-relevance:
+    name: Determine whether model behavior changed
+    runs-on: ubuntu-latest
+    outputs:
+      required: ${{ steps.classify.outputs.required }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node --test scripts/test-mazium-evaluation-required.test.mjs
+      - id: classify
+        env:
+          BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: node scripts/mazium-evaluation-required.mjs "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
   test-build:
     name: Test and build backend
     runs-on: ubuntu-latest
@@ -108,8 +132,8 @@ jobs:
 
   intelligence-evaluation:
     name: Evaluate MaziuM on 142 conversations and 11 account fixtures
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test-build, integration-security]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.model-relevance.outputs.required == 'true'
+    needs: [test-build, integration-security, model-relevance]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -134,8 +158,13 @@ jobs:
 
   deploy:
     name: Deploy backend to Fly.io
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test-build, integration-security, intelligence-evaluation]
+    if: >-
+      always() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.test-build.result == 'success' && needs.integration-security.result == 'success' &&
+      needs.model-relevance.result == 'success' &&
+      (needs.intelligence-evaluation.result == 'success' ||
+       (needs.model-relevance.outputs.required == 'false' && needs.intelligence-evaluation.result == 'skipped'))
+    needs: [test-build, integration-security, model-relevance, intelligence-evaluation]
     runs-on: ubuntu-latest
     defaults:
       run:
