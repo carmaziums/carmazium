@@ -1,6 +1,7 @@
 {
   "reviewedAt": "2026-11-29",
   "sources": {
+    "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
     "backend/prisma/schema.prisma": "f7a24e6bc2f784d7feb12e4876079e729ebff172d79e03bbaa4ae6f6d6141d3b",
     "backend/src/admin/admin-user-filters.ts": "0f7afcf5f18e79666b69f346dda04add2024e42fbf71cca4aefb4bd5221118c4",
     "backend/src/admin/admin.controller.ts": "b45767e52f91b61362a4156efe382dc69eb48f483d97a96d58d08351ef175705",
@@ -26,6 +27,7 @@
     "backend/src/sale-cancellations/sale-cancellations.service.ts": "0c53e375cdedb595a7afc32d0122608b34fd988717bcf1201caa5998714a1b1f",
     "backend/src/services/services.service.ts": "08e0c6a46f6a7dc267c8a39740efdf943591e6bd239f4a68136c4e21fc94d23f",
     "backend/src/services/warranty-retail-tariff.ts": "f61a609b1a5fdaea532e92b4b9f0da0b17fd91f0d5ae1f4153ed39765aedbf10",
+    "backend/src/tasks/unverified-account-cleanup.service.ts": "16c73cb45654b3f4f54d8c6952a96119ba7b7bc30d8cfd756b81f418b5f037e2",
     "carmazium app/carmazium app/src/components/DashboardCards.tsx": "4e2c1515f7e5702a232df3b3a2532531720d68d22de776e9dbf075f2b749284d",
     "carmazium app/carmazium app/src/components/damage/ThreeDVehicleViewer.tsx": "2ef038e4e52e6585e3e5217ced69bae6b4e6bcbe1dd845a2f39f87dc5b25afdc",
     "carmazium app/carmazium app/src/lib/damageMarkers.ts": "349cbab43cdf46b41303ba9101a1542243bea20db30b48b349903c34f9b75145",
@@ -45,7 +47,7 @@
     "src/app/auctions/won/[id]/page.tsx": "e424fb28e7788ed18dd73cd2694d8e2839a8b548257270771735d74fc0ca94a8",
     "src/app/auth/forgot-password/page.tsx": "e31d2c8ec55d997152239fb073a48aa4ebeefda8c46229e3b5b3a3dc93d69a9f",
     "src/app/auth/login/page.tsx": "f73c0713834651ab1891a19f7dd94abe5e150e38474349a7ae6e20b88f79542a",
-    "src/app/auth/verify-email/page.tsx": "efd595166e4e5baa4e154c3ac6cd485611aa276e889bafcc0d3d64d900c9f10b",
+    "src/app/auth/verify-email/page.tsx": "aab90fb0e9fb148000a24b54f0677759563dbb027f0d0282db866cb788335b4c",
     "src/app/become-a-partner/page.tsx": "9e770418ecaffbf64747922222185a71182dbd97f17893b83e8662665b8bd860",
     "src/app/checkout/page.tsx": "c01b2ddd36abaf9cf200c3d26e9e4fa286565e1455219fca3855cdfa70cc49e7",
     "src/app/dashboard/admin/auctions/page.tsx": "11666178597849c4279e0e7e69e0f81ba689b88c3ee1a0e64ba621f1858ec38b",
@@ -68,7 +70,7 @@
     "src/app/notifications/page.tsx": "081d0c0f966b27b9ad0a44ec07c40cfe57c7fe6a7e03cbd80c16035791ffca54",
     "src/app/pricing/page.tsx": "602b3cdb5b18bafe4da07743a38397a8b1d9b3462e8dcf0b0b738d3d4d489523",
     "src/app/pricing/traders/page.tsx": "1650fe6fa06cd8d580fa096efb2cf9a4af7e01885a807e5e5ebb6d6719ae4e7a",
-    "src/app/privacy-policy/page.tsx": "815a27d829e51db5d758d47b69c223d85b20227188c852c5e55a9cf253d99390",
+    "src/app/privacy-policy/page.tsx": "16149ac17397adb4927fdf13227eae3c087e32f39285754ab42c12b69b7730ef",
     "src/app/profile/page.tsx": "90e631985a6aee00fd025c5ce60d1933f3a8bd312a151f00fe1a1bb897bfeb3a",
     "src/app/search/page.tsx": "ba0c602c445c9eed090518156573b4c5fc81b91cb0736a35c58b850a4c4d99ee",
     "src/app/sell/page.tsx": "da52b24a0f0e98d88e09449a3b991382416bf3fd378609e9c43c86caf6fad718",

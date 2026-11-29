@@ -81,6 +81,7 @@ export default function VerifyEmailHelpPage() {
                     </form>
                 )}
                 <div className="mt-6 space-y-4 border-t border-white/10 pt-5 text-sm leading-6 text-slate-300">
+                    <p><strong className="text-white">Verify within 30 days.</strong> Unused email signups that remain unverified are automatically removed after 30 days. You can register again if your signup expires.</p>
                     <p><strong className="text-white">Signed up with Apple or Google?</strong> Use the same sign-in button again. Apple Hide My Email is supported; you do not need to reveal your personal email. Account emails go to the inbox Apple forwards to.</p>
                     <p><strong className="text-white">Email still missing?</strong> Check spam and mailbox storage. A full inbox cannot receive a new verification message until space is available. Older links may stop working after you request a new one.</p>
                     <p><strong className="text-white">Wrong email or no access to that inbox?</strong> Contact support for help recovering your existing account. Entering a different email above does not change your account email.</p>

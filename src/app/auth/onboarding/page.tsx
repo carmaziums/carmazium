@@ -273,6 +273,7 @@ export default function OnboardingPage() {
                                     <h2 className="font-bold text-white">Verify your email</h2>
                                     <p className="mt-1 text-sm leading-relaxed text-gray-300">
                                         We sent a verification link to <span className="font-semibold text-white">{accountEmail || "your email address"}</span>. You can fill this form now, but email verification is required before it can be submitted.
+                                        {" "}Unused signups that remain unverified are automatically removed after 30 days. You can register again if your signup expires.
                                     </p>
                                     <Button
                                         type="button"
