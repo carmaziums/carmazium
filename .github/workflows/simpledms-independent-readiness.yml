@@ -5,6 +5,12 @@ on:
   pull_request:
     paths:
       - '.github/workflows/simpledms-independent-readiness.yml'
+      - 'backend/src/listings/partner-disclosure*'
+      - 'backend/src/partner-api/**'
+      - 'backend/prisma/**'
+      - 'src/lib/partnerDisclosure.ts'
+      - 'carmazium app/carmazium app/src/lib/partnerDisclosure.ts'
+      - 'scripts/test-partner-disclosure-parity.test.mjs'
       - 'scripts/verification/simpledms-local-recovery.cjs'
       - 'carmazium app/carmazium app/src/components/__tests__/TermsAccountAcceptance.test.tsx'
   workflow_dispatch:
@@ -25,7 +31,7 @@ jobs:
         run: npm ci --prefix backend --no-audit --no-fund
       - name: Verify partner boundaries and immutable Terms receipts
         working-directory: backend
-        run: npm test -- --runInBand src/partner-api/simpledms.service.spec.ts src/partner-api/simpledms.guard.spec.ts src/partner-api/simpledms-referral.service.spec.ts src/terms/terms.service.spec.ts
+        run: npm test -- --runInBand src/partner-api/simpledms.service.spec.ts src/partner-api/simpledms.guard.spec.ts src/partner-api/simpledms-referral.service.spec.ts src/terms/terms.service.spec.ts src/listings/partner-disclosure-receipt.spec.ts
       - name: Install disposable PostgreSQL test engine outside repository
         run: npm install --prefix "$RUNNER_TEMP/simpledms-pg" embedded-postgres@17.12.0-beta.19 --no-audit --no-fund
       - name: Cold physical restore and suppression replay using synthetic data only
@@ -37,4 +43,4 @@ jobs:
         working-directory: 'carmazium app/carmazium app'
         run: node node_modules/jest/bin/jest.js --runInBand src/components/__tests__/TermsAccountAcceptance.test.tsx
       - name: Verify immutable document parity
-        run: node --test scripts/test-terms-document-parity.test.mjs
+        run: node --test scripts/test-terms-document-parity.test.mjs scripts/test-partner-disclosure-parity.test.mjs

@@ -897,6 +897,9 @@ model Listing {
   // leave CarMazium through an external marketplace/dealer-research feed.
   // Existing/legacy listings remain null by default and therefore fail closed.
   partnerDistributionAcceptedAt DateTime?
+  partnerDisclosureVersion String?
+  partnerDisclosureSha256 String?
+  partnerDisclosureChannel String?
 
   // Admin review — set when status transitions to/from PENDING_REVIEW
   rejectionReason String?

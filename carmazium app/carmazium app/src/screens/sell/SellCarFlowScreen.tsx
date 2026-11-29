@@ -1,3 +1,4 @@
+import { PARTNER_DISCLOSURE, PARTNER_DISCLOSURE_SHA256 } from '../../lib/partnerDisclosure';
 import { orderedVehicleImages, selectAutomaticVehicleCover } from '../../lib/vehicleCoverSelection';
 import { faultDeclarationError, isNoKnownFaults, isUndeclaredFaults, NO_KNOWN_FAULTS } from '../../lib/sellerFaultDeclaration';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
@@ -1154,7 +1155,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
             setIsDepartedSale(store.isDepartedSale);
             setDepartedRelSelect(store.departedRelSelect);
             setDepartedRelOther(store.departedRelOther);
-            setDeclAcknowledged(store.declAcknowledged);
+            setDeclAcknowledged(false); // A restored draft must review the current disclosure.
             setExteriorImages(store.exteriorImages ?? []);
             setPhotoOrder(store.photoOrder ?? []);
             setInteriorImages(store.interiorImages ?? []);
@@ -2037,6 +2038,9 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
             images: allImages,
             listingType,
             partnerDistributionAccepted: declAcknowledged,
+            partnerDisclosureVersion: PARTNER_DISCLOSURE.version,
+            partnerDisclosureSha256: PARTNER_DISCLOSURE_SHA256,
+            partnerDisclosureChannel: Platform.OS === 'ios' ? 'IOS' : 'ANDROID',
             make: make || undefined,
             model: model || undefined,
             status: 'DRAFT',
@@ -3442,11 +3446,12 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
               {declAcknowledged && <Ionicons name="checkmark" size={12} color={Colors.white} />}
             </View>
             <Text style={s.declText}>
-              I confirm that the above declarations are true and accurate to the best of my knowledge.
-              I understand that false declarations on this listing may have legal consequences.
-              I also acknowledge that, while this listing is live, CarMazium may distribute the approved public listing details and vehicle photographs through approved automotive marketplace, dealer-research or referral partners in accordance with the current Terms and Privacy Policy.
+              {PARTNER_DISCLOSURE.text}
             </Text>
           </TouchableOpacity>
+          <Text style={s.declText}>Disclosure {PARTNER_DISCLOSURE.version}.</Text>
+          <TouchableOpacity accessibilityRole="link" onPress={() => navigation.navigate('Terms')}><Text style={s.declText}>Read Terms</Text></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="link" onPress={() => navigation.navigate('PrivacyPolicy')}><Text style={s.declText}>Read Privacy Policy</Text></TouchableOpacity>
           {fieldError('declAcknowledged') ? <Text style={s.inlineError}>{fieldError('declAcknowledged')}</Text> : null}
         </SectionBox>
 

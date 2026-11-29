@@ -232,6 +232,20 @@ export class CreateListingDto {
     @IsOptional()
     partnerDistributionAccepted?: boolean;
 
+    @IsOptional()
+    @IsString()
+    @MaxLength(64)
+    partnerDisclosureVersion?: string;
+
+    @IsOptional()
+    @IsString()
+    @Matches(/^[a-f0-9]{64}$/)
+    partnerDisclosureSha256?: string;
+
+    @IsOptional()
+    @IsEnum({ WEB: 'WEB', ANDROID: 'ANDROID', IOS: 'IOS' })
+    partnerDisclosureChannel?: 'WEB' | 'ANDROID' | 'IOS';
+
     // Initial AUCTION creation can carry its schedule in the same POST /listings
     // request. When these fields are present, Prisma creates Listing + Auction as
     // one nested write so a scheduling failure cannot leave an orphan listing.

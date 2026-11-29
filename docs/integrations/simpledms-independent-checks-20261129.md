@@ -29,3 +29,12 @@ The source and restore clusters, physical copies and synthetic journal are erase
 The negotiated Revision 8 phase matrix separates the deferred platform-wide independent Storage/restore programme (#364/#356) from the initial pilot's mandatory integration safeguards. The no-extra-spending instruction does not transform synthetic recovery evidence into real production recovery. Completed managed database backups were separately inspected on 29 November; they exclude Storage object bytes and PITR is not enabled.
 
 Before a full readiness declaration, record the exact installed/native build presentation, the chosen real sample's photo-authority evidence, and delivery of the relevant indirect owner/keeper privacy information. Provider-side safeguards, scoped key handover, joint live/historical acceptance and written production activation remain separate. Do not infer these from source tests, a successful signed build, or signatures on the agreement. Apple submission and all application/signing identities must remain unchanged unless their release is separately within the owner's instructions.
+
+
+## Versioned listing disclosure follow-up
+
+The disclosure manifest `2026-11-29.1` binds the exact visible acknowledgement, immutable Terms hash and the archived web/native privacy source hashes. The authenticated listing write records version/hash/channel only alongside the explicit checkbox and an exact current match. Old clients and old draft acknowledgements are never relabelled as current. The additive migration leaves every existing row NULL; the partner list/count/detail predicates exclude those rows. General Terms acceptance cannot fill these fields. Replacing photos without a fresh declaration clears distribution evidence.
+
+Linked Terms and Privacy Policy are accessible beside the web/native declaration. The native source change is ready for a later Apple release; this work does not update the pending Apple submission. The new database columns remain under existing listing RLS, with anon/authenticated roles having SELECT only and no direct write grant.
+
+The paid model evaluation is skipped only for the narrow, checked disclosure changes. Unrecognised backend, AI, dependency or shared-schema modifications retain the evaluation gate. Backend unit/type/build and PostgreSQL authorization checks remain mandatory. This avoids purchasing unnecessary model calls for a non-AI change.

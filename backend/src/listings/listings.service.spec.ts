@@ -2684,14 +2684,14 @@ describe('ListingsService', () => {
                 priceMin: 6000, priceMax: 8000,
                 isLegalRegisteredKeeper: false,
                 notOwnerRelationship: 'Selling for my aunt', rejectionReason: 'Old note',
-                partnerDistributionAcceptedAt: new Date(), deletedAt: null,
+                partnerDistributionAcceptedAt: new Date(), partnerDisclosureVersion: 'current', partnerDisclosureSha256: 'private-receipt-hash', partnerDisclosureChannel: 'WEB', deletedAt: null,
                 motHistory: [{ testDate: '2026-01-01' }], description: 'Clean car',
                 seller: { id: 'seller-1', role: 'USER', firstName: 'Sam', lastName: 'Seller' },
             }]);
             prisma.listing.count.mockResolvedValue(1);
             const { data } = await service.findAll({} as any);
             const row = data[0] as any;
-            for (const field of ['priceMin', 'priceMax', 'rejectionReason', 'partnerDistributionAcceptedAt', 'deletedAt']) {
+            for (const field of ['priceMin', 'priceMax', 'rejectionReason', 'partnerDistributionAcceptedAt', 'partnerDisclosureVersion', 'partnerDisclosureSha256', 'partnerDisclosureChannel', 'deletedAt']) {
                 expect(row).not.toHaveProperty(field);
             }
             // Owner decision: the seller's keeper-relationship note is for buyers.
@@ -2720,7 +2720,7 @@ describe('ListingsService', () => {
             motExpiryDate: new Date('2027-01-01'), taxStatus: 'Taxed',
             isLegalRegisteredKeeper: false,
             notOwnerRelationship: 'Selling for my aunt', rejectionReason: 'Old moderation note',
-            partnerDistributionAcceptedAt: new Date('2026-09-01'), deletedAt: null,
+            partnerDistributionAcceptedAt: new Date('2026-09-01'), partnerDisclosureVersion: 'current', partnerDisclosureSha256: 'private-receipt-hash', partnerDisclosureChannel: 'WEB', deletedAt: null,
             seller: { id: 'seller-1', role: 'USER', firstName: 'Sam', lastName: 'Seller', phone: null, _count: { listings: 1 } },
             auction: null, linkedListing: null,
         });
@@ -2730,7 +2730,7 @@ describe('ListingsService', () => {
             jest.spyOn(service as any, 'backfillRetailMotOnView').mockImplementation(() => undefined);
             return await service.findBySlug('ford-focus-2017-ab12', viewerId) as any;
         };
-        const PRIVATE = ['rejectionReason', 'partnerDistributionAcceptedAt', 'deletedAt'];
+        const PRIVATE = ['rejectionReason', 'partnerDistributionAcceptedAt', 'partnerDisclosureVersion', 'partnerDisclosureSha256', 'partnerDisclosureChannel', 'deletedAt'];
         // Official facts plus the seller's keeper-relationship disclosure are buyer information.
         const OFFICIAL = ['vin', 'dateOfLastV5CIssued', 'motHistory', 'officialVehicleData', 'motExpiryDate', 'taxStatus', 'notOwnerRelationship'];
 
