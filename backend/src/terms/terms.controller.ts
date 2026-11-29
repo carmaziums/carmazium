@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, UseGuards, ForbiddenException } from '@nestjs/common';
+import { Body, Controller, Get, Post, UseGuards, ForbiddenException, Header } from '@nestjs/common';
 import { SessionAuthGuard } from '../auth/guards/session-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { TermsService } from './terms.service';
@@ -6,7 +6,7 @@ import { TermsService } from './terms.service';
 export class TermsController {
  constructor(private readonly terms: TermsService) {}
  @Get() document() { return {success:true,data:this.terms.document()}; }
- @Get('status') @UseGuards(SessionAuthGuard)
+ @Get('status') @UseGuards(SessionAuthGuard) @Header('Cache-Control', 'private, no-store')
  async status(@CurrentUser() user: any) {return {success:true,data:await this.terms.status(user.id)};}
  @Post('accept') @UseGuards(SessionAuthGuard)
  async accept(@CurrentUser() user: any,@Body() body: any) {return {success:true,data:await this.terms.accept(user.id,body)};}
