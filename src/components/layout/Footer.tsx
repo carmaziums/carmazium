@@ -44,6 +44,7 @@ export function Footer() {
                             <li><Link href="/become-a-partner" className={footerLinkClass}>Join as a dealer or service partner</Link></li>
                             <li><Link href="/used-car-types" className={footerLinkClass}>Used Car Body Types</Link></li>
                             <li><Link href="/blog" className={footerLinkClass}>Automotive Insights &amp; Guides</Link></li>
+                            <li><Link href="/editorial-policy" className={footerLinkClass}>About Our Guides &amp; Corrections</Link></li>
                             <li><Link href="/sell" className={footerLinkClass}>Sell Cars</Link></li>
                             <li><Link href="/auctions" className={footerLinkClass}>TradeXchange</Link></li>
                             <li><Link href="/compare" className={footerLinkClass}>Compare Cars</Link></li>

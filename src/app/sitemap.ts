@@ -32,6 +32,7 @@ const STATIC_ROUTES = [
     "/pricing/traders",
     "/become-a-partner",
     "/about",
+    "/editorial-policy",
     "/download-app",
     "/contact",
     "/business-spotlight",

@@ -7,17 +7,17 @@ import { useConsent } from "@/context/ConsentContext"
 import { analyticsEnabled } from "@/lib/analyticsEnv"
 
 /**
- * Auto ads are configured in AdSense, including transactional-page exclusions.
+ * Load only with an eligible, explicitly rendered content placement. Keep Auto
+ * ads off in AdSense: a loaded third-party script survives client navigation.
  * Google's published European regulations message collects TCF consent separately
  * from our analytics banner. Never treat our banner as a certified AdSense CMP.
  * Site ownership is verified by the server-rendered meta tag, so verification
  * does not depend on a visitor accepting optional technologies.
  */
-export function GoogleAdSense() {
+function GoogleAdSense() {
     const { granted } = useConsent()
     const pathname = usePathname()
-    const publicContent = pathname === "/" || pathname === "/sell" ||
-        /^\/(blog|buy-cars|used-cars|used-car-types|search|compare|about|how-it-works|pricing|reviews)(\/|$)/.test(pathname)
+    const publicContent = isAdContentPath(pathname)
 
     if (!analyticsEnabled || !granted || !publicContent) return null
 
@@ -32,13 +32,19 @@ export function GoogleAdSense() {
     )
 }
 
-/** Explicit responsive placement on valuation and public retail detail pages. */
+/** Archives, forms, empty results and private routes never request ads. */
+export function isAdContentPath(pathname: string): boolean {
+    return /^\/(?:blog|buy-cars)\/[a-z0-9]+(?:-[a-z0-9]+)*\/?$/.test(pathname)
+        && pathname !== "/blog/tag" && pathname !== "/blog/tag/"
+}
+
+/** The caller must also verify that the article or listing is eligible. */
 export function GoogleAdBanner() {
     const { granted } = useConsent()
     const pathname = usePathname()
-    if (!analyticsEnabled || !granted) return null
+    if (!analyticsEnabled || !granted || !isAdContentPath(pathname)) return null
     // A different vehicle needs a fresh ins node, including client-side navigation.
-    return <ResponsiveBanner key={pathname} />
+    return <><GoogleAdSense /><ResponsiveBanner key={pathname} /></>
 }
 
 function ResponsiveBanner() {

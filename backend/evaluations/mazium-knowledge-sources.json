@@ -73,7 +73,7 @@
     "src/app/privacy-policy/page.tsx": "78034a86ed1b4e4ef444205df4c99c806b8f752629dd288441e9529de2db8cd4",
     "src/app/profile/page.tsx": "90e631985a6aee00fd025c5ce60d1933f3a8bd312a151f00fe1a1bb897bfeb3a",
     "src/app/search/page.tsx": "ba0c602c445c9eed090518156573b4c5fc81b91cb0736a35c58b850a4c4d99ee",
-    "src/app/sell/page.tsx": "da52b24a0f0e98d88e09449a3b991382416bf3fd378609e9c43c86caf6fad718",
+    "src/app/sell/page.tsx": "4fbd89adafd60bf832310a462a2e6d3bbbec02673c6d0be4ae03c71ae784d5d4",
     "src/app/services/finance/page.tsx": "c43b4994058a5f8b6759e5229256cdb27e4d8ee707e545ada0ab884d7585d8b7",
     "src/app/services/jobs/[id]/page.tsx": "d5c63bc82a59f3e5a2ee8878efca1b109c3be9ab93e54e93ff6aefd930fd9fd4",
     "src/app/services/warranty/page.tsx": "408aea18fff8040c6e5605a5e48c3b27df8236c53c6d72a30b0802fb7df991b0",
