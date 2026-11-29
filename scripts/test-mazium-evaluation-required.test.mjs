@@ -1,16 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {needsModelEvaluation, reviewedSecurityFiles} from './mazium-evaluation-required.mjs';
-import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 
 test('reviewed security exemption is bound to exact old and new file contents', () => {
  const base='c8ba8e5813c15581271ab38c720202194d8dd25d';
- const content=(side,file)=>{try{return side==='after'?readFileSync(file,'utf8'):execFileSync('git',['show',base+':'+file],{encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{return null;}};
+ // Historical fixtures keep this test valid when future dependency changes correctly require evaluation.
+ const reviewedHead='b5012c136eb0a5d28efd3ec92d9ade87d2ed96a2';
+ const content=(side,file)=>{try{return execFileSync('git',['show',(side==='after'?reviewedHead:base)+':'+file],{encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{return null;}};
  const files=reviewedSecurityFiles(content);
  assert.equal(files.size,4);
  assert.equal(needsModelEvaluation([...files],()=>[],files),false);
- const altered=reviewedSecurityFiles((side,file)=>content(side,file)+(side==='after'&&file==='backend/Dockerfile'?'# unreviewed change':''));
+ const altered=reviewedSecurityFiles((side,file)=>side==='after'&&file==='backend/Dockerfile'?content(side,file)+'# unreviewed change':content(side,file));
  assert.equal(altered.has('backend/Dockerfile'),false);
  assert.equal(needsModelEvaluation(['backend/Dockerfile'],()=>[],altered),true);
  assert.equal(needsModelEvaluation(['backend/src/ai/ai.service.ts'],()=>[],files),true);
