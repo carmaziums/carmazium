@@ -47,11 +47,11 @@ const approved = {
 
 test('Google Play and signed APK remain separate visible choices when both are available', () => {
   const html = render({ ...approved, NEXT_PUBLIC_CARMAZIUM_ANDROID_APP_URL: play });
-  assert.equal(html.split('href="' + play + '"').length - 1, 2, 'hero and Android card link directly to Google Play');
+  assert.equal(html.split('href="' + play + '"').length - 1, 1, 'only the explicit Google Play choice goes to the store');
   assert.ok(html.includes('href="' + apk + '"'));
   assert.match(html, /Get it on Google Play/);
   assert.match(html, /Download APK directly/);
-  assert.doesNotMatch(html, /href="#android"/);
+  assert.match(html, /href="#android"[^>]*aria-label="See CarMazium Android download options"/);
   assert.match(html, /id="android-apk"/);
 });
 test('APK remains downloadable while Google Play is unavailable', () => {

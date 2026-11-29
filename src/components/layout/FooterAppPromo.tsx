@@ -39,8 +39,7 @@ function WindowsMark() {
 export function FooterAppPromo() {
   const links = getPublicMobileAppLinks()
   const iosReady = Boolean(links.ios.href || links.iosTestFlight.href)
-  const androidHref = links.android.href
-  const androidReady = Boolean(androidHref || links.androidApk.href)
+  const androidReady = Boolean(links.android.href || links.androidApk.href)
   const windowsReady = Boolean(links.microsoftStore.href)
   return (
     <section
@@ -74,12 +73,11 @@ export function FooterAppPromo() {
               <span className="min-w-0 flex-1"><span className="block text-[10px] font-medium text-slate-200">{iosReady ? "Get it for" : "Coming soon for"}</span><span className="block text-sm font-black sm:text-base">iPhone</span></span>
               <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1" />
             </Link>
-            <Link href={androidHref ?? "/download-app#android-app-title"} className={installLinkClass}
-              aria-label={androidHref ? "Install CarMazium from Google Play" : "See official CarMazium Android installation options"}>
+            <Link href="/download-app#android-app-title" className={installLinkClass} aria-label="See CarMazium Android download options">
               <PlayMark />
               <span className="min-w-0 flex-1">
-                <span className="block text-[10px] font-medium text-slate-200">{androidHref ? "Get it on" : androidReady ? "Get it for" : "Coming soon for"}</span>
-                <span className="block text-sm font-black sm:text-base">{androidHref ? "Google Play" : "Android"}</span>
+                <span className="block text-[10px] font-medium text-slate-200">{androidReady ? "Get it for" : "Coming soon for"}</span>
+                <span className="block text-sm font-black sm:text-base">Android</span>
               </span>
               <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1" />
             </Link>

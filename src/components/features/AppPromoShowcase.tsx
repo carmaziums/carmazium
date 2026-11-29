@@ -3,7 +3,6 @@ import Image from "next/image"
 import Link from "next/link"
 import { ArrowLeftRight, ArrowRight, CarFront, ChartNoAxesColumnIncreasing, Heart, Search, Tag } from "lucide-react"
 import { FaAndroid, FaApple, FaGooglePlay, FaWindows } from "react-icons/fa"
-import { getPublicMobileAppLinks } from "@/lib/mobileAppDownloads"
 
 /**
  * Shared website-only download promotion. Decorative device mockups are made
@@ -21,7 +20,6 @@ export function AppPromoShowcase({
   actions?: ReactNode
 }) {
   const isFooter = variant === "footer"
-  const androidHref = getPublicMobileAppLinks().android.href
 
   return (
     <section
@@ -59,11 +57,10 @@ export function AppPromoShowcase({
                   <span className="min-w-0 text-xs leading-4">Get it for <strong className="block text-base">iPhone</strong></span>
                   <ArrowRight className="ml-auto h-4 w-4 shrink-0" aria-hidden="true" />
                 </Link>
-                <Link href={androidHref ?? "/download-app#android"} className={appPromoButtonClass}
-                  aria-label={androidHref ? "Install CarMazium from Google Play" : "See CarMazium Android installation options"}>
+                <Link href="/download-app#android" className={appPromoButtonClass} aria-label="See CarMazium Android download options">
                   <FaGooglePlay className="h-7 w-7 shrink-0 text-green-300" aria-hidden="true" />
                   <span className="min-w-0 text-xs leading-4">
-                    {androidHref ? "Get it on" : "Get it for"} <strong className="block text-base">{androidHref ? "Google Play" : "Android"}</strong>
+                    Get it for <strong className="block text-base">Android</strong>
                   </span>
                   <ArrowRight className="ml-auto h-4 w-4 shrink-0" aria-hidden="true" />
                 </Link>
