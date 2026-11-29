@@ -1,5 +1,7 @@
 "use client"
 
+import Link from "next/link"
+import { apiClient } from "@/lib/apiClient"
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { CheckCircle2, Loader2, Mail, MapPin, Phone, RefreshCw, ShieldCheck, User as UserIcon } from "lucide-react"
@@ -7,6 +9,8 @@ import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
 import { useAuth } from "@/context/AuthContext"
 import { updateProfile } from "@/lib/listingApi"
+import { supabase } from "@/lib/supabase"
+import { friendlyAuthError } from "@/lib/authErrors"
 import { safeSellReturnPath } from "@/lib/sellPricingIntent"
 
 const ONBOARDING_DRAFT_KEY = "carmazium_onboarding_draft"
@@ -23,9 +27,13 @@ export default function OnboardingPage() {
     const [initialized, setInitialized] = useState(false)
     const [pendingEmail, setPendingEmail] = useState<string | null>(null)
     const [pendingLoaded, setPendingLoaded] = useState(false)
+    const [termsAccepted, setTermsAccepted] = useState(false)
+    const [terms, setTerms] = useState<{version:string;sha256:string;accepted:boolean}|null>(null)
+    useEffect(()=>{let active=true;if(user) apiClient<{data:{version:string;sha256:string;accepted:boolean}}>("/legal/terms/status").then(r=>{if(active)setTerms(r.data)}).catch(()=>{});return()=>{active=false}},[user?.id])
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState("")
 
+    const [checkingVerification, setCheckingVerification] = useState(false)
     const [resending, setResending] = useState(false)
     const [resendSuccess, setResendSuccess] = useState(false)
     const [resendCooldown, setResendCooldown] = useState(0)
@@ -121,6 +129,31 @@ export default function OnboardingPage() {
         }, 1000)
     }
 
+    const handleCheckVerification = async () => {
+        if (!user) {
+            router.push("/auth/login")
+            return
+        }
+        setCheckingVerification(true)
+        setError("")
+        try {
+            const { data, error: checkError } = await supabase.auth.getUser()
+            if (checkError) throw checkError
+            if (!data.user?.email_confirmed_at) {
+                setError("Your email is not verified yet. Use the newest email link, or resend it below.")
+                return
+            }
+            // Refresh the auth context through the SDK's TOKEN_REFRESHED event.
+            const { error: refreshError } = await supabase.auth.refreshSession()
+            if (refreshError) throw refreshError
+            await refreshProfile()
+        } catch (err) {
+            setError(friendlyAuthError(err, "We couldn't check your verification. Please sign in again."))
+        } finally {
+            setCheckingVerification(false)
+        }
+    }
+
     const handleResendEmail = async () => {
         const emailToUse = user?.email || pendingEmail
         if (!emailToUse || resendCooldown > 0) return
@@ -175,8 +208,10 @@ export default function OnboardingPage() {
             return
         }
 
+        if (!terms || (!terms.accepted && !termsAccepted)) {setError("Please review and accept the Terms before completing your account."); return}
         setSaving(true)
         try {
+            if (!terms.accepted) await apiClient("/legal/terms/accept", {method:"POST",body:JSON.stringify({version:terms.version,sha256:terms.sha256,explicitAcceptance:true,channel:"WEB"})})
             await updateProfile({
                 firstName: trimmedFirstName,
                 lastName: trimmedLastName,
@@ -244,6 +279,7 @@ export default function OnboardingPage() {
                                     <h2 className="font-bold text-white">Verify your email</h2>
                                     <p className="mt-1 text-sm leading-relaxed text-gray-300">
                                         We sent a verification link to <span className="font-semibold text-white">{accountEmail || "your email address"}</span>. You can fill this form now, but email verification is required before it can be submitted.
+                                        {" "}Unused signups that remain unverified are automatically removed after 30 days. You can register again if your signup expires.
                                     </p>
                                     <Button
                                         type="button"
@@ -260,6 +296,17 @@ export default function OnboardingPage() {
                                             <><RefreshCw className="h-4 w-4" /> Resend Verification Email</>
                                         )}
                                     </Button>
+                                    <Button type="button" variant="outline" className="mt-3 ml-2 border-white/15 text-white"
+                                        onClick={handleCheckVerification} disabled={checkingVerification}>
+                                        {checkingVerification ? "Checking…" : "I've verified — continue"}
+                                    </Button>
+                                    <p className="mt-3 text-sm leading-relaxed text-gray-300">
+                                        Check spam and make sure your mailbox has free storage. Use the newest verification link.
+                                        If you used Apple Hide My Email, check the inbox Apple forwards to.
+                                    </p>
+                                    <Link href="/auth/verify-email" className="mt-2 inline-block text-sm text-sky-300 underline">
+                                        Help with verification or an incorrect email address
+                                    </Link>
                                 </div>
                             </div>
                         </div>
@@ -286,6 +333,8 @@ export default function OnboardingPage() {
                     )}
 
                     <form onSubmit={handleSubmit} className="space-y-5">
+                    {!terms?.accepted && <label className="my-5 flex gap-3"><input type="checkbox" checked={termsAccepted} onChange={e=>setTermsAccepted(e.target.checked)}/><span>I have read and agree to the <Link href="/terms" target="_blank" className="underline">Terms and Conditions</Link>, including public vehicle photograph permissions, and acknowledge the <Link href="/privacy-policy" target="_blank" className="underline">Privacy Policy</Link>.</span></label>}
+
                         <div className="grid gap-4 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <label htmlFor="firstName" className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-gray-300">

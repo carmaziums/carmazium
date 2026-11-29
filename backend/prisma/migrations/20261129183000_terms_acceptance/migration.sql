@@ -1,0 +1,11 @@
+CREATE TABLE "terms_acceptances" (
+ "id" TEXT NOT NULL PRIMARY KEY,
+ "userId" TEXT NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+ "version" TEXT NOT NULL,
+ "documentSha256" TEXT NOT NULL,
+ "acceptedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ "channel" TEXT NOT NULL,
+ CONSTRAINT "terms_acceptances_userId_version_key" UNIQUE ("userId", "version")
+);
+ALTER TABLE "terms_acceptances" ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON "terms_acceptances" FROM anon, authenticated;

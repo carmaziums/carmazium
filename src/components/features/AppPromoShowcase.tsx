@@ -7,7 +7,7 @@ import { FaAndroid, FaApple, FaGooglePlay, FaWindows } from "react-icons/fa"
 /**
  * Shared website-only download promotion. Decorative device mockups are made
  * from accessible HTML/CSS, not screenshots of unshipped native software.
- * Store buttons are real DOM links supplied by the calling page.
+ * Callers can provide their own installation links.
  */
 export const appPromoButtonClass =
   "inline-flex min-h-14 items-center justify-center gap-3 rounded-2xl border border-white/40 bg-[#090e27]/90 px-4 py-3 text-left text-white shadow-[0_0_22px_rgba(77,145,255,0.25)] transition hover:-translate-y-0.5 hover:border-cyan-300 hover:bg-[#192758] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
@@ -57,9 +57,11 @@ export function AppPromoShowcase({
                   <span className="min-w-0 text-xs leading-4">Get it for <strong className="block text-base">iPhone</strong></span>
                   <ArrowRight className="ml-auto h-4 w-4 shrink-0" aria-hidden="true" />
                 </Link>
-                <Link href="/download-app#android" className={appPromoButtonClass} aria-label="See CarMazium Android installation options">
+                <Link href="/download-app#android" className={appPromoButtonClass} aria-label="See CarMazium Android download options">
                   <FaGooglePlay className="h-7 w-7 shrink-0 text-green-300" aria-hidden="true" />
-                  <span className="min-w-0 text-xs leading-4">Get it for <strong className="block text-base">Android</strong></span>
+                  <span className="min-w-0 text-xs leading-4">
+                    Get it for <strong className="block text-base">Android</strong>
+                  </span>
                   <ArrowRight className="ml-auto h-4 w-4 shrink-0" aria-hidden="true" />
                 </Link>
                 <Link href="/download-app#windows" className={appPromoButtonClass} aria-label="See Microsoft Store availability information">

@@ -196,6 +196,7 @@ export class UsersController {
         const { user, isNewUser } = await this.usersService.syncUser({
             id: identity.id,
             email: identity.email,
+            isEmailVerified: identity.isEmailVerified,
             firstName: body.firstName,
             lastName: body.lastName,
             role: body.role,

@@ -153,6 +153,7 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
             'Partner service preferences do not automatically approve service-provider capability. Approval can require business verification, a signed Master Business Partner Agreement and payout setup.',
             'Collection, delivery and recovery service approval requires current Motor Trade Insurance and Public Liability Insurance. Vehicle inspection requires current Public Liability Insurance only, plus the business declaration. Providers can apply for both independently on one account.',
             'Dealers manage initial dealer KYC at /profile?section=verification; TradeXchange provider services, approval status, insurance documents and preferences use the single /dashboard/partner hub. The original £1 dealer account verification is not repeated when opting into services.',
+            'Limited companies can explicitly declare Not VAT registered during dealer verification. No VAT number or VAT certificate is then required, but director photo ID, Companies House evidence, the normal verification fee and admin approval remain required. Changes to VAT registration status reopen verification; existing applications that have not declared a status retain their existing evidence requirements.',
             'Never claim verification has passed, failed or been charged without authenticated account records.'
         ].join(' '),
         sources: ['backend/src/dealers/dealers.service.ts','src/components/dealer/DealerServicePreferences.tsx','src/app/profile/page.tsx','src/app/dashboard/partner/page.tsx']
@@ -225,16 +226,20 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
     },
     {
         id: 'account-security-privacy',
-        triggers: /\b(?:privacy|gdpr|delete my account|close account|data|notification|settings|password|reset|2fa|security|payouts?|payout bank|bank payout|payout details|stripe connect|bank details)\b/i,
+        triggers: /\b(?:apple|hide my email|verification email|verify my email|privacy|gdpr|delete my account|close account|data|notification|settings|password|reset|2fa|security|payouts?|payout bank|bank payout|payout details|stripe connect|bank details)\b/i,
         facts: [
             'To reset a forgotten password, use /auth/forgot-password, follow the email link, and request a new link if it expires. Never share passwords or reset tokens in chat.',
+            'Apple Hide My Email is supported. Customers who registered with Apple or Google should use the same sign-in button; email confirmation and dealer identity/KYC approval are separate. Do not ask them to disclose a personal email to bypass Apple privacy.',
+            'For missing or expired email verification links, use /auth/verify-email, check spam and available mailbox storage, and use the newest link. That page requests a link; it does not change the account email or guarantee delivery. If the registered email is wrong or inaccessible, contact human support for account recovery.',
+            'Unused email/password signups that have never verified or signed in are automatically removed after 30 days. The 30 days are measured from signup creation, including existing pending signups. Completed application profiles, business/activity records, files, social sign-ins and invitations are protected. Customers may register again after an unused signup expires; requesting another link does not restart the 30-day signup period.',
             'Personal account settings are at /profile. Sections include personal details, notifications, payouts, appearance, security and account controls.',
             'For reward/service payouts, the owner may need to complete the authorised bank or Stripe Connect setup in the Payouts section; never request bank information inside the AI chat.',
             'For support, MaziuM can help with generic instructions but cannot personally access/change bank details, account identity, passwords or credentials.',
             'AI interaction and data-sharing details are in /privacy-policy; customers can stop AI sharing through the AI control where present.',
+            'The updated platform Terms can be reviewed and explicitly accepted once at /terms-review. Acceptance is recorded per account and version; no signature is needed for every photo. Existing accounts have at least 30 days from their notice to object at info@carmazium.com. A notice, silence or login never grants new photograph rights, GDPR consent or partner listing eligibility.',
             'For legal data deletion requests, follow the profile/account controls or human support, subject to lawful retention obligations.'
         ].join(' '),
-        sources: ['src/app/auth/login/page.tsx','src/app/auth/forgot-password/page.tsx','src/app/profile/page.tsx','src/app/privacy-policy/page.tsx','docs/privacy/ACCOUNT_DELETION_RETENTION.md']
+        sources: ['src/app/auth/login/page.tsx','src/app/auth/verify-email/page.tsx','src/app/auth/forgot-password/page.tsx','src/app/profile/page.tsx','src/app/privacy-policy/page.tsx','docs/privacy/ACCOUNT_DELETION_RETENTION.md','backend/src/tasks/unverified-account-cleanup.service.ts','backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql']
     },
     {
         id: 'cancellations-disputes',
@@ -272,6 +277,21 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
             'If photos fail to upload, ask for the device and exact error, then give the relevant upload troubleshooting steps without pretending to inspect their files.'
         ].join(' '),
         sources: ['src/components/listing/ListingWizard.tsx','src/lib/vehiclePhotoCompression.ts','backend/src/listings/listings.service.ts','src/app/dashboard/dealer/inventory/page.tsx']
+    },
+    {
+        id: 'seller-reported-damage',
+        triggers: /\b(?:damage|3d|surface point|condition report|inspection|blue dots|hotspots|ended auction|sold auction|approximate marker)\b/i,
+        facts: [
+            'The 3D condition viewer displays current seller-reported damage, not an independent inspection or an immutable auction-time snapshot. A generic saloon, hatchback or SUV reference model is not a scan of the actual vehicle.',
+            'The upgraded native declaration viewer lets sellers tap a surface point and save individual damage descriptions and photographs. Multiple records on the same panel have separate IDs and can be edited or removed; rotating the model should not declare damage.',
+            'Saved exact points keep their reference-model body type; if the displayed body family changes, the point is shown only as an approximate panel marker, while the original coordinates and photo remain saved.',
+            'Changing a vehicle to a caravan is blocked while saved vehicle damage remains. Review those declarations first; changing the type must never silently erase evidence.',
+            'Buyer marker numbers correspond to saved damage records. Older panel-only records may use clearly labelled approximate positions; a marker without exact saved coordinates must not be described as an exact impact location.',
+            'Auction damage is retrieved through the authorised auction route, including eligible ended unsold auctions whose listing has returned to Draft and published sold lots. The seller can view their own auction; other viewers need the relevant verified dealer Trade Exchange permission or authorised admin access. This does not open unrelated private drafts.',
+            'Deleted or withdrawn stock and cancelled auctions are unavailable through this route. A failed damage request means the condition information could not be loaded; it is not evidence that the vehicle is damage-free. A generic model may still be visible.',
+            'For an independent assessment, use the separate inspection service; do not call a seller declaration a certified inspection. Native changes only appear after the updated app is distributed.'
+        ].join(' '),
+        sources: ['backend/src/auctions/auctions.service.ts','backend/src/auctions/auction-damage-access.ts','backend/src/auctions/trade-access.ts','src/app/auctions/live/[id]/page.tsx','carmazium app/carmazium app/src/components/damage/ThreeDVehicleViewer.tsx','carmazium app/carmazium app/src/lib/nativeDamageRecords.ts','carmazium app/carmazium app/src/lib/damageMarkers.ts']
     },
     {
         id: 'listing-status-and-relisting',
@@ -335,6 +355,8 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
         triggers: /\b(?:mobile app|android|iphone|ios|apple app|play store|apk|download app|install app|app login|mobile menu|phone app|browser app)\b/i,
         facts: [
             'Use /download-app for CarMazium mobile-app download and current installation choices. An installed native app can differ from the latest mobile website until a new app release is distributed.',
+            'The website Android buttons open the Android section at /download-app. Customers can choose the verified Google Play listing or the separately approved signed APK when those download options are available.',
+            'Google Play manages updates for the Play distribution. The direct APK distribution checks for approved CarMazium APK updates and Android asks the customer to confirm installation. A store button must not be described as live before its public listing has been verified and enabled.',
             'Account information and listing status come from CarMazium account services; a screenshot from an older app build is not proof that an updated website feature is present in that app.',
             'For device-specific issues, ask whether the customer is using Android, iPhone, or a browser, and request the precise screen/error. Never invent a Play Store or App Store release date.'
         ].join(' '),
@@ -369,6 +391,7 @@ export function platformKnowledgeFor(query: string, maxTopics = 5): string {
         'edit-existing-listing': 110,
         'listing-status-and-relisting': 105,
         'listing-validation-review': 100,
+        'seller-reported-damage': 102,
         'dealer-purchase-destinations': 100,
         'bidding-reserve-and-provisional': 95,
         'sale-handover-reward': 95,

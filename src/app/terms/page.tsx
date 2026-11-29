@@ -8,7 +8,7 @@ export const metadata = {
 
 // ─── Content model ──────────────────────────────────────────────────────────
 // The source document (CarMazium Ltd, company no. 17053307, "Last Updated:
-// 24 November 2026") is 83 numbered sections. Each is rendered as its own
+// 29 November 2026") is 83 numbered sections. Each is rendered as its own
 // numbered card, matching the section numbering of the source 1:1 so nothing
 // gets renumbered, merged, or reworded out of step with the legal text.
 
@@ -936,7 +936,8 @@ export default function TermsPage() {
                     <p className="text-[var(--text-muted)] text-lg max-w-2xl mx-auto">
                         These Terms govern your access to and use of the CarMazium website, online marketplace, auction facilities, retail listings, dealer services, Mazium AI features and associated services.
                     </p>
-                    <p className="text-[var(--text-muted)] text-sm mt-3">Last Updated: 24 November 2026</p>
+                    <p className="text-[var(--text-muted)] text-sm mt-3">Last Updated: 29 November 2026</p>
+                    <p className="text-sm mt-3">New accounts expressly accept these Terms during onboarding. Existing accounts receive at least 30 days' notice before notified changes take effect, unless they expressly accept sooner. Silence does not grant new photograph rights. <a className="underline" href="/terms-review">Review your acceptance and notice date</a>.</p>
                 </div>
 
                 {/* Company card */}

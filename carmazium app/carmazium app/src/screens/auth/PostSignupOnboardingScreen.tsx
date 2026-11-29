@@ -1,3 +1,4 @@
+import { TermsAccountAcceptance } from '../../components/TermsAccountAcceptance';
 import React, { useState, useCallback } from 'react';
 import {
   View,
@@ -373,6 +374,8 @@ export const PostSignupOnboardingScreen: React.FC = () => {
       : undefined;
 
     try {
+      const terms = await apiClient<{data:{accepted:boolean}}>('/legal/terms/status');
+      if (!terms.data.accepted) throw new Error('Please review and accept the Terms below before completing your account.');
       await apiClient('/users/me', {
         method: 'PATCH',
         body: JSON.stringify({
@@ -720,6 +723,8 @@ export const PostSignupOnboardingScreen: React.FC = () => {
                   </View>
                 </>
               )}
+
+              <TermsAccountAcceptance />
 
               {saveToast !== '' && (
                 <View style={styles.saveErrorRow}>

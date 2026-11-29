@@ -1,3 +1,4 @@
+import { TermsModule } from './terms/terms.module';
 import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
@@ -69,6 +70,7 @@ import { PartnerAgreementModule } from './partner-agreement/partner-agreement.mo
     AuthModule,
     PartnerAgreementModule,
     UsersModule,
+    TermsModule,
     BidsModule,
     WatchlistModule,
     ChatModule,

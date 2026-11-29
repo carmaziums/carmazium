@@ -1,3 +1,4 @@
+import { TermsAccountAcceptance } from '../../components/TermsAccountAcceptance';
 import React from 'react';
 import {
   ScrollView,
@@ -142,7 +143,7 @@ export const TermsScreen: React.FC = () => {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.lastUpdated}>Last Updated: 18 October 2026</Text>
+        <Text style={styles.lastUpdated}>Last Updated: 29 November 2026</Text>
         <Text style={styles.companyLine}>Company no. 17053307 · England &amp; Wales</Text>
 
         {TERMS_SECTIONS.map((section) => (
@@ -161,6 +162,7 @@ export const TermsScreen: React.FC = () => {
           </View>
         ))}
 
+        <TermsAccountAcceptance />
         <View style={{ height: 120 }} />
       </ScrollView>
     </View>

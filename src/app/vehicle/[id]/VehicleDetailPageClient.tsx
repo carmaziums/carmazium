@@ -3,6 +3,7 @@
 import { VehicleShareDialog } from "@/components/listing/VehicleShareDialog"
 
 import * as React from "react"
+import { ImageLightbox } from "@/components/features/ImageLightbox"
 import { BuyerVehicleInformation } from "@/components/listing/BuyerVehicleInformation"
 import Image from "next/image"
 import Link from "next/link"
@@ -461,6 +462,7 @@ export function VehicleDetailPageClient({ params, initialListing }: { params: Pr
     const [showHpiModal, setShowHpiModal] = React.useState(false)
     const [latestOffer, setLatestOffer] = React.useState<LatestOffer | null>(null)   // most recent offer on listing (any buyer) — public display
     const [myOffer, setMyOffer] = React.useState<LatestOffer | null>(null)            // this user's own offer — drives button state
+    const [damagePhotoUrl, setDamagePhotoUrl] = React.useState<string | null>(null)
     const [selectedDamageId, setSelectedDamageId] = React.useState<string | null>(null)
     const [offerSuccess, setOfferSuccess] = React.useState(false)
     const [isWatchlisted, setIsWatchlisted] = React.useState(false)
@@ -860,10 +862,12 @@ export function VehicleDetailPageClient({ params, initialListing }: { params: Pr
     // ─── Render ─────────────────────────────────────────────────────────────
 
     return (
-        <div className="min-h-screen pt-24 pb-12 relative">
+        <div data-copyable-listing className="min-h-screen pt-24 pb-12 relative">
             <div className="fixed inset-0 -z-10" style={{ background: 'var(--bg-body)' }} />
 
             <LoginModal />
+            <ImageLightbox images={damagePhotoUrl ? [damagePhotoUrl] : []} alt="Vehicle damage photo"
+                open={!!damagePhotoUrl} onClose={() => setDamagePhotoUrl(null)} />
 
             {/* Enquire Modal */}
             {listing.bodyType !== 'CARAVAN' && showHpiModal && listing && (
@@ -1108,7 +1112,7 @@ export function VehicleDetailPageClient({ params, initialListing }: { params: Pr
                             const damageRecords = damageDataAvailable ? (listing as any).damageRecords as any[] : []
                             // Show exact seller-saved 3D points; for old/manual exterior
                             // reports, use clearly labelled approximate panel markers.
-                            const positionedDamage = buildBuyerDamagePins(damageRecords)
+                            const positionedDamage = buildBuyerDamagePins(damageRecords, listing.bodyType)
                             // exteriorGrade is computed automatically by the platform from the
                             // seller's reported damage zones — not seller-chosen. Same value
                             // drives the "Grade N" chip on the card and the Buy Cars detail page.
@@ -1168,7 +1172,10 @@ export function VehicleDetailPageClient({ params, initialListing }: { params: Pr
                                             return (
                                                 <button
                                                     key={record.id ?? i}
-                                                    onClick={() => setSelectedDamageId(prev => prev === String(record.id ?? `damage-${i}`) ? null : String(record.id ?? `damage-${i}`))}
+                                                    onClick={() => {
+                                                        setSelectedDamageId(prev => prev === String(record.id ?? `damage-${i}`) ? null : String(record.id ?? `damage-${i}`))
+                                                        if (record.imageUrl) setDamagePhotoUrl(record.imageUrl)
+                                                    }}
                                                     className={`text-left flex gap-3 p-4 rounded-xl border transition-colors ${selectedDamageId === String(record.id ?? `damage-${i}`) ? 'bg-amber-500/10 border-amber-500/30' : 'bg-amber-500/5 border-amber-500/15 hover:border-amber-500/30'}`}
                                                 >
                                                     {record.imageUrl && (

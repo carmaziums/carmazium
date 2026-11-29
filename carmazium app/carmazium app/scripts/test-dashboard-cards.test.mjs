@@ -22,11 +22,11 @@ test('saved layout tolerates corruption, adds new tools and cannot restore revok
   const revoked = preferences.orderDashboardItems(permitted.filter(x => x.id !== 'stock'), saved);
   assert.ok(!revoked.some(x => x.id === 'stock'));
 });
-async function harness(mode = 'personal', permissions = [], dimensions = { width: 360, fontScale: 1 }) {
+async function harness(mode = 'personal', permissions = [], dimensions = { width: 360, fontScale: 1 }, platform = 'android') {
   const saved = new Map(), nav = [], writes = [];
   let userId = 'account-a', failSave = false;
   const modules = {
-    react: React, 'react-native': { ActivityIndicator: 'Loading', Text: 'Text', View: 'View', TouchableOpacity: 'Press', Platform: { OS: 'android' }, StyleSheet: { create: x => x }, useWindowDimensions: () => dimensions },
+    react: React, 'react-native': { ActivityIndicator: 'Loading', Text: 'Text', View: 'View', TouchableOpacity: 'Press', Platform: { OS: platform }, StyleSheet: { create: x => x }, useWindowDimensions: () => dimensions },
     '@react-native-async-storage/async-storage': { getItem: async key => saved.get(key) || null, setItem: async (key, value) => { writes.push(key); if (failSave) throw Error('disk'); saved.set(key, value); } },
     '@react-navigation/native': { useNavigation: () => ({ navigate: (...args) => nav.push(args) }) },
     './BrandIcon': { Ionicons: 'Icon', MaterialCommunityIcons: 'Icon' }, './Button': { Button: 'Button' },
@@ -96,5 +96,56 @@ test('dealer Saved card opens an explicit native screen, not a hidden tab or web
   assert.ok(h.cards().includes('Saved'));
   await act(async () => h.press('Saved').props.onPress());
   assert.deepEqual(h.nav.at(-1), ['DealerSaved', undefined]);
+  await act(async () => h.tree.unmount());
+});
+
+test('iPhone personal and dealer dashboards always render explicit two-card rows', async () => {
+  for (const width of [320, 339, 340, 375, 390, 393, 430, 852]) {
+    for (const fontScale of [1, 1.4, 1.75, 1.8, 2, 3.1]) {
+      for (const [mode, permissions, label] of [['personal', [], 'Sell a Car'], ['dealer', ['MANAGE_INVENTORY', 'VIEW_INVENTORY', 'VIEW_TRADE'], 'Add Vehicle']]) {
+        const h = await harness(mode, permissions, { width, fontScale }, 'ios');
+        const press = h.press(label);
+        assert.ok(press, mode);
+        const grid = h.tree.root.findByProps({ testID: 'ios-dashboard-grid' });
+        const rows = grid.findAllByType('View').filter(x => /^ios-dashboard-row-\d+$/.test(x.props.testID || ''));
+        assert.equal(rows.length, Math.ceil(h.cards().length / 2));
+        for (const row of rows) {
+          assert.equal(row.props.style.flexDirection, 'row');
+          assert.equal(row.props.style.flexWrap, 'nowrap');
+          assert.equal(row.children.length, 2);
+          for (const slot of row.children) {
+            const style = Array.isArray(slot.props.style) ? Object.assign({}, ...slot.props.style.filter(Boolean)) : slot.props.style;
+            assert.equal(style.flex, 1);
+            assert.equal(style.minWidth, 0);
+            assert.equal(style.width, undefined);
+          }
+        }
+        assert.equal(press.props.style[1].minHeight, 132);
+        assert.equal(press.props.style[1].padding, 12);
+        assert.equal(press.parent.parent.props.testID, 'ios-dashboard-row-0');
+        assert.equal(rows.flatMap(row => row.findAllByType('Press').filter(x => x.props.accessibilityRole === 'button').map(x => x.props.accessibilityLabel)).join('|'), h.cards().join('|'));
+        await act(async () => h.tree.unmount());
+      }
+    }
+  }
+});
+
+test('iPhone dashboard customisation keeps paired rows and does not enlarge an odd last card', async () => {
+  const h = await harness('personal', [], { width: 320, fontScale: 2 }, 'ios');
+  await act(async () => h.button('Customise').props.onPress());
+  await act(async () => h.press('Show My Cars').props.onPress());
+  await act(async () => h.press('Move Messages earlier').props.onPress());
+  await act(async () => h.button('Done').props.onPress());
+  assert.ok(!h.cards().includes('My Cars'));
+  const rows = h.tree.root.findAllByType('View').filter(x => /^ios-dashboard-row-\d+$/.test(x.props.testID || ''));
+  assert.ok(rows.every(row => row.children.length === 2));
+  if (h.cards().length % 2 === 1) assert.equal(rows.at(-1).children[1].props.testID, 'ios-dashboard-empty-slot');
+  await act(async () => h.tree.unmount());
+});
+
+test('Android ordinary dashboard dimensions remain unchanged and do not measure the iOS grid', async () => {
+  const h = await harness('personal', [], { width: 393, fontScale: 1 }, 'android');
+  assert.equal(h.press('Sell a Car').parent.props.style[1].width, (393 - 56) / 2);
+  assert.equal(h.tree.root.findAllByType('View').some(x => x.props.testID === 'ios-dashboard-grid'), false);
   await act(async () => h.tree.unmount());
 });

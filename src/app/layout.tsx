@@ -1,3 +1,4 @@
+import { TermsNotice } from "@/components/legal/TermsNotice";
 import type { Metadata } from "next";
 import "./globals.css";
 import { Header } from "@/components/layout/Header";
@@ -147,6 +148,7 @@ export default function RootLayout({
                       <OfflineBanner />
                       <Header />
                       <main id="main-content" tabIndex={-1} className="flex-grow pt-20">
+                        <TermsNotice />
                         <PartnerAgreementGate>{children}</PartnerAgreementGate>
                       </main>
                       <ConditionalFooter />

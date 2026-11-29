@@ -7,7 +7,7 @@
 //
 // This file is a byte-for-byte copy of web's content model and SECTIONS array.
 // DO NOT edit the wording here. The source document is CarMazium Ltd (company
-// no. 17053307, "Last Updated: 24 November 2026"), 83 numbered sections, and the
+// no. 17053307, "Last Updated: 29 November 2026"), 83 numbered sections, and the
 // numbering matches the source 1:1 so nothing gets renumbered, merged or
 // reworded out of step with the legal text. If the terms change, re-copy this
 // file from web rather than editing either copy by hand.
@@ -62,6 +62,7 @@ const SECTIONS: LegalSection[] = [
         num: 2,
         title: "CarMazium's Role",
         blocks: [
+            p("Vehicle finance referrals: CarMazium does not provide finance or make lending decisions. Finance is shown on retail listings by default unless the seller turns it off. Where the calculator is enabled, the buyer supplies their name, email and phone number for a CarMazium admin notification, then continues to the application with Jigsaw Finance, a credit broker. Submitting contact details to CarMazium does not complete the external application or guarantee finance. Jigsaw and its lenders handle eligibility, terms and required disclosures. CarMazium charges its finance partner a fee when an application is successful. Finance providers must contact the CarMazium team directly to discuss a partnership; there is no online finance-provider registration."),
             p("Marketplace only. CarMazium is an online marketplace and technology platform. Unless expressly stated otherwise, CarMazium:"),
             ul([
                 "does not own Vehicles listed on the Platform",
@@ -76,7 +77,6 @@ const SECTIONS: LegalSection[] = [
                 "is not a party to the Vehicle Sale Contract between Seller and Buyer",
             ]),
             p("Purchase payments never pass through CarMazium. CarMazium does not process, receive, hold, safeguard, transfer or otherwise handle the purchase price of a Vehicle. All Vehicle Purchase Price payments are made directly between the Buyer or Dealer and the Seller. CarMazium only handles its own Platform-related charges and incentives, including the Auction Buyer Fee, the Retail Listing Fee, and the Seller Incentive."),
-            p("Vehicle finance referrals: CarMazium does not provide finance or make lending decisions. Finance is shown on retail listings by default unless the seller turns it off. Where the calculator is enabled, the buyer supplies their name, email and phone number for a CarMazium admin notification, then continues to the application with Jigsaw Finance, a credit broker. Submitting contact details to CarMazium does not complete the external application or guarantee finance. Jigsaw and its lenders handle eligibility, terms and required disclosures. CarMazium charges its finance partner a fee when an application is successful. Finance providers must contact the CarMazium team directly to discuss a partnership; there is no online finance-provider registration."),
             p("Separate contracts. When a Vehicle is sold, the Vehicle Sale Contract exists directly between Seller and Buyer/Dealer. Any separate Platform fee agreement exists between CarMazium and the relevant Platform user. The fact that CarMazium operates the Platform, hosts the Auction, provides contact information, verifies users or provides a Seller Incentive does not make CarMazium a party to the Vehicle Sale Contract."),
         ],
     },

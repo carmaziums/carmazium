@@ -269,7 +269,7 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
     const [damageLoading, setDamageLoading] = React.useState(true)
     const [selectedDamageId, setSelectedDamageId] = React.useState<string | null>(null)
     const selectedDamageZone = damageRecords.find((r: any) => r.id === selectedDamageId)?.part ?? null
-    const buyerDamagePins = buildBuyerDamagePins(damageRecords)
+    const buyerDamagePins = buildBuyerDamagePins(damageRecords, listing?.bodyType)
     const [deliveryDistanceInfo, setDeliveryDistanceInfo] = React.useState<{ distanceMiles: number } | null>(null)
 
     const handleDealerPhoneClick = React.useCallback(() => {
@@ -552,7 +552,7 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
     }
 
     return (
-        <div className="min-h-screen pt-24 pb-36 lg:pb-12 relative">
+        <div data-copyable-listing className="min-h-screen pt-24 pb-36 lg:pb-12 relative">
             {/* Background gradient */}
             <div className="fixed inset-0 -z-10" style={{ background: 'var(--bg-body)' }} />
 

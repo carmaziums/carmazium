@@ -352,12 +352,19 @@ export class AuthService {
      * to" before deciding what to write (e.g. /users/sync, which must trust
      * the token for identity, never the request body).
      */
-    async getSupabaseIdentity(token: string): Promise<{ id: string; email: string } | null> {
+    async getSupabaseIdentity(token: string): Promise<{ id: string; email: string; isEmailVerified: boolean } | null> {
         if (!token?.trim()) return null;
         try {
             const { data, error } = await this.supabase.auth.getUser(token);
             if (error || !data.user?.email) return null;
-            return { id: data.user.id, email: data.user.email.toLowerCase().trim() };
+            return {
+                id: data.user.id,
+                email: data.user.email.toLowerCase().trim(),
+                // Only the Auth server's confirmation timestamp is authoritative.
+                // Never infer verification from a provider name, relay domain or
+                // client-editable user_metadata.email_verified.
+                isEmailVerified: Boolean(data.user.email_confirmed_at),
+            };
         } catch (e: any) {
             this.logger.warn(`getSupabaseIdentity failed: ${e?.message}`);
             return null;
@@ -721,6 +728,7 @@ export class AuthService {
                 <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05); border-radius: 12px; padding: 16px; text-align: center;">
                     <p style="margin: 0; font-size: 12px; color: #475569; line-height: 1.6;">
                         This link expires in <strong style="color: #64748b;">24 hours</strong>. If you didn't create a CarMazium account, you can safely ignore this email.
+                        Unused signups that remain unverified are automatically removed after 30 days. You can register again if your signup expires.
                     </p>
                 </div>
             `,

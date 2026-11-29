@@ -1,5 +1,6 @@
+import { ListingText as Text } from './ListingText';
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { FontFamily, FontSize } from '../constants/typography';
 
 // Grade is auto-computed server-side from DamageRecord count on every
@@ -65,8 +66,11 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     alignSelf: 'flex-start',
+    maxWidth: '100%',
+    flexShrink: 1,
   },
   pillText: {
+    flexShrink: 1,
     fontFamily: FontFamily.bold,
     fontSize: FontSize.xs,
     letterSpacing: 0.2,

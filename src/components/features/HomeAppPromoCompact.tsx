@@ -5,10 +5,6 @@ import { FaApple, FaGooglePlay } from "react-icons/fa"
 /**
  * Compact homepage reminder using the same blue/purple/cyan campaign styling
  * as FooterAppPromo. This intentionally is not another giant hero section.
- *
- * iPhone and Android lead to the verified-installation status page.
- * Microsoft Store is an active link to the verified-installation status page.
- * Only /download-app offers a direct store install after a valid release URL is configured.
  */
 export function HomeAppPromoCompact() {
   const installClass =
@@ -56,7 +52,7 @@ export function HomeAppPromoCompact() {
                 </span>
                 <ArrowRight className="h-4 w-4 shrink-0 text-cyan-200 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
               </Link>
-              <Link href="/download-app#android" className={installClass} aria-label="Check official CarMazium Android installation options">
+              <Link href="/download-app#android" className={installClass} aria-label="See CarMazium Android download options">
                 <FaGooglePlay className="h-7 w-7 shrink-0 text-emerald-300" aria-hidden="true" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-[11px] text-blue-100">Get it for</span>
