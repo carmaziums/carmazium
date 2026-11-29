@@ -8,4 +8,4 @@ CREATE TABLE "terms_acceptances" (
  CONSTRAINT "terms_acceptances_userId_version_key" UNIQUE ("userId", "version")
 );
 ALTER TABLE "terms_acceptances" ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON "terms_acceptances" FROM anon, authenticated;
+REVOKE ALL ON "terms_acceptances" FROM PUBLIC, anon, authenticated;

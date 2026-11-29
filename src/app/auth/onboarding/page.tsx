@@ -29,7 +29,7 @@ export default function OnboardingPage() {
     const [pendingLoaded, setPendingLoaded] = useState(false)
     const [termsAccepted, setTermsAccepted] = useState(false)
     const [terms, setTerms] = useState<{version:string;sha256:string;accepted:boolean}|null>(null)
-    useEffect(()=>{let active=true;if(user) apiClient<{data:{version:string;sha256:string;accepted:boolean}}>("/legal/terms/status").then(r=>{if(active)setTerms(r.data)}).catch(()=>{});return()=>{active=false}},[user?.id])
+    useEffect(()=>{let active=true;setTerms(null);setTermsAccepted(false);if(user) apiClient<{data:{version:string;sha256:string;accepted:boolean}}>("/legal/terms/status").then(r=>{if(active)setTerms(r.data)}).catch(()=>{});return()=>{active=false}},[user?.id])
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState("")
 

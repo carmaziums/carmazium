@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { TermsService, TERMS_SHA256, TERMS_VERSION } from './terms.service';
 import { TermsController } from './terms.controller';
 
@@ -17,6 +18,15 @@ describe('Explicit Terms acceptance and notice isolation',()=>{
  it('records only the authenticated user and preserves first acceptance on retries',async()=>{
   const a=await service.accept('owner',{...body,userId:'victim'} as any);const b=await service.accept('owner',{...body,channel:'ANDROID'});
   expect(a).toEqual(b);expect(b.acceptance.userId).toBe('owner');expect(b.acceptance.channel).toBe('WEB');expect(acceptances.size).toBe(1);
+ });
+ it('returns the winning immutable receipt after a concurrent insert conflict',async()=>{
+  const first=await service.accept('owner',body);
+  prisma.termsAcceptance.upsert.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('conflict',{code:'P2002',clientVersion:'test'}));
+  expect(await service.accept('owner',{...body,channel:'ANDROID'})).toEqual(first);
+ });
+ it('does not conceal unrelated database failures',async()=>{
+  prisma.termsAcceptance.upsert.mockRejectedValueOnce(new Error('database unavailable'));
+  await expect(service.accept('owner',body)).rejects.toThrow('database unavailable');
  });
  it('a notice and repeat login never create acceptance or change first notice date',async()=>{
   const a=await service.status('owner');const b=await service.status('owner');

@@ -21,11 +21,11 @@ const {TermsService}=require('/app/dist/terms/terms.service.js');
  if(doc.version!=='2026-11-29'||doc.sha256!==${JSON.stringify(expectedHash)})throw new Error('DocumentMismatch');
  const disabled=['PARTNER_API_ENABLED','PARTNER_API_SIMPLEDMS_ENABLED','PARTNER_API_SIMPLEDMS_PRODUCTION_APPROVED'].every(k=>process.env[k]!=='true');
  if(!disabled)throw new Error('PartnerActivationRequiresSeparateReview');
+ const rights=await db.$queryRawUnsafe("SELECT c.relrowsecurity AS rls, has_table_privilege('anon','public.terms_acceptances','INSERT') AS anon_insert, has_table_privilege('authenticated','public.terms_acceptances','INSERT') AS authenticated_insert FROM pg_class c WHERE c.oid='public.terms_acceptances'::regclass");
+ if(!rights[0]?.rls||rights[0]?.anon_insert||rights[0]?.authenticated_insert)throw new Error('AcceptanceTableAccessMismatch');
  const before=await service.notificationPreview();
  let after=before;
  if(${publishNotices}){for(let i=0;i<100&&after.pending>0;i++){after=await service.notifyBatch();if(after.processed===0)break;}}
- const rights=await db.$queryRawUnsafe("SELECT c.relrowsecurity AS rls, has_table_privilege('anon','public.terms_acceptances','INSERT') AS anon_insert, has_table_privilege('authenticated','public.terms_acceptances','INSERT') AS authenticated_insert FROM pg_class c WHERE c.oid='public.terms_acceptances'::regclass");
- if(!rights[0]?.rls||rights[0]?.anon_insert||rights[0]?.authenticated_insert)throw new Error('AcceptanceTableAccessMismatch');
  console.log('TERMS_READINESS '+JSON.stringify({version:doc.version,sha256:doc.sha256,partnerFlagsDisabled:disabled,acceptanceRls:true,noticeChannel:'IN_APP',noticesBefore:before.notified,noticesAfter:after.notified,eligible:after.eligible,pending:after.pending}));
  if(${publishNotices}&&after.pending>0)process.exitCode=1;
 }finally{await db.$disconnect();}})().catch(()=>{console.log('TERMS_READINESS '+JSON.stringify({error:'ReadinessVerificationFailed'}));process.exitCode=1;});`;

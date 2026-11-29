@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TERMS_DOCUMENT } from './terms-document';
 
@@ -17,12 +18,20 @@ export class TermsService {
   const user = await this.prisma.user.findFirst({ where: { id: userId, deletedAt: null }, select: { id: true } });
   if (!user) throw new NotFoundException('Account not found');
  }
+ private async immutableUpsert<T>(write:()=>Promise<T>, read:()=>Promise<T|null>):Promise<T> {
+  try { return await write(); } catch(error) {
+   // Prisma may emulate an empty-update upsert: concurrent first writes can
+   // collide. Return the winning receipt without ever changing its timestamp.
+   if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;
+   const existing=await read(); if(!existing) throw error; return existing;
+  }
+ }
  async notify(userId: string) {
   // One durable account notification per version, even on concurrent requests.
-  return this.prisma.notification.upsert({ where: { id: this.noticeId(userId) }, update: {}, create: {
+  return this.immutableUpsert(()=>this.prisma.notification.upsert({ where: { id: this.noticeId(userId) }, update: {}, create: {
    id: this.noticeId(userId), userId, type: 'TERMS_UPDATE', title: 'Please review the updated CarMazium Terms',
    message: TERMS_NOTICE, data: { version: TERMS_VERSION, sha256: TERMS_SHA256, link: '/terms-review', screen: 'Terms', noticeDays: 30 },
-  }});
+  }}),()=>this.prisma.notification.findUnique({where:{id:this.noticeId(userId)}}));
  }
  async status(userId: string) {
   await this.activeUser(userId);
@@ -37,10 +46,10 @@ export class TermsService {
   if (body?.explicitAcceptance !== true || body.version !== TERMS_VERSION || body.sha256 !== TERMS_SHA256 ||
       !['WEB','ANDROID','IOS'].includes(body.channel as string)) throw new BadRequestException('Review the current Terms and explicitly accept them.');
   await this.activeUser(userId);
-  const acceptance = await this.prisma.termsAcceptance.upsert({
+  const acceptance = await this.immutableUpsert(()=>this.prisma.termsAcceptance.upsert({
    where: {userId_version:{userId,version:TERMS_VERSION}}, update: {},
    create: {userId,version:TERMS_VERSION,documentSha256:TERMS_SHA256,channel:body.channel as string},
-  });
+  }),()=>this.prisma.termsAcceptance.findUnique({where:{userId_version:{userId,version:TERMS_VERSION}}}));
   return {accepted:true,acceptance};
  }
  async notificationPreview() {
