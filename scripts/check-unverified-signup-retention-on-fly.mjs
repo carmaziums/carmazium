@@ -7,7 +7,7 @@ const {PrismaService}=require('/app/dist/prisma/prisma.service.js');
 const {ConfigService}=require('/app/node_modules/@nestjs/config');
 const {UnverifiedAccountCleanupService}=require('/app/dist/tasks/unverified-account-cleanup.service.js');
 (async()=>{const db=new PrismaService();try{
-const rows=await db.$queryRawUnsafe('SELECT retention_days, activated_at, enabled, activated_at + retention_days * interval \\'1 day\\' AS grace_until FROM carmazium_maintenance.signup_retention_policy');
+const rows=await db.$queryRawUnsafe('SELECT retention_days, activated_at, enabled FROM carmazium_maintenance.signup_retention_policy');
 const policy=rows[0],cron=Reflect.getMetadata('SCHEDULE_CRON_OPTIONS',UnverifiedAccountCleanupService.prototype.handleCleanup);
 const worker=new UnverifiedAccountCleanupService(db,new ConfigService());
 if(!worker.supabaseAdmin || policy?.retention_days!==30 || !policy.enabled || cron?.cronTime!=='30 3 * * *' || cron.timeZone!=='UTC')throw new Error('PolicyOrScheduleMismatch');

@@ -22,9 +22,10 @@ integration('Unused signup retention with disposable PostgreSQL', () => {
         const connection = new URL(process.env.DATABASE_URL!);
         connection.searchParams.delete('schema');
         execFileSync('psql', [connection.toString(), '-v', 'ON_ERROR_STOP=1', '-f', resolve('prisma/manual-migrations/20261129_unverified_signup_retention.sql')], { stdio: 'pipe' });
+        execFileSync('psql', [connection.toString(), '-v', 'ON_ERROR_STOP=1', '-f', resolve('prisma/manual-migrations/20261129_unverified_signup_age_from_creation.sql')], { stdio: 'pipe' });
     });
     beforeEach(async () => {
-        await db.$executeRaw`UPDATE carmazium_maintenance.signup_retention_policy SET activated_at=now()-interval '31 days', enabled=true`;
+        await db.$executeRaw`UPDATE carmazium_maintenance.signup_retention_policy SET activated_at=now(), enabled=true`;
     });
     afterEach(async () => {
         for (const id of ids) {
@@ -44,11 +45,11 @@ integration('Unused signup retention with disposable PostgreSQL', () => {
     }
     async function eligible(id: string) { return (await db.$queryRaw<Array<{ok:boolean}>>`SELECT carmazium_maintenance.can_purge_signup(${id}::uuid) AS ok`)[0].ok; }
     async function claim(id: string) { return (await db.$queryRaw<Array<{ok:boolean}>>`SELECT carmazium_maintenance.claim_signup(${id}::uuid,${randomUUID()}::uuid) AS ok`)[0].ok; }
-    it('gives every existing signup 30 days from activation and protects new signups', async () => {
+    it('expires old signups from creation regardless of policy activation and protects recent signups', async () => {
         const id=await signup();
         await db.$executeRaw`UPDATE carmazium_maintenance.signup_retention_policy SET activated_at=now()`;
-        expect(await eligible(id)).toBe(false);
-        await db.$executeRaw`UPDATE carmazium_maintenance.signup_retention_policy SET activated_at=now()-interval '31 days'`;
+        expect(await eligible(id)).toBe(true);
+        await db.$executeRaw`UPDATE carmazium_maintenance.signup_retention_policy SET activated_at=now()+interval '1 day'`;
         expect(await eligible(id)).toBe(true);
         const recent=await signup("created_at=now()-interval '29 days'");
         expect(await eligible(recent)).toBe(false);
