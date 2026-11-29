@@ -20,6 +20,14 @@ const TOPICS = [
         ['sell-high-mileage-car-uk-pricing-buyer-trust-guide-2026', 'Selling a high-mileage car'],
         ['selling-an-electric-car-in-the-uk-battery-health-range-value-guide-2026', 'Selling an electric car'],
     ] },
+    { title: 'Buying your next used car', links: [
+        ['first-used-car-uk-new-driver-checklist-2026', 'First-car buying checklist'],
+        ['used-car-buying-budget-hidden-costs-uk-2026', 'Budget for the full cost of ownership'],
+        ['buy-used-car-private-seller-vs-dealer-rights-uk-2026', 'Buying privately or from a dealer'],
+        ['buying-used-automatic-car-uk-gearbox-checklist-2026', 'What to check on an automatic'],
+        ['buying-used-hybrid-car-uk-17-checks-2026', 'Checks before buying a hybrid'],
+        ['buying-used-car-online-uk-delivery-deposits-14-day-rights-2026', 'Online purchases, deposits and delivery'],
+    ] },
     { title: 'Selling options and vehicle services', links: [
         ['motorway-alternatives-uk-2026-best-places-to-sell-your-car', 'Compare Motorway alternatives'],
         ['private-car-viewings-test-drives-safe-uk-guide-2026', 'Private viewings and test drives'],
@@ -37,7 +45,7 @@ export function BlogTopicGuides({ dealersOnly = false }: { dealersOnly?: boolean
             {dealersOnly ? 'Practical guides for motor traders' : 'Find a guide by topic'}
         </h2>
         <p className="mt-3 text-base leading-7 text-[var(--text-secondary)]">Advice for your next sale, stock purchase or vehicle service.</p>
-        <div className={`mt-5 grid gap-5 ${dealersOnly ? '' : 'md:grid-cols-3'}`}>
+        <div className={`mt-5 grid gap-5 ${dealersOnly ? '' : 'md:grid-cols-2'}`}>
             {topics.map(topic => <div key={topic.title} className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5">
                 {!dealersOnly && <h3 className="text-lg font-bold">{topic.title}</h3>}
                 <ul className={`mt-3 space-y-3 ${dealersOnly ? 'md:columns-2' : ''}`}>

@@ -10,7 +10,6 @@ import { serverBackendFetch } from "@/lib/serverBackendFetch"
 import { GooglePreferredSourceButton } from "@/components/blog/GooglePreferredSourceButton"
 import { SellerGuideLinks } from "@/components/blog/SellerGuideLinks"
 import { BlogTopicGuides } from "@/components/blog/BlogTopicGuides"
-import { GoogleAdBanner } from "@/components/analytics/GoogleAdSense"
 
 // Canonical SEO origin. The apex domain permanently redirects to www.
 const SITE_URL = "https://www.carmazium.com"
@@ -52,7 +51,7 @@ export async function generateMetadata({
         title: page === 1
             ? "Automotive Insights, Selling Guides & Market Updates"
             : `Automotive Insights — Page ${page}`,
-        description: "Independent-style car selling guides, UK market comparisons, auction advice and automotive insights from CarMazium.",
+        description: "Car selling guides, UK market comparisons, auction advice and automotive insights published by the CarMazium marketplace.",
         alternates: {
             canonical,
             types: { "application/rss+xml": `${SITE_URL}/blog/rss.xml` },
@@ -159,6 +158,11 @@ export default async function BlogIndexPage({ searchParams }: { searchParams: Pr
 
                 {page === 1 && <SellerGuideLinks />}
 
+                <p className="my-6 max-w-3xl text-base leading-7 text-[var(--text-secondary)]">
+                    These guides are published by CarMazium, a commercial vehicle marketplace.
+                    Read <Link href="/editorial-policy" className="text-primary underline underline-offset-4">how to use our sources, understand our commercial interests and report a correction</Link>.
+                </p>
+
                 {page === 1 && (
                     <div className="mb-10 md:mb-12">
                         <GooglePreferredSourceButton />
@@ -227,8 +231,6 @@ export default async function BlogIndexPage({ searchParams }: { searchParams: Pr
                                 </Link>
                             </section>
                         )}
-
-                        <GoogleAdBanner />
 
                         <section id="latest-guides" className="scroll-mt-28" aria-labelledby="latest-guides-heading">
                             <div className="mb-6 flex items-end justify-between gap-4">

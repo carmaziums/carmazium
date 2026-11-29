@@ -996,7 +996,7 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
 
                         </div>
 
-                        {listing.type === 'CLASSIFIED' && <GoogleAdBanner />}
+                        {listing.type === 'CLASSIFIED' && listing.status === 'ACTIVE' && listing.description?.trim() && <GoogleAdBanner />}
 
                         {/* Vehicle Description */}
                         {listing.description && (
