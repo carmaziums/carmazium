@@ -42,7 +42,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24.22.3'
       - run: node --test scripts/test-mazium-evaluation-required.test.mjs
       - id: classify
         env:
@@ -64,7 +64,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24.22.3'
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
@@ -121,7 +121,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24.22.3'
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
@@ -129,6 +129,60 @@ jobs:
         run: npx prisma db push --skip-generate
       - name: Test owner, outsider, photo and dealer role with real transactions
         run: npm test -- --runInBand src/damage/damage.integration.spec.ts src/services/services.audit.integration.spec.ts src/analytics/valuation-reliability.integration.spec.ts src/warranties/warranties.integration.spec.ts src/listings/caravan.integration.spec.ts src/listings/guest-enquiry.integration.spec.ts src/users/website-introduction.integration.spec.ts src/terms/terms.integration.spec.ts src/dealers/dealers.crm.integration.spec.ts src/chat/support-human-handoff.integration.spec.ts src/ai/mazium-support-dispatcher.integration.spec.ts src/tasks/unverified-signup-retention.integration.spec.ts
+
+  runtime-security:
+    name: Verify actual runtime image security and compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: synthetic_only_password
+          POSTGRES_DB: runtime_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ci -d runtime_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build exact production Dockerfile on the standard runner
+        run: docker build -t carmazium-runtime-security -f backend/Dockerfile backend
+      - name: Verify legacy passwords, Prisma client and PostgreSQL tools
+        run: |
+          docker run --rm --network none carmazium-runtime-security sh -ec 'test ! -e /usr/local/lib/node_modules/npm && test ! -e /usr/local/bin/npm && test ! -e /usr/local/bin/npx'
+          docker run --rm --network none carmazium-runtime-security node scripts/security-runtime-compatibility.cjs
+          docker run --rm --network none carmazium-runtime-security pg_dump --version | grep 'PostgreSQL) 17.'
+          docker run --rm --network none carmazium-runtime-security node node_modules/prisma/build/index.js --version
+      - name: Test retained maintenance CLI only against disposable PostgreSQL
+        run: |
+          printf 'CREATE TABLE security_compatibility_probe (id integer PRIMARY KEY);' | docker run --rm -i --network host -e DATABASE_URL=postgresql://ci:synthetic_only_password@127.0.0.1:5432/runtime_ci -e DIRECT_URL=postgresql://ci:synthetic_only_password@127.0.0.1:5432/runtime_ci carmazium-runtime-security node node_modules/prisma/build/index.js db execute --schema prisma/schema.prisma --stdin
+      - name: Scan actual installed image filesystem
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: carmazium-runtime-security
+          format: json
+          output: runtime-security.json
+          scanners: vuln
+          severity: CRITICAL,HIGH,MEDIUM
+          exit-code: '0'
+      - name: Require no critical or high image findings
+        run: |
+          node - <<'NODE'
+          const report=require('./runtime-security.json');
+          const rows=(report.Results||[]).flatMap(r=>(r.Vulnerabilities||[]).map(v=>({target:r.Target,package:v.PkgName,path:v.PkgPath,severity:v.Severity,installed:v.InstalledVersion,fixed:v.FixedVersion,id:v.VulnerabilityID})));
+          const counts={};for(const r of rows)counts[r.severity]=(counts[r.severity]||0)+1;
+          console.log('RUNTIME_IMAGE_SECURITY '+JSON.stringify(counts));
+          for(const r of rows)console.log(JSON.stringify(r));
+          if(rows.some(r=>['CRITICAL','HIGH'].includes(r.severity)))process.exitCode=1;
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-runtime-security
+          path: runtime-security.json
+          retention-days: 3
 
   intelligence-evaluation:
     name: Evaluate MaziuM on 142 conversations and 11 account fixtures
@@ -140,7 +194,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24.22.3'
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --prefix backend
@@ -161,10 +215,10 @@ jobs:
     if: >-
       always() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       needs.test-build.result == 'success' && needs.integration-security.result == 'success' &&
-      needs.model-relevance.result == 'success' &&
+      needs.model-relevance.result == 'success' && needs.runtime-security.result == 'success' &&
       (needs.intelligence-evaluation.result == 'success' ||
        (needs.model-relevance.outputs.required == 'false' && needs.intelligence-evaluation.result == 'skipped'))
-    needs: [test-build, integration-security, model-relevance, intelligence-evaluation]
+    needs: [test-build, integration-security, model-relevance, intelligence-evaluation, runtime-security]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -178,7 +232,7 @@ jobs:
         uses: superfly/flyctl-actions/setup-flyctl@master
 
       - name: Deploy existing Fly app
-        run: flyctl deploy --remote-only --config fly.toml
+        run: flyctl deploy --local-only --config fly.toml
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 

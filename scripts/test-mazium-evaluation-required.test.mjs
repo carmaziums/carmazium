@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {needsModelEvaluation} from './mazium-evaluation-required.mjs';
+import {needsModelEvaluation, reviewedSecurityFiles} from './mazium-evaluation-required.mjs';
+import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+
+test('reviewed security exemption is bound to exact old and new file contents', () => {
+ const base='c8ba8e5813c15581271ab38c720202194d8dd25d';
+ const content=(side,file)=>{try{return side==='after'?readFileSync(file,'utf8'):execFileSync('git',['show',base+':'+file],{encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{return null;}};
+ const files=reviewedSecurityFiles(content);
+ assert.equal(files.size,4);
+ assert.equal(needsModelEvaluation([...files],()=>[],files),false);
+ const altered=reviewedSecurityFiles((side,file)=>content(side,file)+(side==='after'&&file==='backend/Dockerfile'?'# unreviewed change':''));
+ assert.equal(altered.has('backend/Dockerfile'),false);
+ assert.equal(needsModelEvaluation(['backend/Dockerfile'],()=>[],altered),true);
+ assert.equal(needsModelEvaluation(['backend/src/ai/ai.service.ts'],()=>[],files),true);
+});
 test('disclosure modules require offline gates, not paid model calls',()=>assert.equal(needsModelEvaluation(['backend/src/listings/partner-disclosure.ts','src/lib/partnerDisclosure.ts'],()=>[]),false));
 test('unknown backend/model/dependency changes retain paid gate',()=>{
  for(const file of ['backend/src/ai/prompt.ts','backend/package-lock.json','backend/src/chat/chat.service.ts','scripts/run-mazium-model-eval-on-fly.mjs']) assert.equal(needsModelEvaluation([file],()=>[]),true);
