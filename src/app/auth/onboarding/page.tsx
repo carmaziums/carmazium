@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
 import { useAuth } from "@/context/AuthContext"
 import { updateProfile } from "@/lib/listingApi"
+import Link from "next/link"
+import { supabase } from "@/lib/supabase"
+import { friendlyAuthError } from "@/lib/authErrors"
 import { safeSellReturnPath } from "@/lib/sellPricingIntent"
 
 const ONBOARDING_DRAFT_KEY = "carmazium_onboarding_draft"
@@ -26,6 +29,7 @@ export default function OnboardingPage() {
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState("")
 
+    const [checkingVerification, setCheckingVerification] = useState(false)
     const [resending, setResending] = useState(false)
     const [resendSuccess, setResendSuccess] = useState(false)
     const [resendCooldown, setResendCooldown] = useState(0)
@@ -119,6 +123,31 @@ export default function OnboardingPage() {
                 return previous - 1
             })
         }, 1000)
+    }
+
+    const handleCheckVerification = async () => {
+        if (!user) {
+            router.push("/auth/login")
+            return
+        }
+        setCheckingVerification(true)
+        setError("")
+        try {
+            const { data, error: checkError } = await supabase.auth.getUser()
+            if (checkError) throw checkError
+            if (!data.user?.email_confirmed_at) {
+                setError("Your email is not verified yet. Use the newest email link, or resend it below.")
+                return
+            }
+            // Refresh the auth context through the SDK's TOKEN_REFRESHED event.
+            const { error: refreshError } = await supabase.auth.refreshSession()
+            if (refreshError) throw refreshError
+            await refreshProfile()
+        } catch (err) {
+            setError(friendlyAuthError(err, "We couldn't check your verification. Please sign in again."))
+        } finally {
+            setCheckingVerification(false)
+        }
     }
 
     const handleResendEmail = async () => {
@@ -260,6 +289,17 @@ export default function OnboardingPage() {
                                             <><RefreshCw className="h-4 w-4" /> Resend Verification Email</>
                                         )}
                                     </Button>
+                                    <Button type="button" variant="outline" className="mt-3 ml-2 border-white/15 text-white"
+                                        onClick={handleCheckVerification} disabled={checkingVerification}>
+                                        {checkingVerification ? "Checking…" : "I've verified — continue"}
+                                    </Button>
+                                    <p className="mt-3 text-sm leading-relaxed text-gray-300">
+                                        Check spam and make sure your mailbox has free storage. Use the newest verification link.
+                                        If you used Apple Hide My Email, check the inbox Apple forwards to.
+                                    </p>
+                                    <Link href="/auth/verify-email" className="mt-2 inline-block text-sm text-sky-300 underline">
+                                        Help with verification or an incorrect email address
+                                    </Link>
                                 </div>
                             </div>
                         </div>

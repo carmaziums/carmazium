@@ -226,16 +226,18 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
     },
     {
         id: 'account-security-privacy',
-        triggers: /\b(?:privacy|gdpr|delete my account|close account|data|notification|settings|password|reset|2fa|security|payouts?|payout bank|bank payout|payout details|stripe connect|bank details)\b/i,
+        triggers: /\b(?:apple|hide my email|verification email|verify my email|privacy|gdpr|delete my account|close account|data|notification|settings|password|reset|2fa|security|payouts?|payout bank|bank payout|payout details|stripe connect|bank details)\b/i,
         facts: [
             'To reset a forgotten password, use /auth/forgot-password, follow the email link, and request a new link if it expires. Never share passwords or reset tokens in chat.',
+            'Apple Hide My Email is supported. Customers who registered with Apple or Google should use the same sign-in button; email confirmation and dealer identity/KYC approval are separate. Do not ask them to disclose a personal email to bypass Apple privacy.',
+            'For missing or expired email verification links, use /auth/verify-email, check spam and available mailbox storage, and use the newest link. That page requests a link; it does not change the account email or guarantee delivery. If the registered email is wrong or inaccessible, contact human support for account recovery.',
             'Personal account settings are at /profile. Sections include personal details, notifications, payouts, appearance, security and account controls.',
             'For reward/service payouts, the owner may need to complete the authorised bank or Stripe Connect setup in the Payouts section; never request bank information inside the AI chat.',
             'For support, MaziuM can help with generic instructions but cannot personally access/change bank details, account identity, passwords or credentials.',
             'AI interaction and data-sharing details are in /privacy-policy; customers can stop AI sharing through the AI control where present.',
             'For legal data deletion requests, follow the profile/account controls or human support, subject to lawful retention obligations.'
         ].join(' '),
-        sources: ['src/app/auth/login/page.tsx','src/app/auth/forgot-password/page.tsx','src/app/profile/page.tsx','src/app/privacy-policy/page.tsx','docs/privacy/ACCOUNT_DELETION_RETENTION.md']
+        sources: ['src/app/auth/login/page.tsx','src/app/auth/verify-email/page.tsx','src/app/auth/forgot-password/page.tsx','src/app/profile/page.tsx','src/app/privacy-policy/page.tsx','docs/privacy/ACCOUNT_DELETION_RETENTION.md']
     },
     {
         id: 'cancellations-disputes',

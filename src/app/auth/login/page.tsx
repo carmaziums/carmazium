@@ -97,7 +97,9 @@ function LoginContent() {
             const { data, error: authError } = await supabase.auth.signInWithPassword(formData)
             if (authError) {
                 if (authError.message.includes("Email not confirmed") || authError.message.includes("email_not_confirmed")) {
-                    throw new Error("Please verify your email address before logging in. Check your inbox for the verification link.")
+                    sessionStorage.setItem("pending_verification_email", formData.email.trim())
+                    router.push("/auth/verify-email")
+                    return
                 }
                 throw authError
             }

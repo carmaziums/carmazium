@@ -360,7 +360,7 @@ jobs:
       - name: Verify bounded, jittered backend read reconnection without duplicate writes
         run: node --test scripts/test-backend-connection-recovery.test.mjs
       - name: Verify login session rebridge, token freshness and identity safeguards
-        run: node --test scripts/test-login-session-rebridge.test.mjs scripts/test-login-profile-recovery.test.mjs scripts/test-desktop-dealer-auth-loading.test.mjs
+        run: node --test scripts/test-login-session-rebridge.test.mjs scripts/test-login-profile-recovery.test.mjs scripts/test-desktop-dealer-auth-loading.test.mjs scripts/test-auth-email-recovery.test.mjs
       - name: Audit public Apple and Android app install link safety
         run: node --test scripts/test-website-mobile-app-downloads.test.mjs
       - name: Keep both declared app-link hosts directly verifiable without losing canonical redirects
