@@ -21,10 +21,10 @@ jobs:
           node-version: '20'
       - run: node --test scripts/test-verification-resend-batch.cjs
       - uses: superfly/flyctl-actions/setup-flyctl@master
-      - name: Check remaining verification recipients
+      - name: Send remaining owner-authorized verification links
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-          APPLY_VERIFICATION_BATCH: 'false'
+          APPLY_VERIFICATION_BATCH: 'true'
         run: node scripts/run-verification-resend-batch.mjs
       - uses: actions/upload-artifact@v4
         if: always()
