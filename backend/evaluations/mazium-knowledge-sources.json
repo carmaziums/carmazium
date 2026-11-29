@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-11-26",
+  "reviewedAt": "2026-11-29",
   "sources": {
     "backend/prisma/schema.prisma": "f7a24e6bc2f784d7feb12e4876079e729ebff172d79e03bbaa4ae6f6d6141d3b",
     "backend/src/admin/admin-user-filters.ts": "0f7afcf5f18e79666b69f346dda04add2024e42fbf71cca4aefb4bd5221118c4",
@@ -44,7 +44,8 @@
     "src/app/auctions/page.tsx": "bfec4140bde40ef0aa536442d94f91b631ec7472ddd5b290e57eec4b10f77b2d",
     "src/app/auctions/won/[id]/page.tsx": "e424fb28e7788ed18dd73cd2694d8e2839a8b548257270771735d74fc0ca94a8",
     "src/app/auth/forgot-password/page.tsx": "e31d2c8ec55d997152239fb073a48aa4ebeefda8c46229e3b5b3a3dc93d69a9f",
-    "src/app/auth/login/page.tsx": "cbb780d0482668d587085e85526fc818e09daa8ff382107836fd8957ccf2b3b6",
+    "src/app/auth/login/page.tsx": "f73c0713834651ab1891a19f7dd94abe5e150e38474349a7ae6e20b88f79542a",
+    "src/app/auth/verify-email/page.tsx": "efd595166e4e5baa4e154c3ac6cd485611aa276e889bafcc0d3d64d900c9f10b",
     "src/app/become-a-partner/page.tsx": "9e770418ecaffbf64747922222185a71182dbd97f17893b83e8662665b8bd860",
     "src/app/checkout/page.tsx": "c01b2ddd36abaf9cf200c3d26e9e4fa286565e1455219fca3855cdfa70cc49e7",
     "src/app/dashboard/admin/auctions/page.tsx": "11666178597849c4279e0e7e69e0f81ba689b88c3ee1a0e64ba621f1858ec38b",

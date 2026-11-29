@@ -9,6 +9,8 @@ import { Loader2 } from "lucide-react"
 import { trackMetaEvent } from "@/components/analytics/MetaPixel"
 import { trackGa4Event } from "@/components/analytics/GoogleAnalytics"
 import { pushToDataLayer } from "@/lib/gtm"
+import { friendlyAuthError } from "@/lib/authErrors"
+import { getAuthCallbackError } from "@/lib/authCallbackError"
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://carmazium-hjoh9w.fly.dev";
 
@@ -35,17 +37,23 @@ function AuthCallbackContent() {
 
   useEffect(() => {
     let cancelled = false
+    let failed = false
+    const fail = (error: unknown) => {
+      if (cancelled) return
+      failed = true
+      setErrorMessage(friendlyAuthError(error, "We couldn't complete sign-in. Please try again using your original sign-in method."))
+      setStatus("error")
+    }
 
     const run = async () => {
       const redirectTo = searchParams?.get("redirect_to") || "/auth/onboarding"
       const roleFromUrl = searchParams?.get("role") || undefined
       const code = searchParams?.get("code")
-      const error = searchParams?.get("error")
-      const errorDescription = searchParams?.get("error_description")
-
-      if (error) {
-        setErrorMessage(errorDescription || error)
-        setStatus("error")
+      // Supabase returns verification failures in the fragment as well as
+      // the query. Handle both before looking for a session or redirecting.
+      const callbackError = getAuthCallbackError(window.location.search, window.location.hash)
+      if (callbackError) {
+        fail(callbackError)
         return
       }
 
@@ -93,8 +101,7 @@ function AuthCallbackContent() {
               }
               return
             }
-            setErrorMessage(exchangeError.message)
-            setStatus("error")
+            fail(exchangeError)
             return
           }
 
@@ -121,8 +128,7 @@ function AuthCallbackContent() {
             }
           }
           // Other errors
-          setErrorMessage(exchangeErr?.message || "Failed to complete sign in")
-          setStatus("error")
+          fail(exchangeErr)
         }
         return
       }
@@ -141,8 +147,7 @@ function AuthCallbackContent() {
           })
           if (cancelled) return
           if (setError) {
-            setErrorMessage(setError.message)
-            setStatus("error")
+            fail(setError)
             return
           }
           if (data.user && data.session) {
@@ -163,8 +168,7 @@ function AuthCallbackContent() {
             if (!cancelled) router.replace(redirectTo)
             return
           }
-          setErrorMessage(err?.message || "Failed to complete sign in")
-          setStatus("error")
+          fail(err)
           return
         }
       }
@@ -191,7 +195,7 @@ function AuthCallbackContent() {
 
     // Safety fallback: if run() hangs for more than 15 seconds, force redirect
     const fallbackTimer = setTimeout(() => {
-        if (!cancelled && typeof window !== 'undefined') {
+        if (!cancelled && !failed && typeof window !== 'undefined') {
             console.warn('Auth callback took too long. Forcing redirect to login.');
             window.location.href = '/auth/login';
         }
@@ -302,7 +306,13 @@ function AuthCallbackContent() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-6">
         <p className="text-red-400 text-center">{errorMessage}</p>
-        <a href="/auth/login" className={buttonVariants()}>
+        <a href="/auth/verify-email" className={buttonVariants()}>
+          Request a new verification email
+        </a>
+        <p className="max-w-md text-center text-sm text-[var(--text-muted)]">
+          Used Apple or Google? Return to sign in and choose the same button. Apple Hide My Email is supported.
+        </p>
+        <a href="/auth/login" className={buttonVariants({ variant: "outline" })}>
           Back to login
         </a>
       </div>
