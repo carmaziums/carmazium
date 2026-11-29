@@ -14,7 +14,7 @@ export interface UnverifiedCleanupResult {
 }
 
 /** Removes unused, never-confirmed email signups after 30 days.
- * Private database policy gives existing accounts 30 days from activation.
+ * Private database policy measures the 30 days from signup creation.
  * All profiles, activity, social logins, invitations and files are protected.
  * Auth Admin deletes the identity; a database guard rechecks eligibility at
  * deletion time. Missing migration/credentials fail closed.
