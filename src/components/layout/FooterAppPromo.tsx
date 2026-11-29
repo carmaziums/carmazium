@@ -34,16 +34,13 @@ function WindowsMark() {
 }
 
 /**
- * A responsive, interactive version of the approved CarMazium app-install
- * campaign artwork. Store links remain routed through /download-app, which
- * only exposes validated customer installation destinations. Microsoft Store
- * now links to its status section just like Apple/Android, but is not a direct
- * store download until a verified Microsoft listing exists.
+ * A responsive version of the approved CarMazium app-install campaign artwork.
  */
 export function FooterAppPromo() {
   const links = getPublicMobileAppLinks()
   const iosReady = Boolean(links.ios.href || links.iosTestFlight.href)
-  const androidReady = Boolean(links.android.href || links.androidApk.href)
+  const androidHref = links.android.href
+  const androidReady = Boolean(androidHref || links.androidApk.href)
   const windowsReady = Boolean(links.microsoftStore.href)
   return (
     <section
@@ -77,9 +74,13 @@ export function FooterAppPromo() {
               <span className="min-w-0 flex-1"><span className="block text-[10px] font-medium text-slate-200">{iosReady ? "Get it for" : "Coming soon for"}</span><span className="block text-sm font-black sm:text-base">iPhone</span></span>
               <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1" />
             </Link>
-            <Link href="/download-app#android-app-title" className={installLinkClass} aria-label="See official CarMazium Android installation options">
+            <Link href={androidHref ?? "/download-app#android-app-title"} className={installLinkClass}
+              aria-label={androidHref ? "Install CarMazium from Google Play" : "See official CarMazium Android installation options"}>
               <PlayMark />
-              <span className="min-w-0 flex-1"><span className="block text-[10px] font-medium text-slate-200">{androidReady ? "Get it for" : "Coming soon for"}</span><span className="block text-sm font-black sm:text-base">Android</span></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[10px] font-medium text-slate-200">{androidHref ? "Get it on" : androidReady ? "Get it for" : "Coming soon for"}</span>
+                <span className="block text-sm font-black sm:text-base">{androidHref ? "Google Play" : "Android"}</span>
+              </span>
               <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1" />
             </Link>
             <Link href="/download-app#windows" className={installLinkClass} aria-label="See official CarMazium Microsoft Store installation options">

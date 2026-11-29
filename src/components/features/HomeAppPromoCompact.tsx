@@ -1,16 +1,14 @@
 import Link from "next/link"
 import { ArrowRight, CarFront, CheckCircle2, Smartphone } from "lucide-react"
 import { FaApple, FaGooglePlay } from "react-icons/fa"
+import { getPublicMobileAppLinks } from "@/lib/mobileAppDownloads"
 
 /**
  * Compact homepage reminder using the same blue/purple/cyan campaign styling
  * as FooterAppPromo. This intentionally is not another giant hero section.
- *
- * iPhone and Android lead to the verified-installation status page.
- * Microsoft Store is an active link to the verified-installation status page.
- * Only /download-app offers a direct store install after a valid release URL is configured.
  */
 export function HomeAppPromoCompact() {
+  const androidHref = getPublicMobileAppLinks().android.href
   const installClass =
     "group flex min-h-[68px] items-center gap-3 rounded-2xl border border-cyan-200/35 bg-[#071436]/90 px-4 py-3 text-left text-white shadow-[0_8px_24px_rgba(4,16,60,0.3)] transition-transform duration-200 hover:-translate-y-0.5 hover:border-cyan-200 hover:bg-[#12255a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#191357] motion-reduce:transform-none"
 
@@ -56,11 +54,12 @@ export function HomeAppPromoCompact() {
                 </span>
                 <ArrowRight className="h-4 w-4 shrink-0 text-cyan-200 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
               </Link>
-              <Link href="/download-app#android" className={installClass} aria-label="Check official CarMazium Android installation options">
+              <Link href={androidHref ?? "/download-app#android"} className={installClass}
+                aria-label={androidHref ? "Install CarMazium from Google Play" : "Check official CarMazium Android installation options"}>
                 <FaGooglePlay className="h-7 w-7 shrink-0 text-emerald-300" aria-hidden="true" />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[11px] text-blue-100">Get it for</span>
-                  <span className="block text-sm font-black">Android</span>
+                  <span className="block text-[11px] text-blue-100">{androidHref ? "Get it on" : "Get it for"}</span>
+                  <span className="block text-sm font-black">{androidHref ? "Google Play" : "Android"}</span>
                 </span>
                 <ArrowRight className="h-4 w-4 shrink-0 text-cyan-200 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
               </Link>
