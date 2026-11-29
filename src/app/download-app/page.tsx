@@ -52,8 +52,7 @@ const FEATURES = {
 export default function DownloadAppPage() {
   const links = getMobileAppLinks()
   const iosHref = links.ios.href ?? links.iosTestFlight.href
-  const androidHref = links.android.href
-  const androidAvailable = Boolean(androidHref || links.androidApk.href)
+  const androidAvailable = Boolean(links.android.href || links.androidApk.href)
   const windowsHref = links.microsoftStore.href
   const anyAvailable = Boolean(iosHref || androidAvailable || windowsHref)
 
@@ -73,12 +72,10 @@ export default function DownloadAppPage() {
                 </span>
                 <ArrowRight className="ml-auto h-4 w-4 shrink-0" aria-hidden="true" />
               </a>
-              <a href={androidHref ?? "#android"} className={appPromoButtonClass}
-                aria-label={androidHref ? "Install CarMazium from Google Play" : "See CarMazium Android installation options"}>
+              <a href="#android" className={appPromoButtonClass} aria-label="See CarMazium Android download options">
                 <FaAndroid className="h-7 w-7 shrink-0 text-emerald-300" aria-hidden="true" />
                 <span className="min-w-0 text-xs leading-4">
-                  {androidHref ? "Get it on" : androidAvailable ? "Choose download for" : "Explore"}{" "}
-                  <strong className="block text-base">{androidHref ? "Google Play" : "Android"}</strong>
+                  {androidAvailable ? "Choose download for" : "Explore"} <strong className="block text-base">Android</strong>
                 </span>
                 <ArrowRight className="ml-auto h-4 w-4 shrink-0" aria-hidden="true" />
               </a>
@@ -151,9 +148,7 @@ export default function DownloadAppPage() {
                 </div>
                 <h3 id="android-app-title" className="text-2xl font-black">CarMazium for Android</h3>
                 <p className="mt-3 text-sm leading-6 text-blue-100">
-                  {androidHref
-                    ? "Get the official Android app on Google Play and receive updates from the store."
-                    : "Check the available installation options for your Android device."}
+                  Choose how to install CarMazium on your Android device.
                 </p>
                 <FeatureList items={[...FEATURES.android]} />
                 <div className="mt-auto space-y-5 pt-6">

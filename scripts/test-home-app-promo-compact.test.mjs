@@ -27,11 +27,11 @@ test("compact banner shares approved campaign palette while remaining compact an
   assert.ok(compact.includes('id="carmazium-app-home-title"'))
 })
 
-test("Android CTAs prefer the validated Play listing and fall back to download options", () => {
+test("Android CTAs open the website download options", () => {
   assert.ok(compact.includes('href="/download-app#iphone"'))
-  assert.ok(compact.includes('href={androidHref ?? "/download-app#android"}'))
-  assert.ok(large.includes('href={androidHref ?? "/download-app#android-app-title"}'))
-  assert.ok(installation.includes('href={androidHref ?? "#android"}'))
+  assert.ok(compact.includes('href="/download-app#android"'))
+  assert.ok(large.includes('href="/download-app#android-app-title"'))
+  assert.ok(installation.includes('href="#android"'))
   assert.ok(compact.includes("Microsoft Store"))
   assert.ok(compact.includes('href="/download-app#windows"'))
   assert.ok(compact.includes("Check official CarMazium Microsoft Store installation options"))
