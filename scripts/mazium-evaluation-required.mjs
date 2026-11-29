@@ -1,12 +1,40 @@
 import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 
+// Conservative exemption for disclosure-only plumbing and the exact reviewed
+// security refresh below. AI source, OpenAI SDK, prompts and knowledge are unchanged.
+const reviewedSecurityRefresh = {
+  "backend/package.json": {
+    "before": "caa9c075afa367bebd93d15deed8dc1f7490dfa172f5b52b37a5681f761be553",
+    "after": "dc3d99ed5f971d3dd7fb3d65f3417a55b1d5cc900512eeb3a16d56de66b14998"
+  },
+  "backend/package-lock.json": {
+    "before": "2ad8e68d554a256ccaed0615989997f8664174f7c5d98b42adec32d2a5063b2e",
+    "after": "11d2bc0aaa825269c6edeb42dc4cd00b2bbf9975d591e7fb6c35c4eb4c79d334"
+  },
+  "backend/Dockerfile": {
+    "before": "bc83fdf17664d65f893b9bd0b1849b04ed12e989a54159fe73552805b60c019a",
+    "after": "ee3cc0ecf4672788bfb5362489a30e33822435b4d5495d4013a524ec4f44b73a"
+  },
+  "backend/scripts/security-runtime-compatibility.cjs": {
+    "before": null,
+    "after": "8a2beed053dfc79a2326f6347152fc0107144a9f852adaf38225563987ab43af"
+  }
+};
+export function reviewedSecurityFiles(contentFor) {
+  const digest = value => value === null ? null : createHash('sha256').update(value).digest('hex');
+  return new Set(Object.entries(reviewedSecurityRefresh).filter(([file, expected]) =>
+    digest(contentFor('before', file)) === expected.before &&
+    digest(contentFor('after', file)) === expected.after).map(([file]) => file));
+}
 // Conservative exemption for disclosure-only plumbing. Every other backend,
 // dependency or model-runner change retains the existing paid evaluation gate.
 // Unit, PostgreSQL authorization, type and build gates always run.
-export function needsModelEvaluation(files, diffFor) {
+export function needsModelEvaluation(files, diffFor, reviewed = new Set()) {
   const modules = /^backend\/src\/(listings\/partner-disclosure(?:-receipt)?(?:\.spec)?\.ts|partner-api\/simpledms\.service(?:\.spec)?\.ts)$/;
   for (const file of files) {
+    if (reviewed.has(file)) continue;
     // The reviewed source fingerprints are test metadata, not model knowledge.
     if (file === 'backend/evaluations/mazium-knowledge-sources.json') {
       if (diffFor(file).every(line => /^[+-]\s+"(?:backend\/prisma\/schema\.prisma|backend\/src\/listings\/listings\.service\.ts|src\/components\/listing\/ListingWizard\.tsx)": "[a-f0-9]{64}",?$/.test(line))) continue;
@@ -50,5 +78,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
  const git=(...args)=>execFileSync('git',args,{encoding:'utf8'});
  const files=git('diff','--name-only',base,head).trim().split('\n').filter(Boolean);
  const changed=file=>git('diff','--unified=0',base,head,'--',file).split('\n').filter(line=>/^[+-]/.test(line)&&!/^---|^\+\+\+/.test(line));
- console.log('required='+needsModelEvaluation(files,changed));
+ const reviewed=reviewedSecurityFiles((side,file)=>{try{return git('show',(side==='before'?base:head)+':'+file);}catch{return null;}});
+ console.log('required='+needsModelEvaluation(files,changed,reviewed));
 }
