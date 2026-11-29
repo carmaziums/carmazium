@@ -1,5 +1,6 @@
+import { ListingText as Text } from './ListingText';
 import React from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { Colors } from '../constants/colors';
 export function SellerServiceBadges({ seller }: { seller?: { financeOffered?: boolean; warrantyOffered?: boolean } | null }) {
   if (!seller?.financeOffered && !seller?.warrantyOffered) return null;
