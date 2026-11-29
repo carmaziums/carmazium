@@ -728,6 +728,7 @@ export class AuthService {
                 <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05); border-radius: 12px; padding: 16px; text-align: center;">
                     <p style="margin: 0; font-size: 12px; color: #475569; line-height: 1.6;">
                         This link expires in <strong style="color: #64748b;">24 hours</strong>. If you didn't create a CarMazium account, you can safely ignore this email.
+                        Unused signups that remain unverified are automatically removed after 30 days. You can register again if your signup expires.
                     </p>
                 </div>
             `,
