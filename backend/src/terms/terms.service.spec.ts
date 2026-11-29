@@ -3,12 +3,14 @@ import { TermsService, TERMS_SHA256, TERMS_VERSION } from './terms.service';
 import { TermsController } from './terms.controller';
 
 describe('Explicit Terms acceptance and notice isolation',()=>{
- let prisma:any, service:TermsService;let acceptances:Map<string,any>,notices:Map<string,any>;
+ let prisma:any, service:TermsService;let acceptances:Map<string,any>,notices:Map<string,any>,receipts:Map<string,any>;
  beforeEach(()=>{
-  acceptances=new Map();notices=new Map();
+  acceptances=new Map();notices=new Map();receipts=new Map();
   prisma={user:{findFirst:jest.fn().mockResolvedValue({id:'owner'}),count:jest.fn().mockResolvedValue(1),findMany:jest.fn().mockResolvedValue([{id:'owner'}])},
    termsAcceptance:{findUnique:jest.fn(({where})=>acceptances.get(where.userId_version.userId)||null),upsert:jest.fn(({create})=>{if(!acceptances.has(create.userId))acceptances.set(create.userId,{...create,acceptedAt:new Date('2026-11-29T12:00:00Z')});return acceptances.get(create.userId)})},
    notification:{upsert:jest.fn(({create})=>{if(!notices.has(create.id))notices.set(create.id,{...create,createdAt:new Date('2026-11-29T12:00:00Z')});return notices.get(create.id)}),count:jest.fn(()=>notices.size)}};
+  prisma.termsNoticeDelivery={upsert:jest.fn(({create})=>{if(!receipts.has(create.userId))receipts.set(create.userId,{...create,notifiedAt:new Date('2026-11-29T12:00:00Z')});return receipts.get(create.userId)}),count:jest.fn(()=>receipts.size)};
+  prisma.$transaction=jest.fn(fn=>fn(prisma));
   service=new TermsService(prisma);
  });
  const body={version:TERMS_VERSION,sha256:TERMS_SHA256,explicitAcceptance:true,channel:'WEB'};
@@ -32,8 +34,14 @@ describe('Explicit Terms acceptance and notice isolation',()=>{
   const a=await service.status('owner');const b=await service.status('owner');
   expect(a.accepted).toBe(false);expect(b.notifiedAt).toEqual(a.notifiedAt);expect(b.earliestEffectiveAt.toISOString()).toBe('2026-12-29T12:00:00.000Z');expect(notices.size).toBe(1);expect(prisma.termsAcceptance.upsert).not.toHaveBeenCalled();
  });
+ it('uses a protected delivery receipt even if the inbox row was backdated',async()=>{
+  const original=await service.status('owner');
+  for(const row of notices.values())row.createdAt=new Date('2020-01-01T00:00:00Z');
+  const after=await service.status('owner');expect(after.notifiedAt).toEqual(original.notifiedAt);
+  notices.clear();expect((await service.status('owner')).notifiedAt).toEqual(original.notifiedAt);
+ });
  it('keeps account acceptance independent of listing/partner eligibility',async()=>{
-  await service.accept('owner',body);expect(await service.status('owner')).toMatchObject({accepted:true});expect(Object.keys(prisma)).toEqual(['user','termsAcceptance','notification']);
+  await service.accept('owner',body);expect(await service.status('owner')).toMatchObject({accepted:true});expect(Object.keys(prisma)).toEqual(['user','termsAcceptance','notification','termsNoticeDelivery','$transaction']);
  });
  it('rejects deleted or missing accounts',async()=>{prisma.user.findFirst.mockResolvedValue(null);await expect(service.accept('owner',body)).rejects.toThrow('Account not found');expect(acceptances.size).toBe(0)});
  it('only administrators can send or preview account-wide notices',async()=>{

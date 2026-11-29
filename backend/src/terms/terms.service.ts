@@ -27,11 +27,22 @@ export class TermsService {
   }
  }
  async notify(userId: string) {
-  // One durable account notification per version, even on concurrent requests.
-  return this.immutableUpsert(()=>this.prisma.notification.upsert({ where: { id: this.noticeId(userId) }, update: {}, create: {
-   id: this.noticeId(userId), userId, type: 'TERMS_UPDATE', title: 'Please review the updated CarMazium Terms',
-   message: TERMS_NOTICE, data: { version: TERMS_VERSION, sha256: TERMS_SHA256, link: '/terms-review', screen: 'Terms', noticeDays: 30 },
-  }}),()=>this.prisma.notification.findUnique({where:{id:this.noticeId(userId)}}));
+  // The legal delivery receipt is server-only. Customer-editable inbox rows
+  // cannot forge, backdate or erase the 30-day notice period.
+  const deliver=()=>this.prisma.$transaction(async tx=>{
+   const receipt=await tx.termsNoticeDelivery.upsert({
+    where:{userId_version:{userId,version:TERMS_VERSION}},update:{},
+    create:{userId,version:TERMS_VERSION,documentSha256:TERMS_SHA256},
+   });
+   const content={type:'TERMS_UPDATE',title:'Please review the updated CarMazium Terms',message:TERMS_NOTICE,
+    data:{version:TERMS_VERSION,sha256:TERMS_SHA256,link:'/terms-review',screen:'Terms',noticeDays:30},createdAt:receipt.notifiedAt};
+   await tx.notification.upsert({where:{id:this.noticeId(userId)},update:{userId,...content},create:{id:this.noticeId(userId),userId,...content}});
+   return {createdAt:receipt.notifiedAt};
+  });
+  try{return await deliver()}catch(error){
+   if(!(error instanceof Prisma.PrismaClientKnownRequestError)||error.code!=='P2002')throw error;
+   return deliver();
+  }
  }
  async status(userId: string) {
   await this.activeUser(userId);
@@ -55,12 +66,12 @@ export class TermsService {
  async notificationPreview() {
   const [eligible,notified] = await Promise.all([
    this.prisma.user.count({where:{deletedAt:null}}),
-   this.prisma.notification.count({where:{type:'TERMS_UPDATE',data:{path:['version'],equals:TERMS_VERSION},user:{deletedAt:null}}}),
+   this.prisma.termsNoticeDelivery.count({where:{version:TERMS_VERSION,user:{deletedAt:null}}}),
   ]);
   return {version:TERMS_VERSION,channel:'IN_APP',eligible,notified,pending:Math.max(0,eligible-notified),summary:TERMS_NOTICE};
  }
  async notifyBatch() {
-  const users=await this.prisma.user.findMany({where:{deletedAt:null,notifications:{none:{type:'TERMS_UPDATE',data:{path:['version'],equals:TERMS_VERSION}}}},select:{id:true},orderBy:{id:'asc'},take:100});
+  const users=await this.prisma.user.findMany({where:{deletedAt:null,termsNotices:{none:{version:TERMS_VERSION}}},select:{id:true},orderBy:{id:'asc'},take:100});
   for(const user of users) await this.notify(user.id);
   return {processed:users.length,...await this.notificationPreview()};
  }

@@ -16,6 +16,14 @@ integration('Terms acceptance with disposable PostgreSQL',()=>{
   expect(reads.every(r=>!r.accepted)).toBe(true);
   expect(await prisma.notification.count({where:{userId:ids[0],type:'TERMS_UPDATE'}})).toBe(1);
   expect(await prisma.termsAcceptance.count({where:{userId:ids[0]}})).toBe(0);
+  expect(await prisma.termsNoticeDelivery.count({where:{userId:ids[0]}})).toBe(1);
+ });
+ it('cannot backdate or erase notice history by editing the inbox',async()=>{
+  const before=await service.status(ids[0]);
+  await prisma.notification.updateMany({where:{userId:ids[0]},data:{createdAt:new Date('2020-01-01T00:00:00Z')}});
+  expect((await service.status(ids[0])).notifiedAt).toEqual(before.notifiedAt);
+  await prisma.notification.deleteMany({where:{userId:ids[0]}});
+  expect((await service.status(ids[0])).notifiedAt).toEqual(before.notifiedAt);
  });
  it('concurrent acceptance writes one immutable record and isolates the other account',async()=>{
   const body={version:TERMS_VERSION,sha256:TERMS_SHA256,explicitAcceptance:true,channel:'WEB'};

@@ -21,12 +21,14 @@ const {TermsService}=require('/app/dist/terms/terms.service.js');
  if(doc.version!=='2026-11-29'||doc.sha256!==${JSON.stringify(expectedHash)})throw new Error('DocumentMismatch');
  const disabled=['PARTNER_API_ENABLED','PARTNER_API_SIMPLEDMS_ENABLED','PARTNER_API_SIMPLEDMS_PRODUCTION_APPROVED'].every(k=>process.env[k]!=='true');
  if(!disabled)throw new Error('PartnerActivationRequiresSeparateReview');
- const rights=await db.$queryRawUnsafe("SELECT c.relrowsecurity AS rls, has_table_privilege('anon','public.terms_acceptances','INSERT') AS anon_insert, has_table_privilege('authenticated','public.terms_acceptances','INSERT') AS authenticated_insert FROM pg_class c WHERE c.oid='public.terms_acceptances'::regclass");
- if(!rights[0]?.rls||rights[0]?.anon_insert||rights[0]?.authenticated_insert)throw new Error('AcceptanceTableAccessMismatch');
+ const rights=await db.$queryRawUnsafe("SELECT c.relrowsecurity AS rls, has_table_privilege('anon',c.oid,'INSERT') AS anon_insert, has_table_privilege('authenticated',c.oid,'INSERT') AS authenticated_insert FROM pg_class c WHERE c.oid IN ('public.terms_acceptances'::regclass,'public.terms_notice_deliveries'::regclass)");
+ if(rights.length!==2||rights.some(r=>!r.rls||r.anon_insert||r.authenticated_insert))throw new Error('AcceptanceTableAccessMismatch');
+ const schema=await db.$queryRawUnsafe("SELECT has_schema_privilege('anon','public','CREATE') AS anon_create, has_schema_privilege('authenticated','public','CREATE') AS authenticated_create");
+ if(schema[0]?.anon_create||schema[0]?.authenticated_create)throw new Error('PublicSchemaCreationNotRestricted');
  const before=await service.notificationPreview();
  let after=before;
  if(${publishNotices}){for(let i=0;i<100&&after.pending>0;i++){after=await service.notifyBatch();if(after.processed===0)break;}}
- console.log('TERMS_READINESS '+JSON.stringify({version:doc.version,sha256:doc.sha256,partnerFlagsDisabled:disabled,acceptanceRls:true,noticeChannel:'IN_APP',noticesBefore:before.notified,noticesAfter:after.notified,eligible:after.eligible,pending:after.pending}));
+ console.log('TERMS_READINESS '+JSON.stringify({version:doc.version,sha256:doc.sha256,partnerFlagsDisabled:disabled,acceptanceRls:true,noticeReceiptRls:true,publicSchemaCreateRestricted:true,noticeChannel:'IN_APP',noticesBefore:before.notified,noticesAfter:after.notified,eligible:after.eligible,pending:after.pending}));
  if(${publishNotices}&&after.pending>0)process.exitCode=1;
 }finally{await db.$disconnect();}})().catch(()=>{console.log('TERMS_READINESS '+JSON.stringify({error:'ReadinessVerificationFailed'}));process.exitCode=1;});`;
 const command='node -e '+"'"+remote.replaceAll("'","'\\''")+"'";
