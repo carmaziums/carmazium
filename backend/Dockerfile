@@ -33,7 +33,11 @@ RUN apk upgrade --no-cache && apk add --no-cache postgresql17-client
 # skips `prisma generate` automatically (Prisma client is already built
 # in Stage 1 and copied below; prisma CLI is a devDependency anyway).
 COPY package*.json ./
-RUN npm ci --omit=dev
+# Package installation stays in the build; the HTTP runtime does not need npm.
+# Prisma maintenance remains available as: node node_modules/prisma/build/index.js
+RUN npm ci --omit=dev \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+ && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 
 # Copy Prisma schema + generated client from builder
 COPY --from=builder /app/prisma ./prisma

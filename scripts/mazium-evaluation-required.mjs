@@ -15,7 +15,7 @@ const reviewedSecurityRefresh = {
   },
   "backend/Dockerfile": {
     "before": "bc83fdf17664d65f893b9bd0b1849b04ed12e989a54159fe73552805b60c019a",
-    "after": "ee3cc0ecf4672788bfb5362489a30e33822435b4d5495d4013a524ec4f44b73a"
+    "after": "ef26f1ee3bb1d17927df3e4496afac61af949dfd2068800bf4f4e0ad50f81360"
   },
   "backend/scripts/security-runtime-compatibility.cjs": {
     "before": null,

@@ -151,6 +151,7 @@ jobs:
         run: docker build -t carmazium-runtime-security -f backend/Dockerfile backend
       - name: Verify legacy passwords, Prisma client and PostgreSQL tools
         run: |
+          docker run --rm --network none carmazium-runtime-security sh -ec 'test ! -e /usr/local/lib/node_modules/npm && test ! -e /usr/local/bin/npm && test ! -e /usr/local/bin/npx'
           docker run --rm --network none carmazium-runtime-security node scripts/security-runtime-compatibility.cjs
           docker run --rm --network none carmazium-runtime-security pg_dump --version | grep 'PostgreSQL) 17.'
           docker run --rm --network none carmazium-runtime-security node node_modules/prisma/build/index.js --version
