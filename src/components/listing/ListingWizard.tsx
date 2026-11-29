@@ -897,7 +897,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
     ])
 
     const set = <K extends keyof FormData>(key: K, val: FormData[K]) =>
-        setFormData(prev => ({ ...prev, [key]: val }))
+        setFormData(prev => ({ ...prev, [key]: val, ...(key === "declarationAcknowledged" ? { declarationVersion: val === true ? PARTNER_DISCLOSURE.version : undefined } : {}) }))
 
     const isAuction = formData.listingType === 'AUCTION'
     const isCaravan = formData.bodyType === 'CARAVAN'
@@ -4287,7 +4287,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                         id="seller-declaration-acknowledged"
                                         type="checkbox"
                                         checked={formData.declarationAcknowledged}
-                                        onChange={event => setFormData(prev => ({ ...prev, declarationAcknowledged: event.target.checked, declarationVersion: event.target.checked ? PARTNER_DISCLOSURE.version : undefined }))}
+                                        onChange={event => set("declarationAcknowledged", event.target.checked)}
                                         aria-invalid={confirmCheckboxMissing}
                                         aria-describedby={declarationError ? "seller-declaration-error" : "seller-declaration-help"}
                                         className="peer sr-only"

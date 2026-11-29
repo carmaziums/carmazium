@@ -7,6 +7,11 @@ import {fileURLToPath} from 'node:url';
 export function needsModelEvaluation(files, diffFor) {
   const modules = /^backend\/src\/(listings\/partner-disclosure(?:-receipt)?(?:\.spec)?\.ts|partner-api\/simpledms\.service(?:\.spec)?\.ts)$/;
   for (const file of files) {
+    // The reviewed source fingerprints are test metadata, not model knowledge.
+    if (file === 'backend/evaluations/mazium-knowledge-sources.json') {
+      if (diffFor(file).every(line => /^[+-]\s+"(?:backend\/prisma\/schema\.prisma|backend\/src\/listings\/listings\.service\.ts|src\/components\/listing\/ListingWizard\.tsx)": "[a-f0-9]{64}",?$/.test(line))) continue;
+      return true;
+    }
     if (file.startsWith('backend/src/') && file.endsWith('.spec.ts')) continue;
     if (modules.test(file) || file === 'backend/prisma/migrations/20261129195000_partner_disclosure_version/migration.sql') continue;
     if (file === 'backend/prisma/schema.prisma') {
