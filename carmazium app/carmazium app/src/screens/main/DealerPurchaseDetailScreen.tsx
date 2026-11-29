@@ -1,8 +1,9 @@
+import { ListingText as Text } from '../../components/ListingText';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useScrollLocked } from '../../lib/scrollLock';
 import {
   ActivityIndicator, Alert, Linking, ScrollView, StyleSheet,
-  Text, TouchableOpacity, View,
+  TouchableOpacity, View,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';

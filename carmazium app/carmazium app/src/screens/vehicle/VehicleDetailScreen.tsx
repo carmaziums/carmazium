@@ -1,3 +1,5 @@
+import { ImageLightbox } from '../../components/ImageLightbox';
+import { ListingText as Text } from '../../components/ListingText';
 import { shareVehicle } from '../../lib/shareVehicle';
 import { clampPhotoIndex, getNextFullscreenPhotoIndex, fullscreenPhotoCounter, fullscreenPhotoAccessibilityLabel } from '../../lib/fullscreenGalleryNavigation';
 import { SellerServiceBadges } from '../../components/SellerServiceBadges';
@@ -5,7 +7,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useScrollLocked } from '../../lib/scrollLock';
 import {
   View,
-  Text,
+  Platform,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
@@ -2525,7 +2527,10 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
       </BottomSheet>
 
       {/* FULLSCREEN PHOTO VIEWER (pinch-to-zoom) */}
-      <Modal
+      {Platform.OS === 'android' ? <ImageLightbox
+        visible={fullscreenVisible} images={images} initialIndex={fullscreenIndex}
+        onIndexChange={setFullscreenIndex} onClose={() => setFullscreenVisible(false)}
+      /> : <Modal
         visible={fullscreenVisible}
         transparent
         animationType="fade"
@@ -2588,7 +2593,7 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
             </View>
           </>}
         </View>
-      </Modal>
+      </Modal>}
     </View>
   );
 };

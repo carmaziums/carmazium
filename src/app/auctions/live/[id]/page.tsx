@@ -833,7 +833,7 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
             requireVerifiedDealer={!isSeller}
             message="Sign up as a dealer to view this vehicle and bid in the live auction room."
         >
-        <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg-body)' }}>
+        <div data-copyable-listing className="min-h-screen flex flex-col" style={{ background: 'var(--bg-body)' }}>
             {shareOpen && <VehicleShareDialog vehicle={auction.listing} auctionId={auction.id} onClose={() => setShareOpen(false)} />}
 
             {/* ── Accept Bid Confirmation Modal ─────────────────────────────── */}

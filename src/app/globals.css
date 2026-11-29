@@ -317,3 +317,9 @@
     animation: shimmer-sweep 2s infinite linear;
   }
 }
+
+/* Windows Store PWA: visible vehicle facts remain selectable with mouse or touch. */
+[data-copyable-listing] :is(p, span, h1, h2, h3, dt, dd, td) {
+    -webkit-user-select: text;
+    user-select: text;
+}

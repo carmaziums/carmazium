@@ -1615,7 +1615,7 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
 export function VehicleDetailsPageClient({ params, initialListing }: { params: Promise<{ slug: string }>; initialListing?: Listing | null }) {
     return (
         <React.Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
+            <div data-copyable-listing className="min-h-screen flex items-center justify-center">
                 <Loader2 className="w-10 h-10 text-primary animate-spin" />
             </div>
         }>
