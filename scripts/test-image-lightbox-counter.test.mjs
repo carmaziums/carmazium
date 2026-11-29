@@ -34,6 +34,7 @@ function gallery(initial = {}) {
     if (id === 'react') return React
     if (id === 'react/jsx-runtime') return {jsx, jsxs: jsx}
     if (id === 'react-dom') return {createPortal: child => child}
+    if (id === './ZoomableListingPhoto') return {ZoomableListingPhoto: 'ZoomablePhoto'}
     if (id === 'next/image') return {default: 'img'}
     if (id === 'lucide-react') return {X: 'x', ChevronLeft: 'left', ChevronRight: 'right'}
     if (id.endsWith('vehicleImagePresentation')) return {parseVehicleImagePresentation: src => ({src})}

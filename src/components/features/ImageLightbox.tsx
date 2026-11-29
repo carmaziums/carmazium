@@ -6,6 +6,8 @@ import Image from "next/image"
 import { X, ChevronLeft, ChevronRight } from "lucide-react"
 import { parseVehicleImagePresentation } from "@/lib/vehicleImagePresentation"
 
+import { ZoomableListingPhoto } from "./ZoomableListingPhoto"
+
 const TRANSITION_MS = 200
 
 interface Props {
@@ -24,8 +26,7 @@ interface Props {
  *  - Full-screen (fixed inset-0), image sized via object-contain so
  *    aspect ratio is preserved and the whole image fits the viewport.
  *  - Multi-image navigation via left/right buttons AND ArrowLeft/Right
- *    keys. Native horizontal scroll-snap gives real touch swipe on
- *    mobile with momentum — no bespoke gesture code.
+ *    keys. Touch swipe at 100% changes photos; zoomed gestures pan the current photo.
  *  - Close (X) button top-LEFT + backdrop-click + Escape all close.
  *  - Body scroll locked while open.
  *  - Fade + subtle scale in/out via plain CSS transition, with a
@@ -67,7 +68,7 @@ export function ImageLightbox({ images, alt, startIndex = 0, open, onClose }: Pr
         return () => window.clearTimeout(t)
     }, [open, shouldMount, domReady, startIndex, images.length])
 
-    // Native touch, momentum, buttons and keyboard all move this same track.
+    // Swipe gestures, buttons and keyboard all move this same track.
     // Bind directly to the mounted element so every swipe updates the counter.
     const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
         const el = event.currentTarget
@@ -231,14 +232,12 @@ export function ImageLightbox({ images, alt, startIndex = 0, open, onClose }: Pr
             >
                 {images.map((src, i) => (
                     <div key={`${src}-${i}`} data-slide-index={i} className="relative w-full h-full flex-shrink-0 snap-start snap-always flex items-center justify-center p-4 md:p-16">
-                        <Image
+                        <ZoomableListingPhoto
+                            key={`${open}:${index === i}:${src}`}
                             src={parseVehicleImagePresentation(src).src}
                             alt={i === 0 ? alt : `${alt} — image ${i + 1}`}
-                            fill
-                            sizes="100vw"
-                            className="object-contain"
                             priority={i === startIndex}
-                            draggable={false}
+                            onSwipe={scrollBy}
                         />
                     </div>
                 ))}
