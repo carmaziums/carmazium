@@ -1,0 +1,26 @@
+name: One-off owner-requested expired signup cleanup
+on:
+  push:
+    branches: [ops/expire-old-signups-20261129]
+    paths:
+      - '.github/workflows/one-off-expired-signup-cleanup.yml'
+permissions:
+  contents: read
+concurrency:
+  group: one-off-expired-signup-cleanup-20261129
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Remove owner-approved unused signups older than 30 days
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          APPLY_EXPIRED_SIGNUP_CLEANUP: 'owner-request-20261129'
+        run: node scripts/run-expired-signup-cleanup-on-fly.mjs
