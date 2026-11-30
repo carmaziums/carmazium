@@ -7,6 +7,15 @@ import { partnerDisclosureReceipt } from './partner-disclosure-receipt';
 // acceptance of the separate per-listing disclosure manifest.
 export const ACCOUNT_PARTNER_PERMISSION_VERSION = `ACCOUNT_TERMS:${TERMS_VERSION}`;
 export const PARTNER_PERMISSION_WITHDRAWN = 'WITHDRAWN';
+
+// Operator-approved listing IDs, never a wildcard. This restriction is applied
+// in addition to permission, live-state and global activation checks.
+export function approvedPartnerListingIds(raw: string | undefined): string[] {
+  if (!raw?.trim()) return [];
+  const ids = raw.split(',').map(value => value.trim());
+  if (ids.length > 100 || ids.some(id => !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id))) return [];
+  return [...new Set(ids)];
+}
 type Receipt = {
   partnerDistributionAcceptedAt: Date | null;
   partnerDisclosureVersion: string | null;

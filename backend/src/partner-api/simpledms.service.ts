@@ -1,4 +1,4 @@
-import { partnerPermissionWhere } from '../listings/account-partner-permission';
+import { approvedPartnerListingIds, partnerPermissionWhere } from '../listings/account-partner-permission';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
@@ -51,6 +51,7 @@ export class SimpleDmsService {
 
   private liveWhere(now: Date): Prisma.AuctionWhereInput {
     return {
+      listingId: { in: approvedPartnerListingIds(this.config.get<string>('PARTNER_API_SIMPLEDMS_LISTING_IDS')) },
       status: 'ACTIVE',
       deletedAt: null,
       startTime: { lte: now },
