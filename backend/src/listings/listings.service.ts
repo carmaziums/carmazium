@@ -3313,10 +3313,13 @@ export class ListingsService {
             : listing.badgeTier === 'FREE' ? 'BASIC' : listing.badgeTier;
 
         if (effectiveBadgeTier !== listing.badgeTier) {
-            await this.prisma.listing.update({
-                where: { id },
+            const repaired = await this.prisma.listing.update({
+                where: { id, updatedAt: listing.updatedAt },
                 data: { badgeTier: effectiveBadgeTier },
             });
+            // Publication must compare against our own repair, not the stale
+            // timestamp read before changing the badge tier.
+            listing.updatedAt = repaired.updatedAt;
         }
 
         // Already active — nothing to do

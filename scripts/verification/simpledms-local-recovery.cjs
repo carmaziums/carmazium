@@ -113,13 +113,27 @@ async function main(){
   assert.equal((await prisma.listing.findUniqueOrThrow({where:{id:retail.id}})).partnerDistributionAcceptedAt,null,'Original legacy source remains unchanged');
   await prisma.listing.update({where:{id:linkedRow.id},data:{status:'ACTIVE'}});
   await prisma.auction.update({where:{id:linked.auctionId},data:{status:'ACTIVE'}});
-  assert.equal((await svc(prisma).detail(linked.auctionId)).auction.id,linked.auctionId);
+  await assert.rejects(()=>svc(prisma).detail(linked.auctionId),/Live auction not found/,'Account licence alone cannot pass the unapproved disclosure mechanism');
+  const approvedConf={get:key=>key==='PARTNER_API_SIMPLEDMS_ACCOUNT_TERMS_APPROVED'?'true':conf.get(key)};
+  const approvedSvc=new SimpleDmsService(prisma,approvedConf);
+  assert.equal((await approvedSvc.detail(linked.auctionId)).auction.id,linked.auctionId);
+  // A legacy AUCTION/BASIC draft is repaired before publication. Its refreshed
+  // timestamp must be used by the optimistic write guard.
+  await prisma.listing.update({where:{id:linkedRow.id},data:{status:'DRAFT',badgeTier:'BASIC'}});
+  await prisma.auction.update({where:{id:linked.auctionId},data:{status:'SCHEDULED'}});
+  const publication=await listings.publishListing(linkedRow.id,owner.id);
+  assert.equal(publication.pendingReview,true);
+  const submitted=await prisma.listing.findUniqueOrThrow({where:{id:linkedRow.id}});
+  assert.equal(submitted.badgeTier,'FREE');
+  assert.equal(submitted.status,'PENDING_REVIEW');
+  await prisma.listing.update({where:{id:linkedRow.id},data:{status:'ACTIVE'}});
+  await prisma.auction.update({where:{id:linked.auctionId},data:{status:'ACTIVE'}});
   await listings.update(retail.id,owner.id,{partnerDistributionAccepted:false});
-  await assert.rejects(()=>svc(prisma).detail(linked.auctionId),/Live auction not found/);
+  await assert.rejects(()=>approvedSvc.detail(linked.auctionId),/Live auction not found/);
   const suppressed=await prisma.listing.findUniqueOrThrow({where:{id:linkedRow.id}});
   assert.equal(suppressed.partnerDisclosureVersion,withdrawnPartnerPermission().partnerDisclosureVersion);
   assert.equal(await prisma.termsAcceptance.count({where:{userId:owner.id,version:TERMS_VERSION}}),1,'No duplicate Terms receipt');
-  console.log(JSON.stringify({status:'PASS',scope:'SYNTHETIC_ONLY_NOT_PRODUCTION_RECOVERY',postgresMajor:17,initialEligible:5,legacyExcluded:1,restoredBeforeReplay:5,eligibleAfterReplay:1,remainingImages:0,sourceUnavailableDuringRestore:true,photoCorrectionReplay:true,optOutDeletionWithdrawalExpiryReplay:true,originalExpiryPreserved:true,originalTermsReceiptPreserved:true,corruptedBackupRejected:true,accountDerivedLinkedAuctionVerified:true,linkedObjectionPropagated:true,partnerHttpServerStarted:false,customerDataUsed:false}));
+  console.log(JSON.stringify({status:'PASS',scope:'SYNTHETIC_ONLY_NOT_PRODUCTION_RECOVERY',postgresMajor:17,initialEligible:5,legacyExcluded:1,restoredBeforeReplay:5,eligibleAfterReplay:1,remainingImages:0,sourceUnavailableDuringRestore:true,photoCorrectionReplay:true,optOutDeletionWithdrawalExpiryReplay:true,originalExpiryPreserved:true,originalTermsReceiptPreserved:true,corruptedBackupRejected:true,accountDerivedLinkedAuctionVerified:true,accountDisclosureDefaultOffVerified:true,badgeRepairPublicationVerified:true,linkedObjectionPropagated:true,partnerHttpServerStarted:false,customerDataUsed:false}));
  }finally{if(prisma)await prisma.$disconnect();await server.stop().catch(()=>{});fs.rmSync(tmp,{recursive:true,force:true});}
 }
 main().catch(error=>{console.error(error.stack||String(error));process.exitCode=1});
