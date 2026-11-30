@@ -47,7 +47,7 @@ export async function accountPartnerPermission(
   body: Parameters<typeof partnerDisclosureReceipt>[0],
   source?: Evidence,
   submittedAt = new Date(),
-  unchangedClone = false,
+  _unchangedClone = false,
 ): Promise<Receipt> {
   if (body.partnerDistributionAccepted === false) return withdrawnPartnerPermission();
   // An objection survives linked creation and photo edits. Only an explicit
@@ -62,6 +62,10 @@ export async function accountPartnerPermission(
         receipt.documentSha256 === TERMS_SHA256 &&
         ['WEB', 'ANDROID', 'IOS'].includes(receipt.channel) &&
         Number.isFinite(receipt.acceptedAt.getTime()) && receipt.acceptedAt <= submittedAt) {
+      // Acknowledgement of the source notice is distinct from the account photo licence.
+      // Prefer the genuine current listing declaration, preserving the separate Terms row.
+      const declaration = partnerDisclosureReceipt(body, submittedAt);
+      if (validListingPartnerReceipt(declaration)) return declaration;
       return {
         partnerDistributionAcceptedAt: receipt.acceptedAt,
         partnerDisclosureVersion: ACCOUNT_PARTNER_PERMISSION_VERSION,
@@ -70,31 +74,24 @@ export async function accountPartnerPermission(
       };
     }
   }
-  if (unchangedClone && source && validListingPartnerReceipt(source)) {
-    return {
-      partnerDistributionAcceptedAt: source.partnerDistributionAcceptedAt!,
-      partnerDisclosureVersion: source.partnerDisclosureVersion!,
-      partnerDisclosureSha256: source.partnerDisclosureSha256!,
-      partnerDisclosureChannel: source.partnerDisclosureChannel!,
-    };
-  }
-  // Older clients can still record their actual declaration. Missing or stale
-  // metadata cannot become current evidence through this fallback.
-  return partnerDisclosureReceipt(body, submittedAt);
+  if (source?.partnerDisclosureVersion === PARTNER_PERMISSION_WITHDRAWN) return withdrawnPartnerPermission();
+  // A new linked listing cannot inherit another listing's acknowledgement.
+  // Without a matching seller/account receipt, never create an eligible notice receipt.
+  const unverified = partnerDisclosureReceipt(body, submittedAt);
+  return { ...unverified, partnerDisclosureVersion: null, partnerDisclosureSha256: null, partnerDisclosureChannel: null };
 }
 
-// Keep account licence provenance separate from the outstanding partner notice approval.
-// Recording the original licence is safe before approval; distributing on that basis is not.
-export function partnerPermissionWhere(accountTermsApproved = false): Prisma.ListingWhereInput {
+// Stephen's 30 November confirmation accepts the account photo licence, but
+// requires a genuine acknowledgement of the source disclosure for each listing.
+// The legacy boolean is intentionally ignored: it must never bypass that rule.
+export function partnerPermissionWhere(_accountTermsApproved = false): Prisma.ListingWhereInput {
   return {
     partnerDistributionAcceptedAt: { not: null },
     partnerDisclosureChannel: { in: ['WEB', 'ANDROID', 'IOS'] },
-    OR: [
-      { partnerDisclosureVersion: PARTNER_DISCLOSURE.version, partnerDisclosureSha256: PARTNER_DISCLOSURE_SHA256 },
-      ...(accountTermsApproved ? [{ partnerDisclosureVersion: ACCOUNT_PARTNER_PERMISSION_VERSION, partnerDisclosureSha256: TERMS_SHA256,
-        seller: { is: { deletedAt: null, termsAcceptances: { some: {
-          version: TERMS_VERSION, documentSha256: TERMS_SHA256, channel: { in: ['WEB', 'ANDROID', 'IOS'] },
-        } } } } }] : []),
-    ],
+    partnerDisclosureVersion: PARTNER_DISCLOSURE.version,
+    partnerDisclosureSha256: PARTNER_DISCLOSURE_SHA256,
+    seller: { is: { deletedAt: null, termsAcceptances: { some: {
+      version: TERMS_VERSION, documentSha256: TERMS_SHA256, channel: { in: ['WEB', 'ANDROID', 'IOS'] },
+    } } } },
   };
 }

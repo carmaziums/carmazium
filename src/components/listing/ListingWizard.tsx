@@ -4308,7 +4308,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                         {!formData.declarationAcknowledged && <span className="block mt-2 text-xs sm:text-sm font-semibold text-[var(--text-secondary)]">Tick this box to continue.</span>}
                                     </span>
                                 </label>
-                                <p className="mt-2 text-sm">Disclosure {PARTNER_DISCLOSURE.version}. Read the <Link href="/terms-review" target="_blank" className="underline">Terms</Link> and <Link href="/privacy-policy" target="_blank" className="underline">Privacy Policy</Link>.</p>
+                                <p className="mt-2 text-sm">Disclosure {PARTNER_DISCLOSURE.version}. Read the <a href={PARTNER_DISCLOSURE.partnerPrivacyUrl} target="_blank" rel="noopener noreferrer" className="underline">SimpleDMS BuySmart privacy notice</a>, the <Link href="/terms-review" target="_blank" className="underline">Terms</Link> and <Link href="/privacy-policy" target="_blank" className="underline">Privacy Policy</Link>.</p>
 
                                 {declarationError && (
                                     <p id="seller-declaration-error" role="alert" className="flex items-start gap-2 rounded-lg border border-red-500/50 bg-red-50 px-3 py-2.5 text-sm font-semibold leading-relaxed text-red-800 dark:bg-red-500/15 dark:text-red-200">

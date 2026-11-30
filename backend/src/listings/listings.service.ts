@@ -1,4 +1,4 @@
-import { accountPartnerPermission, withdrawnPartnerPermission, PARTNER_PERMISSION_WITHDRAWN } from './account-partner-permission';
+import { accountPartnerPermission, validListingPartnerReceipt, withdrawnPartnerPermission, PARTNER_PERMISSION_WITHDRAWN } from './account-partner-permission';
 import { capturePurchaseSnapshot } from '../dealers/purchase-listing-record';
 import { applyHistoryFilters } from './history-search';
 import { modelSearchWhere, makeSearchWhere } from './model-search';
@@ -2917,7 +2917,7 @@ export class ListingsService {
                         Object.assign(mirrored, withdrawnPartnerPermission());
                     } else if (sharedData.images !== undefined) {
                         Object.assign(mirrored, await accountPartnerPermission(
-                            tx, counterpart!.sellerId, userId, updateListingDto, counterpart!,
+                            tx, counterpart!.sellerId, userId, {}, counterpart!,
                         ));
                     }
                     if (mirrored.officialVehicleData !== undefined) {
@@ -3340,7 +3340,7 @@ export class ListingsService {
         }
 
         const publicationPermission = async () => {
-            if (listing.sellerId !== userId) return {};
+            if (listing.sellerId !== userId || validListingPartnerReceipt(listing)) return {};
             const receipt = await accountPartnerPermission(
                 this.prisma, listing.sellerId, userId, {}, listing, new Date(), true,
             );
