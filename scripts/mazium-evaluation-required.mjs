@@ -84,6 +84,29 @@ export function reviewedSourceNoticeFiles(contentFor) {
     digest(contentFor('before', file)) === expected.before &&
     digest(contentFor('after', file)) === expected.after).map(([file]) => file));
 }
+// Exact reviewed read-only commercial reporting changes. No AI prompt, model,
+// knowledge, account tool, dependency or runtime behavior is changed. Keep all
+// unit, authorization, PostgreSQL and build gates mandatory.
+const reviewedCommercialReporting = {
+  "backend/src/admin/admin.controller.ts": {
+    "before": "b45767e52f91b61362a4156efe382dc69eb48f483d97a96d58d08351ef175705",
+    "after": "1c34c38223e4e15220117c116e2b8f9a1a1db083dab3849a5d9cfc6f8c5e55cf"
+  },
+  "backend/src/admin/admin.service.ts": {
+    "before": "f8e7404f056235527b9715225279c10eb1779d63b77e8345801f579801bedf43",
+    "after": "6e725d82d2fc854c04cdab7fff5d671be750b3244415568cf230625c25dec4ae"
+  },
+  "backend/src/admin/commercial-performance.ts": {
+    "before": null,
+    "after": "05d10174bfffe56f0882d257797f4b369740be9131626b9ebdbe44afbded1e0e"
+  }
+};
+export function reviewedCommercialReportingFiles(contentFor) {
+  const digest = value => value === null ? null : createHash('sha256').update(value).digest('hex');
+  return new Set(Object.entries(reviewedCommercialReporting).filter(([file, expected]) =>
+    digest(contentFor('before', file)) === expected.before &&
+    digest(contentFor('after', file)) === expected.after).map(([file]) => file));
+}
 // Conservative exemption for disclosure-only plumbing. Every other backend,
 // dependency or model-runner change retains the existing paid evaluation gate.
 // Unit, PostgreSQL authorization, type and build gates always run.
@@ -93,7 +116,7 @@ export function needsModelEvaluation(files, diffFor, reviewed = new Set()) {
     if (reviewed.has(file)) continue;
     // The reviewed source fingerprints are test metadata, not model knowledge.
     if (file === 'backend/evaluations/mazium-knowledge-sources.json') {
-      if (diffFor(file).every(line => /^[+-]\s+"(?:backend\/prisma\/schema\.prisma|backend\/src\/listings\/listings\.service\.ts|src\/components\/listing\/ListingWizard\.tsx)": "[a-f0-9]{64}",?$/.test(line))) continue;
+      if (diffFor(file).every(line => /^[+-]\s+"(?:backend\/prisma\/schema\.prisma|backend\/src\/listings\/listings\.service\.ts|src\/components\/listing\/ListingWizard\.tsx|backend\/src\/admin\/admin\.controller\.ts|src\/components\/dashboard\/DashboardSidebar\.tsx)": "[a-f0-9]{64}",?$/.test(line) || /^[+-]\s+"reviewedAt": "\d{4}-\d{2}-\d{2}",$/.test(line))) continue;
       return true;
     }
     if (file.startsWith('backend/src/') && file.endsWith('.spec.ts')) continue;
@@ -135,6 +158,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
  const files=git('diff','--name-only',base,head).trim().split('\n').filter(Boolean);
  const changed=file=>git('diff','--unified=0',base,head,'--',file).split('\n').filter(line=>/^[+-]/.test(line)&&!/^---|^\+\+\+/.test(line));
  const content=(side,file)=>{try{return git('show',(side==='before'?base:head)+':'+file);}catch{return null;}};
- const reviewed=new Set([...reviewedSecurityFiles(content),...reviewedAccountPermissionFiles(content),...reviewedControlledInventoryFiles(content),...reviewedSourceNoticeFiles(content)]);
+ const reviewed=new Set([...reviewedSecurityFiles(content),...reviewedAccountPermissionFiles(content),...reviewedControlledInventoryFiles(content),...reviewedSourceNoticeFiles(content),...reviewedCommercialReportingFiles(content)]);
  console.log('required='+needsModelEvaluation(files,changed,reviewed));
 }

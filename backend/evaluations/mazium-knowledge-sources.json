@@ -1,10 +1,10 @@
 {
-  "reviewedAt": "2026-11-29",
+  "reviewedAt": "2026-11-30",
   "sources": {
     "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
     "backend/prisma/schema.prisma": "d332d43abe498e05fcf97e789b1e1b514b324eeacaa92be61fb462ab462328cb",
     "backend/src/admin/admin-user-filters.ts": "0f7afcf5f18e79666b69f346dda04add2024e42fbf71cca4aefb4bd5221118c4",
-    "backend/src/admin/admin.controller.ts": "b45767e52f91b61362a4156efe382dc69eb48f483d97a96d58d08351ef175705",
+    "backend/src/admin/admin.controller.ts": "1c34c38223e4e15220117c116e2b8f9a1a1db083dab3849a5d9cfc6f8c5e55cf",
     "backend/src/ai/ai.controller.ts": "9ff65932480e9a99085249bed84354ac513965877b380b25f54f1c6293ad4011",
     "backend/src/ai/ai.service.ts": "d0257f456c507415683637b393e482559af63035255af46bbef6df92f2f0073c",
     "backend/src/ai/mazium-assistant-tools.ts": "117233dadd8e6cb157bde72d3976fe667841f65da363fb28fba04b7730070f33",
@@ -83,7 +83,7 @@
     "src/components/chat/ChatWindow.tsx": "6098423294caf18c45c02e5dd02b80976b15f5c53864b67a42c8960d93f6e4b4",
     "src/components/dashboard/AccountFilters.tsx": "6902e52b0e26f69e1f94423684295ee082b25774cbba6d0580fe7e5234c8840d",
     "src/components/dashboard/DashboardCards.tsx": "5b4d661a8a242dcb55a559ef54c8a06a819098d8ddd65cf192593bc96e5e52ea",
-    "src/components/dashboard/DashboardSidebar.tsx": "6a9bf1ef657105a4cdb34bae7343c389fd28df6509e5dc280a934c45e1c75ba0",
+    "src/components/dashboard/DashboardSidebar.tsx": "bc1cc705de7d9958404af1cba0ea257260634ba6c45a15ba32440bd220b709ad",
     "src/components/dealer/BidsOffersSwitch.tsx": "db4817a2670fcd0050ba95a6199ae11c519a7f68b8b09ab4d742ec58d2a92c6c",
     "src/components/dealer/DealerPurchasesView.tsx": "f410865f9dd25f9200c15d6f83def2278f3ee75ac17a2768c77c0c1ed821c917",
     "src/components/dealer/DealerServicePreferences.tsx": "9e5621a6d51036dde1cf99ecf87b1d9a141b3a0aff9caa29ef97bd27015ef941",

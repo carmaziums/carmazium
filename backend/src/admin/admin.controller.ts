@@ -43,6 +43,11 @@ export class AdminController {
         private readonly kycDocuments: KycDocumentsService,
     ) { }
 
+    @Get('commercial-performance')
+    async getCommercialPerformance(@Query('from') from: string, @Query('to') to: string) {
+        return new StandardResponse(await this.adminService.getCommercialPerformance(from, to));
+    }
+
     // ── Users ─────────────────────────────────────────────────────────────────
 
     @Get('users')

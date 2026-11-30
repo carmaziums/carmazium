@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {needsModelEvaluation, reviewedSecurityFiles, reviewedAccountPermissionFiles, reviewedControlledInventoryFiles, reviewedSourceNoticeFiles} from './mazium-evaluation-required.mjs';
+import {needsModelEvaluation, reviewedSecurityFiles, reviewedAccountPermissionFiles, reviewedControlledInventoryFiles, reviewedSourceNoticeFiles, reviewedCommercialReportingFiles} from './mazium-evaluation-required.mjs';
 import {execFileSync} from 'node:child_process';
 
 test('reviewed security exemption is bound to exact old and new file contents', () => {
@@ -58,4 +58,24 @@ test('source notice exemption is limited to the reviewed seller acknowledgement 
  const changed=reviewedSourceNoticeFiles((side,file)=>side==='after'?content(side,file)+'// unrelated change':content(side,file));
  assert.equal(changed.size,0);
  assert.equal(needsModelEvaluation(['backend/src/listings/listings.service.ts'],()=>['+unreviewed()'],changed),true);
+});
+
+
+test('commercial reporting exemption rejects any unreviewed shared service or AI change',()=>{
+ const base='5364497c7db94e65facaddacbb7a3571b980eaaf', head='b5de815fcbcd601312714be206451b0e622a0d01';
+ const content=(side,file)=>{try{return execFileSync('git',['show',(side==='after'?head:base)+':'+file],{encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{return null;}};
+ const reviewed=reviewedCommercialReportingFiles(content);
+ assert.equal(reviewed.size,3);
+ assert.equal(needsModelEvaluation([...reviewed],()=>[],reviewed),false);
+ const changed=reviewedCommercialReportingFiles((side,file)=>side==='after'?content(side,file)+'// unrelated change':content(side,file));
+ assert.equal(changed.size,0);
+ assert.equal(needsModelEvaluation(['backend/src/admin/admin.service.ts'],()=>['+unreviewed()'],changed),true);
+ assert.equal(needsModelEvaluation(['backend/src/ai/ai.service.ts'],()=>[],reviewed),true);
+});
+
+
+test('reviewed admin navigation fingerprint metadata does not change model knowledge',()=>{
+ const file='backend/evaluations/mazium-knowledge-sources.json';
+ assert.equal(needsModelEvaluation([file],()=>['+  "reviewedAt": "2026-11-30",','+    "src/components/dashboard/DashboardSidebar.tsx": "'+ 'a'.repeat(64)+'",']),false);
+ assert.equal(needsModelEvaluation([file],()=>['+  "policy": "unreviewed model change",']),true);
 });
