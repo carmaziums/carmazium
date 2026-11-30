@@ -107,6 +107,67 @@ export function reviewedCommercialReportingFiles(contentFor) {
     digest(contentFor('before', file)) === expected.before &&
     digest(contentFor('after', file)) === expected.after).map(([file]) => file));
 }
+// Exact reviewed email delivery and accounting classification changes. Model prompts,
+// tools and knowledge are unchanged; dependency, runtime and offline checks remain required.
+const reviewedEmailDelivery = {
+  "backend/package-lock.json": {
+    "before": "11d2bc0aaa825269c6edeb42dc4cd00b2bbf9975d591e7fb6c35c4eb4c79d334",
+    "after": "7439fb2253dd8d815735da36cd4c718f580dacf8534ec299331f3d75635c7f34"
+  },
+  "backend/package.json": {
+    "before": "dc3d99ed5f971d3dd7fb3d65f3417a55b1d5cc900512eeb3a16d56de66b14998",
+    "after": "f727a92ecd328404a554abe41c41d1b06e473c7a8e369ed68984843b38986fc3"
+  },
+  "backend/src/admin/commercial-performance.ts": {
+    "before": "05d10174bfffe56f0882d257797f4b369740be9131626b9ebdbe44afbded1e0e",
+    "after": "b5ab9422388129724f1d5db2146c352ada1ffbd4cb74ff203738f93b774999ea"
+  },
+  "backend/src/auth/auth.controller.ts": {
+    "before": "79496fae5d353d78a53969a221ff0126dd9e5ba082dac01b29a038ce54ed8396",
+    "after": "b1ce84f0a3f5c55af12c56d699ac915fa0599c0c672fba1357ebd417e843c609"
+  },
+  "backend/src/auth/auth.service.ts": {
+    "before": "47e68e74a5990eebdc11c47bd6e8b0351ed42af0fe12e5c630baad347508ec93",
+    "after": "249c285373176126dbd5482cc4109f0e906637aedaad68f3fc32171ad44b8c49"
+  },
+  "backend/src/email/email.module.ts": {
+    "before": "210355931e17763cb29086d83ce6c6c6940a3f88994f527af36a77e1d1b2aff7",
+    "after": "dfce55048f7299cefef05d1db686444c8664efd04fcf5d3774a0f98afb527ef9"
+  },
+  "backend/src/email/email.service.ts": {
+    "before": "e65d64d4df3f55d9e882051f2af88410f805f0a6c8efcac183704584914f31e9",
+    "after": "8a13591a7575ea38d46035ccc7121297552f5e4c9ca6051771d2c39bc0cf255b"
+  },
+  "backend/src/tasks/marketplace-health.service.ts": {
+    "before": "377da2bfebb15bf65a0207a7c13499b30da59a6aad2ccf6f2fbe0f68975af288",
+    "after": "823cd43e4bef77a726856efdafe28f55d5aef2409bfeb0f1e0a47a9879921155"
+  },
+  "backend/prisma/manual-migrations/20261130_email_delivery_controls.sql": {
+    "before": null,
+    "after": "1e0eda0e3d1ba30eca119b4e59477f6ec9a4a54c150899f84b2533b8fada7406"
+  },
+  "backend/src/email/email-delivery-policy.ts": {
+    "before": null,
+    "after": "afc5254f8fc7c7a924f587889c0b3f786bc0a01b5482511511bb4607038bb8fe"
+  },
+  "backend/src/email/email-delivery.service.ts": {
+    "before": null,
+    "after": "9c87096d0eb5004f3a2fb011092742c0dfdd0c277075151be661502c5b890df0"
+  },
+  "backend/src/email/gmail-bounce-monitor.service.ts": {
+    "before": null,
+    "after": "c62e0a34b26e81d9c49319de29c2468120cc2b39aec46ac546fbc1b077f0be70"
+  },
+  "backend/src/email/gmail-delivery-report.ts": {
+    "before": null,
+    "after": "1e29c7881dd5a0b38443773184da09cab7c5c7d5199d5f2e31adf2ee56188896"
+  }
+};
+export function reviewedEmailDeliveryFiles(contentFor) {
+ const digest = value => value === null ? null : createHash('sha256').update(value).digest('hex');
+ return new Set(Object.entries(reviewedEmailDelivery).filter(([file, expected]) =>
+   digest(contentFor('before', file)) === expected.before && digest(contentFor('after', file)) === expected.after).map(([file]) => file));
+}
 // Conservative exemption for disclosure-only plumbing. Every other backend,
 // dependency or model-runner change retains the existing paid evaluation gate.
 // Unit, PostgreSQL authorization, type and build gates always run.
@@ -158,6 +219,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
  const files=git('diff','--name-only',base,head).trim().split('\n').filter(Boolean);
  const changed=file=>git('diff','--unified=0',base,head,'--',file).split('\n').filter(line=>/^[+-]/.test(line)&&!/^---|^\+\+\+/.test(line));
  const content=(side,file)=>{try{return git('show',(side==='before'?base:head)+':'+file);}catch{return null;}};
- const reviewed=new Set([...reviewedSecurityFiles(content),...reviewedAccountPermissionFiles(content),...reviewedControlledInventoryFiles(content),...reviewedSourceNoticeFiles(content),...reviewedCommercialReportingFiles(content)]);
+ const reviewed=new Set([...reviewedSecurityFiles(content),...reviewedAccountPermissionFiles(content),...reviewedControlledInventoryFiles(content),...reviewedSourceNoticeFiles(content),...reviewedCommercialReportingFiles(content),...reviewedEmailDeliveryFiles(content)]);
  console.log('required='+needsModelEvaluation(files,changed,reviewed));
 }

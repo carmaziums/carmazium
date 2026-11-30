@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {needsModelEvaluation, reviewedSecurityFiles, reviewedAccountPermissionFiles, reviewedControlledInventoryFiles, reviewedSourceNoticeFiles, reviewedCommercialReportingFiles} from './mazium-evaluation-required.mjs';
+import {needsModelEvaluation, reviewedSecurityFiles, reviewedAccountPermissionFiles, reviewedControlledInventoryFiles, reviewedSourceNoticeFiles, reviewedCommercialReportingFiles, reviewedEmailDeliveryFiles} from './mazium-evaluation-required.mjs';
 import {execFileSync} from 'node:child_process';
 
 test('reviewed security exemption is bound to exact old and new file contents', () => {
@@ -78,4 +78,16 @@ test('reviewed admin navigation fingerprint metadata does not change model knowl
  const file='backend/evaluations/mazium-knowledge-sources.json';
  assert.equal(needsModelEvaluation([file],()=>['+  "reviewedAt": "2026-11-30",','+    "src/components/dashboard/DashboardSidebar.tsx": "'+ 'a'.repeat(64)+'",']),false);
  assert.equal(needsModelEvaluation([file],()=>['+  "policy": "unreviewed model change",']),true);
+});
+
+
+test('email-delivery exception accepts only reviewed changes and rejects any AI edit',()=>{
+ const base='5699aacd882467967919ae7fd4ea352f159c5bb3';
+ const content=(side,file)=>{try{return execFileSync('git',['show',(side==='after'?'84480601bc93b92717bd117d6091dd3ed3bc8535':base)+':'+file],{encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{return null;}};
+ const reviewed=reviewedEmailDeliveryFiles(content);
+ assert.ok(reviewed.size>=10);
+ assert.equal(needsModelEvaluation([...reviewed],()=>[],reviewed),false);
+ const altered=reviewedEmailDeliveryFiles((side,file)=>side==='after'?content(side,file)+'// unreviewed':content(side,file));
+ assert.equal(altered.size,0);
+ assert.equal(needsModelEvaluation(['backend/src/ai/ai.service.ts'],()=>[],reviewed),true);
 });

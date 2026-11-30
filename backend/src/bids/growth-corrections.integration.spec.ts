@@ -16,6 +16,8 @@ integration('growth corrections against disposable PostgreSQL',()=>{
         db=new PrismaService();
         const grantSchema=readFileSync(join(__dirname,'../../prisma/manual-migrations/20260928_admin_free_purchase_grants.sql'),'utf8');
         for(const sql of grantSchema.split(';').filter(s=>s.trim()))await db.$executeRawUnsafe(sql);
+        for(const role of ['anon','authenticated']) await db.$executeRawUnsafe(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='${role}') THEN CREATE ROLE ${role}; END IF; END $$`);
+        for(const sql of readFileSync(join(__dirname,'../../prisma/manual-migrations/20261130_email_delivery_controls.sql'),'utf8').split(';').filter(s=>s.trim())) await db.$executeRawUnsafe(sql);
         queue=new LiveAuctionEmailQueue(db,email as any,async()=>true);
         for(let i=0;i<3;i++){
             const user=await db.user.create({data:{email:`growth-${randomUUID()}@example.invalid`,passwordHash:'synthetic-only',role:i?'DEALER':'SELLER'}});ids.push(user.id);
@@ -76,6 +78,11 @@ integration('growth corrections against disposable PostgreSQL',()=>{
         expect(report.current).toMatchObject({paidCommissionCount:1,paidCommissionGBP:125,waivedCommissionCount:1,unclassifiedZeroCommissionCount:1,failedPaymentRecords:1,retailFeesGBP:1,hpiRevenueGBP:9.99});
         expect(report.previousFrom).toBe('2036-10-01');expect(report.previousTo).toBe('2036-10-31');
         expect(report.previous.paidCommissionCount).toBe(0);
+        await db.analyticsEvent.create({data:{userId:ids[1],type:'owner_commercial_exemption_confirmed',payload:{classification:'OWNER_RELATED_BUSINESS'}}});
+        const classified=await commercialPerformance(db,'2036-11-01','2036-11-30');
+        expect(classified.current.ownerRelatedWaivedCommissions).toBe(1);
+        expect(classified.current.waivedCommissionCount).toBe(1);
+        expect(classified.current.paidCommissionGBP).toBe(125);
         expect(report.snapshot.dealerRoleMismatches).toBe(0);
         expect(report.limitations.join(' ')).toContain('Net profit');
     });

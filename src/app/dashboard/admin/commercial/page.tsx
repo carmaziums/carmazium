@@ -17,6 +17,12 @@ type Report = {
 const labels: Record<string, string> = {
   newAccounts: "New accounts",
   uniqueBidders: "Unique bidding accounts",
+  ownerRelatedBidders: "Owner-related bidding accounts",
+  otherBiddingAccounts: "Other bidding accounts (classification pending)",
+  ownerRelatedWaivedCommissions: "Owner-related waived commissions",
+  blockedInvalidEmailAddresses: "Confirmed invalid email addresses blocked",
+  senderAuthorisationFailures: "Sender-authorisation delivery failures",
+  deliveryMonitorErrors: "Email delivery monitors requiring attention",
   zeroBidderAuctions: "Auctions with no bidders",
   oneBidderAuctions: "Auctions with one bidder",
   competitiveAuctions: "Auctions with multiple bidders",
