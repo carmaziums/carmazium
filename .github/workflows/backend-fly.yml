@@ -191,6 +191,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Require explicit approval before paid model testing
+        env:
+          PAID_EVALUATION_APPROVED: ${{ vars.MAZIUM_PAID_EVALUATION_APPROVED }}
+        run: |
+          if [ "$PAID_EVALUATION_APPROVED" != "true" ]; then
+            echo "::error::Paid model evaluation is disabled. Obtain explicit owner spending authorisation before enabling MAZIUM_PAID_EVALUATION_APPROVED. Deployment remains blocked until the required evaluation passes."
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
