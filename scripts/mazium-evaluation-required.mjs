@@ -28,6 +28,28 @@ export function reviewedSecurityFiles(contentFor) {
     digest(contentFor('before', file)) === expected.before &&
     digest(contentFor('after', file)) === expected.after).map(([file]) => file));
 }
+// Exact reviewed non-AI account-permission changes. Unrecognised edits to
+// shared listing/referral code continue to require the usual evaluation gate.
+const reviewedAccountPermissionRefresh = {
+  "backend/src/listings/account-partner-permission.ts": {
+    "before": null,
+    "after": "d9f0f3dc56a62812f4c9e1d573ddc8f84a74aa7541b52674b67bcd68dcb135e2"
+  },
+  "backend/src/listings/listings.service.ts": {
+    "before": "3a32b31a8b045d396e9a17c1ff70c26742fce6334f8126b3ceb7b75c4aee7dfb",
+    "after": "a01ffa52ced5e95a0e1efa5e347c9f95be9ce3a70a1a7c6033fce32aa5d7cc9b"
+  },
+  "backend/src/partner-api/simpledms-referral.service.ts": {
+    "before": "8e5f95d2097f17a5a41d507b59a91f15dc3f4c964eda89735d6b9ad4cd55ab8b",
+    "after": "f299ecbaedc99a3faa053f27821188d63698869ac6dbee925774a6cd389d56b5"
+  }
+};
+export function reviewedAccountPermissionFiles(contentFor) {
+  const digest = value => value === null ? null : createHash('sha256').update(value).digest('hex');
+  return new Set(Object.entries(reviewedAccountPermissionRefresh).filter(([file, expected]) =>
+    digest(contentFor('before', file)) === expected.before &&
+    digest(contentFor('after', file)) === expected.after).map(([file]) => file));
+}
 // Conservative exemption for disclosure-only plumbing. Every other backend,
 // dependency or model-runner change retains the existing paid evaluation gate.
 // Unit, PostgreSQL authorization, type and build gates always run.
@@ -78,6 +100,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
  const git=(...args)=>execFileSync('git',args,{encoding:'utf8'});
  const files=git('diff','--name-only',base,head).trim().split('\n').filter(Boolean);
  const changed=file=>git('diff','--unified=0',base,head,'--',file).split('\n').filter(line=>/^[+-]/.test(line)&&!/^---|^\+\+\+/.test(line));
- const reviewed=reviewedSecurityFiles((side,file)=>{try{return git('show',(side==='before'?base:head)+':'+file);}catch{return null;}});
+ const content=(side,file)=>{try{return git('show',(side==='before'?base:head)+':'+file);}catch{return null;}};
+ const reviewed=new Set([...reviewedSecurityFiles(content),...reviewedAccountPermissionFiles(content)]);
  console.log('required='+needsModelEvaluation(files,changed,reviewed));
 }

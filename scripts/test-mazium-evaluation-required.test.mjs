@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {needsModelEvaluation, reviewedSecurityFiles} from './mazium-evaluation-required.mjs';
+import {needsModelEvaluation, reviewedSecurityFiles, reviewedAccountPermissionFiles} from './mazium-evaluation-required.mjs';
 import {execFileSync} from 'node:child_process';
 
 test('reviewed security exemption is bound to exact old and new file contents', () => {
@@ -24,4 +24,15 @@ test('shared listing and schema exemptions reject unrelated changes',()=>{
  assert.equal(needsModelEvaluation(['backend/prisma/schema.prisma'],()=>['+  partnerDisclosureVersion String?']),false);
  assert.equal(needsModelEvaluation(['backend/prisma/schema.prisma'],()=>['+  passwordHash String?']),true);
  assert.equal(needsModelEvaluation(['backend/src/listings/listings.service.ts'],()=>['+    delete listing.id;']),true);
+});
+
+test('account permission cost exemption is limited to the exact reviewed code',()=>{
+ const base='8b20d22c68cdbe08879d57317dbe85fb61ef5cdd'; const head='38b1dd9283a47600de1ee160d1f8a8d1c1101c49';
+ const content=(side,file)=>{try{return execFileSync('git',['show',(side==='after'?head:base)+':'+file],{encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{return null;}};
+ const reviewed=reviewedAccountPermissionFiles(content);
+ assert.equal(reviewed.size,3);
+ assert.equal(needsModelEvaluation([...reviewed],()=>[],reviewed),false);
+ const altered=reviewedAccountPermissionFiles((side,file)=>side==='after'&&file.endsWith('listings.service.ts')?content(side,file)+'// unrelated change':content(side,file));
+ assert.equal(altered.has('backend/src/listings/listings.service.ts'),false);
+ assert.equal(needsModelEvaluation(['backend/src/listings/listings.service.ts'],()=>['+unreviewed()'],altered),true);
 });
