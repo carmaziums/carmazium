@@ -50,10 +50,25 @@ async function main(){
    ids.push(listing.id);
    await prisma.auction.create({data:{listingId:listing.id,startTime:new Date(now-60000),endTime:fixedExpiry,reservePrice:900,startingBid:700,minIncrement:25,status:'ACTIVE'}});
   }
-  const conf={get:key=>({PARTNER_API_SIMPLEDMS_SHARE_IMAGES:'true',PARTNER_API_PUBLIC_IMAGE_HOSTS:'assets.carmazium.com'}[key])};
+  const conf={get:key=>({PARTNER_API_SIMPLEDMS_LISTING_IDS:ids.join(','),PARTNER_API_SIMPLEDMS_SHARE_IMAGES:'true',PARTNER_API_PUBLIC_IMAGE_HOSTS:'assets.carmazium.com'}[key])};
   const svc=p=>new SimpleDmsService(p,conf);
   const baseline=await svc(prisma).list(1,50);assert.equal(baseline.pagination.total,5);assert.equal(baseline.auctions.length,5);
   for(const a of baseline.auctions){assert.equal(a.images.length,1);assert(!JSON.stringify(a).includes('private/handover'));}
+  const scopeService=raw=>new SimpleDmsService(prisma,{get:key=>key==='PARTNER_API_SIMPLEDMS_LISTING_IDS'?raw:conf.get(key)});
+  for(const raw of [undefined,'','*',ids[0]+',invalid']) {
+   const empty=scopeService(raw); assert.equal((await empty.list(1,50)).pagination.total,0);
+   await assert.rejects(()=>empty.detail(baseline.auctions[0].id),/Live auction not found/);
+  }
+  const selected=baseline.auctions[0], excluded=baseline.auctions[1];
+  const narrow=scopeService(selected.listingId);
+  const narrowFeed=await narrow.list(1,50);assert.equal(narrowFeed.pagination.total,1);assert.equal(narrowFeed.auctions[0].id,selected.id);
+  await assert.rejects(()=>narrow.detail(excluded.id),/Live auction not found/);
+  const {SimpleDmsReferralService,signSimpleDmsLink}=require(path.join(backend,'src/partner-api/simpledms-referral.service.ts'));
+  const syntheticKey='synthetic-only-referral-secret-at-least-32-characters';
+  const referral=new SimpleDmsReferralService(prisma,{get:key=>({PARTNER_API_ENABLED:'true',PARTNER_API_SIMPLEDMS_ENABLED:'true',PARTNER_API_SIMPLEDMS_PRODUCTION_APPROVED:'true',PARTNER_API_SIMPLEDMS_REFERRALS_ENABLED:'true',PARTNER_API_REFERRAL_SIGNING_SECRET:syntheticKey,PARTNER_API_SIMPLEDMS_LISTING_IDS:selected.listingId}[key])});
+  const linkExpiry=Date.now()+60000;
+  await assert.rejects(()=>referral.visit(excluded.id,String(linkExpiry),signSimpleDmsLink(excluded.id,linkExpiry,syntheticKey)),/Live auction not found/);
+  assert((await referral.visit(selected.id,String(linkExpiry),signSimpleDmsLink(selected.id,linkExpiry,syntheticKey))).includes(selected.id));
   const legacy=await prisma.auction.findUniqueOrThrow({where:{listingId:ids[5]}});
   await assert.rejects(()=>svc(prisma).detail(legacy.id),/Live auction not found/);
   assert.throws(()=>new SimpleDmsGuard({get:()=>undefined}).canActivate({}),/Not Found/);
@@ -114,6 +129,7 @@ async function main(){
   await prisma.listing.update({where:{id:linkedRow.id},data:{status:'ACTIVE'}});
   await prisma.auction.update({where:{id:linked.auctionId},data:{status:'ACTIVE'}});
   await assert.rejects(()=>svc(prisma).detail(linked.auctionId),/Live auction not found/,'Account licence alone cannot pass the unapproved disclosure mechanism');
+  ids.push(linkedRow.id);
   const approvedConf={get:key=>key==='PARTNER_API_SIMPLEDMS_ACCOUNT_TERMS_APPROVED'?'true':conf.get(key)};
   const approvedSvc=new SimpleDmsService(prisma,approvedConf);
   assert.equal((await approvedSvc.detail(linked.auctionId)).auction.id,linked.auctionId);
@@ -133,7 +149,7 @@ async function main(){
   const suppressed=await prisma.listing.findUniqueOrThrow({where:{id:linkedRow.id}});
   assert.equal(suppressed.partnerDisclosureVersion,withdrawnPartnerPermission().partnerDisclosureVersion);
   assert.equal(await prisma.termsAcceptance.count({where:{userId:owner.id,version:TERMS_VERSION}}),1,'No duplicate Terms receipt');
-  console.log(JSON.stringify({status:'PASS',scope:'SYNTHETIC_ONLY_NOT_PRODUCTION_RECOVERY',postgresMajor:17,initialEligible:5,legacyExcluded:1,restoredBeforeReplay:5,eligibleAfterReplay:1,remainingImages:0,sourceUnavailableDuringRestore:true,photoCorrectionReplay:true,optOutDeletionWithdrawalExpiryReplay:true,originalExpiryPreserved:true,originalTermsReceiptPreserved:true,corruptedBackupRejected:true,accountDerivedLinkedAuctionVerified:true,accountDisclosureDefaultOffVerified:true,badgeRepairPublicationVerified:true,linkedObjectionPropagated:true,partnerHttpServerStarted:false,customerDataUsed:false}));
+  console.log(JSON.stringify({status:'PASS',scope:'SYNTHETIC_ONLY_NOT_PRODUCTION_RECOVERY',postgresMajor:17,initialEligible:5,legacyExcluded:1,restoredBeforeReplay:5,eligibleAfterReplay:1,remainingImages:0,sourceUnavailableDuringRestore:true,photoCorrectionReplay:true,optOutDeletionWithdrawalExpiryReplay:true,originalExpiryPreserved:true,originalTermsReceiptPreserved:true,corruptedBackupRejected:true,accountDerivedLinkedAuctionVerified:true,accountDisclosureDefaultOffVerified:true,controlledInventoryScopeVerified:true,badgeRepairPublicationVerified:true,linkedObjectionPropagated:true,partnerHttpServerStarted:false,customerDataUsed:false}));
  }finally{if(prisma)await prisma.$disconnect();await server.stop().catch(()=>{});fs.rmSync(tmp,{recursive:true,force:true});}
 }
 main().catch(error=>{console.error(error.stack||String(error));process.exitCode=1});

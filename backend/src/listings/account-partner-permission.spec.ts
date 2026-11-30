@@ -1,3 +1,4 @@
+import { approvedPartnerListingIds } from './account-partner-permission';
 import { accountPartnerPermission, ACCOUNT_PARTNER_PERMISSION_VERSION, partnerPermissionWhere, withdrawnPartnerPermission } from './account-partner-permission';
 import { TERMS_SHA256, TERMS_VERSION } from '../terms/terms.service';
 import { PARTNER_DISCLOSURE, PARTNER_DISCLOSURE_SHA256 } from './partner-disclosure';
@@ -66,4 +67,15 @@ describe('one account permission across new seller submissions', () => {
     expect(where.OR?.[1]).toMatchObject({partnerDisclosureVersion:ACCOUNT_PARTNER_PERMISSION_VERSION,partnerDisclosureSha256:TERMS_SHA256,
       seller:{is:{deletedAt:null,termsAcceptances:{some:{version:TERMS_VERSION,documentSha256:TERMS_SHA256}}}}});
   });
+});
+
+
+describe('approved SimpleDMS inventory', () => {
+ const id='11111111-1111-4111-8111-111111111111';
+ it.each([undefined, '', ' ', '*', 'all', id+',', id+',invalid', Array(101).fill(id).join(',')])('fails closed for absent or malformed scope: %s', raw => {
+  expect(approvedPartnerListingIds(raw)).toEqual([]);
+ });
+ it('accepts only explicit IDs and deduplicates them', () => {
+  expect(approvedPartnerListingIds(' '+id+', '+id+' ')).toEqual([id]);
+ });
 });

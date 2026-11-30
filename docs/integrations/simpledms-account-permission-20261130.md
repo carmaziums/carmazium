@@ -32,3 +32,18 @@ Terms section 72 permits email **or another appropriate channel**. The approved 
 Unit tests cover original timestamp/channel reuse, wrong seller, invalid/future/absent acceptance, old submissions, legacy exclusion, unchanged-copy evidence and withdrawal precedence. The isolated PostgreSQL 17 recovery exercise additionally invokes the real retail-to-auction service, verifies the account-derived linked row and actual partner detail query, and propagates a withdrawal across the linked adverts. It still verifies cold restore, suppression/correction/expiry replay and corrupted-backup rejection using synthetic data only. It is not a production database/Storage restore.
 
 Existing native binaries, signing identities, Google Play production review and Apple submission are unchanged. No additional paid infrastructure is required.
+
+
+## Controlled inventory scope
+
+`PARTNER_API_SIMPLEDMS_LISTING_IDS` is a server-only comma-separated list of explicitly approved listing UUIDs. Unset, blank, wildcard, malformed or more than 100 entries yields no inventory. Duplicate IDs are collapsed. All IDs must use canonical lowercase UUID syntax. This scope is an additional restriction on feed, pagination counts, detail, signed referrals and new attribution claims; it never overrides live status, withdrawal, account-disclosure approval or the existing activation flags. Removing an ID stops fresh detail/referral access even while an earlier signed link has not expired. Existing internal attribution history is not erased.
+
+Production scope is left empty. After the required pre-test checks and separate credential/data-sharing authorisation, an operator may configure only the approved sample IDs. The nominated independent seller's vehicle is not hardcoded or automatically opted into this scope. Expand only by explicitly approved IDs; no whole-inventory switch is introduced. Synthetic recovery tests configure only disposable fixture UUIDs and exercise absent/invalid scope, one permitted vehicle, excluded detail and excluded signed referral.
+
+## Independent closeout evidence
+
+Backend correction and production verification are recorded in issue #564 comment 7276549842; installed Android v140 account switching, preserved WEB receipts, private-account pre-acceptance prompt and recognition of the director's later WEB acceptance are recorded in comment 7277636483. The Terms acceptance service does not update account roles. A concurrent change to the second test account's role was observed and was not overwritten.
+
+The sample's rights basis is its own seller's genuine accepted Terms sections 8/47 and later authenticated republication, with the protected provenance repair and media review; it is not Pulse Cars stock and does not require the director to grant an independent seller's copyright. No separate non-lister is established by the current keeper declaration. Whether further indirect notice applies is resolved against the actual partner processing and published notice, not inferred from public photographs or imposed automatically.
+
+CarMazium engineering, notice delivery and installed Android checks are evidenced. Remaining pre-data dependencies are the partner's written Schedule C9–C10 mechanism confirmation, published source/privacy information and applicable delivery evidence, provider readiness and controlled joint acceptance. The existing initial-pilot recovery exception remains as agreed. This record does not authorise credentials, sharing, optional AI, launch or a Pilot Launch Date.
