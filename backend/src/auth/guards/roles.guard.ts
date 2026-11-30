@@ -41,7 +41,8 @@ export class RolesGuard implements CanActivate {
         // Admin authorization must never rely solely on the session's cached
         // user object. Re-read the account so a demotion, lock or ban takes
         // effect immediately instead of leaving a stale seven-day admin role.
-        if (effectiveRole === UserRole.ADMIN || requiredRoles.includes(UserRole.ADMIN)) {
+        if (effectiveRole === UserRole.ADMIN || requiredRoles.includes(UserRole.ADMIN)
+            || requiredRoles.includes(UserRole.DEALER)) {
             const fresh = await this.prisma.user.findUnique({
                 where: { id: user.id },
                 select: {

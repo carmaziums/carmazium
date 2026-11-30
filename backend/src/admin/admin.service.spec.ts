@@ -622,6 +622,8 @@ describe('AdminService dealer KYC review', () => {
         const email = { sendKycApprovedDealerAlert: jest.fn(), sendKycRejectedDealerAlert: jest.fn() };
         email.sendKycApprovedDealerAlert.mockResolvedValue(undefined);
         email.sendKycRejectedDealerAlert.mockResolvedValue(undefined);
+        prisma.user = { updateMany: jest.fn().mockResolvedValue({ count: 1 }) };
+        prisma.$transaction = jest.fn(async fn => fn(prisma));
         const service = new AdminService(prisma, {} as any, email as any,
             { sendNotification: jest.fn() } as any, { create: jest.fn().mockResolvedValue(null) } as any,
             {} as any, {} as any, {} as any);
@@ -635,6 +637,7 @@ describe('AdminService dealer KYC review', () => {
         const result = await service.reviewKyc(kyc.id, { fields } as any);
         expect(result.status).toBe(expectedStatus);
         if (expectedStatus === 'PENDING') {
+            expect(prisma.user.updateMany).not.toHaveBeenCalled();
             expect(prisma.dealerProfile.update).not.toHaveBeenCalledWith(expect.objectContaining({
                 data: expect.objectContaining({ isVerified: true }),
             }));
@@ -673,6 +676,8 @@ describe('AdminService dealer KYC review', () => {
         const notificationsService = {
             create: jest.fn().mockResolvedValue(null),
         };
+        prisma.user = { updateMany: jest.fn().mockResolvedValue({ count: 1 }) };
+        prisma.$transaction = jest.fn(async fn => fn(prisma));
         const service = new AdminService(
             prisma,
             {} as any,
@@ -701,6 +706,7 @@ describe('AdminService dealer KYC review', () => {
 
         const result = await service.reviewKyc('kyc-sole-1', { fields: soleTraderFields } as any);
 
+        expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: user.id, role: 'BUYER', deletedAt: null }, data: { role: 'DEALER' } });
         expect(result.status).toBe('APPROVED');
         expect(prisma.dealerProfile.update).toHaveBeenCalledWith({
             where: { id: 'profile-sole-1' },
@@ -743,6 +749,8 @@ describe('AdminService dealer KYC review', () => {
         const notificationsService = {
             create: jest.fn().mockResolvedValue(null),
         };
+        prisma.user = { updateMany: jest.fn().mockResolvedValue({ count: 1 }) };
+        prisma.$transaction = jest.fn(async fn => fn(prisma));
         const service = new AdminService(
             prisma,
             {} as any,
@@ -774,6 +782,7 @@ describe('AdminService dealer KYC review', () => {
             fields: soleTraderFields,
         } as any);
 
+        expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: user.id, role: 'BUYER', deletedAt: null }, data: { role: 'DEALER' } });
         expect(result.status).toBe('APPROVED');
         expect(result.businessType).toBe('SOLE_PROPRIETORSHIP');
         expect(prisma.dealerKyc.update).toHaveBeenCalledWith({

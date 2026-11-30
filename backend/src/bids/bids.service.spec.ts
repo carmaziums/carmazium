@@ -198,7 +198,7 @@ describe('BidsService — incremental bidding', () => {
             }];
         };
         prisma.$queryRaw.mockImplementation(atomicPlacementMock);
-        notificationsService = { create: jest.fn().mockResolvedValue(null) };
+        notificationsService = { create: jest.fn().mockResolvedValue(null), liveAuctionEmails: { enqueue: jest.fn().mockResolvedValue(undefined) } };
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -304,7 +304,7 @@ describe('BidsService — incremental bidding', () => {
         });
     });
 
-    it('emails and notifies the seller for a new highest below-reserve offer', async () => {
+    it('queues a summary and immediately notifies the seller for a below-reserve offer', async () => {
         prisma.listing.findUnique.mockResolvedValue(auctionListing);
         prisma.user.findUnique.mockImplementation(({ where }: any) => Promise.resolve(
             where.id === 'seller-1'
@@ -319,10 +319,8 @@ describe('BidsService — incremental bidding', () => {
         expect(notificationsService.create).toHaveBeenCalledWith(expect.objectContaining({
             userId: 'seller-1', type: 'AUCTION_OFFER_RECEIVED', actionType: 'ACCEPT_OR_WAIT',
         }));
-        expect((service as any).emailService.sendAuctionProvisionalOfferEmail)
-            .toHaveBeenCalledWith(expect.objectContaining({
-                toEmail: 'seller@example.com', amount: 3500, reservePrice: 9000, ended: false,
-            }));
+        expect(notificationsService.liveAuctionEmails.enqueue).toHaveBeenCalledWith(expect.objectContaining({ userId: 'seller-1', auctionId: 'auction-1', amount: 3500, bidId: 'bid-first' }));
+        expect((service as any).emailService.sendAuctionProvisionalOfferEmail).not.toHaveBeenCalled();
     });
 
     it.each([5000, 6700, 13000])(
@@ -812,7 +810,7 @@ describe('BidsService — cancelBid', () => {
             broadcastBid: jest.fn(),
             broadcastBidCancelled: jest.fn(),
         };
-        notificationsService = { create: jest.fn().mockResolvedValue(null) };
+        notificationsService = { create: jest.fn().mockResolvedValue(null), liveAuctionEmails: { enqueue: jest.fn().mockResolvedValue(undefined) } };
 
         const module: TestingModule = await Test.createTestingModule({
             providers: [
