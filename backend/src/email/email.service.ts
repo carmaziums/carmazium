@@ -1,4 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { EmailDeliveryService } from './email-delivery.service';
+import { classifyDeliveryFailure } from './email-delivery-policy';
 import { Resend } from 'resend';
 import type { SellerBonusEmailState } from '../admin/seller-bonus-email-state';
 import * as nodemailer from 'nodemailer';
@@ -42,7 +44,7 @@ export class EmailService {
      * blip) is retried on the other instead of being logged and dropped — which
      * is what used to happen to password resets and KYC decisions.
      */
-    constructor() {
+    constructor(@Optional() private readonly delivery?: EmailDeliveryService) {
         const resendKey = process.env.RESEND_API_KEY;
         const gmailUser = process.env.EMAIL_USER;
         const gmailPass = process.env.EMAIL_APP_PASSWORD;
@@ -127,6 +129,18 @@ export class EmailService {
      * triggered it — the return value says whether it went.
      */
     private async dispatch(message: Message): Promise<{ id: string } | null> {
+        // Keep transaction/account operations intact while refusing known undeliverable destinations.
+        if (this.delivery) {
+            try {
+                for (const email of message.to) if (!await this.delivery.allowed(email)) {
+                    this.logger.warn('Email blocked by delivery policy; account and in-platform notification preserved');
+                    return null;
+                }
+            } catch {
+                this.logger.error('Email delivery policy unavailable; submission held for review');
+                return null;
+            }
+        }
         const order: Provider[] = this.fallback ? [this.primary, this.fallback] : [this.primary];
 
         for (const provider of order) {
@@ -136,6 +150,9 @@ export class EmailService {
                     : await this.sendViaResend(message);
 
                 if (id) {
+                    // A failed receipt write must NEVER resend an already accepted message.
+                    if (this.delivery) await this.delivery.accepted(id, message.to, provider).catch(() =>
+                        this.logger.error('Email accepted but delivery receipt recording failed; do not retry blindly'));
                     const note = provider === this.primary ? '' : ` (fallback after ${this.primary} failed)`;
                     this.logger.log(`Email "${message.subject}" sent via ${provider}${note} (id: ${id})`);
                     return { id };
@@ -144,6 +161,15 @@ export class EmailService {
                 this.logger.error(
                     `Email "${message.subject}" failed via ${provider}: ${error?.message || error}`,
                 );
+                const status = /\b([45]\.\d{1,3}\.\d{1,3})\b/.exec(error?.response || '')?.[1] || '';
+                const reason = classifyDeliveryFailure(status, error?.response || error?.message || '');
+                if (this.delivery && error?.code === 'EENVELOPE' && Array.isArray(error?.rejected)) {
+                    for (const email of error.rejected.filter((e: string) => message.to.includes(e))) {
+                        await this.delivery.recordFailure(email, reason, `smtp:${Date.now()}`).catch(() => undefined);
+                    }
+                }
+                // An ambiguous send, bad recipient or sender rejection must not trigger duplicate fallback.
+                if (!['EAUTH','ECONNECTION'].includes(error?.code) && !/transport not configured|Resend not configured/.test(error?.message || '')) break;
             }
         }
 

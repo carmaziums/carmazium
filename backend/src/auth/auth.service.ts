@@ -16,6 +16,9 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { isSelfServiceUserRole } from '../core/account-roles';
 import { getAccountOnboardingGuide } from '../core/account-onboarding';
 import { verifySupabaseJwt } from '../core/supabase-jwt';
+import { EmailDeliveryService } from '../email/email-delivery.service';
+import { Optional } from '@nestjs/common';
+import { resolveFrontendUrl } from '../core/frontend-url';
 
 const BCRYPT_ROUNDS = 12;
 
@@ -84,6 +87,7 @@ export class AuthService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly emailService: EmailService,
+        @Optional() private readonly delivery?: EmailDeliveryService,
     ) {
         const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
         const supabaseKey = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -646,6 +650,20 @@ export class AuthService {
      * side effect of being verified, same as a signup link would.
      */
     async sendVerificationEmail(email: string, redirectTo: string): Promise<void> {
+        email = typeof email === 'string' ? email.trim().toLowerCase() : '';
+        if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) throw new BadRequestException('Enter a valid email address');
+        // The public resend endpoint must not create accounts or issue login links for verified users.
+        const pending = await this.prisma.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM auth.users WHERE lower(email)=${email} AND email_confirmed_at IS NULL
+              AND deleted_at IS NULL LIMIT 1`;
+        if (!pending.length) return;
+        if (this.delivery && !await this.delivery.claimVerification(email)) return;
+        const frontend = new URL(resolveFrontendUrl(process.env.FRONTEND_URL));
+        let requested: URL | undefined;
+        try { requested = new URL(redirectTo, frontend); } catch { /* use safe default */ }
+        if (requested?.origin !== frontend.origin || requested?.pathname !== '/auth/callback') {
+            redirectTo = `${frontend.origin}/auth/callback?redirect_to=%2Fauth%2Fonboarding`;
+        }
         const { data, error } = await this.supabase.auth.admin.generateLink({
             type: 'magiclink',
             email,
@@ -751,6 +769,6 @@ export class AuthService {
             throw new Error('Failed to send verification email');
         }
 
-        this.logger.log(`Verification email sent to ${email}`);
+        this.logger.log('Verification email accepted by sending provider; delivery not yet confirmed');
     }
 }

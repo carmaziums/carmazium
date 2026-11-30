@@ -23,7 +23,9 @@ export async function commercialPerformance(
   const prior = londonTrafficRange(previousFrom, previousTo);
   async function period(start: Date, end: Date) {
     const rows = await db.$queryRaw<Array<{ metrics: Record<string, number> }>>`
-            WITH receipts AS (SELECT * FROM transactions WHERE "deletedAt" IS NULL
+            WITH owner_accounts AS (SELECT DISTINCT "userId" FROM analytics_events
+                WHERE type='owner_commercial_exemption_confirmed' AND payload->>'classification'='OWNER_RELATED_BUSINESS'),
+            receipts AS (SELECT * FROM transactions WHERE "deletedAt" IS NULL
                 AND "createdAt">=${start} AND "createdAt"<${end}),
             cycles AS (SELECT a.id, count(DISTINCT b."bidderId") AS bidders FROM auctions a
                 LEFT JOIN bids b ON b."listingId"=a."listingId" AND b."timestamp">=a."startTime"
@@ -36,6 +38,12 @@ export async function commercialPerformance(
                 'newAccounts',(SELECT count(*) FROM users WHERE "createdAt">=${start} AND "createdAt"<${end} AND "deletedAt" IS NULL),
                 'uniqueBidders',(SELECT count(DISTINCT "bidderId") FROM bids WHERE "createdAt">=${start} AND "createdAt"<${end}
                     AND "deletedAt" IS NULL AND "cancelledAt" IS NULL),
+                'ownerRelatedBidders',(SELECT count(DISTINCT "bidderId") FROM bids WHERE "createdAt">=${start} AND "createdAt"<${end}
+                    AND "deletedAt" IS NULL AND "cancelledAt" IS NULL AND "bidderId" IN (SELECT "userId" FROM owner_accounts)),
+                'otherBiddingAccounts',(SELECT count(DISTINCT "bidderId") FROM bids WHERE "createdAt">=${start} AND "createdAt"<${end}
+                    AND "deletedAt" IS NULL AND "cancelledAt" IS NULL AND "bidderId" NOT IN (SELECT "userId" FROM owner_accounts WHERE "userId" IS NOT NULL)),
+                'ownerRelatedWaivedCommissions',(SELECT count(*) FROM receipts WHERE type='COMMISSION' AND status='COMPLETED' AND amount=0
+                    AND description LIKE 'Admin-granted free auction purchase (%' AND "userId" IN (SELECT "userId" FROM owner_accounts)),
                 'zeroBidderAuctions',(SELECT count(*) FROM cycles WHERE bidders=0),
                 'oneBidderAuctions',(SELECT count(*) FROM cycles WHERE bidders=1),
                 'competitiveAuctions',(SELECT count(*) FROM cycles WHERE bidders>1),
@@ -74,6 +82,9 @@ export async function commercialPerformance(
                     WHERE d."deletedAt" IS NULL AND u."deletedAt" IS NULL AND d."isVerified" AND u.role NOT IN ('DEALER','ADMIN')),
                 'activeRetailListings',(SELECT count(*) FROM listings WHERE status='ACTIVE' AND type='CLASSIFIED' AND "deletedAt" IS NULL),
                 'activeAuctionListings',(SELECT count(*) FROM auctions WHERE status='ACTIVE' AND "endTime">NOW() AND "deletedAt" IS NULL),
+                'blockedInvalidEmailAddresses',(SELECT count(*) FROM email_delivery_blocks WHERE reason='INVALID_RECIPIENT'),
+                'senderAuthorisationFailures',(SELECT count(*) FROM email_delivery_blocks WHERE reason='SENDER_AUTH'),
+                'deliveryMonitorErrors',(SELECT count(*) FROM email_delivery_poll_state WHERE "lastError" IS NOT NULL OR "lastSuccessAt" IS NULL OR "lastSuccessAt"<NOW()-interval '20 minutes'),
                 'unlimitedPurchaseExemptions',(SELECT count(*) FROM admin_free_purchase_grants WHERE "revokedAt" IS NULL AND "expiresAt" IS NULL)
             ) AS snapshot
         `,
@@ -90,7 +101,7 @@ export async function commercialPerformance(
     limitations: [
       'Database records, not bank or Stripe reconciliation. Manual bonus confirmations are admin-recorded payments; each bonus is valued at the current £100 policy.',
       'Auction competition counts the currently retained cycle of auctions starting in the selected range. Replaced historical cycles cannot be fully reconstructed from mutable auction rows. Archived real bids still count towards unique participation.',
-      'No reliable test-account classification exists in these tables; do not interpret account or bid counts as independently verified commercial customers.',
+      'Owner-related accounts are identified only by recorded director confirmations. Other accounts are not automatically independent dealers: test-account and ownership classification remains incomplete.',
       'Marketing, hosting, processing, HPI supplier and other operating costs are not reconciled here. Net profit, cash flow and acquisition costs remain unavailable.',
       'Service fees exclude refunded/part-refunded payments; boost income and older refunded receipts require separate reconciliation. No vehicle purchase price is platform revenue.',
     ],

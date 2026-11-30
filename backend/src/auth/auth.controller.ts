@@ -241,6 +241,6 @@ export class AuthController {
         if (!email) throw new UnauthorizedException('Email is required');
         const safeRedirect = redirectTo || `${resolveFrontendUrl(process.env.FRONTEND_URL)}/auth/callback?redirect_to=/auth/onboarding`;
         await this.authService.sendVerificationEmail(email, safeRedirect);
-        return { success: true, message: 'Verification email sent' };
+        return { success: true, message: 'If an eligible unverified account exists, a verification email has been requested. Check the address, inbox and spam folder. Repeated requests are limited.' };
     }
 }
