@@ -6,7 +6,7 @@ import { useScrollLocked } from '../../lib/scrollLock';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
   StatusBar, TextInput, ActivityIndicator, Alert,
-  Switch, Dimensions, Platform, BackHandler,
+  Switch, Dimensions, Platform, BackHandler, Linking,
 } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -3450,6 +3450,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
             </Text>
           </TouchableOpacity>
           <Text style={s.declText}>Disclosure {PARTNER_DISCLOSURE.version}.</Text>
+          <TouchableOpacity accessibilityRole="link" onPress={() => Linking.openURL(PARTNER_DISCLOSURE.partnerPrivacyUrl)}><Text style={s.declText}>Read SimpleDMS BuySmart privacy notice</Text></TouchableOpacity>
           <TouchableOpacity accessibilityRole="link" onPress={() => navigation.navigate('Terms')}><Text style={s.declText}>Read Terms</Text></TouchableOpacity>
           <TouchableOpacity accessibilityRole="link" onPress={() => navigation.navigate('PrivacyPolicy')}><Text style={s.declText}>Read Privacy Policy</Text></TouchableOpacity>
           {fieldError('declAcknowledged') ? <Text style={s.inlineError}>{fieldError('declAcknowledged')}</Text> : null}

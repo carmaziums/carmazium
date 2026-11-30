@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {needsModelEvaluation, reviewedSecurityFiles, reviewedAccountPermissionFiles, reviewedControlledInventoryFiles} from './mazium-evaluation-required.mjs';
+import {needsModelEvaluation, reviewedSecurityFiles, reviewedAccountPermissionFiles, reviewedControlledInventoryFiles, reviewedSourceNoticeFiles} from './mazium-evaluation-required.mjs';
 import {execFileSync} from 'node:child_process';
 
 test('reviewed security exemption is bound to exact old and new file contents', () => {
@@ -47,4 +47,15 @@ test('controlled inventory exemption rejects unrelated permission and referral c
  const changed=reviewedControlledInventoryFiles((side,file)=>side==='after'?content(side,file)+'// unreviewed change':content(side,file));
  assert.equal(changed.size,0);
  assert.equal(needsModelEvaluation(['backend/src/partner-api/simpledms-referral.service.ts'],()=>[],changed),true);
+});
+
+test('source notice exemption is limited to the reviewed seller acknowledgement changes',()=>{
+ const base='afd1ddda825df8e5967444e6cd9f0525377f8f4e', head='5f52dee517aae6b5a73ea221befe170ac041720a';
+ const content=(side,file)=>{try{return execFileSync('git',['show',(side==='after'?head:base)+':'+file],{encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{return null;}};
+ const reviewed=reviewedSourceNoticeFiles(content);
+ assert.equal(reviewed.size,2);
+ assert.equal(needsModelEvaluation([...reviewed],()=>[],reviewed),false);
+ const changed=reviewedSourceNoticeFiles((side,file)=>side==='after'?content(side,file)+'// unrelated change':content(side,file));
+ assert.equal(changed.size,0);
+ assert.equal(needsModelEvaluation(['backend/src/listings/listings.service.ts'],()=>['+unreviewed()'],changed),true);
 });

@@ -14,9 +14,8 @@ const db = (receipt: any) => ({ termsAcceptance: { findUnique: jest.fn().mockRes
 
 describe('one account permission across new seller submissions', () => {
   it('does not release account-derived records before the separate disclosure mechanism is approved', () => {
-    expect(partnerPermissionWhere().OR).toEqual([
-      {partnerDisclosureVersion: PARTNER_DISCLOSURE.version, partnerDisclosureSha256: PARTNER_DISCLOSURE_SHA256},
-    ]);
+    expect(partnerPermissionWhere()).toMatchObject({partnerDisclosureVersion: PARTNER_DISCLOSURE.version, partnerDisclosureSha256: PARTNER_DISCLOSURE_SHA256});
+    expect(partnerPermissionWhere(true)).toEqual(partnerPermissionWhere());
     expect(partnerPermissionWhere(false)).toEqual(partnerPermissionWhere());
   });
   it('preserves the original WEB receipt for a later mobile submission without claiming a separate disclosure was accepted', async () => {
@@ -50,10 +49,10 @@ describe('one account permission across new seller submissions', () => {
   });
   it('only a fresh exact explicit declaration can lift a recorded objection',async()=>{
     expect(await accountPartnerPermission(db(original),'seller','seller',{partnerDistributionAccepted:true},withdrawnPartnerPermission(),submittedAt)).toEqual(withdrawnPartnerPermission());
-    expect((await accountPartnerPermission(db(original),'seller','seller',current,withdrawnPartnerPermission(),submittedAt)).partnerDisclosureVersion).toBe(ACCOUNT_PARTNER_PERMISSION_VERSION);
+    expect((await accountPartnerPermission(db(original),'seller','seller',current,withdrawnPartnerPermission(),submittedAt)).partnerDisclosureVersion).toBe(PARTNER_DISCLOSURE.version);
   });
-  it('retains a genuinely acknowledged unchanged clone without resetting its clock',async()=>{
-    expect(await accountPartnerPermission(db(null),'seller','seller',{},listingReceipt,submittedAt,true)).toEqual(listingReceipt);
+  it('does not copy another listing acknowledgement into a new clone',async()=>{
+    expect((await accountPartnerPermission(db(null),'seller','seller',{},listingReceipt,submittedAt,true)).partnerDisclosureVersion).toBeNull();
   });
   it('does not copy a legacy or withdrawn acknowledgement into an unchanged clone',async()=>{
     expect((await accountPartnerPermission(db(null),'seller','seller',{}, {...listingReceipt,partnerDisclosureVersion:null},submittedAt,true)).partnerDistributionAcceptedAt).toBeNull();
@@ -61,11 +60,26 @@ describe('one account permission across new seller submissions', () => {
   it('clears per-listing evidence when photographs are replaced without a current account licence or declaration',async()=>{
     expect((await accountPartnerPermission(db(null),'seller','seller',{},listingReceipt,submittedAt)).partnerDistributionAcceptedAt).toBeNull();
   });
-  it('requires both account-derived provenance and the current active seller acceptance in feed queries',()=>{
+  it('requires a current listing acknowledgement and current active account licence even with the old flag enabled',()=>{
     const where=partnerPermissionWhere(true);
     expect(where.partnerDistributionAcceptedAt).toEqual({not:null});
-    expect(where.OR?.[1]).toMatchObject({partnerDisclosureVersion:ACCOUNT_PARTNER_PERMISSION_VERSION,partnerDisclosureSha256:TERMS_SHA256,
+    expect(where).toMatchObject({partnerDisclosureVersion:PARTNER_DISCLOSURE.version,partnerDisclosureSha256:PARTNER_DISCLOSURE_SHA256,
       seller:{is:{deletedAt:null,termsAcceptances:{some:{version:TERMS_VERSION,documentSha256:TERMS_SHA256}}}}});
+    expect(JSON.stringify(where)).not.toContain(ACCOUNT_PARTNER_PERMISSION_VERSION);
+  });
+  it('records the fresh listing acknowledgement rather than overwriting it with the earlier account receipt',async()=>{
+    const result=await accountPartnerPermission(db(original),'seller','seller',current,undefined,submittedAt);
+    expect(result).toEqual({...listingReceipt,partnerDistributionAcceptedAt:submittedAt,partnerDisclosureChannel:'ANDROID'});
+    expect(original.acceptedAt).toBe(acceptedAt);
+  });
+  it.each([null,{...original,userId:'other'}])('does not accept a listing acknowledgement without matching account permission',async receipt=>{
+    expect((await accountPartnerPermission(db(receipt),'seller','seller',current,undefined,submittedAt)).partnerDisclosureVersion).toBeNull();
+  });
+  it('preserves withdrawal when a different actor supplies current declaration metadata',async()=>{
+    expect(await accountPartnerPermission(db(original),'seller','admin',current,withdrawnPartnerPermission(),submittedAt)).toEqual(withdrawnPartnerPermission());
+  });
+  it('does not record a seller declaration submitted by a different actor',async()=>{
+    expect((await accountPartnerPermission(db(original),'seller','admin',current,undefined,submittedAt)).partnerDisclosureVersion).toBeNull();
   });
 });
 
