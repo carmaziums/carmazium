@@ -13,7 +13,7 @@ import { useAuthStore } from '../../store/authStore';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'CreateServiceJob'>;
 type ServiceType = 'DELIVERY' | 'INSPECTION';
-type TransportKind = 'delivery' | 'collection' | 'recovery';
+type TransportKind = 'delivery' | 'collection' | 'recovery' | 'self';
 const inspectionKinds = {prepurchase:'Pre-purchase inspection', mechanical:'Mechanical condition inspection', cosmetic:'Cosmetic and bodywork inspection', stock:'Multiple vehicle / dealer stock inspection'} as const;
 type InspectionKind = keyof typeof inspectionKinds;
 type VehicleDraft = { listingId?: string; registration: string; make: string; model: string; year: string; notes: string };
@@ -53,6 +53,7 @@ export const CreateServiceJobScreen: React.FC<Props> = ({ navigation, route }) =
   const [inspectionKind, setInspectionKind] = useState<InspectionKind>('prepurchase');
   const [transportKind, setTransportKind] = useState<TransportKind>('delivery');
   const recovery = transportKind === 'recovery';
+  const selfCollection = delivery && transportKind === 'self';
   const [saving, setSaving] = useState(false);
   const [asap, setAsap] = useState(true);
   const [requestedFor, setRequestedFor] = useState<Date | null>(null);
@@ -90,7 +91,7 @@ export const CreateServiceJobScreen: React.FC<Props> = ({ navigation, route }) =
             setDeliveryAddress(safeText(saved.deliveryAddress, 300));
             setAddress(safeText(saved.address, 300));
             setInspectionKind(explicitInspection ?? (typeof saved.inspectionKind === 'string' && Object.prototype.hasOwnProperty.call(inspectionKinds,saved.inspectionKind) ? saved.inspectionKind as InspectionKind : 'prepurchase'));
-            setTransportKind(explicitTransport ?? (saved.transportKind === 'collection' || saved.transportKind === 'recovery' || saved.transportKind === 'delivery' ? saved.transportKind : saved.recovery === true ? 'recovery' : 'delivery'));
+            setTransportKind(explicitTransport ?? (saved.transportKind === 'self' || saved.transportKind === 'collection' || saved.transportKind === 'recovery' || saved.transportKind === 'delivery' ? saved.transportKind : saved.recovery === true ? 'recovery' : 'delivery'));
             setAsap(saved.asap !== false);
             const date = typeof saved.requestedFor === 'string' ? new Date(saved.requestedFor) : null;
             setRequestedFor(date && Number.isFinite(date.getTime()) ? date : null);
@@ -152,7 +153,8 @@ export const CreateServiceJobScreen: React.FC<Props> = ({ navigation, route }) =
     </View>
   );
   const submit = async () => {
-    if (saving || !draftReady) return;
+    // Self-collection is a plan, never a provider job or a completed handover.
+    if (selfCollection || saving || !draftReady) return;
     const incomplete = vehicles.findIndex(vehicle =>
       !vehicle.registration.trim() && !(vehicle.make.trim() && vehicle.model.trim()));
     if (incomplete !== -1) {
@@ -227,7 +229,21 @@ export const CreateServiceJobScreen: React.FC<Props> = ({ navigation, route }) =
     <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>{delivery ? 'Request vehicle transport' : 'Request vehicle inspection'}</Text>
       <Text style={styles.subtitle}>Approved providers can quote for your request. Posting does not book a provider or take payment.</Text>
-      {delivery && <View style={styles.whenCard}><Text style={styles.label}>Choose transport type</Text>{(['delivery','collection','recovery'] as const).map(kind => <TouchableOpacity key={kind} style={[styles.addVehicle, transportKind === kind && {borderColor: Colors.accent}]} accessibilityRole="radio" accessibilityState={{checked: transportKind === kind}} onPress={() => setTransportKind(kind)}><Text style={styles.addVehicleText}>{kind.charAt(0).toUpperCase() + kind.slice(1)}{transportKind === kind ? ' — selected' : ''}</Text></TouchableOpacity>)}</View>}
+      {delivery && <View style={styles.whenCard}><Text style={styles.label}>Choose transport type</Text>{(['delivery','collection','recovery','self'] as const).map(kind => <TouchableOpacity key={kind} style={[styles.addVehicle, transportKind === kind && {borderColor: Colors.accent}]} accessibilityRole="radio" accessibilityState={{checked: transportKind === kind}} onPress={() => setTransportKind(kind)}><Text style={styles.addVehicleText}>{kind === 'self' ? "I'm collecting this car myself" : kind.charAt(0).toUpperCase() + kind.slice(1)}{transportKind === kind ? ' — selected' : ''}</Text></TouchableOpacity>)}</View>}
+      {selfCollection ? (
+        <View style={styles.whenCard}>
+          <Text style={styles.label}>Collect the vehicle yourself</Text>
+          <Text style={styles.subtitle}>
+            Arrange a collection time and location directly with the seller. No TradeXchange booking or transport payment is needed.
+          </Text>
+          <Text style={styles.subtitle}>
+            This choice does not mark the car collected. After you have paid the seller and received the car, open your purchase and tap "I've collected this car".
+          </Text>
+          <TouchableOpacity accessibilityRole="button" style={styles.addVehicle} onPress={() => navigation.goBack()}>
+            <Text style={styles.addVehicleText}>{purchase ? 'Back to vehicle' : 'Back'}</Text>
+          </TouchableOpacity>
+        </View>
+      ) : <>
       {!delivery && <View style={styles.whenCard}><Text style={styles.label}>Inspection type</Text>{(Object.keys(inspectionKinds) as InspectionKind[]).map(kind => <TouchableOpacity key={kind} style={[styles.addVehicle, inspectionKind === kind && {borderColor: Colors.accent}]} accessibilityRole="radio" accessibilityState={{checked:inspectionKind === kind}} onPress={()=>setInspectionKind(kind)}><Text style={styles.addVehicleText}>{inspectionKinds[kind]}{inspectionKind === kind ? ' — selected' : ''}</Text></TouchableOpacity>)}</View>}
       {field('Request title (optional)', title, setTitle, 'Leave blank for automatic title', false, 120)}
       {!delivery && <Text style={styles.subtitle}>Vehicles ({vehicles.length}/12). Same location, one quote and completion outcome. Use separate requests for individual outcomes.</Text>}
@@ -298,6 +314,7 @@ export const CreateServiceJobScreen: React.FC<Props> = ({ navigation, route }) =
       <TouchableOpacity accessibilityRole="button" disabled={saving || !draftReady} onPress={() => void submit()} style={[styles.submit, (saving || !draftReady) && { opacity: 0.6 }]}>
         {saving ? <ActivityIndicator color={Colors.onAccent} /> : <Text style={styles.submitText}>{'Request quotes'}</Text>}
       </TouchableOpacity>
+      </>}
     </ScrollView>
     </View>
   );
