@@ -22,6 +22,8 @@ import { FontFamily } from '../../constants/typography';
 import type { MainStackParamList } from '../../navigation/MainStackNavigator';
 import { Layout } from '../../constants/layout';
 import { ReconciledPurchaseScreen } from './ReconciledPurchaseScreen';
+import { BuyerCollectedButton } from '../../components/purchases/BuyerCollectedButton';
+import { PurchaseReceiptButton } from '../../components/purchases/PurchaseReceiptButton';
 
 type Nav = NativeStackNavigationProp<MainStackParamList>;
 type DetailRoute = RouteProp<MainStackParamList, 'DealerPurchaseDetail'>;
@@ -32,6 +34,7 @@ interface PurchaseDetail {
   purchasePrice: number;
   purchasedAt: string;
   purchaseStatus: string;
+  buyerCollectedAt?: string | null;
   retailSold: boolean;
   channel: 'RETAIL' | 'AUCTION';
   vehicle: {
@@ -252,6 +255,21 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
         <>
           <ScrollView ref={scrollRef} scrollEnabled={!scrollLocked} style={styles.scroll} contentContainerStyle={styles.content}
             showsVerticalScrollIndicator={false}>
+            {detail.buyerCollectedAt ? (
+              <DetailSection title="Vehicle collected" icon="checkmark-circle-outline">
+                <LabelValue label="You confirmed collection" value={dateTime(detail.buyerCollectedAt)} />
+                <Text style={styles.muted}>This purchase is now under Completed.</Text>
+                <PurchaseReceiptButton saleId={detail.id} />
+              </DetailSection>
+            ) : ['AWAITING_CONFIRMATION', 'REVIEWING_DOCS'].includes(detail.purchaseStatus)
+                && (detail.channel === 'RETAIL' || detail.buyerFee.settled) ? (
+              <DetailSection title="Collecting the vehicle yourself" icon="car-outline">
+                <Text style={styles.muted}>
+                  Already collected your car? Confirm here. No TradeXchange delivery booking is needed.
+                </Text>
+                <BuyerCollectedButton saleId={detail.id} onCollected={() => void load()} />
+              </DetailSection>
+            ) : null}
             <DetailSection title="Purchase summary" icon="car-outline">
               {!!detail.vehicle.imageUrl && (
                 <Image source={{ uri: detail.vehicle.imageUrl }} style={styles.hero} contentFit="cover" />
@@ -261,7 +279,7 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
               <View style={styles.status}>
                 <Ionicons name="checkmark-circle-outline" color={Colors.success} size={16} />
                 <Text style={styles.statusText}>
-                  {detail.retailSold ? 'Purchased' : detail.channel === 'AUCTION' ? 'Auction won'
+                  {detail.buyerCollectedAt ? 'Collected' : detail.retailSold ? 'Purchased' : detail.channel === 'AUCTION' ? 'Auction won'
                     : detail.purchaseStatus.replace(/_/g, ' ')}
                 </Text>
               </View>
@@ -429,6 +447,8 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
                     <Ionicons name="chevron-forward" size={16} color={Colors.accent} />
                   </TouchableOpacity>
                 </>
+              ) : detail.buyerCollectedAt ? (
+                <Text style={styles.muted}>You have confirmed receiving this vehicle. No delivery booking is needed.</Text>
               ) : (
                 <Text style={styles.muted}>
                   No TradeXchange delivery job linked yet. Post a job to collect competing
@@ -449,14 +469,14 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
               <Ionicons name="person-outline" color={Colors.textPrimary} size={17} />
               <Text style={styles.buttonOutlineText}>Seller&apos;s details</Text>
             </TouchableOpacity>
-            <TouchableOpacity accessibilityRole="button"
+            {(!detail.buyerCollectedAt || detail.delivery) && <TouchableOpacity accessibilityRole="button"
               style={[styles.buttonPrimary,
                 !detail.delivery && ((detail.buyerFee.required && !detail.buyerFee.settled) || !deliveryAvailable)
                   && styles.buttonDisabled]}
               onPress={bookDelivery}>
               <Ionicons name="car-sport-outline" color={Colors.onAccent} size={17} />
               <Text style={styles.buttonPrimaryText}>{detail.delivery ? 'View delivery' : 'Book delivery'}</Text>
-            </TouchableOpacity>
+            </TouchableOpacity>}
           </View>
         </>
       )}
