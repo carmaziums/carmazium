@@ -39,6 +39,7 @@ describe('ListingsService', () => {
         mockListingCheckoutSessionRetrieve.mockReset();
         mockListingPaymentIntentRetrieve.mockReset();
         prisma = {
+            termsAcceptance: { findUnique: jest.fn().mockResolvedValue(null) },
             listing: {
                 findUnique: jest.fn(),
                 findMany: jest.fn().mockResolvedValue([]),

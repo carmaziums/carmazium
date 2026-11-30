@@ -1,4 +1,4 @@
-import { partnerDisclosureReceipt } from './partner-disclosure-receipt';
+import { accountPartnerPermission, withdrawnPartnerPermission, PARTNER_PERMISSION_WITHDRAWN } from './account-partner-permission';
 import { capturePurchaseSnapshot } from '../dealers/purchase-listing-record';
 import { applyHistoryFilters } from './history-search';
 import { modelSearchWhere, makeSearchWhere } from './model-search';
@@ -1503,6 +1503,7 @@ export class ListingsService {
                 where: { id: source.id },
                 data: {
                     title: dto.title,
+                    ...await accountPartnerPermission(tx, source.sellerId, userId, dto, source),
                     price: dto.price,
                     priceMin: dto.priceMin ?? dto.price,
                     priceMax: dto.priceMax ?? dto.price,
@@ -1941,7 +1942,7 @@ export class ListingsService {
                 status: listingStatus,
                 description: createListingDto.description ?? null,
                 slug,
-                ...partnerDisclosureReceipt(createListingDto),
+                ...await accountPartnerPermission(tx, sellerId, userId, createListingDto),
                 // Vehicle identity
                 make: createListingDto.make ?? null,
                 model: createListingDto.model ?? null,
@@ -2836,13 +2837,10 @@ export class ListingsService {
         if (updateListingDto.deliveryAvailable !== undefined) updateData.deliveryAvailable = updateListingDto.deliveryAvailable;
         if (updateListingDto.deliveryPricePerMile !== undefined) updateData.deliveryPricePerMile = updateListingDto.deliveryPricePerMile ?? null;
         if (updateListingDto.deliveryMaxMiles !== undefined) updateData.deliveryMaxMiles = updateListingDto.deliveryMaxMiles ?? null;
-        if (updateListingDto.partnerDistributionAccepted !== undefined) {
-            Object.assign(updateData, partnerDisclosureReceipt(updateListingDto));
-        }
-
-        // Photo changes without a fresh declaration invalidate distribution evidence.
-        if (updateListingDto.images !== undefined && updateListingDto.partnerDistributionAccepted === undefined) {
-            Object.assign(updateData, partnerDisclosureReceipt({ partnerDistributionAccepted: false }));
+        if (updateListingDto.partnerDistributionAccepted !== undefined || updateListingDto.images !== undefined) {
+            Object.assign(updateData, await accountPartnerPermission(
+                this.prisma, listing.sellerId, userId, updateListingDto, listing,
+            ));
         }
 
         if ((updateListingDto.bodyType ?? listing.bodyType) === 'CARAVAN') {
@@ -2883,6 +2881,11 @@ export class ListingsService {
                 'Change a vehicle registration through controlled admin correction before editing two linked listings.',
             );
         }
+        // Compare the evidence observed before deriving permission. A concurrent
+        // objection or photograph update must win over a stale edit request.
+        const permissionWriteGuard = updateData.partnerDisclosureVersion !== undefined
+            ? { updatedAt: listing.updatedAt, partnerDisclosureVersion: listing.partnerDisclosureVersion }
+            : {};
         const updatedListing = listing.linkedListingId
             ? await this.prisma.$transaction(async tx => {
                 const current = await tx.listing.findUnique({ where: { id } });
@@ -2906,9 +2909,17 @@ export class ListingsService {
                         'Cat A/B vehicle declarations cannot be mirrored into a Retail listing. Withdraw the linked Retail listing first.',
                     );
                 }
-                const saved = await tx.listing.update({ where: { id }, data: updateData });
-                if (sameVehicle && Object.keys(sharedData).length) {
-                    const mirrored = { ...sharedData };
+                const saved = await tx.listing.update({ where: { id, ...permissionWriteGuard }, data: updateData });
+                if (sameVehicle && (Object.keys(sharedData).length || updateListingDto.partnerDistributionAccepted === false)) {
+                    const mirrored: any = { ...sharedData };
+                    if (updateListingDto.partnerDistributionAccepted === false ||
+                        (sharedData.images !== undefined && counterpart!.partnerDisclosureVersion === PARTNER_PERMISSION_WITHDRAWN)) {
+                        Object.assign(mirrored, withdrawnPartnerPermission());
+                    } else if (sharedData.images !== undefined) {
+                        Object.assign(mirrored, await accountPartnerPermission(
+                            tx, counterpart!.sellerId, userId, updateListingDto, counterpart!,
+                        ));
+                    }
                     if (mirrored.officialVehicleData !== undefined) {
                         mirrored.officialVehicleData = mergeOfficialVehicleData(
                             counterpart!.officialVehicleData, mirrored.officialVehicleData,
@@ -2932,7 +2943,7 @@ export class ListingsService {
                 }
                 return saved;
             })
-            : await this.prisma.listing.update({ where: { id }, data: updateData });
+            : await this.prisma.listing.update({ where: { id, ...permissionWriteGuard }, data: updateData });
 
         // Location changes must refresh map/search coordinates on both genuine
         // linked rows. Constrain each late geocode write to the latest saved
@@ -3325,6 +3336,14 @@ export class ListingsService {
             throw new BadRequestException('Only DRAFT or REJECTED listings can be submitted for review');
         }
 
+        const publicationPermission = async () => {
+            if (listing.sellerId !== userId) return {};
+            const receipt = await accountPartnerPermission(
+                this.prisma, listing.sellerId, userId, {}, listing, new Date(), true,
+            );
+            return receipt.partnerDistributionAcceptedAt && receipt.partnerDisclosureVersion ? receipt : {};
+        };
+
         // Admins can create any retail package tier without being charged.
         // PREMIUM receives the same included 28-day boost when activated.
         //
@@ -3365,7 +3384,7 @@ export class ListingsService {
         // The server waives seller listing fees for ALL auctions, regardless
         // of the badge tier the original client sent.
         if (listing.type === 'AUCTION') {
-            await this.prisma.listing.update({ where: { id }, data: { status: 'PENDING_REVIEW', rejectionReason: null } });
+            await this.prisma.listing.update({ where: { id, updatedAt: listing.updatedAt }, data: { status: 'PENDING_REVIEW', rejectionReason: null, ...await publicationPermission() } });
             await this.notifySubmittedForReview(listing);
             return { activated: false, pendingReview: true };
         }
@@ -3386,8 +3405,8 @@ export class ListingsService {
         const completedTx = transactions.find((t: any) => t.status === 'COMPLETED');
         if (completedTx) {
             await this.prisma.listing.update({
-                where: { id },
-                data: { status: 'PENDING_REVIEW', rejectionReason: null },
+                where: { id, updatedAt: listing.updatedAt },
+                data: { status: 'PENDING_REVIEW', rejectionReason: null, ...await publicationPermission() },
             });
             await this.notifySubmittedForReview(listing);
             return { activated: false, pendingReview: true };
@@ -3472,8 +3491,8 @@ export class ListingsService {
         }
 
         await this.prisma.listing.update({
-            where: { id },
-            data: { status: 'PENDING_REVIEW', rejectionReason: null },
+            where: { id, updatedAt: listing.updatedAt },
+            data: { status: 'PENDING_REVIEW', rejectionReason: null, ...await publicationPermission() },
         });
         await this.notifySubmittedForReview(listing);
 
@@ -3946,6 +3965,7 @@ export class ListingsService {
             await tx.listing.create({
                 data: {
                     id: newListingId,
+                    ...await accountPartnerPermission(tx, sellerId, userId, {}, source, new Date(), true),
                     title: source.title,
                     price: dto.price,
                     images: source.images,
@@ -4126,6 +4146,7 @@ export class ListingsService {
             const auctionListing = await tx.listing.create({
                 data: {
                     id: auctionListingId,
+                    ...await accountPartnerPermission(tx, sellerId, userId, {}, source, new Date(), true),
                     title: source.title,
                     price: source.price,
                     images: source.images,

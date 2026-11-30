@@ -1,3 +1,4 @@
+import { partnerPermissionWhere } from '../listings/account-partner-permission';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
@@ -83,7 +84,7 @@ export class SimpleDmsReferralService {
         // A previously issued link must not bypass seller withdrawal or the
         // same fail-closed partner eligibility gate as the inventory feed.
         listing: { is: { type: 'AUCTION', status: 'ACTIVE', deletedAt: null,
-          partnerDistributionAcceptedAt: { not: null } } },
+          ...partnerPermissionWhere() } },
       },
       select: { id: true },
     });
