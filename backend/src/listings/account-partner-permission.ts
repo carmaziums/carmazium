@@ -74,16 +74,18 @@ export async function accountPartnerPermission(
   return partnerDisclosureReceipt(body, submittedAt);
 }
 
-export function partnerPermissionWhere(): Prisma.ListingWhereInput {
+// Keep account licence provenance separate from the outstanding partner notice approval.
+// Recording the original licence is safe before approval; distributing on that basis is not.
+export function partnerPermissionWhere(accountTermsApproved = false): Prisma.ListingWhereInput {
   return {
     partnerDistributionAcceptedAt: { not: null },
     partnerDisclosureChannel: { in: ['WEB', 'ANDROID', 'IOS'] },
     OR: [
       { partnerDisclosureVersion: PARTNER_DISCLOSURE.version, partnerDisclosureSha256: PARTNER_DISCLOSURE_SHA256 },
-      { partnerDisclosureVersion: ACCOUNT_PARTNER_PERMISSION_VERSION, partnerDisclosureSha256: TERMS_SHA256,
+      ...(accountTermsApproved ? [{ partnerDisclosureVersion: ACCOUNT_PARTNER_PERMISSION_VERSION, partnerDisclosureSha256: TERMS_SHA256,
         seller: { is: { deletedAt: null, termsAcceptances: { some: {
           version: TERMS_VERSION, documentSha256: TERMS_SHA256, channel: { in: ['WEB', 'ANDROID', 'IOS'] },
-        } } } } },
+        } } } } }] : []),
     ],
   };
 }

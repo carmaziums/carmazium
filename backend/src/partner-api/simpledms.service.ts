@@ -63,7 +63,7 @@ export class SimpleDmsService {
           // Explicit seller acknowledgement is necessary (but not by itself
           // sufficient) for partner distribution. Null legacy rows are excluded
           // in both list AND detail queries until legal/rights approval.
-          ...partnerPermissionWhere(),
+          ...partnerPermissionWhere(this.isEnabled('PARTNER_API_SIMPLEDMS_ACCOUNT_TERMS_APPROVED')),
         },
       },
     };

@@ -1,3 +1,4 @@
+import { partnerPermissionWhere } from '../listings/account-partner-permission';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { SimpleDmsReferralService, signSimpleDmsLink } from './simpledms-referral.service';
 
@@ -52,6 +53,11 @@ function harness(overrides: Record<string, string> = {}) {
 }
 
 describe('SimpleDmsReferralService security and attribution', () => {
+  it.each(['', 'false', 'true'])('enforces account-disclosure approval on signed links (%s)', async flag => {
+    const {service, prisma} = harness({PARTNER_API_SIMPLEDMS_ACCOUNT_TERMS_APPROVED: flag});
+    await visitValid(service);
+    expect(prisma.auction.findFirst.mock.calls[0][0].where.listing.is).toMatchObject(partnerPermissionWhere(flag === 'true'));
+  });
   it('never generates referrals when partner access is disabled', async () => {
     const { service } = harness({ PARTNER_API_SIMPLEDMS_REFERRALS_ENABLED: 'false' });
     await expect(visitValid(service)).rejects.toThrow(NotFoundException);

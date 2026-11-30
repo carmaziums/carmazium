@@ -12,6 +12,12 @@ const current = { partnerDistributionAccepted: true, partnerDisclosureVersion: P
 const db = (receipt: any) => ({ termsAcceptance: { findUnique: jest.fn().mockResolvedValue(receipt) } } as any);
 
 describe('one account permission across new seller submissions', () => {
+  it('does not release account-derived records before the separate disclosure mechanism is approved', () => {
+    expect(partnerPermissionWhere().OR).toEqual([
+      {partnerDisclosureVersion: PARTNER_DISCLOSURE.version, partnerDisclosureSha256: PARTNER_DISCLOSURE_SHA256},
+    ]);
+    expect(partnerPermissionWhere(false)).toEqual(partnerPermissionWhere());
+  });
   it('preserves the original WEB receipt for a later mobile submission without claiming a separate disclosure was accepted', async () => {
     const store=db(original);
     const result=await accountPartnerPermission(store,'seller','seller',{partnerDisclosureChannel:'ANDROID'},undefined,submittedAt);
@@ -55,7 +61,7 @@ describe('one account permission across new seller submissions', () => {
     expect((await accountPartnerPermission(db(null),'seller','seller',{},listingReceipt,submittedAt)).partnerDistributionAcceptedAt).toBeNull();
   });
   it('requires both account-derived provenance and the current active seller acceptance in feed queries',()=>{
-    const where=partnerPermissionWhere();
+    const where=partnerPermissionWhere(true);
     expect(where.partnerDistributionAcceptedAt).toEqual({not:null});
     expect(where.OR?.[1]).toMatchObject({partnerDisclosureVersion:ACCOUNT_PARTNER_PERMISSION_VERSION,partnerDisclosureSha256:TERMS_SHA256,
       seller:{is:{deletedAt:null,termsAcceptances:{some:{version:TERMS_VERSION,documentSha256:TERMS_SHA256}}}}});

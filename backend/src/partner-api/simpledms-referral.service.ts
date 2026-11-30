@@ -84,7 +84,7 @@ export class SimpleDmsReferralService {
         // A previously issued link must not bypass seller withdrawal or the
         // same fail-closed partner eligibility gate as the inventory feed.
         listing: { is: { type: 'AUCTION', status: 'ACTIVE', deletedAt: null,
-          ...partnerPermissionWhere() } },
+          ...partnerPermissionWhere(this.config.get<string>('PARTNER_API_SIMPLEDMS_ACCOUNT_TERMS_APPROVED') === 'true') } },
       },
       select: { id: true },
     });

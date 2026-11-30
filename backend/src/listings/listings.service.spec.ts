@@ -1136,7 +1136,11 @@ describe('ListingsService', () => {
         it.each(['FREE', 'BASIC', 'PREMIUM'])(
             'submits a complete AUCTION with old %s badge without charging a listing fee',
             async (badgeTier) => {
+                const originalUpdate = new Date('2026-11-30T09:00:00Z');
+                const repairedUpdate = new Date('2026-11-30T09:01:00Z');
+                prisma.listing.update.mockResolvedValue({ updatedAt: repairedUpdate });
                 prisma.listing.findUnique.mockResolvedValue({
+                    updatedAt: originalUpdate,
                     id: 'free-auction-1',
                     sellerId: 'seller-1',
                     type: 'AUCTION',
@@ -1160,12 +1164,12 @@ describe('ListingsService', () => {
                 expect(result).toEqual({ activated: false, pendingReview: true });
                 expect(prisma.transaction.findMany).not.toHaveBeenCalled();
                 expect(prisma.listing.update).toHaveBeenCalledWith({
-                    where: { id: 'free-auction-1' },
+                    where: { id: 'free-auction-1', updatedAt: badgeTier === 'FREE' ? originalUpdate : repairedUpdate },
                     data: { status: 'PENDING_REVIEW', rejectionReason: null },
                 });
                 if (badgeTier !== 'FREE') {
                     expect(prisma.listing.update).toHaveBeenCalledWith({
-                        where: { id: 'free-auction-1' },
+                        where: { id: 'free-auction-1', updatedAt: originalUpdate },
                         data: { badgeTier: 'FREE' },
                     });
                 }
@@ -1173,6 +1177,7 @@ describe('ListingsService', () => {
         );
 
         it('heals a legacy FREE retail draft to BASIC and still requires payment', async () => {
+            prisma.listing.update.mockResolvedValue({ updatedAt: new Date() });
             prisma.listing.findUnique.mockResolvedValue({
                 id: 'listing-1',
                 sellerId: 'seller-1',

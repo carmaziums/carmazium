@@ -11,6 +11,12 @@ The owner requires one account Terms acceptance, not repeated photo licences for
 - An explicit withdrawal records a `WITHDRAWN` marker with a NULL acceptance time. It overrides account permission, propagates to the same owner's reciprocal linked advert, and survives clones and photo changes. A missing field cannot reverse it. A fresh exact explicit declaration is needed to lift it. Stale protected writes use a snapshot comparison to avoid overwriting a concurrent objection.
 - List, count, detail and signed referral queries share the same permission predicate. Account-derived records also require the seller to remain active and retain the matching Terms receipt. Existing live/time/deletion checks, field allowlist and public-image restrictions remain.
 
+## Contract confirmation gate
+
+`PARTNER_API_SIMPLEDMS_ACCOUNT_TERMS_APPROVED` defaults OFF. Account-derived evidence can be recorded internally, but feed/count/detail and signed referral queries exclude that basis unless this flag is exactly `true`. It may be enabled only after written confirmation of the account-level disclosure mechanism and the applicable notice evidence. The existing three integration activation flags remain separate and OFF. Existing exact per-listing receipts retain their current eligibility rules. This avoids claiming that copyright permission proves the separate partner disclosure requirement.
+
+A PostgreSQL regression test also verifies an AUCTION/BASIC draft can be repaired to FREE and submitted for review using the updated timestamp returned by the repair. It retains optimistic concurrency protection without rejecting the service's own change.
+
 ## Important limits
 
 This provenance is contractual photograph permission, not a fabricated per-listing signature or blanket GDPR consent. The signed Revision 8 disclosure/privacy requirements, actual photograph rights and any indirect owner/keeper notice must still be established before the proposed production sample is released. Confirm the account-level implementation against the agreed source-transparency acceptance with SimpleDMS during joint acceptance. No production key, feed enablement, historical transfer or pilot start is performed by this change.
