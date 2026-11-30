@@ -27,7 +27,7 @@ test('shared listing and schema exemptions reject unrelated changes',()=>{
 });
 
 test('account permission cost exemption is limited to the exact reviewed code',()=>{
- const base='8b20d22c68cdbe08879d57317dbe85fb61ef5cdd'; const head='38b1dd9283a47600de1ee160d1f8a8d1c1101c49';
+ const base='7c641c7cf433d3faf2e35d298590f4ff1ea143d4'; const head='306c6a81ee5b125e462eae3736906d2f9e56d224';
  const content=(side,file)=>{try{return execFileSync('git',['show',(side==='after'?head:base)+':'+file],{encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{return null;}};
  const reviewed=reviewedAccountPermissionFiles(content);
  assert.equal(reviewed.size,3);

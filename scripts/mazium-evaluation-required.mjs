@@ -32,16 +32,16 @@ export function reviewedSecurityFiles(contentFor) {
 // shared listing/referral code continue to require the usual evaluation gate.
 const reviewedAccountPermissionRefresh = {
   "backend/src/listings/account-partner-permission.ts": {
-    "before": null,
-    "after": "d9f0f3dc56a62812f4c9e1d573ddc8f84a74aa7541b52674b67bcd68dcb135e2"
+    "before": "d9f0f3dc56a62812f4c9e1d573ddc8f84a74aa7541b52674b67bcd68dcb135e2",
+    "after": "0d90fa164183d02dd4d069fc237faeb6cbe6f4c35789cf977e6e869ff85b10ab"
   },
   "backend/src/listings/listings.service.ts": {
-    "before": "3a32b31a8b045d396e9a17c1ff70c26742fce6334f8126b3ceb7b75c4aee7dfb",
-    "after": "a01ffa52ced5e95a0e1efa5e347c9f95be9ce3a70a1a7c6033fce32aa5d7cc9b"
+    "before": "a01ffa52ced5e95a0e1efa5e347c9f95be9ce3a70a1a7c6033fce32aa5d7cc9b",
+    "after": "46fe94356bbc94fcb322b4ed00dddd4c26e86b6d2b7daa8948b1bf48c54d3d1d"
   },
   "backend/src/partner-api/simpledms-referral.service.ts": {
-    "before": "8e5f95d2097f17a5a41d507b59a91f15dc3f4c964eda89735d6b9ad4cd55ab8b",
-    "after": "f299ecbaedc99a3faa053f27821188d63698869ac6dbee925774a6cd389d56b5"
+    "before": "f299ecbaedc99a3faa053f27821188d63698869ac6dbee925774a6cd389d56b5",
+    "after": "60f5fa0ccc9f9cf08a6c392f31369a6bf7c66fcd2eba690a4c31685c80842664"
   }
 };
 export function reviewedAccountPermissionFiles(contentFor) {

@@ -19,7 +19,7 @@ const {TermsService}=require('/app/dist/terms/terms.service.js');
 (async()=>{const db=new PrismaService();try{
  const service=new TermsService(db),doc=service.document();
  if(doc.version!=='2026-11-29'||doc.sha256!==${JSON.stringify(expectedHash)})throw new Error('DocumentMismatch');
- const disabled=['PARTNER_API_ENABLED','PARTNER_API_SIMPLEDMS_ENABLED','PARTNER_API_SIMPLEDMS_PRODUCTION_APPROVED'].every(k=>process.env[k]!=='true');
+ const disabled=['PARTNER_API_ENABLED','PARTNER_API_SIMPLEDMS_ENABLED','PARTNER_API_SIMPLEDMS_PRODUCTION_APPROVED','PARTNER_API_SIMPLEDMS_ACCOUNT_TERMS_APPROVED'].every(k=>process.env[k]!=='true');
  if(!disabled)throw new Error('PartnerActivationRequiresSeparateReview');
  const rights=await db.$queryRawUnsafe("SELECT c.relrowsecurity AS rls, has_table_privilege('anon',c.oid,'INSERT') AS anon_insert, has_table_privilege('authenticated',c.oid,'INSERT') AS authenticated_insert FROM pg_class c WHERE c.oid IN ('public.terms_acceptances'::regclass,'public.terms_notice_deliveries'::regclass)");
  if(rights.length!==2||rights.some(r=>!r.rls||r.anon_insert||r.authenticated_insert))throw new Error('AcceptanceTableAccessMismatch');
