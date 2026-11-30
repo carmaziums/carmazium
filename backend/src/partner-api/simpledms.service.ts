@@ -1,4 +1,4 @@
-import { PARTNER_DISCLOSURE, PARTNER_DISCLOSURE_SHA256 } from '../listings/partner-disclosure';
+import { partnerPermissionWhere } from '../listings/account-partner-permission';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
@@ -63,10 +63,7 @@ export class SimpleDmsService {
           // Explicit seller acknowledgement is necessary (but not by itself
           // sufficient) for partner distribution. Null legacy rows are excluded
           // in both list AND detail queries until legal/rights approval.
-          partnerDistributionAcceptedAt: { not: null },
-          partnerDisclosureVersion: PARTNER_DISCLOSURE.version,
-          partnerDisclosureSha256: PARTNER_DISCLOSURE_SHA256,
-          partnerDisclosureChannel: { in: ['WEB', 'ANDROID', 'IOS'] },
+          ...partnerPermissionWhere(),
         },
       },
     };

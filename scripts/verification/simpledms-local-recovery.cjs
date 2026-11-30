@@ -93,7 +93,33 @@ async function main(){
   assert.equal(receipt.acceptedAt.toISOString(),accepted.acceptance.acceptedAt.toISOString());assert.equal(receipt.documentSha256,TERMS_SHA256);
   // A tampered backup is rejected before another restore is attempted.
   const file=path.join(backupDir,checksums[0].path);fs.appendFileSync(file,'synthetic-corruption');assert.throws(()=>verify(backupDir,checksums),/Backup integrity mismatch/);
-  console.log(JSON.stringify({status:'PASS',scope:'SYNTHETIC_ONLY_NOT_PRODUCTION_RECOVERY',postgresMajor:17,initialEligible:5,legacyExcluded:1,restoredBeforeReplay:5,eligibleAfterReplay:1,remainingImages:0,sourceUnavailableDuringRestore:true,photoCorrectionReplay:true,optOutDeletionWithdrawalExpiryReplay:true,originalExpiryPreserved:true,originalTermsReceiptPreserved:true,corruptedBackupRejected:true,partnerHttpServerStarted:false,customerDataUsed:false}));
+  // Account permission: execute the real retail-to-auction service against the
+  // restored isolated database, then exercise the actual feed query and opt-out.
+  const {ListingsService}=require(path.join(backend,'src/listings/listings.service.ts'));
+  const {ACCOUNT_PARTNER_PERMISSION_VERSION,withdrawnPartnerPermission}=require(path.join(backend,'src/listings/account-partner-permission.ts'));
+  const listings=new ListingsService(prisma,{incrementListings:async()=>{}},conf,{},
+    {create:async()=>null},{markRetailLeadWon:async()=>null});
+  const retail=await prisma.listing.create({data:{sellerId:owner.id,title:'Synthetic account permission vehicle',slug:'synthetic-account-permission',
+    type:'CLASSIFIED',status:'ACTIVE',price:10000,images:Array(10).fill('https://assets.carmazium.com/auction.jpg'),
+    vrm:'ZZ00SYN',make:'Synthetic',model:'Fixture',year:2020,mileage:20000,fuelType:'PETROL',transmission:'AUTOMATIC',bodyType:'HATCHBACK',
+    location:'Birmingham',owners:'1',doors:5,seats:5,numberOfKeys:2,serviceHistory:'Full',mechanicalIssues:'None',electricalIssues:'None',
+    description:'Synthetic fixture with complete vehicle information only.',condition:'GOOD',stolenRecovered:false,hasOutstandingFinance:false,isLegalRegisteredKeeper:true}});
+  const linked=await listings.alsoAuction(retail.id,owner.id,{startTime:new Date().toISOString(),reservePrice:9000});
+  const linkedRow=await prisma.listing.findUniqueOrThrow({where:{id:linked.linkedListingId}});
+  assert.equal(linkedRow.partnerDisclosureVersion,ACCOUNT_PARTNER_PERMISSION_VERSION);
+  assert.equal(linkedRow.partnerDisclosureSha256,TERMS_SHA256);
+  assert.equal(linkedRow.partnerDistributionAcceptedAt.toISOString(),receipt.acceptedAt.toISOString());
+  assert.equal(linkedRow.partnerDisclosureChannel,'ANDROID');
+  assert.equal((await prisma.listing.findUniqueOrThrow({where:{id:retail.id}})).partnerDistributionAcceptedAt,null,'Original legacy source remains unchanged');
+  await prisma.listing.update({where:{id:linkedRow.id},data:{status:'ACTIVE'}});
+  await prisma.auction.update({where:{id:linked.auctionId},data:{status:'ACTIVE'}});
+  assert.equal((await svc(prisma).detail(linked.auctionId)).auction.id,linked.auctionId);
+  await listings.update(retail.id,owner.id,{partnerDistributionAccepted:false});
+  await assert.rejects(()=>svc(prisma).detail(linked.auctionId),/Live auction not found/);
+  const suppressed=await prisma.listing.findUniqueOrThrow({where:{id:linkedRow.id}});
+  assert.equal(suppressed.partnerDisclosureVersion,withdrawnPartnerPermission().partnerDisclosureVersion);
+  assert.equal(await prisma.termsAcceptance.count({where:{userId:owner.id,version:TERMS_VERSION}}),1,'No duplicate Terms receipt');
+  console.log(JSON.stringify({status:'PASS',scope:'SYNTHETIC_ONLY_NOT_PRODUCTION_RECOVERY',postgresMajor:17,initialEligible:5,legacyExcluded:1,restoredBeforeReplay:5,eligibleAfterReplay:1,remainingImages:0,sourceUnavailableDuringRestore:true,photoCorrectionReplay:true,optOutDeletionWithdrawalExpiryReplay:true,originalExpiryPreserved:true,originalTermsReceiptPreserved:true,corruptedBackupRejected:true,accountDerivedLinkedAuctionVerified:true,linkedObjectionPropagated:true,partnerHttpServerStarted:false,customerDataUsed:false}));
  }finally{if(prisma)await prisma.$disconnect();await server.stop().catch(()=>{});fs.rmSync(tmp,{recursive:true,force:true});}
 }
 main().catch(error=>{console.error(error.stack||String(error));process.exitCode=1});

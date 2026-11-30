@@ -1,3 +1,4 @@
+import { partnerPermissionWhere } from '../listings/account-partner-permission';
 import { PARTNER_DISCLOSURE, PARTNER_DISCLOSURE_SHA256 } from '../listings/partner-disclosure';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { SimpleDmsService } from './simpledms.service';
@@ -82,10 +83,7 @@ describe('SimpleDmsService partner data boundary', () => {
       type: 'AUCTION',
       status: 'ACTIVE',
       deletedAt: null,
-      partnerDistributionAcceptedAt: { not: null },
-      partnerDisclosureVersion: PARTNER_DISCLOSURE.version,
-      partnerDisclosureSha256: PARTNER_DISCLOSURE_SHA256,
-      partnerDisclosureChannel: { in: ['WEB', 'ANDROID', 'IOS'] },
+      ...partnerPermissionWhere(),
     });
   });
 
