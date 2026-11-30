@@ -524,22 +524,11 @@ export class BidsService {
                     belowReserve: true,
                 },
             }).catch(error => this.logger.error('Below-reserve offer notification failed', error));
-            this.prisma.user.findUnique({
-                where: { id: lockedListing.sellerId },
-                select: { email: true, firstName: true },
-            }).then(seller => {
-                if (!seller?.email) return;
-                return this.emailService.sendAuctionProvisionalOfferEmail({
-                    toEmail: seller.email,
-                    sellerName: seller.firstName || 'there',
-                    vehicleTitle: vehicle,
-                    amount: bidAmount,
-                    reservePrice,
-                    auctionId: lockedAuction.id,
-                    listingId: lockedListing.id,
-                    ended: false,
-                });
-            }).catch(error => this.logger.error('Below-reserve offer email failed', error));
+            this.notificationsService.liveAuctionEmails.enqueue({
+                auctionId: lockedAuction.id, userId: lockedListing.sellerId,
+                runStart: lockedAuction.startTime ? new Date(lockedAuction.startTime).toISOString() : 'unknown',
+                bidId: bid.id, bidAt: new Date(bid.timestamp).toISOString(), amount: bidAmount,
+            }).catch(error => this.logger.error('Below-reserve email queue failed', error));
         }
 
         if (highestBid && highestBid.bidderId !== businessBidderId) {

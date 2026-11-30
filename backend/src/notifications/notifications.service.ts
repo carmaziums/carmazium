@@ -6,6 +6,7 @@ import { eligibleJobProviderWhere } from '../services/service-job-alert-eligibil
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateNotificationDto } from './dto/create-notification.dto';
 import { EmailService } from '../email/email.service';
+import { LiveAuctionEmailQueue } from './live-auction-email-queue';
 import { notificationEmailPolicy } from './notification-email-policy';
 import { Expo, ExpoPushMessage, ExpoPushTicket } from 'expo-server-sdk';
 
@@ -24,18 +25,22 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     private static readonly EMAIL_MAX_ATTEMPTS = 4;
     private static readonly EMAIL_POLL_MS = 30_000;
 
+    readonly liveAuctionEmails: LiveAuctionEmailQueue;
+
     constructor(
         private readonly prisma: PrismaService,
         private readonly moduleRef: ModuleRef,
         private readonly emailService: EmailService,
-    ) { }
+    ) {
+        this.liveAuctionEmails = new LiveAuctionEmailQueue(prisma, emailService, (id, type) => this.shouldSendEmail(id, type));
+    }
 
     onModuleInit() {
-        if (!this.notificationEmailsEnabled()) return;
-        const firstRun = setTimeout(() => void this.processEmailQueue(), 5_000);
+        const poll = () => { void this.processEmailQueue(); void this.liveAuctionEmails.process(); };
+        const firstRun = setTimeout(poll, 5_000);
         firstRun.unref?.();
         this.emailWorkerTimer = setInterval(
-            () => void this.processEmailQueue(),
+            poll,
             NotificationsService.EMAIL_POLL_MS,
         );
         this.emailWorkerTimer.unref?.();

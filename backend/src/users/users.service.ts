@@ -1,3 +1,4 @@
+import { assertDealerRoleRetained } from '../dealers/dealer-role-integrity';
 import { DELETED_EMAIL_DOMAIN, SELF_DELETED_PASSWORD_MARKER } from './account-deletion';
 import { normalizeBankDetails } from './bank-details';
 import {
@@ -827,6 +828,8 @@ export class UsersService {
         if (user.role === UserRole.ADMIN) {
             throw new ForbiddenException('Admin accounts cannot change their own role.');
         }
+
+        await assertDealerRoleRetained(this.prisma, userId, newRole);
 
         const updated = await this.prisma.user.update({
             where: { id: userId },

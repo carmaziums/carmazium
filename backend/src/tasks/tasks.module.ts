@@ -1,3 +1,4 @@
+import { MarketplaceHealthService } from './marketplace-health.service';
 import { Module } from '@nestjs/common';
 import { ImageCleanupService } from './image-cleanup.service';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -34,6 +35,7 @@ import { PurchaseSnapshotSweepService } from './purchase-snapshot-sweep.service'
         FreeListingsModule,
     ],
     providers: [
+        MarketplaceHealthService,
         ImageCleanupService,
         FeaturedBoostExpiryService,
         AuctionLifecycleService,

@@ -127,3 +127,14 @@ describe('RolesGuard admin hardening', () => {
     });
 
 });
+
+describe('RolesGuard dealer cache refresh', () => {
+    it.each([['BUYER','DEALER',true],['DEALER','BUYER',false]])('rechecks stale %s against current %s', async (cached,fresh,allowed) => {
+        const db:any={user:{findUnique:jest.fn().mockResolvedValue({id:'dealer',email:'dealer@example.invalid',role:fresh})}};
+        const guard=new RolesGuard({getAllAndOverride:()=>['DEALER']} as any,db,{} as any);
+        const request:any={method:'GET',user:{id:'dealer',role:cached},session:{userId:'dealer',cachedUser:{role:cached}}};
+        if(allowed) await expect(guard.canActivate(makeContext(request))).resolves.toBe(true);
+        else await expect(guard.canActivate(makeContext(request))).rejects.toThrow('Insufficient permissions');
+        expect(request.session.cachedUser.role).toBe(fresh);
+    });
+});
