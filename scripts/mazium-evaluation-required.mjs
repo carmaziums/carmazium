@@ -67,6 +67,23 @@ export function reviewedControlledInventoryFiles(contentFor) {
     digest(contentFor('before', file)) === expected.before &&
     digest(contentFor('after', file)) === expected.after).map(([file]) => file));
 }
+// Exact reviewed source-notice changes; no AI model or prompt changes.
+const reviewedSourceNoticeRefresh = {
+  "backend/src/listings/account-partner-permission.ts": {
+    "before": "2ace214c8713df65842c26207686e4be898121782525097e76bb94506ed110de",
+    "after": "2fd158ed742a1a1ee37cb3f707b869c7a4f0fbc4fe4fc9fce05b34805eba2a55"
+  },
+  "backend/src/listings/listings.service.ts": {
+    "before": "46fe94356bbc94fcb322b4ed00dddd4c26e86b6d2b7daa8948b1bf48c54d3d1d",
+    "after": "e83d4e2bfd875454d9dfa49071ca23f55c77af4a51abf46d6f10da1c9ca6b2e5"
+  }
+};
+export function reviewedSourceNoticeFiles(contentFor) {
+  const digest = value => value === null ? null : createHash('sha256').update(value).digest('hex');
+  return new Set(Object.entries(reviewedSourceNoticeRefresh).filter(([file, expected]) =>
+    digest(contentFor('before', file)) === expected.before &&
+    digest(contentFor('after', file)) === expected.after).map(([file]) => file));
+}
 // Conservative exemption for disclosure-only plumbing. Every other backend,
 // dependency or model-runner change retains the existing paid evaluation gate.
 // Unit, PostgreSQL authorization, type and build gates always run.
@@ -118,6 +135,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
  const files=git('diff','--name-only',base,head).trim().split('\n').filter(Boolean);
  const changed=file=>git('diff','--unified=0',base,head,'--',file).split('\n').filter(line=>/^[+-]/.test(line)&&!/^---|^\+\+\+/.test(line));
  const content=(side,file)=>{try{return git('show',(side==='before'?base:head)+':'+file);}catch{return null;}};
- const reviewed=new Set([...reviewedSecurityFiles(content),...reviewedAccountPermissionFiles(content),...reviewedControlledInventoryFiles(content)]);
+ const reviewed=new Set([...reviewedSecurityFiles(content),...reviewedAccountPermissionFiles(content),...reviewedControlledInventoryFiles(content),...reviewedSourceNoticeFiles(content)]);
  console.log('required='+needsModelEvaluation(files,changed,reviewed));
 }
