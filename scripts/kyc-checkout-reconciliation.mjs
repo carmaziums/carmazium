@@ -14,11 +14,14 @@ async function api(path, body) {
 const machine = (await api('?include_deleted=false')).find(m => m.state === 'started');
 if (!machine || !/^[a-z0-9]+$/.test(machine.id)) throw new Error('No running machine');
 const probe = async () => {
-  const { PrismaClient } = require('@prisma/client');
-  const { randomUUID, createHash } = require('node:crypto');
-  const db = new PrismaClient();
-  const out = { completed: false, evidenceRecorded: false };
+  let db;
+  const out = { completed: false, evidenceRecorded: false, stage: 'initialise' };
   try {
+    // Fly machine exec starts outside the Docker WORKDIR; resolve installed runtime explicitly.
+    const { PrismaClient } = require('/app/node_modules/@prisma/client');
+    const { randomUUID, createHash } = require('node:crypto');
+    db = new PrismaClient();
+    out.stage = 'configuration';
     const key = process.env.STRIPE_SECRET_KEY;
     if (!key) throw new Error('Configuration unavailable');
     const stripeGet = async path => {
@@ -28,12 +31,15 @@ const probe = async () => {
       const data = await r.json();
       return { status: r.status, data };
     };
+    out.stage = 'account';
     const account = await stripeGet('account');
     if (account.status !== 200 || typeof account.data.id !== 'string') throw new Error('Account unavailable');
     const accountFingerprint = createHash('sha256').update(account.data.id).digest('hex');
+    out.stage = 'pending_checkouts';
     const rows = await db.$queryRawUnsafe(`SELECT id,"stripeCheckoutSessionId" FROM dealer_kycs WHERE status='PENDING' AND "stripeCheckoutSessionId" IS NOT NULL AND "stripeChargedAt" IS NULL ORDER BY "submittedAt" LIMIT 20`);
     for (const row of rows) {
       if (!/^cs_live_[A-Za-z0-9]+$/.test(row.stripeCheckoutSessionId)) continue;
+      out.stage = 'checkout';
       const result = await stripeGet('checkout/sessions/' + encodeURIComponent(row.stripeCheckoutSessionId));
       const s = result.data;
       const evidence = { kycId: row.id, checkoutSessionId: row.stripeCheckoutSessionId, accountFingerprint,
@@ -45,17 +51,20 @@ const probe = async () => {
         livemode: typeof s.livemode === 'boolean' ? s.livemode : null,
         errorCode: ['resource_missing','api_key_expired'].includes(s.error?.code) ? s.error.code : null,
         accountOrGrantMismatchNotProofOfNonpayment: result.status !== 200 };
+      out.stage = 'private_evidence';
       await db.analyticsEvent.create({data:{id:randomUUID(),type:'kyc_stripe_reconciliation',payload:evidence}});
       out.evidenceRecorded = true;
     }
     out.completed = true;
+    out.stage = 'complete';
   } catch { /* Never print SDK errors, credentials, session identifiers or customer data. */ }
-  finally { await db.$disconnect(); }
+  finally { if (db) await db.$disconnect(); }
   process.stdout.write(JSON.stringify(out));
 };
 const result = await api(`/${machine.id}/exec`, { command: ['node','-e',`(${probe.toString()})()`], timeout: 50 });
 if (result.exit_code !== 0) throw new Error('Reconciliation could not complete; raw output withheld');
 let report;
 try { report=JSON.parse(result.stdout); } catch { throw new Error('Unexpected output withheld'); }
-console.log(JSON.stringify({ completed: report.completed === true, evidenceRecorded: report.evidenceRecorded === true }));
+console.log(JSON.stringify({ completed: report.completed === true, evidenceRecorded: report.evidenceRecorded === true,
+  stage: ['initialise','configuration','account','pending_checkouts','checkout','private_evidence','complete'].includes(report.stage) ? report.stage : 'unknown' }));
 if (!report.completed) process.exitCode=1;
