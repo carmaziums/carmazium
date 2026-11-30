@@ -14,6 +14,8 @@ integration('growth corrections against disposable PostgreSQL',()=>{
     beforeAll(async()=>{
         if(!process.env.DATABASE_URL?.includes('@127.0.0.1:5432/carmazium_damage_qa'))throw new Error('Disposable database only');
         db=new PrismaService();
+        const grantSchema=readFileSync(join(__dirname,'../../prisma/manual-migrations/20260928_admin_free_purchase_grants.sql'),'utf8');
+        for(const sql of grantSchema.split(';').filter(s=>s.trim()))await db.$executeRawUnsafe(sql);
         queue=new LiveAuctionEmailQueue(db,email as any,async()=>true);
         for(let i=0;i<3;i++){
             const user=await db.user.create({data:{email:`growth-${randomUUID()}@example.invalid`,passwordHash:'synthetic-only',role:i?'DEALER':'SELLER'}});ids.push(user.id);

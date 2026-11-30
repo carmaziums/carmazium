@@ -72,3 +72,10 @@ test('commercial reporting exemption rejects any unreviewed shared service or AI
  assert.equal(needsModelEvaluation(['backend/src/admin/admin.service.ts'],()=>['+unreviewed()'],changed),true);
  assert.equal(needsModelEvaluation(['backend/src/ai/ai.service.ts'],()=>[],reviewed),true);
 });
+
+
+test('reviewed admin navigation fingerprint metadata does not change model knowledge',()=>{
+ const file='backend/evaluations/mazium-knowledge-sources.json';
+ assert.equal(needsModelEvaluation([file],()=>['+  "reviewedAt": "2026-11-30",','+    "src/components/dashboard/DashboardSidebar.tsx": "'+ 'a'.repeat(64)+'",']),false);
+ assert.equal(needsModelEvaluation([file],()=>['+  "policy": "unreviewed model change",']),true);
+});
