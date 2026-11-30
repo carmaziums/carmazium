@@ -270,6 +270,7 @@ function DashboardSidebarInner({ role, userName: initialUserName, userType: init
             { href: "/dashboard/admin/finance-providers", label: "Finance Providers", icon: Briefcase, section: "Accounts & partners" },
 
             { href: "/dashboard/admin/app", label: "Online, App & Reports", icon: Smartphone, section: "Content & insights" },
+            { href: "/dashboard/admin/commercial", label: "Commercial performance", icon: TrendingUp, section: "Content & insights" },
             { href: "/dashboard/admin/analytics", label: "Analytics", icon: TrendingUp, section: "Content & insights" },
             { href: "/dashboard/admin/ai-reports", label: "AI Reports", icon: Sparkles, section: "Content & insights" },
             { href: "/dashboard/admin/marketing-popup", label: "Marketing Popup", icon: Megaphone, section: "Content & insights" },

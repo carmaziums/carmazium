@@ -586,6 +586,7 @@ describe('AdminService platform statistics', () => {
         }));
         expect(prisma.user.count).toHaveBeenCalledWith({ where: { deletedAt: null } });
         expect(prisma.sale.count).toHaveBeenCalledWith();
+        expect(prisma.transaction.count).toHaveBeenCalledWith({where:{status:'COMPLETED',deletedAt:null,type:'COMMISSION',amount:{gt:0}}});
         expect(prisma.transaction.aggregate).toHaveBeenCalledWith(
             expect.objectContaining({
                 where: expect.objectContaining({

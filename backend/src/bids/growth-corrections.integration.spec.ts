@@ -1,3 +1,4 @@
+import { commercialPerformance } from '../admin/commercial-performance';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -31,6 +32,7 @@ integration('growth corrections against disposable PostgreSQL',()=>{
         await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS public.enforce_verified_dealer_role()');
         await db.notification.deleteMany({where:{userId:{in:ids}}});
         await db.analyticsEvent.deleteMany({where:{userId:{in:ids}}});
+        await db.transaction.deleteMany({where:{userId:{in:ids}}});
         await db.bid.deleteMany({where:{listingId}});await db.auction.deleteMany({where:{id:auctionId}});
         await db.listing.deleteMany({where:{id:listingId}});await db.dealerProfile.deleteMany({where:{userId:{in:ids}}});
         await db.user.deleteMany({where:{id:{in:ids}}});await db.$disconnect();
@@ -56,6 +58,24 @@ integration('growth corrections against disposable PostgreSQL',()=>{
             await tx.user.update({where:{id:user.id},data:{role:'DEALER'}});
         });
         expect((await db.user.findUniqueOrThrow({where:{id:user.id}})).role).toBe('DEALER');
+    });
+    it('separates paid fees, waivers, failures and unknown zero receipts using real SQL',async()=>{
+        const date=new Date('2036-11-15T12:00:00Z');
+        await db.transaction.createMany({data:[
+            {userId:ids[1],type:'COMMISSION',status:'COMPLETED',amount:125,createdAt:date},
+            {userId:ids[1],type:'COMMISSION',status:'COMPLETED',amount:0,description:'Admin-granted free auction purchase (synthetic)',createdAt:date},
+            {userId:ids[1],type:'COMMISSION',status:'COMPLETED',amount:0,createdAt:date},
+            {userId:ids[1],type:'COMMISSION',status:'FAILED',amount:125,createdAt:date},
+            {userId:ids[1],type:'LISTING_FEE',status:'COMPLETED',amount:1,createdAt:date},
+            {userId:ids[1],type:'HPI_REPORT',status:'COMPLETED',amount:9.99,createdAt:date},
+            {userId:ids[1],type:'COMMISSION',status:'COMPLETED',amount:125,createdAt:date,deletedAt:date},
+        ]});
+        const report=await commercialPerformance(db,'2036-11-01','2036-11-30');
+        expect(report.current).toMatchObject({paidCommissionCount:1,paidCommissionGBP:125,waivedCommissionCount:1,unclassifiedZeroCommissionCount:1,failedPaymentRecords:1,retailFeesGBP:1,hpiRevenueGBP:9.99});
+        expect(report.previousFrom).toBe('2036-10-01');expect(report.previousTo).toBe('2036-10-31');
+        expect(report.previous.paidCommissionCount).toBe(0);
+        expect(report.snapshot.dealerRoleMismatches).toBe(0);
+        expect(report.limitations.join(' ')).toContain('Net profit');
     });
     it('coalesces 54 concurrent bid events and two competing workers into one email submission',async()=>{
         const at=Date.now();await Promise.all(Array.from({length:54},(_,i)=>queue.enqueue({auctionId,userId:ids[0],runStart:runStart.toISOString(),bidId:`synthetic-${i}`,bidAt:new Date(at+i).toISOString(),amount:3700+i})));

@@ -1,3 +1,4 @@
+import { commercialPerformance } from './commercial-performance';
 import { assertDealerRoleRetained } from '../dealers/dealer-role-integrity';
 import { AdminUserFilters, adminUserWhere } from './admin-user-filters';
 import { publishDraftRetailFree, ADMIN_FREE_RETAIL_EVENT } from './admin-free-retail';
@@ -2779,12 +2780,16 @@ export class AdminService {
                 _sum: { amount: true },
             }),
             this.prisma.transaction.count({
-                where: { status: 'COMPLETED', deletedAt: null, type: 'COMMISSION', ...createdAt },
+                where: { status: 'COMPLETED', deletedAt: null, type: 'COMMISSION', amount: { gt: 0 }, ...createdAt },
             }),
         ]);
         return Math.round(
             (Number(feeAgg._sum?.amount ?? 0) + commissionCount * this.AUCTION_PLATFORM_FEE_CUT) * 100,
         ) / 100;
+    }
+
+    async getCommercialPerformance(from: string, to: string) {
+        return commercialPerformance(this.prisma, from, to);
     }
 
     async getPlatformStats() {
