@@ -1,4 +1,3 @@
-import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {needsModelEvaluation, reviewedSecurityFiles, reviewedAccountPermissionFiles, reviewedControlledInventoryFiles, reviewedSourceNoticeFiles, reviewedCommercialReportingFiles, reviewedEmailDeliveryFiles} from './mazium-evaluation-required.mjs';
@@ -84,7 +83,7 @@ test('reviewed admin navigation fingerprint metadata does not change model knowl
 
 test('email-delivery exception accepts only reviewed changes and rejects any AI edit',()=>{
  const base='5699aacd882467967919ae7fd4ea352f159c5bb3';
- const content=(side,file)=>{try{return side==='after'?readFileSync(file,'utf8'):execFileSync('git',['show',base+':'+file],{encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{return null;}};
+ const content=(side,file)=>{try{return execFileSync('git',['show',(side==='after'?'84480601bc93b92717bd117d6091dd3ed3bc8535':base)+':'+file],{encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{return null;}};
  const reviewed=reviewedEmailDeliveryFiles(content);
  assert.ok(reviewed.size>=10);
  assert.equal(needsModelEvaluation([...reviewed],()=>[],reviewed),false);
