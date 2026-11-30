@@ -1,0 +1,98 @@
+name: Submit verified Android bundle to Google Play
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run_id:
+        description: Successful Google Play candidate workflow run
+        required: true
+        type: string
+      source_sha:
+        description: Reviewed candidate source SHA
+        required: true
+        type: string
+      aab_sha256:
+        description: Independently verified AAB SHA-256
+        required: true
+        type: string
+      version_code:
+        description: Independently verified Android version code
+        required: true
+        type: string
+      approval:
+        description: OWNER_APPROVED_GOOGLE_PLAY_RELEASE
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: carmazium-google-play-submission
+  cancel-in-progress: false
+jobs:
+  submit:
+    if: github.ref == 'refs/heads/main' && inputs.approval == 'OWNER_APPROVED_GOOGLE_PLAY_RELEASE'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+      REVIEW_SOURCE_SHA: ${{ inputs.source_sha }}
+      REVIEW_AAB_SHA256: ${{ inputs.aab_sha256 }}
+      REVIEW_VERSION_CODE: ${{ inputs.version_code }}
+      EXPO_NO_TELEMETRY: '1'
+      EAS_NO_VCS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify candidate provenance and exact reviewed bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$REVIEW_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$REVIEW_AAB_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$REVIEW_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
+          mkdir -p reviewed
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN_ID" > reviewed/candidate-run.json
+          gh run download "$CANDIDATE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name CarMazium-Google-Play-REVIEW-ONLY --dir reviewed
+          node scripts/verify-google-play-submission.mjs reviewed
+          java scripts/VerifyAndroidAppBundle.java reviewed/CarMazium-Google-Play-REVIEW-ONLY.aab ea9b8d6733ee68d6e36ce092e81c0e360330a56dde9ed0b4edb2c421c8600f24
+      - name: Stage Android-only submission metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/play-submit"
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import assert from 'node:assert/strict';
+          const source = JSON.parse(readFileSync('carmazium app/carmazium app/app.json', 'utf8')).expo;
+          assert.equal(source.owner, 'carmazium');
+          assert.equal(source.android.package, 'uk.carmazium.app');
+          assert.equal(source.extra.eas.projectId, '9c77bb81-205c-42f8-913e-b69a0953ec10');
+          const dir = process.env.RUNNER_TEMP + '/play-submit';
+          const expo = { name: source.name, slug: source.slug, owner: source.owner,
+            version: '1.0.2', android: { package: 'uk.carmazium.app' },
+            extra: { eas: { projectId: source.extra.eas.projectId } } };
+          writeFileSync(dir + '/app.json', JSON.stringify({ expo }, null, 2));
+          writeFileSync(dir + '/package.json', JSON.stringify({ name: 'carmazium-reviewed-play-submit', private: true, version: '1.0.0' }));
+          writeFileSync(dir + '/eas.json', JSON.stringify({ submit: { production: {
+            android: { track: 'production', releaseStatus: 'completed' }
+          } } }, null, 2));
+          NODE
+      - name: Submit reviewed bundle using existing Expo service credentials
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN || secrets.EAS_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          cd "$RUNNER_TEMP/play-submit"
+          npx --yes eas-cli@16.18.0 submit --platform android --profile production --path "$GITHUB_WORKSPACE/reviewed/CarMazium-Google-Play-REVIEW-ONLY.aab" --non-interactive --wait
+          echo "Submitted verified Android version $REVIEW_VERSION_CODE to Google Play production. Google review/processing may still apply." >> "$GITHUB_STEP_SUMMARY"
