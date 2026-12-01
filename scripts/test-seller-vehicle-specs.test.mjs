@@ -746,3 +746,22 @@ test("seller auctions fail visibly on changing total or invalid pagination", asy
     }
     await assert.rejects(getCompleteSellerAuctions(), /auctions changed while loading/)
 })
+
+test("already-published Retail lookup offers safe recovery instead of another payment", () => {
+    const source = readFileSync(new URL("../src/lib/existingListingGuidance.ts", import.meta.url), "utf8")
+    const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } })
+    const output = {}
+    runInNewContext(compiled.outputText, { exports: output, encodeURIComponent }, { filename: "existingListingGuidance.js" })
+    const candidate = { listingId: "one", listingType: "CLASSIFIED", listingStatus: "ACTIVE", existingRetailListingId: "one", existingRetailSlug: "test-car" }
+    const live = output.getExistingRetailCandidateGuidance(candidate)
+    assert.equal(live.href, "/buy-cars/test-car")
+    assert.equal(live.actionLabel, "View Live Retail Advert")
+    assert.equal(live.status, "Live")
+    assert.ok(live.explanation.includes("not been saved"))
+    assert.equal(output.getExistingRetailCandidateGuidance({...candidate, listingStatus:"PENDING_REVIEW"}).href, "/dashboard/user?tab=cars")
+    assert.equal(output.getExistingRetailCandidateGuidance({...candidate, listingType:"AUCTION", existingRetailListingId:"two"}).href, "/dashboard/user?tab=cars")
+    assert.equal(output.getExistingRetailCandidateGuidance({...candidate, existingRetailListingId:null}), null)
+    const wizard = readFileSync(new URL("../src/components/listing/ListingWizard.tsx", import.meta.url), "utf8")
+    assert.match(wizard, /getExistingRetailCandidateGuidance\(conversion\.candidate\)/)
+    assert.match(wizard, /setExistingRetailRecovery\(recovery\)/)
+})
