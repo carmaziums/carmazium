@@ -40,7 +40,7 @@ import { registrationLookupReset } from "@/lib/listingRegistrationChange"
 import { listingDetailsInputIssue, isValidListingPrice } from "@/lib/listingInputValidation"
 import type { OfficialVehicleData } from "@/lib/dvlaApi"
 import { normalizeMotHistorySnapshot } from "@/lib/listingMotHistory"
-import { getExistingListingGuidance } from "@/lib/existingListingGuidance"
+import { getExistingListingGuidance, getExistingRetailCandidateGuidance } from "@/lib/existingListingGuidance"
 import { aiGenerateDescription } from "@/lib/aiApi"
 import { BODY_TYPE_ICONS, BODY_TYPE_LABELS, BODY_TYPE_KEYS, HGV_BODY_TYPE_KEYS } from "@/components/icons/BodyTypeIcons"
 import { CAR_MAKES, getModelsForMake, getVariantsForModel } from "@/lib/carData"
@@ -401,6 +401,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
     const [isCreatingLinkedRetail, setIsCreatingLinkedRetail] = React.useState(false)
     const [confirmCancelAuction, setConfirmCancelAuction] = React.useState(false)
     const [retailActionError, setRetailActionError] = React.useState<string | null>(null)
+    const [existingRetailRecovery, setExistingRetailRecovery] = React.useState<ReturnType<typeof getExistingRetailCandidateGuidance>>(null)
 
     // HPI Payment State
     const [showHpiModal, setShowHpiModal] = React.useState(false)
@@ -1904,6 +1905,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
         }
 
         setIsSubmitting(true)
+        setExistingRetailRecovery(null)
         setSubmitError(null)
 
         try {
@@ -2171,7 +2173,9 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                     const conversion = await getRetailConversionCandidate(payload.vrm)
                     if (conversion.candidate) {
                         if (!conversion.candidate.canConvert) {
-                            if (conversion.candidate.existingRetailSlug) {
+                            const recovery = getExistingRetailCandidateGuidance(conversion.candidate)
+                            if (recovery) {
+                                setExistingRetailRecovery(recovery)
                                 setSubmitError(
                                     conversion.candidate.blockedReason
                                     || 'This vehicle already has a Retail listing. Open that listing instead.',
@@ -2422,7 +2426,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
         }
     }
 
-    const existingListingGuidance = submitError ? getExistingListingGuidance(submitError) : null
+    const existingListingGuidance = submitError ? (existingRetailRecovery ?? getExistingListingGuidance(submitError)) : null
 
     // ─── Shared ──────────────────────────────────────────────────────────────────
 
