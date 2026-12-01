@@ -77,6 +77,10 @@ https://developers.google.com/search/docs/crawling-indexing/links-crawlable
 
 ## Execution limitations
 
-Windsor lists the Search Console connection but refuses data reads because three accounts exceed its free-plan limit. Direct Search Console browser access succeeded; no upgrade or account disconnection was made. The local execution environment disconnected after repository clone, so validation must use existing GitHub/Vercel checks rather than claiming local tests passed.
+Windsor lists the Search Console connection but refuses data reads because three accounts exceed its free-plan limit. Direct Search Console browser access succeeded; no upgrade or account disconnection was made. The local execution environment briefly disconnected after repository clone and later recovered. Twelve existing seller-handoff and SEO indexing checks pass locally, as do all 98 reviewed knowledge-source fingerprints. Record remaining CI/build outcomes in the PR.
 
 No paid SEO subscription, advertising-budget change, purchased backlink, customer message or new recurring task was created.
+
+## URL inspection action
+
+On 1 December at approximately 17:56 UTC, current Google URL Inspection confirmed the Motorway-alternatives guide remained discovered but unindexed. The live Google test reported “URL is available to Google” and “Page can be indexed”, with one valid breadcrumb item. One indexing request was submitted and Google confirmed addition to its priority crawl queue. This is submission evidence, not indexing or ranking evidence.
