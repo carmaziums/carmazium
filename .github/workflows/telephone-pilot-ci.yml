@@ -1,0 +1,44 @@
+name: Telephone pilot safeguards
+on:
+  pull_request:
+    paths:
+      - 'backend/src/telephone/**'
+      - 'backend/test/telephone-postgres.cjs'
+      - 'backend/prisma/manual-migrations/20261201_telephone_pilot.sql'
+      - '.github/workflows/telephone-pilot-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  telephone:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-test-only
+          POSTGRES_DB: telephone_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- --runInBand telephone
+      - run: npm run build
+      - run: node test/telephone-postgres.cjs
+        env:
+          TEST_TELEPHONE_DATABASE_URL: postgresql://postgres:synthetic-test-only@127.0.0.1:5432/telephone_test

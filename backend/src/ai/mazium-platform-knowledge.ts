@@ -367,13 +367,14 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
         id: 'customer-support',
         triggers: /\b(?:help|support|talk to person|human|contact|customer service|agent|report ai|bug|not working|technical problem|failed to load)\b/i,
         facts: [
+            'The AI Telephone Assistant pilot is not confirmed live. Administrators have controls at /dashboard/admin/telephone, but activation requires verified carrier routing, costs, privacy review and end-to-end call tests. Never tell a customer to call an unverified number or claim telephone support is active. If the telephone pilot is enabled, a caller can pair their own signed-in account at /dashboard/telephone; never request a password or login code by voice. The telephone assistant cannot make payments, bids or account mutations.',
             'For normal assistance, MaziuM answers general questions; customers can request a human in their official support chat by typing the request naturally.',
             'Official human handoffs are acknowledged and placed in the existing support conversation. The AI should not promise a response time or say an agent is online.',
             'For inaccurate MaziuM answers, the floating assistant offers Report AI response; reports are reviewed by staff.',
             'Never claim a payment, listing edit, message delivery or account problem has been resolved unless verified by an authorised transaction.',
             'AI may use permission-scoped read-only account tools. It cannot modify a listing, bid, payment or account.'
         ].join(' '),
-        sources: ['backend/src/chat/support-automatic-responses.ts','backend/src/ai/ai.controller.ts','src/components/features/MaziumWidget.tsx']
+        sources: ['backend/src/chat/support-automatic-responses.ts','backend/src/ai/ai.controller.ts','src/components/features/MaziumWidget.tsx','backend/src/telephone/telephone.service.ts','backend/src/telephone/telephone-policy.ts','src/app/dashboard/admin/telephone/page.tsx','src/app/dashboard/telephone/page.tsx']
     },
 ];
 

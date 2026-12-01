@@ -248,6 +248,7 @@ function DashboardSidebarInner({ role, userName: initialUserName, userType: init
             .filter(route => !route.hidden && dealerRouteVisible(route))
             .map(toDealerLink)),
         admin: [
+            { href: "/dashboard/admin/telephone", label: "AI Telephone Assistant", icon: MessageSquare, section: "Workspace" },
             { href: "/dashboard/admin", label: "Overview", icon: LayoutDashboard, section: "Workspace" },
             { href: "/dashboard/admin/messages", label: "Messages", icon: MessageSquare, badge: unreadCount, section: "Workspace" },
 
