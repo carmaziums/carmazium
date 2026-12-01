@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-11-30",
+  "reviewedAt": "2026-12-01",
   "sources": {
     "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
     "backend/prisma/schema.prisma": "d332d43abe498e05fcf97e789b1e1b514b324eeacaa92be61fb462ab462328cb",
@@ -90,7 +90,7 @@
     "src/components/features/MaziumWidget.tsx": "de0c77cbe41d31e10b46b2067411573b3b5c8be192441ad45ea5e86e4254997f",
     "src/components/finance/FinanceReferralForm.tsx": "dc6f3aa26dffcdfb462ce180024c4a5e9e1e9b1a0cc6e41c5b9a2cd124244df4",
     "src/components/layout/Header.tsx": "2e928bf29762e1367252ad4ea63b49494c5f3bad2563ea77e34e1580e2e290de",
-    "src/components/listing/ListingWizard.tsx": "08f735ac0924fef7752d80030355289959559ec0dd1a1147716343bd22ed6d91",
+    "src/components/listing/ListingWizard.tsx": "f049bf05ac7efbc5c053c42e93558390b5c55426a96304ae5acba4ba7a37f804",
     "src/components/services/VehicleServicesPanel.tsx": "1ca041c34cd581e8b76ff3806f838144a05daf266d08e17c829d628a5891e6ab",
     "src/data/dashboardCards.json": "b8ccb8f4f56eb6b41b6cde0756933b3e025de1355bd8ef57519be1b3ed48d0c2",
     "src/lib/auctionApi.ts": "48c90cdcd9a33229b80e76ccbb32acde2d343da7f7ad2342ccfb2853f496ceed",

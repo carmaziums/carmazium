@@ -274,6 +274,7 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
             'Listing status progresses through Draft, Pending Review, and approved Active publication; rejection may have a reason. Saving a draft or paying for retail advertising is not proof that a listing is publicly live.',
             'Check the status and any review feedback in the seller My Cars or dealer Inventory dashboard; only authorised staff can confirm why a particular listing was rejected or why an approval failed.',
             'Listing photos accept JPG/JPEG, PNG, WebP, HEIC/HEIF source files up to 50MB each. The browser converts and compresses them before upload; do not invent a 10MB source-file limit. For HEIC conversion errors, export as JPEG and retry. Keep the saved draft before reloading or clearing browser data.',
+            'When editing a listing on the updated website, wait for existing damage information to load. If it fails, use Retry loading damage on the photos step. A successful empty result needs no fictitious damage entry; a failed read is not a damage-free declaration. Do not claim a specific customer listing has been fixed without verification.',
             'If photos fail to upload, ask for the device and exact error, then give the relevant upload troubleshooting steps without pretending to inspect their files.'
         ].join(' '),
         sources: ['src/components/listing/ListingWizard.tsx','src/lib/vehiclePhotoCompression.ts','backend/src/listings/listings.service.ts','src/app/dashboard/dealer/inventory/page.tsx']

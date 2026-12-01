@@ -1407,9 +1407,11 @@ export async function getAuctionDamageRecords(auctionId: string): Promise<any[]>
 }
 
 export async function getDamageRecords(listingId: string): Promise<any[]> {
-    const data = await apiClient<{ data: any[] }>(`/damage/${listingId}`, {
+    const data = await apiClient<{ success: boolean; data: any[] }>(`/damage/${listingId}`, {
         method: 'GET',
+        cache: 'no-store',
     })
+    if (!data?.success || !Array.isArray(data.data)) throw new Error('Invalid listing damage response')
     return data.data
 }
 

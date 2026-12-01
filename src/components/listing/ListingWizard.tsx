@@ -414,6 +414,9 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
     const [damageRecords, setDamageRecords] = React.useState<DamageRecord[]>([])
     const [damageEntryPending, setDamageEntryPending] = React.useState(false)
     const [damageEditLoaded, setDamageEditLoaded] = React.useState(false)
+    const [damageEditTarget, setDamageEditTarget] = React.useState<{ editId: string; bodyType: string } | null>(null)
+    const [damageLoading, setDamageLoading] = React.useState(false)
+    const [damageRetryCount, setDamageRetryCount] = React.useState(0)
     // One canonical serializer shared across edit, new auction, new retail
     // and auction→retail conversion. The previous four separate mappings
     // discarded stable IDs, typed categories and precise 3D hit positions.
@@ -482,14 +485,18 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
 
     // Pre-fill form when editing an existing listing
     React.useEffect(() => {
-        if (!editId) return
+        if (!editId || authLoading || !user?.id) return
+        let cancelled = false
         setEditLoading(true)
         setDamageEditLoaded(false)
-        let loadedBodyType = ''
-        apiClient<{ data: any }>(`/listings/${editSlug || editId}`)
+        setDamageEditTarget(null)
+        setDamageRecords([])
+        setDamageEntryPending(false)
+        apiClient<{ data: any }>(`/listings/${editSlug || editId}`, { cache: 'no-store' })
             .then(res => {
+                if (cancelled) return
                 const l = res.data
-                loadedBodyType = l.bodyType || ''
+                if (!l || l.id !== editId) throw new Error('Listing identity mismatch')
                 setFormData(prev => ({
                     ...prev,
                     declarationAcknowledged: false,
@@ -595,10 +602,24 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 setSellingMethod('list')
                 setCurrentStep(1)
 
-                // Load existing damage records
-                return getDamageRecords(editId!)
+                setDamageEditTarget({ editId, bodyType: l.bodyType || '' })
             })
+            .catch(err => { if (!cancelled) console.error('Failed to load listing for edit:', err) })
+            .finally(() => { if (!cancelled) setEditLoading(false) })
+        return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [editId, editSlug, authLoading, user?.id])
+
+    // Retry damage independently so a failed read never erases records or form edits.
+    React.useEffect(() => {
+        if (!damageEditTarget || damageEditTarget.editId !== editId || authLoading || !user?.id) return
+        let cancelled = false
+        const loadedBodyType = damageEditTarget.bodyType
+        setDamageLoading(true)
+        setDamageEditLoaded(false)
+        getDamageRecords(damageEditTarget.editId)
             .then(damageData => {
+                if (cancelled) return
                 if (!Array.isArray(damageData)) throw new Error('Existing damage information is unavailable')
                 const mapped = damageData.map((r: any) => {
                     const originalType = String(r.type ?? '')
@@ -625,10 +646,10 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 setDamageRecords(mapped)
                 setDamageEditLoaded(true)
             })
-            .catch(err => console.error('Failed to load listing for edit:', err))
-            .finally(() => setEditLoading(false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [editId])
+            .catch(err => { if (!cancelled) console.error('Failed to load existing damage records:', err) })
+            .finally(() => { if (!cancelled) setDamageLoading(false) })
+        return () => { cancelled = true }
+    }, [damageEditTarget, damageRetryCount, editId, authLoading, user?.id])
 
     // Restore an ordinary browser draft after refresh/navigation, not only
     // after returning from HPI checkout. Edit mode owns its own server-backed
@@ -1322,7 +1343,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                     : null
             }
             case 2: {
-                if (editId && !damageEditLoaded) return 'Existing damage information could not be loaded. Reopen this listing before saving; your saved records have not been changed.'
+                if (editId && !damageEditLoaded) return 'Existing damage information has not loaded. Wait or select Retry loading damage on this step; your saved records have not been changed.'
                 if (damageEntryPending) {
                     return 'Please save or cancel the open damage entry before leaving Photos. Wait for any photo upload to finish.'
                 }
@@ -3615,6 +3636,15 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                 />
                             </div>
 
+                            {editId && !damageEditLoaded && (
+                                <div role="status" className="rounded-xl border border-amber-500/30 p-4 text-sm">
+                                    <p>{editLoading || damageLoading ? 'Loading existing damage information…' : 'Existing damage information is unavailable. Your saved records have not been changed.'}</p>
+                                    {!editLoading && !damageLoading && damageEditTarget?.editId === editId && (
+                                        <button type="button" className="mt-3 underline font-bold" onClick={() => setDamageRetryCount(count => count + 1)}>Retry loading damage</button>
+                                    )}
+                                    {!editLoading && !damageLoading && !damageEditTarget && <p>Reopen this listing to reload its details.</p>}
+                                </div>
+                            )}
                             {/* Use photos instead of a car-shaped model for leisure vehicles. */}
                             {isLeisure ? (
                                 <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-[var(--text-secondary)]">
@@ -3631,13 +3661,17 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                         <p className="text-xs text-[var(--text-muted)] uppercase tracking-widest font-bold">Select damaged areas on your vehicle</p>
                                     </div>
                                 </div>
-                                {editId && !damageEditLoaded && <p role="alert">Existing damage information is unavailable. Reopen this listing before editing or saving its condition report.</p>}
-                                <VehicleDamageMapper
-                                    bodyType={formData.bodyType || undefined}
-                                    existingRecords={damageRecords}
-                                    onComplete={(records) => setDamageRecords(records)}
-                                    onPendingChange={setDamageEntryPending}
-                                />
+                                {(!editId || damageEditLoaded) && (
+                                    <>
+                                        {damageRecords.length === 0 && <p className="mb-3 text-sm text-[var(--text-muted)]">No damage recorded. If there is no damage to declare, you can continue without adding a damage entry.</p>}
+                                        <VehicleDamageMapper
+                                            bodyType={formData.bodyType || undefined}
+                                            existingRecords={damageRecords}
+                                            onComplete={(records) => setDamageRecords(records)}
+                                            onPendingChange={setDamageEntryPending}
+                                        />
+                                    </>
+                                )}
                             </div>
                             )}
 
