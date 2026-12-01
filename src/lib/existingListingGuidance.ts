@@ -103,3 +103,42 @@ export function getExistingListingGuidance(message: string): ExistingListingGuid
         steps: ['Open My Auctions and find the vehicle.', 'Use the available post-auction Retail options, if permitted; completed sales and winner commitments cannot be bypassed.'],
     }
 }
+
+/** Recovery for a Retail publish attempt whose owner-scoped lookup already
+ * returned a Retail listing. Do not initiate another checkout or channel change.
+ * A linked Retail row has its own lifecycle: never infer its status from the
+ * Auction source or send a potentially private draft to a public detail URL.
+ */
+export function getExistingRetailCandidateGuidance(candidate: {
+    listingId: string
+    listingType: 'AUCTION' | 'CLASSIFIED'
+    listingStatus: string
+    existingRetailListingId: string | null
+    existingRetailSlug: string | null
+}): ExistingListingGuidance | null {
+    if (!candidate.existingRetailListingId) return null
+    const sameRetail = candidate.listingType === 'CLASSIFIED' && candidate.existingRetailListingId === candidate.listingId
+    const status = sameRetail ? candidate.listingStatus.toUpperCase() : ''
+    const dashboard = '/dashboard/user?tab=cars'
+    if (status === 'ACTIVE' && candidate.existingRetailSlug) return {
+        heading: 'Your Retail advert is already live',
+        status: 'Live',
+        explanation: 'This vehicle already has an active Retail advert. You do not need to publish it again or make another listing payment. Your latest form changes have not been saved to the existing advert.',
+        steps: ['View your public advert to check its current details.', 'To change the asking price or other details, open the existing listing in your dashboard and edit it.'],
+        href: '/buy-cars/' + encodeURIComponent(candidate.existingRetailSlug),
+        actionLabel: 'View Live Retail Advert',
+        extraHref: dashboard,
+        extraActionLabel: 'Manage My Cars',
+    }
+    const statusLabel = status === 'PENDING_REVIEW' ? 'Under review'
+        : status === 'DRAFT' ? 'Draft' : status === 'REJECTED' ? 'Needs attention'
+        : status ? status.replace(/_/g, ' ').toLowerCase() : 'Existing Retail listing'
+    return {
+        heading: 'Your vehicle already has a Retail listing',
+        status: statusLabel,
+        explanation: 'Your existing Retail listing is safe. Open it to check its status and continue the appropriate payment, review or editing process. Do not create a duplicate or pay again if a payment has already completed.',
+        steps: ['Open My Cars and find the existing Retail listing.', 'Follow the available actions for its current status. If it is awaiting payment, use the existing listing; if a payment is pending confirmation, do not pay again.'],
+        href: dashboard,
+        actionLabel: 'Open My Cars',
+    }
+}
