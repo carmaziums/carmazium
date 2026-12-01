@@ -2589,3 +2589,62 @@ model TermsNoticeDelivery {
  @@unique([userId, version])
  @@map("terms_notice_deliveries")
 }
+
+/// Default-off telephone pilot. No audio or verbatim transcripts are stored.
+model TelephoneConfig {
+  id String @id @default("singleton")
+  enabled Boolean @default(false)
+  maxDurationSeconds Int @default(180)
+  maxConcurrentCalls Int @default(1)
+  dailyBudgetMicros Int @default(0)
+  monthlyBudgetMicros Int @default(0)
+  updatedAt DateTime @updatedAt
+  @@map("telephone_config")
+}
+model TelephoneCall {
+  id String @id @default(uuid())
+  providerCallId String @unique
+  webhookId String @unique
+  status String @default("ADMITTED")
+  outcome String @default("IN_PROGRESS")
+  summary String @default("")
+  userId String?
+  pairingHash String? @unique
+  pairingExpiresAt DateTime?
+  verifiedUntil DateTime?
+  transferRequestedAt DateTime?
+  estimatedAiMicros Int @default(0)
+  reservedMicros Int
+  turns Int @default(0)
+  startedAt DateTime @default(now())
+  deadlineAt DateTime
+  endedAt DateTime?
+  tickets TelephoneTicket[]
+  @@index([status, deadlineAt])
+  @@index([startedAt])
+  @@map("telephone_calls")
+}
+model TelephoneTicket {
+  id String @id @default(uuid())
+  callId String
+  kind String
+  category String
+  status String @default("OPEN")
+  createdAt DateTime @default(now())
+  call TelephoneCall @relation(fields: [callId], references: [id], onDelete: Cascade)
+  @@unique([callId, kind])
+  @@map("telephone_tickets")
+}
+/// Non-personal, conservative reservations retained separately from call records.
+model TelephoneBudget {
+  day String @id
+  reservedMicros Int @default(0)
+  @@map("telephone_budgets")
+}
+model TelephoneAudit {
+  id String @id @default(uuid())
+  actorId String
+  action String
+  createdAt DateTime @default(now())
+  @@map("telephone_audits")
+}

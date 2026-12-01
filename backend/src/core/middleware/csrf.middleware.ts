@@ -11,6 +11,9 @@ export class CsrfMiddleware implements NestMiddleware {
             return next();
         }
 
+        // Only this exact machine-to-machine route uses signature authentication.
+        if (req.path === '/telephone/webhook' && method === 'POST') return next();
+
         // Exclude entry-point routes that don't have a session/token yet
         const excludedPaths = [
             '/api/users/sync',

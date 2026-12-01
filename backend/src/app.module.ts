@@ -1,4 +1,5 @@
 import { TermsModule } from './terms/terms.module';
+import { TelephoneModule } from './telephone/telephone.module';
 import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
@@ -54,6 +55,7 @@ import { PartnerAgreementModule } from './partner-agreement/partner-agreement.mo
       limit: 100,
     }]),
     HealthModule,
+    TelephoneModule,
     ScheduleModule.forRoot(),
     ListingsModule,
     SellersModule,
