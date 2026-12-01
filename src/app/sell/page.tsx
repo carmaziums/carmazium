@@ -823,6 +823,35 @@ function SellerEducation() {
                     ))}
                 </div>
 
+                <section aria-labelledby="car-value-heading" className="mb-12 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-6 md:p-8">
+                    <h2 id="car-value-heading" className="text-2xl font-black text-[var(--text-primary)] md:text-3xl">How much is my car worth?</h2>
+                    <p className="mt-4 text-sm leading-7 text-[var(--text-secondary)]">
+                        Start with your registration and current mileage in the free valuation form above. Check the vehicle details, then use the estimate as a starting point for your asking price or auction reserve. A guide value is not a guaranteed offer: buyers also consider the car&apos;s condition, history and the results of their inspection.
+                    </p>
+                    <div className="mt-6 grid gap-6 md:grid-cols-2">
+                        <div>
+                            <h3 className="font-bold text-[var(--text-primary)]">Compare the same kind of price</h3>
+                            <p className="mt-2 text-sm leading-7 text-[var(--text-secondary)]">
+                                A retail advert shows what a seller is asking, not what a buyer has paid. A dealer bid reflects the buyer&apos;s preparation costs and resale plans. Compare similar age, mileage, specification and condition, then decide whether you prefer a dealer auction or managing a retail sale.
+                            </p>
+                        </div>
+                        <div>
+                            <h3 className="font-bold text-[var(--text-primary)]">Prepare evidence of your car&apos;s condition</h3>
+                            <p className="mt-2 text-sm leading-7 text-[var(--text-secondary)]">
+                                Gather service records and describe known faults, damage and missing items accurately. Clear photographs and a complete description help buyers assess the vehicle before making an offer. Read our guide to{" "}
+                                <Link href="/blog/does-service-history-affect-your-cars-value-uk-guide-2026" className="text-primary underline underline-offset-4 hover:opacity-80">how service history affects car value</Link>.
+                            </p>
+                        </div>
+                    </div>
+                    <p className="mt-6 text-sm leading-7 text-[var(--text-secondary)]">
+                        Still comparing selling services? Explore{" "}
+                        <Link href="/blog/carwow-alternatives-uk-2026-best-ways-to-sell-your-car" className="text-primary underline underline-offset-4 hover:opacity-80">Carwow alternatives</Link>{" "}
+                        and{" "}
+                        <Link href="/blog/motorway-alternatives-uk-2026-best-places-to-sell-your-car" className="text-primary underline underline-offset-4 hover:opacity-80">Motorway alternatives</Link>{" "}
+                        to weigh up dealer auctions, direct buyers and retail advertising. Compare the final amount you would receive after any applicable fees, alongside collection arrangements and the work involved.
+                    </p>
+                </section>
+
                 <SellerGuideLinks compact />
 
                 <div className="mx-auto max-w-3xl">
