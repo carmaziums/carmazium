@@ -20,6 +20,8 @@ import { ServiceOperationsController, AdminServiceOperationsController } from '.
 import { TradeTeamService } from './trade-team.service';
 import { TradeTeamController } from './trade-team.controller';
 import { MarketplaceOfferingsController } from './marketplace-offerings.controller';
+import { MarketplaceCatalogueController } from './marketplace-catalogue.controller';
+import { MarketplaceCatalogueService } from './marketplace-catalogue.service';
 import { MarketplaceOfferingsService } from './marketplace-offerings.service';
 
 /**
@@ -51,6 +53,7 @@ import { MarketplaceOfferingsService } from './marketplace-offerings.service';
         AdminServiceOperationsController,
         TradeTeamController,
         MarketplaceOfferingsController,
+        MarketplaceCatalogueController,
     ],
     providers: [
         ServicesService,
@@ -60,6 +63,7 @@ import { MarketplaceOfferingsService } from './marketplace-offerings.service';
         ServiceJobAlertsService,
         TradeTeamService,
         MarketplaceOfferingsService,
+        MarketplaceCatalogueService,
         ContractorGuard,
     ],
     exports: [ServicesService, ServiceLeadsService, ServiceOperationsService, TradeTeamService],

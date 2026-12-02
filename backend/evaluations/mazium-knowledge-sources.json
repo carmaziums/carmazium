@@ -2,7 +2,7 @@
   "reviewedAt": "2026-12-02",
   "sources": {
     "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
-    "backend/prisma/schema.prisma": "920f201e091e6a7645b13bd6176e144f47b0a8f2df2a7eafa92376dc44e651dc",
+    "backend/prisma/schema.prisma": "fc5404cb564dd787d152659a2eae96a5802e72c4d2ca4f33485210b0c649bd80",
     "backend/src/admin/admin-user-filters.ts": "0f7afcf5f18e79666b69f346dda04add2024e42fbf71cca4aefb4bd5221118c4",
     "backend/src/admin/admin.controller.ts": "1c34c38223e4e15220117c116e2b8f9a1a1db083dab3849a5d9cfc6f8c5e55cf",
     "backend/src/ai/ai.controller.ts": "9ff65932480e9a99085249bed84354ac513965877b380b25f54f1c6293ad4011",
@@ -60,7 +60,7 @@
     "src/app/dashboard/dealer/bids/page.tsx": "f846d1a0889663aad6af6e84371852a7cc4e1eaf192856828435a827c992fb18",
     "src/app/dashboard/dealer/inventory/page.tsx": "7220f4a54fb111eeb64ecee6b3bf5e6912eb4ca0984a9069d540caf0516fbcff",
     "src/app/dashboard/dealer/page.tsx": "fd7d2175ad6b86cb370548addc9a8bbdfc5efd02e654dc735349fbc2c9d521dd",
-    "src/app/dashboard/partner/page.tsx": "dcbe6ada0c92241ad891da3ed0215395c08103be0193a1506738198f023dc30b",
+    "src/app/dashboard/partner/page.tsx": "b4aad784e2960123b691286005b9363fbbd67468868dacccba18678b4bc482e9",
     "src/app/dashboard/seller/auctions/page.tsx": "1588e03506cecabd028700d1ebb89e3a7860da94af05c05c289de83b0f204166",
     "src/app/dashboard/seller/offers/page.tsx": "70a8275e1c62b4edda2580a8bca325ed034d074aa0ad481f93149ac4c6b18ac2",
     "src/app/dashboard/service/page.tsx": "9e4a99c5fc48b916b4d399b0636927dae37ae1a9f86cc7c7fe348f1781c0dadd",

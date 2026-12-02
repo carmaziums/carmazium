@@ -1,0 +1,56 @@
+import { apiClient } from './apiClient'
+
+export const serviceCategories = ['delivery', 'collection', 'recovery', 'inspection'] as const
+export type ServiceCategory = typeof serviceCategories[number]
+export const serviceLabels: Record<ServiceCategory, string> = { delivery: 'Vehicle delivery', collection: 'Vehicle collection', recovery: 'Vehicle recovery', inspection: 'Vehicle inspection' }
+export const vehicleTypes = ['CAR', 'SUV', 'VAN', 'MOTORCYCLE', 'MOTORHOME', 'LIGHT_COMMERCIAL', 'OTHER'] as const
+export type Coverage = { kind: 'UK_NATIONWIDE' } | { kind: 'POSTCODE_AREAS'; areas: string[] } | { kind: 'BASE_RADIUS'; miles: number }
+export type PriceRule = {
+    version: string
+    model: { kind: 'MILEAGE'; pencePerMile: number } | { kind: 'FIXED'; pricePence: number } | { kind: 'HOURLY'; pencePerHour: number } | { kind: 'TIERED_MILEAGE'; tiers: { upToMiles: number | null; pencePerMile: number }[] } | { kind: 'BANDED_MILEAGE'; bands: { upToMiles: number | null; pencePerMile: number }[] }
+    billableLegs: ('COLLECTION_TO_DESTINATION' | 'BASE_TO_COLLECTION' | 'DESTINATION_TO_BASE')[]
+    basePence: number; minimumPence: number; discountTiming: 'BEFORE_MINIMUM' | 'AFTER_MINIMUM'
+    charges: { id: string; label: string; amountPence: number; minimumIncludes: boolean }[]
+    discounts: ({ id: string; label: string } & ({ kind: 'FIXED'; amountPence: number } | { kind: 'PERCENT'; basisPoints: number }))[]
+    tax: { mode: 'NONE' } | { mode: 'INCLUSIVE' | 'EXCLUSIVE'; basisPoints: number }
+}
+export type OfferingConfiguration = {
+    schemaVersion: 1; title: string; description: string; vehicleTypes: string[]
+    collectionCoverage: Coverage | null; destinationCoverage: Coverage | null; pricing: PriceRule | null
+    inspectionPackages: { id: string; name: string; description: string; includedChecks: string[]; durationMinutes: number; vehicleTypes: string[]; pricing: PriceRule }[]
+    availability: { timeZone: 'Europe/London'; weekly: { day: number; startMinute: number; endMinute: number; capacity: number }[]; unavailableDates: string[]; bookingMode: 'INSTANT' | 'PROVIDER_CONFIRMED' } | null
+}
+export type OfferingRevision = { id: string; capabilityId: string; category: ServiceCategory; revision: number; configuration: OfferingConfiguration; missingFields: string[]; published: boolean }
+export type Capability = { id: string; serviceType: string; status: string; verificationStatus?: string | null; verificationExpiresAt?: string | null }
+export const marketplacePreparationEnabled = process.env.NEXT_PUBLIC_TRADEXCHANGE_PROVIDER_DRAFTS_ENABLED === 'true'
+// Separate from preparation. Keep absent until the entire replacement journey is accepted.
+export const marketplaceExperienceEnabled = process.env.NEXT_PUBLIC_TRADEXCHANGE_MARKETPLACE_ENABLED === 'true'
+export const money = (pence: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(pence / 100)
+export const coverageLabel = (value: Coverage | null) => !value ? 'Not configured' : value.kind === 'UK_NATIONWIDE' ? 'United Kingdom' : value.kind === 'BASE_RADIUS' ? `Within ${value.miles} miles of operating base` : value.areas.join(', ')
+export function blankConfiguration(category: ServiceCategory): OfferingConfiguration {
+    return { schemaVersion: 1, title: serviceLabels[category], description: '', vehicleTypes: [], collectionCoverage: null, destinationCoverage: null, pricing: null, inspectionPackages: [], availability: null }
+}
+/** Decimal text to minor units, without floating point multiplication. No blank => zero conversion. */
+export function parsePounds(value: string): number {
+    if (!/^\d+(?:\.\d{1,2})?$/.test(value)) throw new Error('Enter a price in pounds with up to two decimal places.')
+    const [whole, fraction = ''] = value.split('.')
+    const pence = Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
+    if (!Number.isSafeInteger(pence) || pence > 2_147_483_647) throw new Error('The price is too large.')
+    return pence
+}
+export async function loadOfferings() { return (await apiClient<{ data: OfferingRevision[] }>('/services/offerings/my')).data }
+export async function saveOffering(capabilityId: string, category: ServiceCategory, expectedRevision: number, configuration: OfferingConfiguration) {
+    return (await apiClient<{ data: OfferingRevision }>(`/services/capabilities/${encodeURIComponent(capabilityId)}/offerings/${category}`, { method: 'PUT', body: JSON.stringify({ expectedRevision, configuration }) })).data
+}
+export type ProviderOffering = {
+    id: string; category: ServiceCategory; businessUserId: string; businessId: string; businessName: string; logo: string | null; operatingArea: string | null; profileHref: string
+    title: string; description: string; vehicleTypes: string[]; collectionCoverage: Coverage | null; destinationCoverage: Coverage | null; pricing: PriceRule | null
+    inspectionPackages: OfferingConfiguration['inspectionPackages']; workingHours: NonNullable<OfferingConfiguration['availability']>['weekly']; timeZone: string; verified: boolean; instantBookingAvailable: boolean
+}
+export type Quotation = {
+    id: string; expiresAt: string; routeMiles: number | null; attribution: string | null; message: string; bookingAvailable: false
+    price: { currency: 'GBP'; pricingVersion: string; servicePence: number; basePence: number; minimumAdjustmentPence: number; subtotalPence: number; tax: { mode: string }; taxPence: number; grossPence: number; platformFeePence: number; contractorPence: number; billableMillimetres: number }
+}
+export async function findProviders(params: URLSearchParams) {
+    return (await apiClient<{ data: { items: ProviderOffering[]; total: number; page: number; pageSize: number } }>(`/services/marketplace/providers?${params}`)).data
+}

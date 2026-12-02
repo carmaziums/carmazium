@@ -375,6 +375,8 @@ enum ServicePaymentStatus {
 
 model User {
   serviceOfferingRevisions ServiceOfferingRevision[]
+  servicePublications ServiceOfferingPublication[]
+  marketplaceQuotations MarketplaceQuotationSnapshot[]
   termsAcceptances TermsAcceptance[]
   termsNotices TermsNoticeDelivery[]
   guestListingEnquiries GuestListingEnquiry[]
@@ -2196,6 +2198,8 @@ model ContractorCapability {
 /// Private, append-only provider settings. Identity/logo/KYC remain on the
 /// existing business. Saving a revision does not approve or publish a service.
 model ServiceOfferingRevision {
+  publications ServiceOfferingPublication[]
+  quotations MarketplaceQuotationSnapshot[]
   id            String   @id @default(uuid())
   capabilityId  String
   category      String
@@ -2609,4 +2613,34 @@ model TermsNoticeDelivery {
  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
  @@unique([userId, version])
  @@map("terms_notice_deliveries")
+}
+
+/// Append-only publication decisions referencing existing immutable configuration.
+model ServiceOfferingPublication {
+  sequence BigInt @id @default(autoincrement())
+  revisionId String
+  actorUserId String
+  action String
+  createdAt DateTime @default(now())
+  revision ServiceOfferingRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  actor User @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  @@index([revisionId, sequence(sort: Desc)], map: "service_offering_publications_revision_idx")
+  @@index([actorUserId], map: "service_offering_publications_actor_idx")
+  @@map("service_offering_publications")
+}
+
+/// Private postcode estimates; immutable prices, never booking/payment authority.
+model MarketplaceQuotationSnapshot {
+  id String @id @default(uuid())
+  customerId String
+  revisionId String
+  snapshot Json
+  details Json
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  customer User @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  revision ServiceOfferingRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  @@index([customerId, createdAt], map: "marketplace_quotation_snapshots_customer_idx")
+  @@index([revisionId], map: "marketplace_quotation_snapshots_revision_idx")
+  @@map("marketplace_quotation_snapshots")
 }

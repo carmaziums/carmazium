@@ -18,6 +18,9 @@ import { ContractorServicesInline } from "@/components/tradexchange/ContractorSe
 import { ProviderBusinessPaymentsSection, ProviderJobPreferencesSection } from "@/components/tradexchange/ProviderSettingsSections"
 import { getMyCapabilities, type ContractorCapability, type MyCapabilities } from "@/lib/servicesApi"
 
+import { ProviderServiceManager } from "@/components/tradexchange/marketplace/ProviderServiceManager"
+import { marketplacePreparationEnabled } from "@/lib/tradeMarketplace"
+
 type CapabilityStatus = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED"
 type PartnerCapability = {
     id: string
@@ -226,6 +229,7 @@ export default function PartnerDashboardPage() {
                             setLegacyProviderProfile(result.profile)
                             setLegacyPayoutComplete(result.stripeConnect.complete)
                         }} />
+                        {marketplacePreparationEnabled && <ProviderServiceManager capabilities={legacyCapabilities} businessUserId={user.id} />}
                         <ProviderBusinessPaymentsSection capabilities={legacyCapabilities} stripeComplete={legacyPayoutComplete} />
                         <ProviderDocumentsSection capabilities={legacyCapabilities} />
                         <ProviderJobPreferencesSection capabilities={legacyCapabilities} />
@@ -277,6 +281,7 @@ export default function PartnerDashboardPage() {
                 </section>
             ) : (
                 <>
+                    {marketplacePreparationEnabled && <Link href="#service-settings" className="inline-flex font-semibold text-primary underline">Manage service prices, coverage and availability</Link>}
                     <section id="provider-services" className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 md:p-7">
                         <button type="button" className="flex w-full items-center justify-between gap-3 text-left" aria-expanded={servicesExpanded} aria-controls="provider-service-options" onClick={() => setServicesExpanded(current => !current)}>
                             <span>
@@ -333,6 +338,7 @@ export default function PartnerDashboardPage() {
                         </div>}
                     </section>
 
+                    {marketplacePreparationEnabled && <ProviderServiceManager capabilities={team?.capabilities ?? []} businessUserId={user.id} />}
                     <ProviderBusinessPaymentsSection capabilities={team?.capabilities ?? []} dealer={partnerBusiness} stripeComplete={team?.stripeConnect.complete} onSaved={refreshProfile} />
                     <ProviderDocumentsSection capabilities={team?.capabilities ?? []} />
                     <ProviderJobPreferencesSection capabilities={team?.capabilities ?? []} />

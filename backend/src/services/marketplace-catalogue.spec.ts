@@ -1,0 +1,95 @@
+import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { MarketplaceCatalogueService, CatalogueRow, marketplaceEligibility, publicOperatingArea } from './marketplace-catalogue.service';
+import { draftFixture } from './marketplace-offering.test-fixture';
+
+function row(): CatalogueRow {
+    const configuration = draftFixture(); configuration.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] };
+    return { id: 'revision', capabilityId: 'cap', category: 'delivery', revision: 1, configuration,
+        businessUserId: 'owner', businessId: 'shared-business', companyName: 'Synthetic test business', logo: null, businessAddress: 'Private street, Birmingham B19 1ES',
+        capabilityStatus: 'APPROVED', verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86400000), businessVerified: true, kycStatus: 'APPROVED', emailVerified: true, serviceEnabled: true };
+}
+function setup(record = row(), flags: Record<string, string> = { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true' }) {
+    const db = { $queryRaw: jest.fn().mockResolvedValue([record]), $executeRaw: jest.fn(), $transaction: jest.fn() };
+    const service = new MarketplaceCatalogueService(db as any, { get: (key: string) => flags[key] } as any);
+    return { db, service, record };
+}
+const request = () => ({ collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'RUNNING', preferredDate: '2099-01-05' }); // Monday
+
+describe('Marketplace publication and customer quotation boundaries', () => {
+    it('uses shared identity and reduces the operating address to an outward postcode', () => {
+        expect(publicOperatingArea('Residential 42 Secret Road Birmingham B19 1ES')).toBe('B19');
+        expect(publicOperatingArea('Private street without postcode')).toBeNull();
+        expect(marketplaceEligibility(row())).toEqual([]);
+    });
+    it.each([
+        ['businessVerified', false], ['kycStatus', 'PENDING'], ['emailVerified', false], ['serviceEnabled', false],
+        ['verificationStatus', 'REVERIFICATION_REQUIRED'], ['capabilityStatus', 'SUSPENDED'], ['verificationExpiresAt', new Date(0)], ['verificationExpiresAt', null], ['verificationExpiresAt', 'invalid'],
+    ])('rejects ineligible %s', (key, value) => { expect(marketplaceEligibility({ ...row(), [key]: value })).not.toEqual([]); });
+    it('requires genuine coverage and supported charge automation', () => {
+        const r = row(); r.configuration.collectionCoverage = { kind: 'BASE_RADIUS', miles: 50 };
+        r.configuration.pricing!.charges = [{ id: 'equipment', label: 'Equipment', amountPence: 100, minimumIncludes: false }];
+        expect(marketplaceEligibility(r)).toEqual(expect.arrayContaining(['verifiedOperatingCoordinates', 'advancedPricingAutomation']));
+    });
+    it.each([undefined, 'false', 'TRUE', '1'])('fails closed before database access when the marketplace flag is %s', async flag => {
+        const { db, service } = setup(row(), flag ? { TRADEXCHANGE_MARKETPLACE_ENABLED: flag } : {});
+        await expect(service.list({})).rejects.toBeInstanceOf(NotFoundException);
+        await expect(service.quote('customer', 'revision', request())).rejects.toBeInstanceOf(NotFoundException);
+        await expect(service.publish('owner', 'revision', 'PUBLISH')).rejects.toBeInstanceOf(NotFoundException);
+        expect(db.$queryRaw).not.toHaveBeenCalled(); expect(db.$transaction).not.toHaveBeenCalled();
+    });
+    it('filters collection separately from nationwide destination and never leaks a street address', async () => {
+        const { service } = setup();
+        expect((await service.list({ collectionPostcode: 'SW1A 1AA' })).items).toEqual([]);
+        const result = await service.list({ collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA' });
+        expect(result.items[0]).toMatchObject({ operatingArea: 'B19', profileHref: '/profile/owner#service-delivery', businessId: 'shared-business' });
+        expect(JSON.stringify(result)).not.toContain('Private street');
+        expect(result.items[0]).not.toHaveProperty('rating');
+        expect(result.items[0].instantBookingAvailable).toBe(false);
+    });
+    it('rejects malformed filters and price/mileage tampering before querying', async () => {
+        const { service, db } = setup();
+        await expect(service.list({ name: ['a'] } as any)).rejects.toBeInstanceOf(BadRequestException);
+        await expect(service.quote('customer', 'revision', { ...request(), mileage: 1, grossPence: 1 })).rejects.toBeInstanceOf(BadRequestException);
+        await expect(service.quote('customer', 'revision', { ...request(), vehicleType: {} })).rejects.toBeInstanceOf(BadRequestException);
+        expect(db.$queryRaw).not.toHaveBeenCalled();
+    });
+    it('fails closed when routing retention/activation is not approved and never writes a quotation', async () => {
+        const { service, db } = setup();
+        await expect(service.quote('customer', 'revision', request())).rejects.toBeInstanceOf(ServiceUnavailableException);
+        expect(db.$executeRaw).not.toHaveBeenCalled();
+    });
+    it('rejects non-running transport and provider holidays before routing', async () => {
+        const { service, db, record } = setup();
+        await expect(service.quote('customer', 'revision', { ...request(), vehicleCondition: 'NON_RUNNING' })).rejects.toBeInstanceOf(BadRequestException);
+        record.configuration.availability!.unavailableDates = [request().preferredDate];
+        await expect(service.quote('customer', 'revision', request())).rejects.toBeInstanceOf(BadRequestException);
+        expect(db.$executeRaw).not.toHaveBeenCalled();
+    });
+    it('calculates server-derived road mileage and stores an immutable itemised snapshot with 9/91 allocation', async () => {
+        const { service, db } = setup(row(), { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
+        const route = jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 80_467_200, attribution: 'Mock road route — test only' });
+        const result = await service.quote('customer', 'revision', request());
+        expect(route).toHaveBeenCalledWith('B19 1ES', 'SW1A 1AA');
+        expect(result.price).toMatchObject({ grossPence: 6250, platformFeePence: 563, contractorPence: 5687 });
+        expect(result).toMatchObject({ routeMiles: 50, bookingAvailable: false, availability: 'WORKING_DAY_ONLY' });
+        expect(db.$executeRaw).toHaveBeenCalledTimes(1);
+        expect(Object.isFrozen(result.price)).toBe(true);
+    });
+    it('does not persist a price when routing fails or the provider becomes ineligible', async () => {
+        const { service, db, record } = setup(row(), { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
+        const route = jest.spyOn((service as any).routing, 'postcodeRoute').mockRejectedValue(new ServiceUnavailableException('No route'));
+        await expect(service.quote('customer', 'revision', request())).rejects.toBeInstanceOf(ServiceUnavailableException);
+        route.mockImplementation(async () => { record.verificationStatus = 'REVERIFICATION_REQUIRED'; return { distanceMillimetres: 1, attribution: 'Synthetic' }; });
+        await expect(service.quote('customer', 'revision', request())).rejects.toBeInstanceOf(ConflictException);
+        expect(db.$executeRaw).not.toHaveBeenCalled();
+    });
+    it('calculates an inspection package without routing and with a genuine supported vehicle', async () => {
+        const r = row(); r.category = 'inspection'; const pricing = { ...r.configuration.pricing!, model: { kind: 'FIXED' as const, pricePence: 20000 }, billableLegs: [] };
+        r.configuration.pricing = null; r.configuration.destinationCoverage = null;
+        r.configuration.inspectionPackages = [{ id: 'full', name: 'Full', description: 'Synthetic', includedChecks: ['Brakes'], durationMinutes: 60, vehicleTypes: ['CAR'], pricing }];
+        const { service, db } = setup(r); const route = jest.spyOn((service as any).routing, 'postcodeRoute');
+        const result = await service.quote('customer', 'revision', { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', packageId: 'full', preferredDate: request().preferredDate });
+        expect(result.price).toMatchObject({ grossPence: 20000, platformFeePence: 1800, contractorPence: 18200 });
+        expect(route).not.toHaveBeenCalled(); expect(db.$executeRaw).toHaveBeenCalledTimes(1);
+    });
+});

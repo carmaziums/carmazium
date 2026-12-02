@@ -1,3 +1,5 @@
+import { BusinessServices } from "@/components/tradexchange/marketplace/BusinessServices"
+import { marketplaceExperienceEnabled } from "@/lib/tradeMarketplace"
 import { notFound } from "next/navigation"
 import Link from "next/link"
 import { BadgeCheck, Building2, CalendarDays, MapPin, ShieldCheck, Star } from "lucide-react"
@@ -155,6 +157,7 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
 
             <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_360px]">
                 <div className="space-y-8">
+                    {marketplaceExperienceEnabled && profile.business && <BusinessServices businessUserId={profile.id} />}
                     {profile.business && (
                         <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-6">
                             <h2 className="flex items-center gap-2 text-xl font-bold"><Building2 className="text-primary" size={20} /> Business profile</h2>

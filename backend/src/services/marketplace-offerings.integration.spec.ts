@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketplaceOfferingsService } from './marketplace-offerings.service';
+import { MarketplaceCatalogueService } from './marketplace-catalogue.service';
 import { draftFixture } from './marketplace-offering.test-fixture';
 
 const integration = process.env.TRADE_POSTGRES_TEST === '1' ? describe : describe.skip;
@@ -15,10 +16,15 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         db = new PrismaService();
         // db push prepares the complete disposable schema; replay the production
         // migration here as well to test its constraints, private grants and trigger.
+        await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_quotation_snapshots');
+        await db.$executeRawUnsafe('DROP TABLE IF EXISTS service_offering_publications');
+        await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS reject_marketplace_history_change()');
         await db.$executeRawUnsafe('DROP TABLE IF EXISTS service_offering_revisions');
         await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS reject_service_offering_revision_change()');
         const sql = readFileSync(resolve(__dirname, '../../prisma/migrations/20261202150000_service_offering_drafts/migration.sql'), 'utf8');
         for (const statement of sql.split('-- statement-break')) await db.$executeRawUnsafe(statement);
+        const marketplaceSql = readFileSync(resolve(__dirname, '../../prisma/migrations/20261202180000_marketplace_publication_quotes/migration.sql'), 'utf8');
+        for (const statement of marketplaceSql.split('-- statement-break')) await db.$executeRawUnsafe(statement);
         service = new MarketplaceOfferingsService(db, { get: () => 'true' } as any);
     });
     beforeEach(async () => {
@@ -87,4 +93,49 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const [state] = await db.$queryRaw<any[]>(Prisma.sql`SELECT relrowsecurity, (SELECT COUNT(*)::int FROM pg_policy WHERE polrelid = c.oid) AS policies, (SELECT COUNT(*)::int FROM aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) WHERE grantee = 0) AS publicgrants FROM pg_class c WHERE c.oid = 'service_offering_revisions'::regclass`);
         expect(state).toMatchObject({ relrowsecurity: true, policies: 0, publicgrants: 0 });
     });
+    const catalogue = () => new MarketplaceCatalogueService(db, { get: (key: string) => key === 'TRADEXCHANGE_MARKETPLACE_ENABLED' ? 'true' : undefined } as any);
+    async function eligibleBusiness() {
+        await db.user.update({ where: { id: owner }, data: { isEmailVerified: true } });
+        const business = await db.dealerProfile.update({ where: { userId: owner }, data: { isVerified: true, businessAddress: 'Synthetic private street B19 1ES' } });
+        await db.dealerKyc.create({ data: { dealerProfileId: business.id, status: 'APPROVED', companyHouseName: 'Synthetic', representativeName: 'Synthetic', representativePosition: 'Director', vatNumber: business.vatNumber, companyRegistrationNumber: 'Synthetic', personOfSignificantControl: 'Synthetic', directorName: 'Synthetic', businessWebsite: 'https://example.invalid', businessRegisteredAddress: 'Synthetic' } });
+        await db.contractorCapability.update({ where: { id: cap }, data: { status: 'APPROVED', verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86_400_000) } });
+    }
+    it('requires explicit publication, preserves published prices across new drafts, and removes paused/expired providers', async () => {
+        await eligibleBusiness(); const config = draftFixture(); config.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] };
+        const first = await save(0, config); const market = catalogue();
+        expect((await market.list({ businessUserId: owner })).items).toEqual([]);
+        await expect(market.publish(outsider, first.id, 'PUBLISH')).rejects.toBeInstanceOf(NotFoundException);
+        await market.publish(owner, first.id, 'PUBLISH');
+        expect((await market.list({ businessUserId: owner, collectionPostcode: 'B19 1ES' })).items[0]).toMatchObject({ id: first.id, operatingArea: 'B19' });
+        config.pricing!.minimumPence = 9000; const second = await save(1, config);
+        expect((await market.list({ businessUserId: owner })).items[0].pricing!.minimumPence).toBe(5000);
+        await expect(market.publish(owner, first.id, 'PUBLISH')).rejects.toBeInstanceOf(ConflictException);
+        await market.publish(owner, second.id, 'PUBLISH');
+        expect((await market.list({ businessUserId: owner })).items).toHaveLength(1);
+        expect((await market.list({ businessUserId: owner })).items[0].pricing!.minimumPence).toBe(9000);
+        await db.contractorCapability.update({ where: { id: cap }, data: { verificationExpiresAt: new Date(0) } });
+        expect((await market.list({ businessUserId: owner })).items).toEqual([]);
+        await market.publish(owner, second.id, 'PAUSE');
+        await expect(db.$executeRaw(Prisma.sql`DELETE FROM service_offering_publications WHERE "revisionId" = ${second.id}`)).rejects.toThrow('append-only');
+    });
+    it('persists a private immutable inspection estimate without a routing call or payment', async () => {
+        await eligibleBusiness();
+        const inspectionCap = await db.contractorCapability.create({ data: { contractorId: (await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } })).contractorId, serviceType: 'INSPECTION', status: 'APPROVED', verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86_400_000) } });
+        const config = draftFixture(); const pricing = { ...config.pricing!, model: { kind: 'FIXED' as const, pricePence: 20000 }, billableLegs: [] };
+        config.pricing = null; config.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] }; config.destinationCoverage = null;
+        config.inspectionPackages = [{ id: 'basic', name: 'Synthetic package', description: 'Synthetic', includedChecks: ['Brakes'], durationMinutes: 60, vehicleTypes: ['CAR'], pricing }];
+        const saved = await service.save(owner, inspectionCap.id, 'inspection', { expectedRevision: 0, configuration: config });
+        const market = catalogue(); await market.publish(owner, saved.id, 'PUBLISH');
+        const quote = await market.quote(outsider, saved.id, { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', packageId: 'basic', preferredDate: '2099-01-05' });
+        expect(quote.price).toMatchObject({ grossPence: 20000, platformFeePence: 1800, contractorPence: 18200 });
+        const [stored] = await db.$queryRaw<any[]>(Prisma.sql`SELECT snapshot, "customerId" FROM marketplace_quotation_snapshots WHERE id = ${quote.id}`);
+        expect(stored.customerId).toBe(outsider); expect(stored.snapshot.price.grossPence).toBe(20000);
+        await expect(db.$executeRaw(Prisma.sql`UPDATE marketplace_quotation_snapshots SET snapshot = '{}'::jsonb WHERE id = ${quote.id}`)).rejects.toThrow('append-only');
+        expect(quote.bookingAvailable).toBe(false);
+        for (const table of ['marketplace_quotation_snapshots', 'service_offering_publications']) {
+            const [state] = await db.$queryRaw<any[]>(Prisma.sql`SELECT relrowsecurity, (SELECT COUNT(*)::int FROM pg_policy WHERE polrelid = c.oid) AS policies FROM pg_class c WHERE c.oid = ${table}::regclass`);
+            expect(state).toMatchObject({ relrowsecurity: true, policies: 0 });
+        }
+    });
+
 });

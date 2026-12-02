@@ -1,3 +1,5 @@
+import { ServiceMarketplace } from "@/components/tradexchange/marketplace/ServiceMarketplace"
+import { marketplaceExperienceEnabled } from "@/lib/tradeMarketplace"
 import Link from "next/link"
 import { ArrowLeft, ArrowRight, CarFront, Truck, Wrench, ShieldCheck } from "lucide-react"
 import { deliveryServiceEnabled } from "@/lib/featureFlags"
@@ -14,6 +16,7 @@ const action = "inline-flex min-h-12 items-center justify-center gap-2 rounded-x
 
 export default function DeliveryLandingPage() {
     if (!deliveryServiceEnabled) return <ServiceTemporarilyUnavailable serviceName="Vehicle Transport" />
+    if (marketplaceExperienceEnabled) return <ServiceMarketplace initialCategory="delivery" />
     return <div className="min-h-screen bg-[var(--bg-body)]">
         <section className="border-b border-[var(--border-default)] bg-[var(--bg-card)]">
             <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8 sm:py-14">
