@@ -29,7 +29,8 @@ integration('Business dashboard with disposable PostgreSQL', () => {
   expect(profile.preferences).toMatchObject({theme:'dark',adminDashboardCardIds:['existing'],businessDashboardLayouts:{other:{revision:7},[businessId]:{revision:2,preferences:{hidden:['dealer-stock']}}}});
  });
  it('blocks generic profile updates from bypassing layout validation or revision checks',async()=>{
-  await expect(users.updateProfile(userId,{preferences:{businessDashboardLayouts:{}}})).rejects.toThrow('dashboard');
+  await users.updateProfile(userId,{preferences:{businessDashboardLayouts:{},notifications:{email:false}}});
+  expect((await prisma.user.findUniqueOrThrow({where:{id:userId}})).preferences).toMatchObject({notifications:{email:false}});
   expect((await dashboard.get(userId)).revision).toBe(2);
  });
  it('reset removes cosmetic choices while retaining the account, business and other preferences',async()=>{

@@ -747,36 +747,37 @@ export class UsersService {
             assertValidPhone(data.phone);
         }
 
-        if (data.preferences !== undefined && (!data.preferences || typeof data.preferences !== 'object' || Array.isArray(data.preferences) || Object.prototype.hasOwnProperty.call(data.preferences, 'businessDashboardLayouts'))) {
-            throw new BadRequestException('Business dashboard preferences must be saved through the dashboard.');
+        if (data.preferences !== undefined && (!data.preferences || typeof data.preferences !== 'object' || Array.isArray(data.preferences))) {
+            throw new BadRequestException('Preferences must be an object.');
         }
         const updated = await this.prisma.$transaction(async tx => {
-        await tx.user.update({
-            where: { id: userId },
-            data: {
-                ...(data.firstName !== undefined && { firstName: data.firstName }),
-                ...(data.lastName !== undefined && { lastName: data.lastName }),
-                ...(data.phone !== undefined && { phone: data.phone }),
-                ...(data.profileImage !== undefined && { profileImage: data.profileImage }),
-                ...(data.notifyOnSale !== undefined && { notifyOnSale: data.notifyOnSale }),
-                ...(data.showPublicProfile !== undefined && { showPublicProfile: data.showPublicProfile }),
-                ...(data.location !== undefined && { location: data.location }),
-                ...(data.postcode !== undefined && { postcode: data.postcode }),
+            await tx.user.update({
+                where: { id: userId },
+                data: {
+                    ...(data.firstName !== undefined && { firstName: data.firstName }),
+                    ...(data.lastName !== undefined && { lastName: data.lastName }),
+                    ...(data.phone !== undefined && { phone: data.phone }),
+                    ...(data.profileImage !== undefined && { profileImage: data.profileImage }),
+                    ...(data.notifyOnSale !== undefined && { notifyOnSale: data.notifyOnSale }),
+                    ...(data.showPublicProfile !== undefined && { showPublicProfile: data.showPublicProfile }),
+                    ...(data.location !== undefined && { location: data.location }),
+                    ...(data.postcode !== undefined && { postcode: data.postcode }),
 
-            },
-            include: {
-                dealerProfile: true,
-                contractorProfile: true,
-            },
-        });
+                },
+                select: { id: true },
+            });
 
-        if (data.preferences !== undefined) {
-            const patch = JSON.stringify(data.preferences);
-            // Merge in SQL while holding this user's row lock. Concurrent layout
-            // saves and unrelated profile preferences cannot erase one another.
-            await tx.$executeRaw`UPDATE users SET preferences = COALESCE(preferences, '{}'::jsonb) || ${patch}::jsonb WHERE id=${userId}`;
-        }
-        return tx.user.findUniqueOrThrow({ where: { id: userId }, include: { dealerProfile: true, contractorProfile: true } });
+            if (data.preferences !== undefined) {
+                // Older clients submit their entire preferences object. Ignore the
+                // reserved layout key so those clients cannot bypass revision checks
+                // or erase a newer layout when saving unrelated account settings.
+                const { businessDashboardLayouts: _reservedLayout, ...allowedPreferences } = data.preferences;
+                const patch = JSON.stringify(allowedPreferences);
+                // Merge in SQL while holding this user's row lock. Concurrent layout
+                // saves and unrelated profile preferences cannot erase one another.
+                await tx.$executeRaw`UPDATE users SET preferences = COALESCE(preferences, '{}'::jsonb) || ${patch}::jsonb WHERE id=${userId}`;
+            }
+            return tx.user.findUniqueOrThrow({ where: { id: userId }, include: { dealerProfile: true, contractorProfile: true } });
         });
         const { passwordHash: _, ...safeUser } = updated;
         return safeUser;
