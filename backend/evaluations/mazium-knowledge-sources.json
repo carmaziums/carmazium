@@ -2,7 +2,7 @@
   "reviewedAt": "2026-12-02",
   "sources": {
     "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
-    "backend/prisma/schema.prisma": "fc5404cb564dd787d152659a2eae96a5802e72c4d2ca4f33485210b0c649bd80",
+    "backend/prisma/schema.prisma": "a7277ca8afc1a5ca31648fefaa0f131462da267ee2777eac478d3b854b0a891a",
     "backend/src/admin/admin-user-filters.ts": "0f7afcf5f18e79666b69f346dda04add2024e42fbf71cca4aefb4bd5221118c4",
     "backend/src/admin/admin.controller.ts": "1c34c38223e4e15220117c116e2b8f9a1a1db083dab3849a5d9cfc6f8c5e55cf",
     "backend/src/ai/ai.controller.ts": "9ff65932480e9a99085249bed84354ac513965877b380b25f54f1c6293ad4011",

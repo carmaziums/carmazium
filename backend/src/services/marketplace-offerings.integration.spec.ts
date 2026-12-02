@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketplaceOfferingsService } from './marketplace-offerings.service';
+import { MarketplaceReservationsService } from './marketplace-reservations.service';
 import { MarketplaceCatalogueService } from './marketplace-catalogue.service';
 import { draftFixture } from './marketplace-offering.test-fixture';
 
@@ -16,6 +17,8 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         db = new PrismaService();
         // db push prepares the complete disposable schema; replay the production
         // migration here as well to test its constraints, private grants and trigger.
+        await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_capacity_cancellations');
+        await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_capacity_holds');
         await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_quotation_snapshots');
         await db.$executeRawUnsafe('DROP TABLE IF EXISTS service_offering_publications');
         await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS reject_marketplace_history_change()');
@@ -25,6 +28,8 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         for (const statement of sql.split('-- statement-break')) await db.$executeRawUnsafe(statement);
         const marketplaceSql = readFileSync(resolve(__dirname, '../../prisma/migrations/20261202180000_marketplace_publication_quotes/migration.sql'), 'utf8');
         for (const statement of marketplaceSql.split('-- statement-break')) await db.$executeRawUnsafe(statement);
+        const holdSql = readFileSync(resolve(__dirname, '../../prisma/migrations/20261202220000_marketplace_capacity_holds/migration.sql'), 'utf8');
+        for (const statement of holdSql.split('-- statement-break')) await db.$executeRawUnsafe(statement);
         service = new MarketplaceOfferingsService(db, { get: () => 'true' } as any);
     });
     beforeEach(async () => {
@@ -246,6 +251,121 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             const [state] = await db.$queryRaw<any[]>(Prisma.sql`SELECT relrowsecurity, (SELECT COUNT(*)::int FROM pg_policy WHERE polrelid = c.oid) AS policies FROM pg_class c WHERE c.oid = ${table}::regclass`);
             expect(state).toMatchObject({ relrowsecurity: true, policies: 0 });
         }
+    });
+
+
+    async function reservationFixture(capacity = 1) {
+        await eligibleBusiness();
+        await db.contractorCapability.update({ where: { id: cap }, data: { verificationExpiresAt: new Date(Date.now() + 365 * 86400000) } });
+        const config = draftFixture(); config.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] };
+        config.availability!.weekly = [{ day: 1, startMinute: 540, endMinute: 1020, capacity }];
+        const revision = await save(0, config);
+        const flags = { get: (key: string) => ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_CAPACITY_HOLDS_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any;
+        const market = new MarketplaceCatalogueService(db, flags); await market.publish(owner, revision.id, 'PUBLISH');
+        jest.spyOn((market as any).routing, 'addressRoute').mockResolvedValue({ distanceMillimetres: 2 * 1609344, attribution: 'Synthetic non-billable route' });
+        const next = new Date(); next.setUTCDate(next.getUTCDate() + ((8 - next.getUTCDay()) % 7 || 7));
+        const date = next.toISOString().slice(0, 10);
+        const quote = (customerId = outsider, revisionId = revision.id) => market.quote(customerId, revisionId, {
+            collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'RUNNING',
+            collectionAddress: '10 Synthetic Road B19 1ES', destinationAddress: '20 Synthetic Road SW1A 1AA',
+        });
+        return { market, revision, quote, config, date, holds: new MarketplaceReservationsService(db, flags, market),
+            request: { date, startMinute: 540, endMinute: 1020, acceptedGrossPence: 5000 } };
+    }
+    it('holds the last capacity once under concurrent requests, retries idempotently, and cancels without erasing history', async () => {
+        const f = await reservationFixture();
+        const customer2 = (await db.user.create({ data: { email: randomUUID() + '@invalid.example', passwordHash: 'synthetic', role: 'BUYER' } })).id;
+        const a = await f.quote(), b = await f.quote(customer2);
+        const results = await Promise.allSettled([f.holds.reserve(outsider, a.id, f.request), f.holds.reserve(customer2, b.id, f.request)]);
+        expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+        expect((results.find(r => r.status === 'rejected') as PromiseRejectedResult).reason).toBeInstanceOf(ConflictException);
+        const index = results.findIndex(r => r.status === 'fulfilled'), customer = index === 0 ? outsider : customer2, q = index === 0 ? a : b;
+        const held = (results[index] as PromiseFulfilledResult<any>).value;
+        expect(held).toMatchObject({ status: 'HELD', bookingAvailable: false, paymentAvailable: false });
+        expect((await f.holds.reserve(customer, q.id, f.request)).id).toBe(held.id);
+        await expect(f.holds.cancel(owner, held.id)).rejects.toBeInstanceOf(NotFoundException);
+        await f.holds.cancel(customer, held.id); await f.holds.cancel(customer, held.id);
+        expect((await f.holds.availability(outsider, a.id, f.date)).windows[0].remaining).toBe(1);
+        await expect(f.holds.reserve(customer, q.id, f.request)).rejects.toBeInstanceOf(ConflictException);
+        await expect(db.$executeRaw(Prisma.sql`DELETE FROM marketplace_capacity_holds WHERE id = ${held.id}`)).rejects.toThrow('append-only');
+        await expect(db.$executeRaw(Prisma.sql`DELETE FROM marketplace_capacity_cancellations WHERE "holdId" = ${held.id}`)).rejects.toThrow('append-only');
+    });
+    it('shares capacity between delivery and recovery, respects legacy obligations, and keeps cancellations available after suspension', async () => {
+        const f = await reservationFixture();
+        const recovery = await service.save(owner, cap, 'recovery', { expectedRevision: 0, configuration: f.config });
+        await f.market.publish(owner, recovery.id, 'PUBLISH');
+        const a = await f.quote(), b = await f.quote(outsider, recovery.id);
+        const held = await f.holds.reserve(outsider, a.id, f.request);
+        expect((await f.holds.availability(outsider, b.id, f.date)).windows[0].remaining).toBe(0);
+        await db.contractorCapability.update({ where: { id: cap }, data: { verificationStatus: 'REVERIFICATION_REQUIRED' } });
+        await expect(f.holds.availability(outsider, b.id, f.date)).rejects.toBeInstanceOf(ConflictException);
+        await f.holds.cancel(outsider, held.id);
+        await db.contractorCapability.update({ where: { id: cap }, data: { verificationStatus: 'VERIFIED' } });
+        const contractorId = (await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } })).contractorId;
+        await db.serviceJob.create({ data: { customerId: outsider, contractorId, serviceType: 'DELIVERY', status: 'ACCEPTED', title: 'Synthetic outstanding obligation', expiresAt: new Date(Date.now() + 86400000) } });
+        expect((await f.holds.availability(outsider, b.id, f.date)).windows[0].remaining).toBe(0);
+    });
+    it('rejects price tampering, foreign quotations, unsupported windows and providers reserving their own work', async () => {
+        const f = await reservationFixture(), q = await f.quote();
+        await expect(f.holds.reserve(outsider, q.id, { ...f.request, acceptedGrossPence: 1 })).rejects.toBeInstanceOf(ConflictException);
+        await expect(f.holds.reserve(owner, q.id, f.request)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(f.holds.reserve(outsider, q.id, { ...f.request, startMinute: 500 })).rejects.toBeInstanceOf(ConflictException);
+        const own = await f.quote(owner);
+        await expect(f.holds.reserve(owner, own.id, f.request)).rejects.toBeInstanceOf(ConflictException);
+        const disabled = new MarketplaceReservationsService(db, { get: () => undefined } as any, f.market);
+        await expect(disabled.availability(outsider, q.id, f.date)).rejects.toBeInstanceOf(NotFoundException);
+        expect(await db.marketplaceCapacityHold.count({ where: { quotationId: q.id } })).toBe(0);
+    });
+    it('does not reuse elapsed holds, reserve against postcode estimates or retain capacity after expiry', async () => {
+        const f = await reservationFixture(), q = await f.quote();
+        const pastQuote = await db.marketplaceQuotationSnapshot.create({ data: { customerId: outsider, revisionId: f.revision.id, snapshot: q as any,
+            details: { precision: 'ADDRESS_ESTIMATE' }, createdAt: new Date(Date.now() - 120000), expiresAt: new Date(Date.now() - 60000) } });
+        await expect(f.holds.reserve(outsider, pastQuote.id, f.request)).rejects.toBeInstanceOf(ConflictException);
+        const estimate = await db.marketplaceQuotationSnapshot.create({ data: { customerId: outsider, revisionId: f.revision.id, snapshot: q as any,
+            details: { precision: 'POSTCODE_ESTIMATE' }, expiresAt: new Date(Date.now() + 60000) } });
+        await expect(f.holds.reserve(outsider, estimate.id, f.request)).rejects.toBeInstanceOf(ConflictException);
+        await db.marketplaceCapacityHold.create({ data: { quotationId: q.id, serviceDate: new Date(f.date), startMinute: 540, endMinute: 1020, capacityLimit: 1,
+            createdAt: new Date(Date.now() - 120000), expiresAt: new Date(Date.now() - 60000) } });
+        expect((await f.holds.availability(outsider, q.id, f.date)).windows[0].remaining).toBe(1);
+        await expect(f.holds.reserve(outsider, q.id, f.request)).rejects.toBeInstanceOf(ConflictException);
+        for (const table of ['marketplace_capacity_holds', 'marketplace_capacity_cancellations']) {
+            const [state] = await db.$queryRaw<any[]>(Prisma.sql`SELECT relrowsecurity, (SELECT COUNT(*)::int FROM pg_policy WHERE polrelid = c.oid) AS policies,
+                (SELECT COUNT(*)::int FROM aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) WHERE grantee = 0) AS publicgrants
+                FROM pg_class c WHERE c.oid = ${table}::regclass`);
+            expect(state).toMatchObject({ relrowsecurity: true, policies: 0, publicgrants: 0 });
+        }
+    });
+
+
+    it('supports inspection package holds and rejects a package longer than the published window', async () => {
+        const f = await reservationFixture();
+        const transport = await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } });
+        const inspection = await db.contractorCapability.create({ data: { contractorId: transport.contractorId, serviceType: 'INSPECTION', status: 'APPROVED', verificationStatus: 'VERIFIED', verificationExpiresAt: transport.verificationExpiresAt } });
+        const config = draftFixture(); const pricing = { ...config.pricing!, model: { kind: 'FIXED' as const, pricePence: 20000 }, billableLegs: [] };
+        config.pricing = null; config.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] }; config.destinationCoverage = null;
+        config.inspectionPackages = [
+            { id: 'basic', name: 'Basic', description: 'Synthetic', includedChecks: ['Brakes'], durationMinutes: 60, vehicleTypes: ['CAR'], pricing },
+            { id: 'extended', name: 'Extended', description: 'Synthetic', includedChecks: ['Brakes'], durationMinutes: 600, vehicleTypes: ['CAR'], pricing },
+        ];
+        const revision = await service.save(owner, inspection.id, 'inspection', { expectedRevision: 0, configuration: config });
+        await f.market.publish(owner, revision.id, 'PUBLISH');
+        const quote = (packageId: string) => f.market.quote(outsider, revision.id, { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', packageId, collectionAddress: '10 Synthetic Road B19 1ES' });
+        const extended = await quote('extended');
+        expect((await f.holds.availability(outsider, extended.id, f.date)).windows).toEqual([]);
+        await expect(f.holds.reserve(outsider, extended.id, { ...f.request, acceptedGrossPence: 20000 })).rejects.toBeInstanceOf(ConflictException);
+        const basic = await quote('basic'), held = await f.holds.reserve(outsider, basic.id, { ...f.request, acceptedGrossPence: 20000 });
+        expect(held.status).toBe('HELD');
+        await f.holds.cancel(outsider, held.id);
+    });
+    it('rechecks insurance for the service date and observes publication changes before accepting capacity', async () => {
+        const f = await reservationFixture(), quote = await f.quote();
+        await db.contractorCapability.update({ where: { id: cap }, data: { verificationExpiresAt: new Date(Date.now() + 3600000) } });
+        expect((await f.holds.availability(outsider, quote.id, f.date)).windows).toEqual([]);
+        await expect(f.holds.reserve(outsider, quote.id, f.request)).rejects.toBeInstanceOf(ConflictException);
+        await db.contractorCapability.update({ where: { id: cap }, data: { verificationExpiresAt: new Date(Date.now() + 365 * 86400000) } });
+        await f.market.publish(owner, f.revision.id, 'PAUSE');
+        await expect(f.holds.reserve(outsider, quote.id, f.request)).rejects.toBeInstanceOf(NotFoundException);
+        expect(await db.marketplaceCapacityHold.count({ where: { quotationId: quote.id } })).toBe(0);
     });
 
 });

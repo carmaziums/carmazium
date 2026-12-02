@@ -4,12 +4,13 @@ import { SessionAuthGuard } from '../auth/guards/session-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { PartnerAgreementGuard } from '../partner-agreement/partner-agreement.guard';
 import { StandardResponse } from '../listings/dto/response.dto';
+import { MarketplaceReservationsService } from './marketplace-reservations.service';
 import { MarketplaceCatalogueService } from './marketplace-catalogue.service';
 
 @Controller('services/marketplace')
 @UseGuards(ThrottlerGuard)
 export class MarketplaceCatalogueController {
-    constructor(private readonly catalogue: MarketplaceCatalogueService) {}
+    constructor(private readonly catalogue: MarketplaceCatalogueService, private readonly reservations: MarketplaceReservationsService) {}
     @Get('providers')
     @Header('Cache-Control', 'no-store')
     async list(@Query() query: { category?: string; businessUserId?: string; name?: string; collectionPostcode?: string; destinationPostcode?: string; vehicleType?: string; page?: string }) {
@@ -29,4 +30,26 @@ export class MarketplaceCatalogueController {
     @Header('Cache-Control', 'private, no-store')
     @Throttle({ default: { limit: 5, ttl: 60_000 } })
     async quote(@CurrentUser() user: { id: string }, @Param('id') id: string, @Body() body: unknown) { return new StandardResponse(await this.catalogue.quote(user.id, id, body)); }
+
+    @Get('quotations/:id/availability')
+    @UseGuards(SessionAuthGuard)
+    @Header('Cache-Control', 'private, no-store')
+    @Throttle({ default: { limit: 20, ttl: 60_000 } })
+    async availability(@CurrentUser() user: { id: string }, @Param('id') id: string, @Query('date') date: unknown) {
+        return new StandardResponse(await this.reservations.availability(user.id, id, date));
+    }
+    @Post('quotations/:id/holds')
+    @UseGuards(SessionAuthGuard, PartnerAgreementGuard)
+    @Header('Cache-Control', 'private, no-store')
+    @Throttle({ default: { limit: 5, ttl: 60_000 } })
+    async reserve(@CurrentUser() user: { id: string }, @Param('id') id: string, @Body() body: unknown) {
+        return new StandardResponse(await this.reservations.reserve(user.id, id, body));
+    }
+    @Post('holds/:id/cancel')
+    @UseGuards(SessionAuthGuard)
+    @Header('Cache-Control', 'private, no-store')
+    @Throttle({ default: { limit: 10, ttl: 60_000 } })
+    async cancel(@CurrentUser() user: { id: string }, @Param('id') id: string) {
+        return new StandardResponse(await this.reservations.cancel(user.id, id));
+    }
 }

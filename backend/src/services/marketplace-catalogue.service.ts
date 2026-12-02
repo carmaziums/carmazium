@@ -68,15 +68,22 @@ export class MarketplaceCatalogueService {
      * have changed while a concurrent transaction owned these rows. Never hold
      * database locks during the external routing request.
      */
-    private async lockedRow(tx: Prisma.TransactionClient, id: string, ownerId?: string): Promise<CatalogueRow> {
+    private async lockedRow(tx: Prisma.TransactionClient, id: string, ownerId?: string, exclusive = false): Promise<CatalogueRow> {
         const rows = await tx.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} WHERE r.id = ${id} AND ${undeleted}
             ${ownerId ? Prisma.sql`AND u.id = ${ownerId}` : Prisma.empty}
-            ${ownerId ? Prisma.sql`FOR UPDATE OF c` : Prisma.sql`FOR SHARE OF c`} FOR SHARE OF p, u, b`);
+            ${ownerId || exclusive ? Prisma.sql`FOR UPDATE OF c` : Prisma.sql`FOR SHARE OF c`} FOR SHARE OF p, u, b`);
         if (!rows[0]) throw new NotFoundException('Service not found.');
         // The KYC join is nullable, so PostgreSQL cannot lock it in the outer
         // SELECT. Lock its actual row separately, then refresh all eligibility.
         await tx.$queryRaw(Prisma.sql`SELECT id FROM dealer_kycs WHERE "dealerProfileId" = ${rows[0].businessId} FOR SHARE`);
         return this.row(id, ownerId, tx);
+    }
+    /** Capacity operations share publication/insurance/KYC locks; no external calls here. */
+    async lockReservationRevision(tx: Prisma.TransactionClient, id: string, exclusive = false) {
+        this.enabled();
+        const row = await this.lockedRow(tx, id, undefined, exclusive);
+        if (marketplaceEligibility(row).length) throw new ConflictException('This provider is not eligible for new reservations.');
+        return row;
     }
     private card(row: CatalogueRow) {
         const c = row.configuration;
@@ -178,7 +185,8 @@ export class MarketplaceCatalogueService {
             await tx.$executeRaw(Prisma.sql`INSERT INTO marketplace_quotation_snapshots (id, "customerId", "revisionId", snapshot, details, "expiresAt") VALUES (${snapshot.id}, ${customerId}, ${id}, ${JSON.stringify(snapshot)}::jsonb, ${JSON.stringify(details)}::jsonb, ${new Date(snapshot.expiresAt)})`);
         });
         return { ...snapshot, details, precision: details.precision, routeMiles: route ? route.distanceMillimetres / MILLIMETRES_PER_MILE : null,
-            attribution: route?.attribution ?? null, bookingAvailable: false, availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
+            attribution: route?.attribution ?? null, bookingAvailable: false,
+            reservationAvailable: addressRequested && this.config.get('TRADEXCHANGE_CAPACITY_HOLDS_ENABLED') === 'true', availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
             message: addressRequested ? 'Address-specific estimate saved for 15 minutes. Review this price. Availability and booking acceptance are still required; checkout is not active.' : 'Price estimate saved for 15 minutes. Full addresses, capacity and final price must be confirmed before booking. Checkout is not active.' };
     }
 }

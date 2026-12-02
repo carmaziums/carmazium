@@ -52,7 +52,7 @@ export type ProviderOffering = {
     inspectionPackages: OfferingConfiguration['inspectionPackages']; workingHours: NonNullable<OfferingConfiguration['availability']>['weekly']; timeZone: string; verified: boolean; instantBookingAvailable: boolean
 }
 export type Quotation = {
-    id: string; expiresAt: string; precision?: 'POSTCODE_ESTIMATE' | 'ADDRESS_ESTIMATE'; routeMiles: number | null; attribution: string | null; message: string; bookingAvailable: false
+    id: string; expiresAt: string; precision?: 'POSTCODE_ESTIMATE' | 'ADDRESS_ESTIMATE'; routeMiles: number | null; attribution: string | null; message: string; bookingAvailable: false; reservationAvailable?: boolean
     price: { currency: 'GBP'; pricingVersion: string; servicePence: number; basePence: number; minimumAdjustmentPence: number; subtotalPence: number; tax: { mode: string }; taxPence: number; grossPence: number; platformFeePence: number; contractorPence: number; billableMillimetres: number }
 }
 export async function findProviders(params: URLSearchParams) {

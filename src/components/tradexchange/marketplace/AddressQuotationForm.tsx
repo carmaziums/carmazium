@@ -1,5 +1,6 @@
 "use client"
 import { useEffect, useRef, useState } from 'react'
+import { QuotationAvailability } from './QuotationAvailability'
 import { Button } from '@/components/ui/Button'
 import { apiClient } from '@/lib/apiClient'
 import { addressWithPostcode, quotationErrorMessage, money, type Quotation } from '@/lib/tradeMarketplace'
@@ -39,5 +40,6 @@ export function AddressQuotationForm({ revisionId, inspection, details, quote, o
         </form>
         {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
         {quote.precision === 'ADDRESS_ESTIMATE' && <p role="status" className="text-sm font-semibold">{difference === 0 ? 'The total is unchanged.' : `The total has ${difference > 0 ? 'increased' : 'decreased'} by ${money(Math.abs(difference))} from the postcode estimate.`} Review the new itemised price above. This has not created a booking or taken payment.</p>}
+        {quote.reservationAvailable && quote.precision === 'ADDRESS_ESTIMATE' && <QuotationAvailability key={quote.id} quote={quote} />}
     </section>
 }

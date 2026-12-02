@@ -2631,6 +2631,7 @@ model ServiceOfferingPublication {
 
 /// Private postcode estimates; immutable prices, never booking/payment authority.
 model MarketplaceQuotationSnapshot {
+  capacityHold MarketplaceCapacityHold?
   id String @id @default(uuid())
   customerId String
   revisionId String
@@ -2643,4 +2644,27 @@ model MarketplaceQuotationSnapshot {
   @@index([customerId, createdAt], map: "marketplace_quotation_snapshots_customer_idx")
   @@index([revisionId], map: "marketplace_quotation_snapshots_revision_idx")
   @@map("marketplace_quotation_snapshots")
+}
+
+/// A short-lived capacity reservation attached to an existing immutable quotation.
+/// No checkout, provider confirmation or ServiceJob is implied.
+model MarketplaceCapacityHold {
+  id String @id @default(uuid())
+  quotationId String @unique
+  serviceDate DateTime @db.Date
+  startMinute Int
+  endMinute Int
+  capacityLimit Int
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  quotation MarketplaceQuotationSnapshot @relation(fields: [quotationId], references: [id], onDelete: Restrict)
+  cancellation MarketplaceCapacityCancellation?
+  @@index([serviceDate, expiresAt], map: "marketplace_capacity_holds_date_expiry_idx")
+  @@map("marketplace_capacity_holds")
+}
+model MarketplaceCapacityCancellation {
+  holdId String @id
+  createdAt DateTime @default(now())
+  hold MarketplaceCapacityHold @relation(fields: [holdId], references: [id], onDelete: Restrict)
+  @@map("marketplace_capacity_cancellations")
 }
