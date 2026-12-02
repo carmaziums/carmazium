@@ -42,3 +42,10 @@ Additional expenditure incurred: £0.
 - [Seven-width and persistence results](evidence/authenticated-dashboard-checks.json)
 - [Disabled route checks](evidence/release-disabled-endpoints.json)
 - [Migration/restore evidence](evidence/release-migration-restore.json)
+
+## Release hold discovered after the pricing merge
+Pricing web deployment dpl_HbnH576VVodw6acWBqVwDFrGaMe8 is READY and aliased to both carmazium.com and www.carmazium.com. Its backend workflow https://github.com/carmaziums/carmazium/actions/runs/46949997234 passed tests, PostgreSQL authorization/payment safeguards and runtime image checks, but the explicit paid model-evaluation approval step failed and Fly deployment was skipped. Pricing changed no backend runtime source; the existing healthy backend remains in place.
+
+PR #1057 changes backend/src/ai/mazium-platform-knowledge.ts. The existing change classifier returns required=true against pricing main, so the paid model gate applies to this candidate. The director forbids additional expenditure. No approval variable was changed, no paid evaluation was run, and no alternate deployment path was used to bypass the gate. PR #1057 must remain unmerged until this release requirement is legitimately satisfied.
+
+This is an existing repository spending/release gate, not an additional design-approval request. All independent no-cost verification continues.

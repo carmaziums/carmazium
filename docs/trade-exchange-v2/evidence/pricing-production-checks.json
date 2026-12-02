@@ -1,0 +1,30 @@
+{
+  "url": "https://www.carmazium.com/pricing/traders",
+  "checkedAt": "2026-12-02T19:25:26.905Z",
+  "headings": [
+    "£125. Flat.",
+    "Flat auction buyer fee",
+    "Retail buyer fee",
+    "Retail vehicle listings",
+    "How much could you save in buyer fees?",
+    "One business account for your CarMazium services.",
+    "See customer pricing instead.",
+    "Practical guides for motor traders"
+  ],
+  "initialCalculatorVerified": true,
+  "widths": [
+    {
+      "width": 1440,
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "overflow": false
+    }
+  ],
+  "build": {
+    "version": "dpl_HbnH576VVodw6acWBqVwDFrGaMe8"
+  },
+  "backendHealth": "ok",
+  "httpErrors": []
+}

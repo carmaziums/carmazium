@@ -1,0 +1,261 @@
+{
+  "scope": "Read-only production checks after fresh normal test-account login",
+  "checkedAt": "2026-12-02T19:24:33.687Z",
+  "merge": "99d82a6491570bd8594fdb3a2d9178c74c12c08b",
+  "results": [
+    {
+      "path": "/dashboard/dealer",
+      "headings": [
+        "DEALER COMMAND CENTRE",
+        "NEEDS YOUR ATTENTION",
+        "Your dashboard"
+      ],
+      "newDashboardVisible": false,
+      "signIn": false,
+      "notFound": false,
+      "apiResponses": [
+        {
+          "path": "/analytics/event",
+          "status": 201
+        },
+        {
+          "path": "/auth/supabase-session",
+          "status": 200
+        },
+        {
+          "path": "/offers/pending-count",
+          "status": 200
+        },
+        {
+          "path": "/notifications/unread-count",
+          "status": 200
+        },
+        {
+          "path": "/notifications",
+          "status": 200
+        },
+        {
+          "path": "/legal/partner-agreement/status",
+          "status": 200
+        },
+        {
+          "path": "/legal/terms/status",
+          "status": 200
+        },
+        {
+          "path": "/chat/rooms-page",
+          "status": 200
+        },
+        {
+          "path": "/chat/unread",
+          "status": 200
+        },
+        {
+          "path": "/dealers/access",
+          "status": 200
+        },
+        {
+          "path": "/auctions/my/won",
+          "status": 200
+        },
+        {
+          "path": "/auctions/my/list",
+          "status": 200
+        },
+        {
+          "path": "/dashboard/dealer",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "path": "/dashboard/service",
+      "headings": [
+        "Service Provider Dashboard",
+        "Delivery & Inspection jobs",
+        "My work",
+        "My recent assigned jobs",
+        "What you need before taking jobs"
+      ],
+      "newDashboardVisible": false,
+      "signIn": false,
+      "notFound": false,
+      "apiResponses": [
+        {
+          "path": "/analytics/event",
+          "status": 201
+        },
+        {
+          "path": "/auth/supabase-session",
+          "status": 200
+        },
+        {
+          "path": "/notifications",
+          "status": 200
+        },
+        {
+          "path": "/notifications/unread-count",
+          "status": 200
+        },
+        {
+          "path": "/offers/pending-count",
+          "status": 200
+        },
+        {
+          "path": "/legal/partner-agreement/status",
+          "status": 200
+        },
+        {
+          "path": "/legal/terms/status",
+          "status": 200
+        },
+        {
+          "path": "/chat/rooms-page",
+          "status": 200
+        },
+        {
+          "path": "/chat/unread",
+          "status": 200
+        },
+        {
+          "path": "/services/capabilities/my",
+          "status": 200
+        },
+        {
+          "path": "/services/jobs/assigned",
+          "status": 200
+        },
+        {
+          "path": "/services/jobs/feed",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "path": "/auctions/browse",
+      "headings": [
+        "The Gavel\nDrops Here."
+      ],
+      "newDashboardVisible": false,
+      "signIn": false,
+      "notFound": false,
+      "apiResponses": [
+        {
+          "path": "/analytics/event",
+          "status": 201
+        },
+        {
+          "path": "/auth/supabase-session",
+          "status": 200
+        },
+        {
+          "path": "/notifications/unread-count",
+          "status": 200
+        },
+        {
+          "path": "/notifications",
+          "status": 200
+        },
+        {
+          "path": "/offers/pending-count",
+          "status": 200
+        },
+        {
+          "path": "/legal/terms/status",
+          "status": 200
+        },
+        {
+          "path": "/legal/partner-agreement/status",
+          "status": 200
+        },
+        {
+          "path": "/chat/unread",
+          "status": 200
+        },
+        {
+          "path": "/chat/rooms-page",
+          "status": 200
+        },
+        {
+          "path": "/auctions/scheduled",
+          "status": 200
+        },
+        {
+          "path": "/auctions/active",
+          "status": 200
+        },
+        {
+          "path": "/watchlist/check/:id",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "path": "/search",
+      "headings": [
+        "Find Your Perfect Car",
+        "FEATURED LISTINGS",
+        "Still not sure what to Buy?",
+        "Recently added used cars"
+      ],
+      "newDashboardVisible": false,
+      "signIn": false,
+      "notFound": false,
+      "apiResponses": [
+        {
+          "path": "/listings/facets/search-options",
+          "status": 200
+        },
+        {
+          "path": "/listings/facets/makes",
+          "status": 200
+        },
+        {
+          "path": "/listings/featured",
+          "status": 200
+        },
+        {
+          "path": "/auth/supabase-session",
+          "status": 200
+        },
+        {
+          "path": "/listings",
+          "status": 200
+        },
+        {
+          "path": "/analytics/event",
+          "status": 201
+        },
+        {
+          "path": "/notifications/unread-count",
+          "status": 200
+        },
+        {
+          "path": "/watchlist/check/:id",
+          "status": 200
+        },
+        {
+          "path": "/notifications",
+          "status": 200
+        },
+        {
+          "path": "/offers/pending-count",
+          "status": 200
+        },
+        {
+          "path": "/legal/terms/status",
+          "status": 200
+        },
+        {
+          "path": "/chat/rooms-page",
+          "status": 200
+        },
+        {
+          "path": "/chat/unread",
+          "status": 200
+        }
+      ]
+    }
+  ],
+  "noFinancialActions": true
+}
