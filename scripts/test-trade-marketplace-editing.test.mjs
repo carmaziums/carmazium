@@ -23,7 +23,7 @@ test('applying copied hours replaces selected days without doubling capacity and
     for (const args of [[[],540,1020,1],[[1],1020,540,1],[[1],540,1020,0],[[7],540,1020,1]]) assert.throws(() => applyWorkingHours(weekly,...args))
 })
 test('preview matches minimum, base and 9% half-up rounding with no lost pennies', () => {
-    for (const [miles, price] of [[10,5000],[25,5000],[50,6250],[100,12500],[200,25000]]) {
+    for (const [miles, price] of [[0,5000],[2,5000],[40,5000],[10,5000],[25,5000],[50,6250],[100,12500],[200,25000]]) {
         const p = previewSimplePrice(rule(),miles); assert.equal(p.grossPence,price); assert.equal(p.platformFeePence+p.contractorPence,price)
     }
     assert.deepEqual(previewSimplePrice(rule(),50), { grossPence:6250,platformFeePence:563,contractorPence:5687 })
@@ -35,4 +35,20 @@ test('preview respects VAT and refuses unsupported rules or invalid distances', 
     assert.equal(previewSimplePrice({...rule(),tax:{mode:'INCLUSIVE',basisPoints:2000}},100).grossPence,12500)
     assert.equal(previewSimplePrice({...rule(),charges:[{id:'extra',amountPence:100}]},100),null)
     for(const distance of [-1,NaN,0.5,10001]) assert.equal(previewSimplePrice(rule(),distance),null)
+})
+
+test('two miles respects the floor and an additional call-out without adding the minimum twice', () => {
+    assert.deepEqual(previewSimplePrice(rule(),2),{grossPence:5000,platformFeePence:450,contractorPence:4550})
+    assert.equal(previewSimplePrice({...rule(),basePence:5000},2).grossPence,5250)
+})
+test('legacy configuration adoption preserves service overrides and saved shared settings', () => {
+    const base = {schemaVersion:1,title:'Delivery',description:'Transport',vehicleTypes:['CAR'],collectionCoverage:null,destinationCoverage:null,pricing:rule(),inspectionPackages:[],availability:null}
+    const recovery = {...structuredClone(base),pricing:{...rule(),version:'recovery-v1',model:{kind:'MILEAGE',pencePerMile:175}}}
+    const settings = exports.transportSettingsFromRows([{category:'delivery',configuration:base},{category:'collection',configuration:{...base,pricing:{...rule(),version:'collection-v1'}}},{category:'recovery',configuration:recovery}],base)
+    assert.equal(settings.overrides.collection,undefined)
+    assert.equal(settings.overrides.recovery.pricing.model.pencePerMile,175)
+    settings.defaults.pricing.minimumPence=6000
+    assert.equal(base.pricing.minimumPence,5000)
+    const saved=exports.transportSettingsFromRows([{category:'delivery',configuration:{...base,transportSettings:settings}}],base)
+    assert.deepEqual(saved,settings); assert.notEqual(saved,settings)
 })

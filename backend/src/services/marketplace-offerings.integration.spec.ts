@@ -89,6 +89,38 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect((await service.listMine(owner)).map(r => r.category).sort()).toEqual(['delivery', 'recovery']);
         expect(await db.contractorCapability.count({ where: { contractor: { userId: owner } } })).toBe(1);
     });
+    const sharedInput = () => ({ expectedRevisions: { delivery: 0, collection: 0, recovery: 0 }, settings: { defaults: draftFixture(), overrides: { recovery: { pricing: { ...draftFixture().pricing!, model: { kind: 'MILEAGE', pencePerMile: 175 } } } } } });
+    it('atomically saves shared defaults and explicit overrides without changing published prices or identity', async () => {
+        await eligibleBusiness();
+        const input = sharedInput(); input.settings.defaults.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] };
+        const first = await service.saveTransport(owner, cap, input);
+        expect(first.map(r => r.category)).toEqual(['delivery', 'collection', 'recovery']);
+        expect(first.map(r => (r.configuration.pricing!.model as any).pencePerMile)).toEqual([125, 125, 175]);
+        expect(first[0].configuration.transportSettings).toBeDefined();
+        expect(first[1].configuration.transportSettings).toBeUndefined();
+        await catalogue().publish(owner, first[0].id, 'PUBLISH');
+        input.expectedRevisions = { delivery: 1, collection: 1, recovery: 1 }; input.settings.defaults.pricing!.minimumPence = 6000;
+        const second = await service.saveTransport(owner, cap, input);
+        expect(second[0].configuration.pricing!.minimumPence).toBe(6000);
+        expect(second[2].configuration.pricing!.minimumPence).toBe(5000); // explicit pricing override
+        expect((await catalogue().list({ businessUserId: owner })).items[0].pricing!.minimumPence).toBe(5000);
+        expect(await db.dealerProfile.count({ where: { userId: owner } })).toBe(1);
+        await expect(service.save(owner, cap, 'collection', { expectedRevision: 2, configuration: draftFixture() })).rejects.toBeInstanceOf(ConflictException);
+    });
+    it('denies shared-save outsiders and rolls back all services on any stale revision', async () => {
+        const input = sharedInput();
+        await expect(service.saveTransport(outsider, cap, input)).rejects.toBeInstanceOf(NotFoundException);
+        await service.saveTransport(owner, cap, input);
+        input.expectedRevisions = { delivery: 1, collection: 0, recovery: 1 };
+        await expect(service.saveTransport(owner, cap, input)).rejects.toBeInstanceOf(ConflictException);
+        expect((await service.listMine(owner)).map(r => r.revision)).toEqual([1,1,1]);
+    });
+    it('serializes simultaneous shared saves with one complete winner', async () => {
+        const results = await Promise.allSettled([service.saveTransport(owner, cap, sharedInput()), service.saveTransport(owner, cap, sharedInput())]);
+        expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+        expect((results.find(r => r.status === 'rejected') as PromiseRejectedResult).reason).toBeInstanceOf(ConflictException);
+        expect((await service.listMine(owner)).map(r => r.revision)).toEqual([1,1,1]);
+    });
     it('enables RLS without public policies or PUBLIC table grants', async () => {
         const [state] = await db.$queryRaw<any[]>(Prisma.sql`SELECT relrowsecurity, (SELECT COUNT(*)::int FROM pg_policy WHERE polrelid = c.oid) AS policies, (SELECT COUNT(*)::int FROM aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) WHERE grantee = 0) AS publicgrants FROM pg_class c WHERE c.oid = 'service_offering_revisions'::regclass`);
         expect(state).toMatchObject({ relrowsecurity: true, policies: 0, publicgrants: 0 });

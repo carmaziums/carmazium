@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
-import { OFFERING_CATEGORIES, OfferingCategory, OfferingConfiguration, offeringMissingFields, parseOfferingConfiguration } from './marketplace-offering-config';
+import { OFFERING_CATEGORIES, OfferingCategory, OfferingConfiguration, offeringMissingFields, parseOfferingConfiguration, parseTransportSettings, TRANSPORT_CATEGORIES } from './marketplace-offering-config';
 
 type RevisionRow = { id: string; capabilityId: string; category: OfferingCategory; revision: number; configuration: OfferingConfiguration; createdAt: Date };
 
@@ -66,6 +66,14 @@ export class MarketplaceOfferingsService {
                 FOR UPDATE OF c FOR SHARE OF p, u, b
             `);
             if (!owned.length) throw new NotFoundException('Service capability not found.');
+            if (category !== 'inspection') {
+                const shared = await tx.$queryRaw<{ grouped: boolean }[]>(Prisma.sql`
+                    SELECT (configuration ? 'transportSettings') AS grouped FROM service_offering_revisions
+                    WHERE "capabilityId" = ${capabilityId} AND category = 'delivery' ORDER BY revision DESC LIMIT 1
+                `);
+                if (shared[0]?.grouped) throw new ConflictException('Save shared transportation settings to preserve service overrides.');
+                if (configuration.transportSettings) throw new BadRequestException('Use the shared transportation settings endpoint.');
+            }
             const latest = await tx.$queryRaw<{ revision: number }[]>(Prisma.sql`
                 SELECT revision FROM service_offering_revisions
                 WHERE "capabilityId" = ${capabilityId} AND category = ${category}
@@ -88,4 +96,50 @@ export class MarketplaceOfferingsService {
             return this.response(rows[0]);
         }, { timeout: 10_000 });
     }
+    async saveTransport(userId: string, capabilityId: string, body: unknown) {
+        this.enabled();
+        if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(k => !['expectedRevisions', 'settings'].includes(k))) throw new BadRequestException('Invalid transportation settings request.');
+        const input = body as { expectedRevisions: Record<string, number>; settings: unknown };
+        if (!input.expectedRevisions || Object.keys(input.expectedRevisions).length !== 3 || TRANSPORT_CATEGORIES.some(c => !Number.isSafeInteger(input.expectedRevisions[c]) || input.expectedRevisions[c] < 0 || input.expectedRevisions[c] >= 2147483647)) throw new BadRequestException('Provide the current revision for each transport service.');
+        if (Buffer.byteLength(JSON.stringify(input.settings) || '', 'utf8') > 65536) throw new BadRequestException('Transport settings exceed 64 KiB.');
+        const settings = parseTransportSettings(input.settings);
+        return this.prisma.$transaction(async tx => {
+            const owned = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+                SELECT c.id FROM contractor_capabilities c
+                JOIN contractor_profiles p ON p.id = c."contractorId"
+                JOIN users u ON u.id = p."userId"
+                JOIN dealer_profiles b ON b."userId" = u.id
+                WHERE c.id = ${capabilityId} AND c."serviceType"::text = 'DELIVERY'
+                    AND p."userId" = ${userId} AND p."deletedAt" IS NULL
+                    AND u."deletedAt" IS NULL AND b."deletedAt" IS NULL
+                FOR UPDATE OF c FOR SHARE OF p, u, b
+            `);
+            if (!owned.length) throw new NotFoundException('Service capability not found.');
+            const latest = await tx.$queryRaw<{ category: string; revision: number; configuration: OfferingConfiguration }[]>(Prisma.sql`
+                SELECT DISTINCT ON (category) category, revision, configuration FROM service_offering_revisions
+                WHERE "capabilityId" = ${capabilityId} ORDER BY category, revision DESC
+            `);
+            for (const category of TRANSPORT_CATEGORIES) {
+                if ((latest.find(r => r.category === category)?.revision ?? 0) !== input.expectedRevisions[category]) throw new ConflictException('Transport settings changed. Reload all services before saving again.');
+            }
+            const saved: ReturnType<MarketplaceOfferingsService['response']>[] = [];
+            for (const category of TRANSPORT_CATEGORIES) {
+                const revision = input.expectedRevisions[category] + 1;
+                const configuration = parseOfferingConfiguration(category, {
+                    ...settings.defaults, ...settings.overrides[category],
+                    title: latest.find(r => r.category === category)?.configuration.title || `Vehicle ${category}`,
+                    ...(category === 'delivery' ? { transportSettings: settings } : {}),
+                });
+                if (configuration.pricing) configuration.pricing.version = `${capabilityId}:${category}:${revision}`;
+                const rows = await tx.$queryRaw<RevisionRow[]>(Prisma.sql`
+                    INSERT INTO service_offering_revisions (id, "capabilityId", category, revision, configuration, "createdById", "createdAt")
+                    VALUES (${randomUUID()}, ${capabilityId}, ${category}, ${revision}, ${JSON.stringify(configuration)}::jsonb, ${userId}, CURRENT_TIMESTAMP)
+                    RETURNING id, "capabilityId", category, revision, configuration, "createdAt"
+                `);
+                saved.push(this.response(rows[0]));
+            }
+            return saved;
+        }, { timeout: 10000 });
+    }
+
 }

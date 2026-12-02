@@ -19,6 +19,14 @@ export class MarketplaceOfferingsController {
         return new StandardResponse(await this.offerings.listMine(user.id));
     }
 
+    @Put('capabilities/:id/transport-settings')
+    @Header('Cache-Control', 'private, no-store')
+    @UseGuards(PartnerAgreementGuard)
+    @Throttle({ default: { limit: 20, ttl: 60_000 } })
+    async transport(@CurrentUser() user: { id: string }, @Param('id') id: string, @Body() body: unknown) {
+        return new StandardResponse(await this.offerings.saveTransport(user.id, id, body));
+    }
+
     @Put('capabilities/:id/offerings/:category')
     @Header('Cache-Control', 'private, no-store')
     @UseGuards(PartnerAgreementGuard)

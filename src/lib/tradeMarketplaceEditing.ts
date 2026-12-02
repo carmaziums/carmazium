@@ -24,3 +24,19 @@ export function previewSimplePrice(rule: PriceRule, miles: number) {
     const fee = halfUp(gross * BigInt(9), BigInt(100))
     return { grossPence: Number(gross), platformFeePence: Number(fee), contractorPence: Number(gross - fee) }
 }
+
+/** Adopt legacy per-service settings without silently replacing existing differences. */
+export function transportSettingsFromRows(rows: { category: ServiceCategory; configuration: OfferingConfiguration }[], fallback: OfferingConfiguration): import('./tradeMarketplace').TransportSettings {
+    const anchor = rows.find(r => r.category === 'delivery')?.configuration
+    if (anchor?.transportSettings) return structuredClone(anchor.transportSettings)
+    const defaults = copyTransportSettings(anchor || rows.find(r => r.category !== 'inspection')?.configuration || fallback, 'delivery', 'Vehicle transportation')
+    const fields = ['pricing', 'collectionCoverage', 'destinationCoverage', 'vehicleTypes', 'availability', 'description'] as const
+    const overrides: import('./tradeMarketplace').TransportSettings['overrides'] = {}
+    for (const row of rows) {
+        if (row.category === 'inspection') continue
+        const own = copyTransportSettings(row.configuration, row.category, row.configuration.title)
+        const different = fields.filter(k => JSON.stringify(own[k]) !== JSON.stringify(defaults[k]))
+        if (different.length) overrides[row.category] = Object.fromEntries(different.map(k => [k, own[k]]))
+    }
+    return { defaults, overrides }
+}

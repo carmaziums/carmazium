@@ -7,6 +7,7 @@ describe('Provider draft feature flag', () => {
         const service = new MarketplaceOfferingsService(db as any, { get: () => flag } as any);
         await expect(service.listMine('owner')).rejects.toBeInstanceOf(NotFoundException);
         await expect(service.save('owner', 'capability', 'delivery', {})).rejects.toBeInstanceOf(NotFoundException);
+        await expect(service.saveTransport('owner', 'capability', {})).rejects.toBeInstanceOf(NotFoundException);
         expect(db.$queryRaw).not.toHaveBeenCalled(); expect(db.$transaction).not.toHaveBeenCalled();
     });
 });

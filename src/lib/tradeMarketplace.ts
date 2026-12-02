@@ -14,7 +14,11 @@ export type PriceRule = {
     discounts: ({ id: string; label: string } & ({ kind: 'FIXED'; amountPence: number } | { kind: 'PERCENT'; basisPoints: number }))[]
     tax: { mode: 'NONE' } | { mode: 'INCLUSIVE' | 'EXCLUSIVE'; basisPoints: number }
 }
+export type TransportCategory = Exclude<ServiceCategory, 'inspection'>
+export const transportOverrideFields = ['pricing', 'collectionCoverage', 'destinationCoverage', 'vehicleTypes', 'availability', 'description'] as const
+export type TransportSettings = { defaults: OfferingConfiguration; overrides: Partial<Record<TransportCategory, Partial<Pick<OfferingConfiguration, typeof transportOverrideFields[number]>>>> }
 export type OfferingConfiguration = {
+    transportSettings?: TransportSettings
     schemaVersion: 1; title: string; description: string; vehicleTypes: string[]
     collectionCoverage: Coverage | null; destinationCoverage: Coverage | null; pricing: PriceRule | null
     inspectionPackages: { id: string; name: string; description: string; includedChecks: string[]; durationMinutes: number; vehicleTypes: string[]; pricing: PriceRule }[]

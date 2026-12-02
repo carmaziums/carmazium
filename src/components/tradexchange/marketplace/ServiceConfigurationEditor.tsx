@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ServiceAvailabilityEditor } from './ServiceAvailabilityEditor'
 import { ServiceEarningsPreview } from './ServiceEarningsPreview'
 import { Button } from '@/components/ui/Button'
@@ -10,7 +10,9 @@ const input = 'mt-1 w-full rounded-xl border border-[var(--border-default)] bg-[
 export function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="block text-sm font-semibold">{label}{children}</label> }
 function Amount({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
     const [text, setText] = useState((value / 100).toFixed(2))
-    return <Field label={label}><input className={input} inputMode="decimal" required value={text} onChange={e => { const next = e.target.value; setText(next); try { onChange(parsePounds(next)); e.target.setCustomValidity('') } catch { e.target.setCustomValidity('Enter pounds with up to two decimal places.') } }} /></Field>
+    const emitted = useRef(value)
+    useEffect(() => { if (value !== emitted.current) { emitted.current = value; setText((value / 100).toFixed(2)) } }, [value])
+    return <Field label={label}><input className={input} inputMode="decimal" required value={text} onChange={e => { const next = e.target.value; setText(next); try { const amount = parsePounds(next); emitted.current = amount; onChange(amount); e.target.setCustomValidity('') } catch { e.target.setCustomValidity('Enter pounds with up to two decimal places.') } }} /></Field>
 }
 function CoverageEditor({ label, value, onChange }: { label: string; value: Coverage | null; onChange: (value: Coverage | null) => void }) {
     return <fieldset className="space-y-2"><legend className="font-bold">{label}</legend><select aria-label={label} className={input} value={value?.kind || ''} onChange={e => onChange(e.target.value === 'UK_NATIONWIDE' ? { kind: 'UK_NATIONWIDE' } : e.target.value === 'POSTCODE_AREAS' ? { kind: 'POSTCODE_AREAS', areas: [] } : e.target.value === 'BASE_RADIUS' ? { kind: 'BASE_RADIUS', miles: 25 } : null)}>
@@ -27,18 +29,18 @@ function PricingEditor({ value, onChange, fixedOnly = false }: { value: PriceRul
     return <div className="grid gap-4 sm:grid-cols-2">
         {value.model.kind === 'MILEAGE' && <Amount label="Price per road mile (£)" value={value.model.pencePerMile} onChange={n => onChange({ ...value, model: { kind: 'MILEAGE', pencePerMile: n } })} />}
         {value.model.kind === 'FIXED' && <Amount label="Fixed service price (£)" value={value.model.pricePence} onChange={n => onChange({ ...value, model: { kind: 'FIXED', pricePence: n } })} />}
-        <Amount label="Minimum service charge (£)" value={value.minimumPence} onChange={n => onChange({ ...value, minimumPence: n })} />
-        <Amount label="Base / call-out charge (£)" value={value.basePence} onChange={n => onChange({ ...value, basePence: n })} />
+        <Amount label="Minimum booking charge (£)" value={value.minimumPence} onChange={n => onChange({ ...value, minimumPence: n })} />
+        <Amount label="Additional base / call-out (£)" value={value.basePence} onChange={n => onChange({ ...value, basePence: n })} />
         <Field label="Provider VAT treatment"><select className={input} value={value.tax.mode} onChange={e => onChange({ ...value, tax: e.target.value === 'NONE' ? { mode: 'NONE' } : { mode: e.target.value as 'INCLUSIVE' | 'EXCLUSIVE', basisPoints: value.tax.mode === 'NONE' ? 0 : value.tax.basisPoints } })}><option value="NONE">No VAT charged</option><option value="INCLUSIVE">VAT included in prices</option><option value="EXCLUSIVE">VAT added to prices</option></select></Field>
         {value.tax.mode !== 'NONE' && <Field label="VAT rate (%)"><input className={input} required type="number" min={0} max={100} step="0.01" value={value.tax.basisPoints / 100} onChange={e => { try { e.target.setCustomValidity(''); onChange({ ...value, tax: { mode: value.tax.mode as 'INCLUSIVE' | 'EXCLUSIVE', basisPoints: parsePounds(e.target.value) } }) } catch { e.target.setCustomValidity('Enter a valid VAT rate.') } }} /></Field>}
-        <p className="sm:col-span-2 text-sm text-[var(--text-muted)]">The minimum includes the base charge. {value.model.kind === 'MILEAGE' && 'Mileage pricing uses collection to destination only. '}Confirm your VAT treatment before publication.</p>
+        <p className="sm:col-span-2 text-sm text-[var(--text-muted)]">Your minimum is a price floor, not an extra fee. We add the call-out to the mileage or fixed charge, then apply the minimum once. {value.model.kind === 'MILEAGE' && 'Mileage pricing uses collection to destination only. '}Confirm your VAT treatment before publication.</p>
     </div>
 }
-export function ServiceConfigurationEditor({ category, value, onChange }: { category: ServiceCategory; value: OfferingConfiguration; onChange: (value: OfferingConfiguration) => void }) {
+export function ServiceConfigurationEditor({ category, value, onChange, hideTitle = false }: { hideTitle?: boolean; category: ServiceCategory; value: OfferingConfiguration; onChange: (value: OfferingConfiguration) => void }) {
     const set = <K extends keyof OfferingConfiguration>(key: K, next: OfferingConfiguration[K]) => onChange({ ...value, [key]: next })
     const availability = value.availability ?? { timeZone: 'Europe/London' as const, weekly: [], unavailableDates: [], bookingMode: 'PROVIDER_CONFIRMED' as const }
     return <div className="space-y-7">
-        <div className="grid gap-4 sm:grid-cols-2"><Field label="Service title"><input className={input} maxLength={120} value={value.title} onChange={e => set('title', e.target.value)} /></Field><Field label="Service description"><textarea className={input} rows={3} maxLength={5000} value={value.description} onChange={e => set('description', e.target.value)} /></Field></div>
+        <div className="grid gap-4 sm:grid-cols-2">{!hideTitle && <Field label="Service title"><input className={input} maxLength={120} value={value.title} onChange={e => set('title', e.target.value)} /></Field>}<Field label="Service description"><textarea className={input} rows={3} maxLength={5000} value={value.description} onChange={e => set('description', e.target.value)} /></Field></div>
         <div className="grid gap-6 xl:grid-cols-2 items-start"><div className="space-y-6 rounded-2xl border border-[var(--border-default)] p-4 sm:p-5"><fieldset><legend className="font-bold mb-3">Vehicles you support</legend><div className="flex flex-wrap gap-3">{vehicleTypes.map(type => <label key={type} className="flex items-center gap-2 rounded-lg border border-[var(--border-default)] px-3 py-2"><input type="checkbox" checked={value.vehicleTypes.includes(type)} onChange={e => set('vehicleTypes', e.target.checked ? [...value.vehicleTypes, type] : value.vehicleTypes.filter(t => t !== type))} />{{ CAR: 'Cars', SUV: 'SUVs', VAN: 'Vans', MOTORCYCLE: 'Motorcycles', MOTORHOME: 'Motorhomes', LIGHT_COMMERCIAL: 'Light commercial', OTHER: 'Other vehicles' }[type]}</label>)}</div></fieldset>
         <section className="space-y-3"><h3 className="text-lg font-bold">Your prices</h3>{category !== 'inspection' ? <div className="space-y-5"><PricingEditor value={value.pricing} onChange={p => set('pricing', p)} /><ServiceEarningsPreview rule={value.pricing} /></div> : <div className="space-y-5">{value.inspectionPackages.map((pkg, index) => {
             const update = (next: typeof pkg) => set('inspectionPackages', value.inspectionPackages.map((p, i) => i === index ? next : p))

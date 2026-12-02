@@ -36,6 +36,11 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/profiles/qa-business') return send({ id: 'qa-business', displayName: 'Synthetic QA Motors', avatar: null, accountLabel: 'Synthetic QA business', role: 'DEALER', firstName: null, lastName: null, profileImage: null, location: 'B19', memberSince: '2026-12-02T00:00:00Z', verification: { email: true, address: false, business: true }, business: { id: 'qa-shared-business', companyName: 'Synthetic QA Motors', registrationNumber: null, businessAddress: null, logo: null, description: 'Isolated local fixture. No real business, account, road route, booking or payment.', phone: null, website: null, openingHours: null, isVerified: true }, provider: null, badges: [], rating: { average: 0, count: 0, distribution: [] } });
     if (url.pathname.startsWith('/profiles/qa-business/reviews')) return send({ data: [], total: 0 });
     if (url.pathname === '/services/offerings/my') return send(categories.map(row));
+    if (url.pathname === '/services/capabilities/qa-capability/transport-settings' && req.method === 'PUT') {
+        if (categories.slice(0,3).some(c => body.expectedRevisions?.[c] !== revisions[c])) { res.writeHead(409); return res.end(JSON.stringify({ message: 'Shared settings changed. Reload.' })); }
+        for (const c of categories.slice(0,3)) { configurations[c] = { ...structuredClone(body.settings.defaults), ...structuredClone(body.settings.overrides[c] || {}), title: `Vehicle ${c}`, ...(c === 'delivery' ? { transportSettings: structuredClone(body.settings) } : {}) }; revisions[c]++; }
+        return send(categories.slice(0,3).map(row));
+    }
     const editingCategory = url.pathname.split('/').at(-1);
     if (url.pathname.includes('/offerings/') && categories.includes(editingCategory) && req.method === 'PUT') {
         if (body.expectedRevision !== revisions[editingCategory]) { res.writeHead(409); return res.end(JSON.stringify({ message: 'These settings changed. Reload before saving.' })); }

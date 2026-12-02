@@ -6,7 +6,14 @@ export type OfferingCategory = typeof OFFERING_CATEGORIES[number];
 const VEHICLES = ['CAR', 'SUV', 'VAN', 'MOTORCYCLE', 'MOTORHOME', 'LIGHT_COMMERCIAL', 'OTHER'];
 type DraftCoverage = { kind: 'UK_NATIONWIDE' } | { kind: 'POSTCODE_AREAS'; areas: string[] }
     | { kind: 'BASE_RADIUS'; miles: number };
+export const TRANSPORT_CATEGORIES = ['delivery', 'collection', 'recovery'] as const;
+export type TransportCategory = typeof TRANSPORT_CATEGORIES[number];
+export const TRANSPORT_OVERRIDE_FIELDS = ['pricing', 'collectionCoverage', 'destinationCoverage', 'vehicleTypes', 'availability', 'description'] as const;
+export type TransportSettings = { defaults: OfferingConfiguration; overrides: Partial<Record<TransportCategory, Partial<Pick<OfferingConfiguration, typeof TRANSPORT_OVERRIDE_FIELDS[number]>>>> };
 export interface OfferingConfiguration {
+    // Only the delivery draft stores the shared editing recipe. All categories retain
+    // complete, versioned effective configurations for publication and historical quotes.
+    transportSettings?: TransportSettings;
     schemaVersion: 1;
     title: string;
     description: string;
@@ -85,6 +92,8 @@ export function parseOfferingConfiguration(category: OfferingCategory, input: un
         const json = JSON.stringify(input);
         if (!json || Buffer.byteLength(json, 'utf8') > 65_536) invalid('Service configuration exceeds 64 KiB.');
         const value = JSON.parse(json);
+        const settings = value.transportSettings;
+        if (settings !== undefined) { if (category !== 'delivery') invalid('Shared settings belong to transportation.'); delete value.transportSettings; }
         object(value, ['schemaVersion', 'title', 'description', 'vehicleTypes', 'collectionCoverage', 'destinationCoverage', 'pricing', 'inspectionPackages', 'availability'], 'service configuration');
         if (value.schemaVersion !== 1) invalid('Unsupported service configuration version.');
         text(value.title, 'service title', 120, true);
@@ -127,6 +136,7 @@ export function parseOfferingConfiguration(category: OfferingCategory, input: un
             strings(a.unavailableDates, 'unavailable dates', 366);
             if (a.unavailableDates.some((d: string) => !/^\d{4}-\d{2}-\d{2}$/.test(d) || !Number.isFinite(Date.parse(d)) || new Date(d).toISOString().slice(0, 10) !== d)) invalid('Invalid unavailable date.');
         }
+        if (settings !== undefined) value.transportSettings = parseTransportSettings(settings);
         return value;
     } catch (error) {
         if (error instanceof BadRequestException) throw error;
@@ -149,4 +159,22 @@ export function offeringMissingFields(category: OfferingCategory, config: Offeri
     }
     if (!config.availability?.weekly.length) missing.push('availability');
     return missing;
+}
+
+/** Shared drafts contain configuration only; no approval, identity or publication data. */
+export function parseTransportSettings(input: unknown): TransportSettings {
+    const value = input as TransportSettings;
+    object(value, ['defaults', 'overrides'], 'shared transport settings');
+    if (value.defaults && Object.prototype.hasOwnProperty.call(value.defaults, 'transportSettings')) invalid('Nested transport settings are not allowed.');
+    const defaults = parseOfferingConfiguration('delivery', value.defaults);
+    if (!value.overrides || typeof value.overrides !== 'object' || Array.isArray(value.overrides) || Object.keys(value.overrides).some(k => !TRANSPORT_CATEGORIES.includes(k as TransportCategory))) invalid('Invalid service overrides.');
+    const overrides: TransportSettings['overrides'] = {};
+    for (const category of TRANSPORT_CATEGORIES) {
+        const override = value.overrides[category];
+        if (override === undefined) continue;
+        if (!override || typeof override !== 'object' || Array.isArray(override) || Object.keys(override).some(k => !(TRANSPORT_OVERRIDE_FIELDS as readonly string[]).includes(k))) invalid('Invalid service override fields.');
+        const resolved = parseOfferingConfiguration(category, { ...defaults, ...override });
+        overrides[category] = Object.fromEntries(Object.keys(override).map(k => [k, resolved[k as keyof OfferingConfiguration]]));
+    }
+    return { defaults, overrides };
 }

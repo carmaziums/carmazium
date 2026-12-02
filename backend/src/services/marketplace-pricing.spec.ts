@@ -12,11 +12,17 @@ const journey = (miles: number, changes: Partial<PriceContext> = {}): PriceConte
 });
 
 describe('Trade Exchange provider pricing', () => {
-    it.each([[0, 5000], [10, 5000], [25, 5000], [50, 6250], [100, 12500], [200, 25000]])(
+    it.each([[0, 5000], [2, 5000], [40, 5000], [10, 5000], [25, 5000], [50, 6250], [100, 12500], [200, 25000]])(
         'charges %s miles at the director-specified £1.25/mile / £50 minimum correctly', (miles, total) => {
             expect(calculateMarketplacePrice(rule(), journey(miles)).grossPence).toBe(total);
         },
     );
+    it.each([[0, 5000], [2, 5250], [10, 6250], [25, 8125], [40, 10000], [50, 11250], [100, 17500]])('adds the separately configured £50 call-out at %s miles without double-counting the minimum', (miles, grossPence) => {
+        const price = calculateMarketplacePrice(rule({ basePence: 5000 }), journey(miles));
+        expect(price.grossPence).toBe(grossPence);
+        expect(price.minimumAdjustmentPence).toBe(0);
+        expect(price.platformFeePence + price.contractorPence).toBe(grossPence);
+    });
     it('keeps the customer route separate from billable travel with no double counted legs', () => {
         const quote = calculateMarketplacePrice(rule({ billableLegs: ['BASE_TO_COLLECTION', 'COLLECTION_TO_DESTINATION', 'DESTINATION_TO_BASE'] }), journey(50, {
             routeLegs: [
