@@ -27,3 +27,34 @@ Browser verification and CI results must be recorded with the actual pushed comm
 ## Outstanding activation gates
 
 Real signed-in journeys, verified location search, shared capacity reservation, full-address quotation acceptance, bookings/completion, sandbox marketplace payment/refund/payout verification, commercial/VAT approval, native application parity and release/rollback acceptance remain incomplete. Flags remain off by default. No production migration, deployment, new paid service or live payment activation is authorized by this change. No overall completion increase is claimed from isolated code or fixture tests.
+
+## Recorded evidence
+
+Source PDF SHA-256: b119d2d933ad38bc16b4adf6d445d0aa22365257e4826c4c0b62857e2f91c39b.
+
+Implementation commits: 8238563608cf3a2b00ada463b59fbd16c6877b6e (targeted corrections), 3d077cbb (ordinary desktop overflow), 5f0e94da20458cdb540aa13281d09905e3620b20 (restore position after results). The approved photographic homepage files were unchanged.
+
+CI at 82385636: all checks completed successfully or were intentionally skipped. Backend job 143609531257: 2,496 passed / 112 skipped. Disposable PostgreSQL job 143609531795: 108 passed, with restored row counts/checksums, RLS and immutable triggers verified. Production deployment and store signing were skipped. Later layout-only commits are subject to their own final checks.
+
+Actual laptop Chrome fixture observations:
+- Shared form saved delivery 125p/mile, collection 125p/mile and recovery override 175p/mile, each with 5,000p minimum. Saved shared recipe present; publication remained blocked.
+- Exactly one calculator form on the shared profile. Delivery -> collection preserved both postcodes, vehicle and condition. Date remained optional.
+- Mocked two-mile road response rendered £2.50 mileage + £47.50 minimum adjustment = £50. No checkout action.
+- Changing to recovery triggered a fresh API request. Fixture routing failure cleared the old price; no straight-line substitute or payment.
+- Inspection tab had exactly one form and one postcode field, retaining the vehicle location.
+- Desktop filter panel and result toolbar both started at y=313.33px. Sidebar content height equalled scroll height; no independent desktop scroll area.
+- Mobile drawer at 390x844 and 390x600: Apply visible after scrolling, no horizontal overflow. At 600px height the form had 509px client height / 687px content height.
+- A browser-back test initially exposed intermediate scroll-position persistence. Fixed in 5f0e94da. Retest retained name=Synthetic, list view and exactly y=350 before/after the shared profile.
+- Fixture hydration was awaited before final screenshots. Earlier captures of loading states/wrong sections were replaced, not accepted as evidence.
+
+Screenshots in evidence/ (all synthetic UI, not authenticated acceptance):
+- updated-shared-settings-desktop-fixture.png
+- updated-transport-calculator-desktop-fixture.png
+- updated-transport-calculator-mobile-fixture.png
+- updated-inspection-calculator-mobile-fixture.png
+- updated-results-desktop-fixture.png
+- updated-results-mobile-fixture.png
+- updated-mobile-filters-fixture.png
+- updated-short-mobile-filters-fixture.png
+
+No production configuration or historical records changed. Additional expenditure £0. Overall weighted verified end-to-end completion remains at the existing conservative 0% acceptance baseline; this is not a measure of code delivered. Native application implementation, signed-in staging acceptance and payment activation readiness have not advanced in this tranche.
