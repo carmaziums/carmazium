@@ -1,0 +1,21 @@
+{
+  "authenticated": true,
+  "initialExamplePassed": true,
+  "editedMonthly3750Annual45000": true,
+  "lowerCompetitorFeeNotMisrepresented": true,
+  "links": [
+    {
+      "label": "Open Dealer Dashboard",
+      "href": "/dashboard/dealer"
+    },
+    {
+      "label": "Browse auctions",
+      "href": "/auctions/browse"
+    },
+    {
+      "label": "Open Dealer Dashboard",
+      "href": "/dashboard/dealer"
+    }
+  ],
+  "productionCompetitorComparisonAbsent": true
+}
