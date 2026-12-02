@@ -124,6 +124,7 @@ export class BusinessDashboardService {
             value = await this.prisma.serviceJob.count({where:{...jobScope,status:{in:metric === 'activeJobs' ? ['ACCEPTED','PAID','IN_PROGRESS'] : ['COMPLETED','RELEASED']}}}); detail = metric === 'activeJobs' ? 'Assigned work in progress' : 'Completed work · all time';
         } else if ((metric === 'releasedTransfers' || metric === 'awaitingRelease') && c.owner && c.provider) {
             const total = await this.prisma.servicePayment.aggregate({where:{contractorId:c.provider.id,status:metric === 'releasedTransfers' ? 'RELEASED' : 'PAID',refundAmountPence:0,stripeReversalId:null,externalDisputeId:null,...(metric === 'releasedTransfers' ? {stripeTransferId:{not:null}} : {})},_sum:{contractorPence:true}});
+            if (!Number.isSafeInteger(total._sum.contractorPence ?? 0)) throw new Error('Financial aggregate exceeds safe minor-unit representation');
             value = new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format((total._sum.contractorPence ?? 0)/100);
             detail = metric === 'releasedTransfers' ? 'Transfers released · all time · not bank payouts; excludes refunded, reversed or disputed payments' : 'Provider allocation awaiting release · all time; excludes refunded or disputed payments';
         }
