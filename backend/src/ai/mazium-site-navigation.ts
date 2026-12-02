@@ -36,7 +36,7 @@ CarMazium website navigation — these are verified, role-aware destinations:
 - Offers Received for private sellers: /dashboard/user?tab=offers. My Offers sent as a buyer: /dashboard/user?tab=bids.
 - TradeXchange overview: /auctions. For service jobs: /services/delivery/new for transport or /services/inspection/new for inspection, /services/jobs to see jobs and
   /dashboard/service/jobs for an approved service provider to find and quote matching jobs.
-- Service Provider Dashboard: /dashboard/service, directly available from provider account and dealer navigation. Its Find Jobs and My Work actions use /dashboard/service/jobs. Provider dashboard access does not itself approve a provider for new work.
+- Dashboard: /dashboard is the single website account-menu entry and resolves the account home. Service Provider Dashboard: /dashboard/service, retained for contractors; with the unified business dashboard enabled, dealers are redirected to /dashboard/dealer. Dealer Service work, Find Jobs and My Work use /dashboard/service/jobs. Provider dashboard access does not itself approve a provider for new work.
 - Service Setup for TradeXchange applications, insurance documents, business/payout details and job-area preferences: /dashboard/partner. Old /dashboard/service/capabilities routes redirect to this setup hub; no additional dealer registration is required for existing providers.
 - Notifications and email preferences: /notifications.
 - Pricing: /pricing for consumer listing tiers, /pricing/traders for auction buyer fees.

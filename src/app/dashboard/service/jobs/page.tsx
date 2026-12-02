@@ -134,8 +134,8 @@ function ProviderJobs() {
                             <p className="text-sm text-[var(--text-muted)] max-w-2xl">These are customer-posted Delivery, Recovery and Inspection jobs your approved Partner business can compete for. Send a quote on suitable work; jobs you win stay under My Work.</p>
                         </div>
                         <button type="button" onClick={loadJobs} disabled={!feed || !mine} className="text-sm font-bold text-primary underline disabled:opacity-50">Refresh jobs</button>
-                        <Link href="/dashboard/service" className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-default)] px-4 py-2.5 text-xs font-black uppercase tracking-widest hover:border-primary/40 transition-colors">
-                            <ArrowLeft size={14} /> Provider overview
+                        <Link href="/dashboard" className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-default)] px-4 py-2.5 text-xs font-black uppercase tracking-widest hover:border-primary/40 transition-colors">
+                            <ArrowLeft size={14} /> Back to dashboard
                         </Link>
                     </div>
 

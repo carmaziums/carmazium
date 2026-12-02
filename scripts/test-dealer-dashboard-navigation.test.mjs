@@ -74,7 +74,8 @@ test("secondary tools are dashboard cards instead of a More menu", () => {
         assert.ok(cards.some(card => card.href === href), href)
     }
     assert.equal(cards.filter(card => card.href === '/dashboard/partner').length, 1, 'one TradeXchange dashboard card')
-    assert.ok(!cards.some(card => card.href === '/dashboard/service/jobs' || card.href === '/dashboard/service/capabilities'), 'job and setup pages must not duplicate the TradeXchange card')
+    assert.equal(cards.filter(card => card.href === '/dashboard/service/jobs').length, 1, 'one direct Service work card')
+    assert.ok(!cards.some(card => card.href === '/dashboard/service' || card.href === '/dashboard/service/capabilities'), 'no duplicate provider home or retired setup card')
     assert.match(read('src/app/dashboard/partner/page.tsx'), /href="\/dashboard\/service\/jobs"/, 'job feed remains accessible within TradeXchange')
 })
 

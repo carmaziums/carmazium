@@ -83,7 +83,7 @@ export const DEALER_ITEMS: MenuItem[] = [
   { id: 'dealer-finance', section: 'Business', label: 'Finance Calculator', icon: 'cash-outline', iconLib: 'ion', stackScreen: 'DealerFinance' },
   { id: 'dealer-analytics', section: 'Business', label: 'Analytics', icon: 'bar-chart-outline', iconLib: 'ion', requiredPermission: 'VIEW_ANALYTICS', stackScreen: 'DealerAnalytics' },
   { id: 'dealer-earnings', section: 'Business', label: 'Earnings', icon: 'receipt-outline', iconLib: 'ion', requiredPermission: 'VIEW_ANALYTICS', stackScreen: 'DealerEarnings' },
-  { id: 'dealer-provider-dashboard', section: 'Services', label: 'Provider Dashboard', icon: 'grid-outline', iconLib: 'ion', stackScreen: 'ProviderOverview' },
+  { id: 'dealer-provider-dashboard', section: 'Services', label: 'Service work', icon: 'briefcase-outline', iconLib: 'ion', stackScreen: 'ProviderJobs' },
   { id: 'dealer-partner', section: 'Services', label: 'Service Setup', icon: 'briefcase-outline', iconLib: 'ion', stackScreen: 'PartnerDashboard' },
   { id: 'dealer-customer-requests', section: 'Services', label: 'My Service Requests', icon: 'clipboard-outline', iconLib: 'ion', stackScreen: 'CustomerServiceJobs' },
   { id: 'dealer-warranties', section: 'Services', label: 'Warranty Orders', icon: 'shield-checkmark-outline', iconLib: 'ion', stackScreen: 'WarrantyOrders' },

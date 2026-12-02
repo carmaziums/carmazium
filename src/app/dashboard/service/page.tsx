@@ -2,6 +2,7 @@
 
 import { DashboardCards } from "@/components/dashboard/DashboardCards"
 import * as React from "react"
+import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { buttonVariants } from "@/components/ui/buttonVariants"
 import {
@@ -36,7 +37,14 @@ import { loadAllProviderJobs, loadProviderJobLists } from "@/lib/tradeXchangePro
  * Finance/Warranty lead inbox.
  */
 export default function ServiceDashboard() {
-    const { user, loading } = useAuth()
+    const { user, profile, loading } = useAuth()
+    const router = useRouter()
+    const dealerUsesUnifiedHome = profile?.role === 'DEALER'
+        && process.env.NEXT_PUBLIC_BUSINESS_DASHBOARD_ENABLED === 'true'
+    React.useEffect(() => {
+        if (!loading && dealerUsesUnifiedHome) router.replace('/dashboard/dealer')
+    }, [loading, dealerUsesUnifiedHome, router])
+    if (dealerUsesUnifiedHome) return <div className="p-12 text-center">Opening your dashboard.</div>
     if (loading || !user) return <div className="p-12 text-center">Loading your provider dashboard…</div>
     if (process.env.NEXT_PUBLIC_BUSINESS_DASHBOARD_ENABLED === 'true') return <div className="flex min-h-screen bg-[var(--bg-page)]"><DashboardSidebar role="provider"/><main className="min-w-0 flex-1 p-4 md:p-8"><DashboardCards mode="business"/></main></div>
     return <ProviderOverview key={user.id} />

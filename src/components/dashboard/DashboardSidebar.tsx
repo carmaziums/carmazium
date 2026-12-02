@@ -227,7 +227,7 @@ function DashboardSidebarInner({ role, userName: initialUserName, userType: init
         buyer: unifiedLinks,
         seller: sellerLinks,
         provider: [
-            { href: "/dashboard/service", label: "Provider Dashboard", icon: LayoutDashboard, section: "Services" },
+            { href: "/dashboard", label: "Home", icon: LayoutDashboard, section: "Dashboard" },
             { href: "/dashboard/service/jobs", label: "Find Jobs", icon: Briefcase, section: "Services" },
             { href: "/dashboard/service/jobs?tab=mine", label: "My Work", icon: ClipboardList, section: "Services" },
             { href: "/dashboard/service/messages", label: "Messages", icon: MessageSquare, badge: unreadCount, section: "Account" },
