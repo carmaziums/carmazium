@@ -35,6 +35,15 @@ const navLinks: NavLink[] = [
 ]
 
 export function Header() {
+    React.useEffect(() => {
+        // A browser Back/Forward cache can restore a frozen Work screen after
+        // the user chose Personal. Rebuild auth, data and controls on restore.
+        const restore = (event: PageTransitionEvent) => {
+            if (event.persisted) window.location.reload()
+        }
+        window.addEventListener('pageshow', restore)
+        return () => window.removeEventListener('pageshow', restore)
+    }, [])
     const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false)
     const [isUserMenuOpen, setIsUserMenuOpen] = React.useState(false)
     const [isBuyMenuOpen, setIsBuyMenuOpen] = React.useState(false)

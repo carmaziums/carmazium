@@ -96,7 +96,7 @@
     "src/components/dealer/DealerServicePreferences.tsx": "9e5621a6d51036dde1cf99ecf87b1d9a141b3a0aff9caa29ef97bd27015ef941",
     "src/components/features/MaziumWidget.tsx": "774dab0b60ca3a7bc95e210f0ab99616e89e1153ddde0eb3ff7953eb0680c0d8",
     "src/components/finance/FinanceReferralForm.tsx": "dc6f3aa26dffcdfb462ce180024c4a5e9e1e9b1a0cc6e41c5b9a2cd124244df4",
-    "src/components/layout/Header.tsx": "37d90b5ba17ae7d8eaea2b7bb762b89e5968f6b44822637a6f44eda7d6efaa03",
+    "src/components/layout/Header.tsx": "dd1575435152b16373cafff6986584fb9610955fee8ce26f992a4bb9dc2db5d9",
     "src/components/listing/ListingWizard.tsx": "f049bf05ac7efbc5c053c42e93558390b5c55426a96304ae5acba4ba7a37f804",
     "src/components/services/VehicleServicesPanel.tsx": "1ca041c34cd581e8b76ff3806f838144a05daf266d08e17c829d628a5891e6ab",
     "src/data/dashboardCards.json": "7f8d74367cfaf1040ff2b29615ca2cc94f466e6db49a3b2ffe4665428722987b",

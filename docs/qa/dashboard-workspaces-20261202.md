@@ -12,6 +12,8 @@ Approved scope: retain one Dashboard entry; add Personal/Work choice for mixed a
 - Archive is a reversible per-user working-list preference, bound to the auction run. It never deletes bids, listings, sales or handover records. A subsequent relist reappears.
 - Relist loads the complete paginated inventory and explains retired copies instead of silently presenting an empty selection.
 - Profile load failures offer retry/sign-in recovery.
+- Live auction controls use the selected workplace, verified employer and per-action permissions, including accounts whose primary role is BUYER.
+- Restored browser Back/Forward pages reload current identity and workspace instead of retaining a frozen business screen.
 
 ## Validation before PR
 - Web TypeScript passed.
@@ -20,7 +22,10 @@ Approved scope: retain one Dashboard entry; add Personal/Work choice for mixed a
 - Synthetic browser fixture on the owner's laptop: Personal/employer selection, permission-filtered mobile All tools, scheduled edit submission, archive/restore, private trade-access guidance.
 - Responsive checks cover 320, 360, 390, 768, 1024, 1440 and 1920 CSS pixels.
 - New disposable PostgreSQL integration verifies concurrent archive updates and preservation of unrelated preferences; included in the required backend CI job.
-- Full backend build, database integration, runtime security and required MaziuM evaluation remain release gates.
+- Backend CI, disposable PostgreSQL authorization/archive concurrency/restore, runtime image security and web build passed on the reviewed candidate.
+- The final live-auction permission regressions and navigation suite passed (35 tests), along with web TypeScript.
+- Laptop browser Back test reproduced a stale Work screen, then verified the correction: Personal boundary visible and Work auction actions absent.
+- Required MaziuM evaluation remains a release gate; the remote runner failure is being diagnosed before merge.
 
 ## Limits
 This website change does not release new native binaries. Legacy clients retain their existing default business scope. No production bids, payments, vehicle deletions or customer communications were executed for testing.
