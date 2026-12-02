@@ -18,7 +18,8 @@ export default async function DeliveryLandingPage({ searchParams }: { searchPara
     if (!deliveryServiceEnabled) return <ServiceTemporarilyUnavailable serviceName="Vehicle Transport" />
     if (marketplaceExperienceEnabled) {
         const { kind } = await searchParams
-        return <ServiceMarketplace initialCategory={kind === 'collection' || kind === 'recovery' ? kind : 'delivery'} />
+        const category = kind === 'collection' || kind === 'recovery' ? kind : 'delivery'
+        return <ServiceMarketplace key={category} initialCategory={category} />
     }
     return <div className="min-h-screen bg-[var(--bg-body)]">
         <section className="border-b border-[var(--border-default)] bg-[var(--bg-card)]">
