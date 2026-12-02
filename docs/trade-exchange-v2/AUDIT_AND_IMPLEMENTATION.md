@@ -165,3 +165,23 @@ Use the director's weights (5/15/10/15/10/10/15/10/10). Final functional accepta
 | Security/deployment #1055 |10|Focused regression/typecheck evidence|Pending complete security/a11y/performance/staging/rollback verification|
 
 Additional expenditure caused by this work: £0. No new subscriptions, billable routing calls, funds movement, production mutations or release changes.
+
+## Provider configuration tranche — 2 December 2026
+
+Added private owner configuration endpoints on the existing service API:
+
+- `GET /services/offerings/my` returns the latest draft for each owned capability/category.
+- `PUT /services/capabilities/:id/offerings/:category` saves a new immutable revision with `expectedRevision` and `configuration`.
+- Both fail closed unless `TRADEXCHANGE_PROVIDER_DRAFTS_ENABLED=true`. The flag is not configured or activated by this change. The write also requires the existing Partner Agreement guard and is rate-limited.
+
+The single additive `ServiceOfferingRevision` model references the existing capability and business owner's User. It stores no duplicate business name, logo, address, core KYC or payment identity. Delivery, collection and recovery configurations share the existing DELIVERY capability; inspection requires INSPECTION. These are drafts, not approvals for individual transport activities. No automatic publication, new booking, routing request, quote acceptance, checkout or payout is enabled.
+
+Configuration supports provider-entered pricing rules, separate collection/destination coverage, inspection packages, supported vehicle types, weekly capacity windows and unavailable dates. Missing configuration is permitted as a draft and explicitly listed; no rates or coverage are invented. Radius drafts refer to the existing operating base, with no client-supplied latitude/longitude. Actual geocoding, precise-address coverage and publication eligibility still need integration. Instant booking in a draft is a preference, not proof of available capacity.
+
+Every save locks the existing capability within a database transaction, checks current ownership and the undeleted shared business, verifies the expected revision, assigns the pricing version on the server and appends the new configuration. Competing saves must yield one success and one HTTP 409 instead of silently losing an update. Previous configurations remain unchanged. Staff are not granted owner configuration rights; appropriate delegated service-management permissions remain a separate required implementation.
+
+The migration `20261202150000_service_offering_drafts` creates one private table with foreign keys, uniqueness/check constraints, RLS, no public access policies/grants and an update/delete rejection trigger. It has **not been applied to production**. Disposable CI exercises migration replay, ownership, concurrent initial saves, historical price preservation and immutability. Unit tests alone do not establish database guarantees.
+
+Rollout: review/rehearse the additive migration, confirm backup/restore and database execution identity, deploy with the flag absent, then enable only in the approved staging environment. Rollback is to disable the flag/revert API code while retaining the private revision table. Do not drop configuration history as a routine rollback. No existing route is retired until the replacement marketplace is accepted.
+
+Laptop development checkout is prepared on branch `work/tradexchange-v2-laptop`. Desktop Commander command execution is verified. A dedicated local-only Chrome test endpoint has been started and responds, but authenticated page interaction and physical app journeys are still unverified. Passwords supplied in chat have not been entered, recorded in code or logged.
