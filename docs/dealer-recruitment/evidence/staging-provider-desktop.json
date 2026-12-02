@@ -1,0 +1,228 @@
+{
+  "result": {
+    "path": "/dashboard/service",
+    "headings": [
+      "PULSE CARS LIMITED",
+      "Service Provider Dashboard",
+      "Delivery & Inspection jobs",
+      "My work",
+      "My recent assigned jobs",
+      "What you need before taking jobs",
+      "Get theCarMazium App",
+      "Marketplace",
+      "Contact",
+      "MaziuM AI"
+    ],
+    "alerts": [],
+    "text": "We have clarified vehicle photograph permissions and our Terms update process. Review the Terms and accept once. You can object at info@carmazium.com. A notice alone does not grant new rights.\nPC\nPULSE CARS LIMITED\n\nPARTNER ACCOUNT\n\nSERVICES\n\nProvider Dashboard\nFind Jobs\nMy Work\n\nACCOUNT\n\nMessages\nService Setup\nAccount Settings\nContact Support\nSign Out\n\nTRADEXCHANGE SERVICES\n\nService Provider Dashboard\n\nDelivery and Inspection jobs, approvals and earnings in one place. Contact our team about finance and warranty partnerships.\n\nDealer dashboard\nSERVICE SETUP\nFIND JOBS\nMy work\nRefresh dashboard\n\nAPPROVED SERVICES\n\n2\n\nAVAILABLE JOBS\n\n0\n\nMY ACTIVE JOBS\n\n0\n\nRELEASED EARNINGS\n\n£0.00\n\nDelivery & Inspection jobs\n\nSee open jobs in your approved service areas, submit quotes and manage jobs you win.\n\nMy work\n\nContinue jobs assigned to your business and review completed work. Existing jobs remain accessible when approval for new work needs renewal.\n\nMy recent assigned jobs\n\nDelivery and Inspection jobs assigned to your business.\n\nView all\n\nNo assigned jobs yet. Approved Delivery or Inspection providers can quote on open jobs.\n\nBrowse open jobs\nWhat you need before taking jobs\n\nComplete business verification, verified payouts and the declaration. Collection, delivery and recovery require Motor Trade and Public Liability Insurance. Inspections require Public Liability Insurance only. Your original £1 dealer verification is reused; no further £1 service verification is required. CarMazium retains 9% of the agreed job price and your business receives 91% after release. Finance, warranty and insurance providers should contact CarMazium directly about partnerships.\n\nComplete service setup",
+    "buttons": [
+      "Buy Cars",
+      "Sell Cars",
+      "TradeXchange",
+      "1",
+      "P",
+      "More",
+      "Contact Support",
+      "Sign Out",
+      "Refresh dashboard",
+      "Cookie Preferences",
+      "Family Cars",
+      "First Cars",
+      "Low CO2",
+      "Executive",
+      "AI privacy",
+      "Pause AI"
+    ],
+    "overflow": false
+  },
+  "net": [
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 200
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/legal/partner-agreement/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 200
+    },
+    {
+      "path": "/legal/partner-agreement/status",
+      "status": 200
+    },
+    {
+      "path": "/chat/unread",
+      "status": 200
+    },
+    {
+      "path": "/services/capabilities/my",
+      "status": 204
+    },
+    {
+      "path": "/services/jobs/feed",
+      "status": 204
+    },
+    {
+      "path": "/services/jobs/assigned",
+      "status": 204
+    },
+    {
+      "path": "/services/capabilities/my",
+      "status": 204
+    },
+    {
+      "path": "/services/jobs/feed",
+      "status": 204
+    },
+    {
+      "path": "/services/jobs/assigned",
+      "status": 204
+    },
+    {
+      "path": "/services/capabilities/my",
+      "status": 200
+    },
+    {
+      "path": "/services/capabilities/my",
+      "status": 200
+    },
+    {
+      "path": "/services/jobs/assigned",
+      "status": 200
+    },
+    {
+      "path": "/services/jobs/feed",
+      "status": 200
+    },
+    {
+      "path": "/services/jobs/assigned",
+      "status": 200
+    },
+    {
+      "path": "/services/jobs/feed",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/services/capabilities/my",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/services/jobs/assigned",
+      "status": 200
+    },
+    {
+      "path": "/services/jobs/feed",
+      "status": 200
+    }
+  ]
+}

@@ -1,0 +1,159 @@
+{
+  "result": {
+    "path": "/pricing/traders",
+    "headings": [
+      "£125. Flat.",
+      "Flat auction buyer fee",
+      "Retail buyer fee",
+      "Retail vehicle listings",
+      "How much could you save in buyer fees?",
+      "Flat at every purchase value",
+      "One business account for your CarMazium services.",
+      "See customer pricing instead.",
+      "Practical guides for motor traders",
+      "Get theCarMazium App",
+      "Marketplace",
+      "Contact",
+      "MaziuM AI"
+    ],
+    "alerts": [],
+    "text": "We have clarified vehicle photograph permissions and our Terms update process. Review the Terms and accept once. You can object at info@carmazium.com. A notice alone does not grant new rights.\n\nCARMAZIUM / MOTOR TRADE\n\n£125. Flat.\n\nOne standard auction buyer fee. Every vehicle value.\n\nBuy more. Pay less in fees. Keep more profit.\n\nFor winning verified dealers. Pay within 72 hours of winning. Vehicle purchase funds go directly to the seller.\n\nOpen Dealer Dashboard\nCompare buyer fees\nBrowse auctions\n\nStandard fee; applicable account grants and terms still apply. Savings depend on the comparable fees you pay. Current pricing is not a permanent price guarantee.\n\n£125\n\nFlat auction buyer fee\n\nWinning verified dealer · every vehicle value\n\n£0\n\nRetail buyer fee\n\nBuy directly from the seller\n\nFrom £1\n\nRetail vehicle listings\n\nOne-off · advertised until sold\n\nYOUR DEALERSHIP. YOUR NUMBERS.\n\nHow much could you save in buyer fees?\n\nCompare the total buyer fee you pay per vehicle with our standard £125 fee. Use amounts payable including any VAT and equivalent mandatory buyer charges. This compares cash fees, not costs after VAT recovery.\n\nYour total buyer fee (£)\nVehicles purchased per month\n\nIllustrative example: £450 total buyer fee × 20 purchases/month. Not Motorway rates. Edit either figure to compare your own fees.\n\nYour entered fee × monthly purchases\n£9,000\nCarMazium × monthly purchases\n£2,500\n\nMonthly potential savings\n\n£6,500\n\nAnnual potential savings\n\n£78,000\n\nIllustrative fee-only estimate using your inputs and the current standard fee. Annual figures assume the same monthly volume for 12 months. No guarantee of stock, purchase volume, savings or profit. Account-specific grants are not modelled. Check invoice VAT treatment before relying on a comparison.\n\nFlat at every purchase value\nIllustrative vehicle purchase prices and the current standard CarMazium auction buyer fee\nVehicle price\tBuyer fee\n£2,000\t£125\n£10,000\t£125\n£30,000\t£125\n£50,000\t£125\n\nIllustrative vehicle values, not available stock. The fee is separate from the vehicle purchase price.\n\nPARTNER ACCOUNT\nOne business account for your CarMazium services.\n\nVerified Traders use a Partner Account for auction bidding and approved business capabilities. Trader verification is required before auction bidding is enabled.\n\nOpen Dealer Dashboard\n\nVehicle money does not pass through CarMazium. The winning verified dealer pays the standard auction fee within 72 hours; seller contact and deal details unlock after payment. The auction fee above is CarMazium's platform fee; the agreed vehicle purchase price is paid directly to the seller.\n\nNOT A MOTOR TRADER?\n\nSee customer pricing instead.\n\nCustomer pricing covers selling by auction, £1 retail listings and retail buying.\n\nCustomer Pricing\nPractical guides for motor traders\n\nAdvice for your next sale, stock purchase or vehicle service.\n\nPartner accounts and auction buying\nKeep stock adverts in sync\nVAT margin scheme records\nStock finance or cash\nPlanning an aftersales reserve\nAuction condition reports and disputes\nBuying ex-fleet stock\nFinding local leads with Google Business Profile",
+    "buttons": [
+      "Buy Cars",
+      "Sell Cars",
+      "TradeXchange",
+      "1",
+      "P",
+      "Cookie Preferences",
+      "Family Cars",
+      "First Cars",
+      "Low CO2",
+      "Executive",
+      "AI privacy",
+      "Pause AI"
+    ],
+    "overflow": false
+  },
+  "net": [
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 200
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 200
+    },
+    {
+      "path": "/chat/unread",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    }
+  ]
+}
