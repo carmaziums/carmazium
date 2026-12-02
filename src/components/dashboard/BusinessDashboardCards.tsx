@@ -1,6 +1,7 @@
 "use client"
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
+import styles from './BusinessDashboardCards.module.css'
 import { Car, Gavel, Briefcase, CalendarDays, MessageSquare, Wallet, Users, BarChart3, ShoppingBag, ShieldCheck, Settings, LayoutGrid, Plus, ArrowUp, ArrowDown } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { DashboardMetricCard, businessCardThemes } from './DashboardMetricCard'
@@ -37,8 +38,8 @@ export function BusinessDashboardCards({userId}:{userId:string}) {
  const added = ordered.filter(c => !prefs.removed?.includes(c.id))
  const visible = added.filter(c => d.editing || !prefs.hidden.includes(c.id))
  const finish = () => {d.cancel(); customise.current?.focus()}
- return <section aria-label="Your business dashboard" className="space-y-6">
-  <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-sm font-semibold text-primary">{d.data?.businessName || 'Your business'}</p><h2 className="text-2xl font-black">Make space for your business</h2><p className="mt-1 text-sm text-[var(--text-secondary)]">Your favourite tools and numbers, just where you want them.</p></div><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={d.busy || d.editing} onClick={() => void d.load()}>Refresh</Button><button ref={customise} type="button" className="min-h-11 rounded-xl bg-primary px-5 py-2 font-bold text-white disabled:opacity-50" disabled={!d.data || d.busy || d.editing} onClick={d.begin}>Customise dashboard</button></div></div>
+ return <section aria-label="Your business dashboard" data-business-dashboard className="space-y-4 scroll-mt-24">
+  <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-sm font-semibold text-primary">{d.data?.businessName || 'Your business'}</p><h2 className="text-2xl font-black">Your business at a glance</h2></div><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={d.busy || d.editing} onClick={() => void d.load()}>Refresh</Button><button ref={customise} type="button" className="min-h-11 rounded-xl bg-primary px-5 py-2 font-bold text-white disabled:opacity-50" disabled={!d.data || d.busy || d.editing} onClick={d.begin}>Customise dashboard</button><span data-dashboard-assistant-slot className="inline-flex" /></div></div>
   {d.error && <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-950"><p>{d.error}</p>{d.editing && <p className="mt-2 text-sm">Your changes are still here. If another device saved a layout, cancel and refresh before trying again.</p>}</div>}
   {d.notice && <p role="status" className="text-sm">{d.notice}</p>}
   {d.busy && <p role="status">{d.editing ? 'Saving your dashboard…' : 'Refreshing your dashboard…'}</p>}
@@ -48,13 +49,13 @@ export function BusinessDashboardCards({userId}:{userId:string}) {
    <p className="text-sm">Use Earlier and Later to rearrange cards with a keyboard or touch. Hide keeps a card in your layout; remove moves it into the card library.</p>
   </div>}
   {!visible.length && d.data && <div className="rounded-2xl border border-dashed p-8 text-center"><LayoutGrid className="mx-auto mb-3" aria-hidden="true"/><p>No cards are showing. Customise your dashboard to add or show cards.</p></div>}
-  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">{visible.map((card,index) => {
-    const appearance = prefs.appearance?.[card.id] ?? {}, theme = appearance.theme || card.theme, size = appearance.size || 'standard'
+  <div className={styles.container}><div className={`${styles.grid} ${d.editing ? styles.editing : ''}`}>{visible.map((card,index) => {
+    const appearance = prefs.appearance?.[card.id] ?? {}, theme = appearance.theme || card.theme, size = appearance.size || 'compact'
     const hidden = prefs.hidden.includes(card.id)
     const change = (key:string,value:string) => d.setDraft({...prefs,appearance:{...prefs.appearance,[card.id]:{...appearance,[key]:value}}})
     const metricChanged = appearance.metric !== d.data?.preferences.appearance?.[card.id]?.metric
-    return <article key={card.id} data-card-id={card.id} className={`min-w-0 ${size === 'wide' ? 'md:col-span-2' : ''} ${hidden ? 'opacity-70' : ''}`}>
-      <div className={d.editing ? '' : 'h-full'}><DashboardMetricCard href={card.href} label={card.label} value={d.editing && (metricChanged || card.value === undefined) ? 'Preview' : card.value ?? 'Open'} detail={d.editing && metricChanged ? `${metricLabels[appearance.metric || card.metrics[0]]} · loaded after saving` : card.detail} icon={icons[card.icon] || LayoutGrid} compact={size === 'compact'} {...(businessCardThemes[theme] || businessCardThemes.ocean)} /></div>
+    return <article key={card.id} data-card-id={card.id} className={`min-w-0 ${size === 'wide' && !d.editing ? styles.wide : ''} ${hidden ? 'opacity-70' : ''}`}>
+      <div className={d.editing ? '' : 'h-full'}><DashboardMetricCard href={card.href} label={card.label} value={d.editing && (metricChanged || card.value === undefined) ? 'Preview' : card.value ?? 'Open'} detail={d.editing && metricChanged ? `${metricLabels[appearance.metric || card.metrics[0]]} · loaded after saving` : card.detail} icon={icons[card.icon] || LayoutGrid} compact={size === 'compact'} compactDetail={(appearance.metric || card.metrics[0]) === 'releasedTransfers' ? 'Released · not bank payouts' : (appearance.metric || card.metrics[0]) === 'awaitingRelease' ? 'Pending release' : undefined} {...(businessCardThemes[theme] || businessCardThemes.ocean)} /></div>
       {d.editing && <fieldset disabled={d.busy} aria-label={`${card.label} settings`} className="mt-2 space-y-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4 disabled:opacity-60">
        <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => d.setDraft({...prefs,hidden:hidden ? prefs.hidden.filter(id=>id!==card.id) : [...prefs.hidden,card.id]})}>{hidden ? 'Show card' : 'Hide card'}</Button><Button variant="ghost" onClick={() => d.setDraft({...prefs,removed:[...(prefs.removed||[]),card.id]})}>Remove card</Button></div>
        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><label className="text-sm font-semibold">Colour<select className={field} value={theme} onChange={e=>change('theme',e.target.value)}>{dashboardThemes.map(t=><option key={t} value={t}>{t[0].toUpperCase()+t.slice(1)}</option>)}</select></label><label className="text-sm font-semibold">Size<select className={field} value={size} onChange={e=>change('size',e.target.value)}>{dashboardSizes.map(t=><option key={t} value={t}>{t[0].toUpperCase()+t.slice(1)}</option>)}</select></label></div>
@@ -62,7 +63,7 @@ export function BusinessDashboardCards({userId}:{userId:string}) {
        <div className="flex flex-wrap gap-2">{([-1,1] as const).map(direction=><Button key={direction} variant="outline" aria-label={`Move ${card.label} ${direction<0?'earlier':'later'}`} disabled={direction<0 ? index===0 : index===visible.length-1} onClick={e=>{const control=e.currentTarget;d.setDraft(moveDashboardItem(prefs,visible.map(c=>c.id),card.id,direction));requestAnimationFrame(()=>{if(!control.disabled)control.focus();else control.parentElement?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()})}}>{direction<0 ? <ArrowUp size={16} aria-hidden="true"/> : <ArrowDown size={16} aria-hidden="true"/>}{direction<0?'Earlier':'Later'}</Button>)}</div>
       </fieldset>}
     </article>
-  })}</div>
+  })}</div></div>
   {d.editing && <section aria-label="Card library" className="space-y-3 rounded-2xl border border-dashed p-5"><h3 className="text-lg font-bold">Add cards</h3><p className="text-sm">Available cards follow your business capabilities and permissions.</p><div className="flex flex-wrap gap-2">{ordered.filter(c=>prefs.removed?.includes(c.id)).map(card=><Button key={card.id} variant="outline" disabled={d.busy} onClick={()=>d.setDraft({...prefs,removed:prefs.removed?.filter(id=>id!==card.id),hidden:prefs.hidden.filter(id=>id!==card.id)})}><Plus size={16}/>{card.label}</Button>)}</div>{!prefs.removed?.some(id=>ordered.some(c=>c.id===id)) && <p className="text-sm">All available cards are in your layout.</p>}</section>}
  </section>
 }

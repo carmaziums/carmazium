@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { createPortal } from "react-dom"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { usePathname, useRouter } from "next/navigation"
@@ -58,6 +59,14 @@ export function MaziumWidget() {
     const pathname = usePathname()
     const quietServiceGreeting = ["/services/jobs", "/dashboard/service", "/dashboard/partner", "/services/delivery/new", "/services/inspection/new"].some(path => pathname === path || pathname.startsWith(path + "/"))
     const [isOpen, setIsOpen] = React.useState(false)
+    const [dashboardAssistantHost, setDashboardAssistantHost] = React.useState<HTMLElement | null>(null)
+    React.useEffect(() => {
+        const findHost = () => setDashboardAssistantHost(document.querySelector('[data-dashboard-assistant-slot]'))
+        findHost()
+        const observer = new MutationObserver(findHost)
+        observer.observe(document.body, { childList: true, subtree: true })
+        return () => observer.disconnect()
+    }, [pathname])
     const [messages, setMessages] = React.useState<ChatMessage[]>([
         {
             role: "bot",
@@ -264,6 +273,7 @@ export function MaziumWidget() {
 
     return (
         <>
+            {dashboardAssistantHost && createPortal(<button type="button" onClick={handleToggle} aria-expanded={isOpen} className="min-h-11 rounded-xl border border-[var(--border-default)] px-3 py-2 text-sm font-bold">{isOpen ? 'Close MaziuM' : 'Ask MaziuM'}</button>, dashboardAssistantHost)}
             {/* Mobile backdrop — tap outside to close (desktop widget is small enough not to need one) */}
             {isOpen && (
                 <div
@@ -592,7 +602,7 @@ export function MaziumWidget() {
                 greeting so it cannot cover the valuation CTA. */}
             {/* Greeting Pop-up */}
             <AnimatePresence>
-                {!isOpen && !quietServiceGreeting && showGreeting === true && (
+                {!isOpen && !dashboardAssistantHost && !quietServiceGreeting && showGreeting === true && (
                     <motion.div
                         initial={{ opacity: 0, y: 10, scale: 0.9 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -647,7 +657,7 @@ export function MaziumWidget() {
             </AnimatePresence>
 
             {/* One close control in the header while chatting. */}
-            {!isOpen && <button
+            {!isOpen && !dashboardAssistantHost && <button
                 type="button"
                 aria-label={isOpen ? "Close Mazium AI assistant" : "Open Mazium AI assistant"}
                 onClick={handleToggle}

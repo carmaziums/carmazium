@@ -39,3 +39,10 @@ export function moveDashboardItem(preferences: DashboardPreferences, visibleIds:
   [order[index], order[next]] = [order[next], order[index]];
   return { ...preferences, order: [...order, ...preferences.order.filter(key => !order.includes(key))] };
 }
+
+/** Available grid width, not physical device width; large accessibility text may use one column. */
+export function dashboardColumnCount(width: number, fontScale = 1, editing = false): number {
+  if (fontScale >= 1.6) return 1;
+  if (editing) return width >= 800 ? 3 : width >= 600 ? 2 : 1;
+  return width >= 1000 ? 5 : width >= 800 ? 4 : width >= 600 ? 3 : 2;
+}
