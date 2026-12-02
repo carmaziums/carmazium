@@ -207,6 +207,27 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         } else expect(route).toHaveBeenCalledTimes(1);
     });
 
+
+    it.each(['delivery', 'collection', 'recovery'] as const)('retains the postcode minimum and independently stores full-address repricing for %s', async category => {
+        await eligibleBusiness();
+        const configuration = draftFixture(); configuration.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] };
+        const revision = await service.save(owner, cap, category, { expectedRevision: 0, configuration });
+        const market = new MarketplaceCatalogueService(db, { get: (key: string) =>
+            ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any);
+        await market.publish(owner, revision.id, 'PUBLISH');
+        jest.spyOn((market as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 2 * 1609344, attribution: 'Synthetic route' });
+        jest.spyOn((market as any).routing, 'addressRoute').mockResolvedValue({ distanceMillimetres: 50 * 1609344, attribution: 'Synthetic route' });
+        const request = { collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'RUNNING' };
+        const first = await market.quote(outsider, revision.id, request);
+        const second = await market.quote(outsider, revision.id, { ...request, collectionAddress: '10 Example Road B19 1ES', destinationAddress: '20 Example Street SW1A 1AA' });
+        expect(first.price.grossPence).toBe(5000); expect(second.price.grossPence).toBe(6250);
+        const records = await db.$queryRaw<any[]>(Prisma.sql`SELECT id, snapshot, details FROM marketplace_quotation_snapshots WHERE "revisionId" = ${revision.id}`);
+        expect(records).toHaveLength(2);
+        expect(records.find(r => r.id === first.id).snapshot.price.grossPence).toBe(5000);
+        expect(records.find(r => r.id === second.id).details).toMatchObject({ precision: 'ADDRESS_ESTIMATE', collectionAddress: '10 Example Road B19 1ES' });
+        expect(first.bookingAvailable).toBe(false); expect(second.bookingAvailable).toBe(false);
+    });
+
     it('persists a private immutable inspection estimate without a routing call or payment', async () => {
         await eligibleBusiness();
         const inspectionCap = await db.contractorCapability.create({ data: { contractorId: (await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } })).contractorId, serviceType: 'INSPECTION', status: 'APPROVED', verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86_400_000) } });
@@ -215,7 +236,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         config.inspectionPackages = [{ id: 'basic', name: 'Synthetic package', description: 'Synthetic', includedChecks: ['Brakes'], durationMinutes: 60, vehicleTypes: ['CAR'], pricing }];
         const saved = await service.save(owner, inspectionCap.id, 'inspection', { expectedRevision: 0, configuration: config });
         const market = catalogue(); await market.publish(owner, saved.id, 'PUBLISH');
-        const quote = await market.quote(outsider, saved.id, { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', packageId: 'basic', preferredDate: '2099-01-05' });
+        const quote = await market.quote(outsider, saved.id, { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', packageId: 'basic', preferredDate: '2099-01-05', collectionAddress: '10 Example Road B19 1ES' });
         expect(quote.price).toMatchObject({ grossPence: 20000, platformFeePence: 1800, contractorPence: 18200 });
         const [stored] = await db.$queryRaw<any[]>(Prisma.sql`SELECT snapshot, "customerId" FROM marketplace_quotation_snapshots WHERE id = ${quote.id}`);
         expect(stored.customerId).toBe(outsider); expect(stored.snapshot.price.grossPence).toBe(20000);

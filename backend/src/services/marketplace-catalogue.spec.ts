@@ -97,6 +97,29 @@ describe('Marketplace publication and customer quotation boundaries', () => {
         await expect(service.quote('customer', 'revision', request())).rejects.toBeInstanceOf(ConflictException);
         expect(db.$executeRaw).not.toHaveBeenCalled();
     });
+
+    it('recalculates from full-address mileage and keeps both snapshots immutable', async () => {
+        const { service, db } = setup(row(), { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
+        const postcodeRoute = jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 2 * 1609344, attribution: 'Mock' });
+        const addressRoute = jest.spyOn((service as any).routing, 'addressRoute').mockResolvedValue({ distanceMillimetres: 50 * 1609344, attribution: 'Mock' });
+        const estimate = await service.quote('customer', 'revision', request());
+        const confirmed = await service.quote('customer', 'revision', { ...request(), collectionAddress: '10 Example Road B19 1ES', destinationAddress: '20 Example Street SW1A 1AA' });
+        expect(estimate.price.grossPence).toBe(5000);
+        expect(confirmed.price.grossPence).toBe(6250);
+        expect(confirmed.id).not.toBe(estimate.id);
+        expect(confirmed).toMatchObject({ precision: 'ADDRESS_ESTIMATE', bookingAvailable: false, details: { collectionAddress: '10 Example Road B19 1ES' } });
+        expect(postcodeRoute).toHaveBeenCalledTimes(1); expect(addressRoute).toHaveBeenCalledTimes(1);
+        expect(db.$executeRaw).toHaveBeenCalledTimes(2);
+        expect(estimate.price.grossPence).toBe(5000);
+    });
+    it('requires both transport addresses before routing and never exposes addresses in cards', async () => {
+        const { service, db } = setup();
+        const route = jest.spyOn((service as any).routing, 'addressRoute');
+        await expect(service.quote('customer', 'revision', { ...request(), collectionAddress: '10 Example Road B19 1ES' })).rejects.toBeInstanceOf(BadRequestException);
+        await expect(service.quote('customer', 'revision', { ...request(), collectionAddress: '10 Example Road B18 1AA', destinationAddress: '20 Example Street SW1A 1AA' })).rejects.toBeInstanceOf(BadRequestException);
+        expect(route).not.toHaveBeenCalled(); expect(db.$executeRaw).not.toHaveBeenCalled();
+        expect(JSON.stringify(await service.list({}))).not.toContain('collectionAddress');
+    });
     it('calculates an inspection package without routing and with a genuine supported vehicle', async () => {
         const r = row(); r.category = 'inspection'; const pricing = { ...r.configuration.pricing!, model: { kind: 'FIXED' as const, pricePence: 20000 }, billableLegs: [] };
         r.configuration.pricing = null; r.configuration.destinationCoverage = null;

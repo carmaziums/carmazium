@@ -34,6 +34,26 @@ describe('Road quotations fail closed and use existing integration only', () => 
         const http = { get: jest.fn().mockResolvedValue(value) };
         await expect(new MarketplaceRoadRouting(http, { enabled: true, googleMapsApiKey: 'synthetic-test' }).postcodeRoute('B19 1ES', 'SW1A 1AA')).rejects.toThrow();
     });
+
+    it('uses full addresses and rejects a route resolved to the wrong postcode', async () => {
+        const resolved = response(4000);
+        Object.assign(resolved.data, { origin_addresses: ['10 Example Road, Birmingham B19 1ES, UK'], destination_addresses: ['20 Example Street, London SW1A 1AA, UK'] });
+        const http = { get: jest.fn().mockResolvedValue(resolved) };
+        const routing = new MarketplaceRoadRouting(http, { enabled: true, googleMapsApiKey: 'synthetic-test' });
+        const args = ['B19 1ES', 'SW1A 1AA', '10 Example Road, Birmingham B19 1ES', '20 Example Street, London SW1A 1AA'] as const;
+        expect(await routing.addressRoute(...args)).toMatchObject({ precision: 'ADDRESS_ESTIMATE', distanceMillimetres: 4000000 });
+        expect(http.get.mock.calls[0][1].params).toMatchObject({ origins: args[2], destinations: args[3] });
+        Object.assign(resolved.data, { origin_addresses: ['Unrelated street, Birmingham B18 1AA, UK'] });
+        await expect(routing.addressRoute(...args)).rejects.toThrow('could not confirm');
+    });
+    it('does not use postcode-only or straight-line routing if full-address resolution is missing', async () => {
+        const http = { get: jest.fn().mockResolvedValue(response()) };
+        const routing = new MarketplaceRoadRouting(http, { enabled: true, googleMapsApiKey: 'synthetic-test' });
+        await expect(routing.addressRoute('B19 1ES', 'SW1A 1AA', '10 Example Road B19 1ES', '20 Example Street SW1A 1AA')).rejects.toThrow('could not confirm');
+        expect(http.get).toHaveBeenCalledTimes(1);
+        await expect(routing.addressRoute('B19 1ES', 'SW1A 1AA', '10 Example Road B18 1AA', '20 Example Street SW1A 1AA')).rejects.toThrow('selected postcode');
+        expect(http.get).toHaveBeenCalledTimes(1);
+    });
     it('accepts a verified zero-mile journey so the pricing minimum can be applied', async () => {
         const http = { get: jest.fn().mockResolvedValue(response(0)) };
         expect((await new MarketplaceRoadRouting(http, { enabled: true, googleMapsApiKey: 'synthetic-test' }).postcodeRoute('B19 1ES', 'B19 1ES')).distanceMillimetres).toBe(0);

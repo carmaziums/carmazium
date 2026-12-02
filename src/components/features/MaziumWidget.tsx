@@ -59,9 +59,13 @@ export function MaziumWidget() {
     const pathname = usePathname()
     const quietServiceGreeting = ["/services/jobs", "/dashboard/service", "/dashboard/partner", "/services/delivery/new", "/services/inspection/new"].some(path => pathname === path || pathname.startsWith(path + "/"))
     const [isOpen, setIsOpen] = React.useState(false)
+    const [serviceCalculatorVisible, setServiceCalculatorVisible] = React.useState(false)
     const [dashboardAssistantHost, setDashboardAssistantHost] = React.useState<HTMLElement | null>(null)
     React.useEffect(() => {
-        const findHost = () => setDashboardAssistantHost(document.querySelector<HTMLElement>('[data-dashboard-assistant-slot]'))
+        const findHost = () => {
+            setDashboardAssistantHost(document.querySelector<HTMLElement>('[data-dashboard-assistant-slot]'))
+            setServiceCalculatorVisible(Boolean(document.getElementById('business-service-calculator')))
+        }
         findHost()
         const observer = new MutationObserver(findHost)
         observer.observe(document.body, { childList: true, subtree: true })
@@ -602,7 +606,7 @@ export function MaziumWidget() {
                 greeting so it cannot cover the valuation CTA. */}
             {/* Greeting Pop-up */}
             <AnimatePresence>
-                {!isOpen && !dashboardAssistantHost && !quietServiceGreeting && showGreeting === true && (
+                {!isOpen && !dashboardAssistantHost && !quietServiceGreeting && !serviceCalculatorVisible && showGreeting === true && (
                     <motion.div
                         initial={{ opacity: 0, y: 10, scale: 0.9 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}

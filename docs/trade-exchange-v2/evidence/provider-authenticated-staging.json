@@ -1,0 +1,85 @@
+{
+  "scope": "Normal authorised existing test-account login; real API and isolated PostgreSQL; synthetic draft settings; existing identity and eligibility unchanged. Not production or booking/payment acceptance.",
+  "transportSaved": true,
+  "inspectionSaved": true,
+  "publicationBlocked": true,
+  "overflow": false,
+  "screens": [
+    "provider-authenticated-staging-1440.png",
+    "provider-authenticated-staging-390.png"
+  ],
+  "requests": [
+    {
+      "path": "/services/capabilities/[id]/transport-settings",
+      "status": 204
+    },
+    {
+      "path": "/services/capabilities/[id]/transport-settings",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/revisions/[id]/readiness",
+      "status": 204
+    },
+    {
+      "path": "/services/marketplace/revisions/[id]/readiness",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/revisions/[id]/readiness",
+      "status": 204
+    },
+    {
+      "path": "/services/marketplace/revisions/[id]/readiness",
+      "status": 200
+    },
+    {
+      "path": "/services/capabilities/[id]/offerings/inspection",
+      "status": 204
+    },
+    {
+      "path": "/services/capabilities/[id]/offerings/inspection",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/revisions/[id]/readiness",
+      "status": 204
+    },
+    {
+      "path": "/services/marketplace/revisions/[id]/readiness",
+      "status": 200
+    },
+    {
+      "path": "/services/offerings/my",
+      "status": 204
+    },
+    {
+      "path": "/services/offerings/my",
+      "status": 204
+    },
+    {
+      "path": "/services/offerings/my",
+      "status": 200
+    },
+    {
+      "path": "/services/team",
+      "status": 200
+    },
+    {
+      "path": "/services/offerings/my",
+      "status": 200
+    },
+    {
+      "path": "/services/team",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/revisions/[id]/readiness",
+      "status": 204
+    },
+    {
+      "path": "/services/marketplace/revisions/[id]/readiness",
+      "status": 200
+    }
+  ]
+}

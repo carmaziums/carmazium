@@ -86,7 +86,7 @@ test('browser fallback is restricted to GET /users/me; writes and 401 are not re
 })
 
 
-function browserClient({ fetchWithRetry, fetch = async () => { throw new Error('unexpected direct fetch') }, token = 'current.jwt', refresh = async () => null, timers = setTimeout } = {}) {
+function browserClient({ fetchWithRetry, fetch = async () => { throw new Error('unexpected direct fetch') }, token = 'current.jwt', refresh = async () => null, timers = setTimeout, location = { pathname: '/auth/login', search: '', hash: '' } } = {}) {
   const exports = {}
   const source = ts.transpileModule(apiSource, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -96,7 +96,7 @@ function browserClient({ fetchWithRetry, fetch = async () => { throw new Error('
       ? { getAccessToken: async () => token, refreshAccessToken: refresh, supabase: { auth: { signOut: async () => {} } } }
       : { fetchWithRetry },
     process: { env: { NEXT_PUBLIC_API_URL: 'https://backend.example' } },
-    window: { location: { pathname: '/auth/login', search: '' } },
+    window: { location },
     fetch, setTimeout: timers, clearTimeout, AbortController, Response, FormData,
   })
   return exports.apiClient
@@ -192,5 +192,16 @@ test('cookie bridge timeout is bounded and never replays the POST', async () => 
   })
   await assert.rejects(client('/auth/supabase-session', { method: 'POST', body: '{}' }), /timed out/)
   assert.equal(timeout, 5000)
+  assert.equal(calls, 1)
+})
+
+test('an unauthenticated quotation preserves provider, journey and selected service through login', async () => {
+  const location = { pathname: '/profile/existing-business', search: '?collectionPostcode=B19%201ES&vehicleType=CAR', hash: '#service-inspection', href: '' }
+  let calls = 0
+  const client = browserClient({ token: null, location, fetch: async () => { calls++; return Response.json({ message: 'Not authenticated' }, { status: 401 }) } })
+  await assert.rejects(client('/services/marketplace/revisions/revision/quotations', { method: 'POST', body: '{}' }), /AUTH_REDIRECT/)
+  const redirect = new URL(location.href, 'https://www.carmazium.com')
+  assert.equal(redirect.pathname, '/auth/login')
+  assert.equal(redirect.searchParams.get('redirect'), location.pathname + location.search + location.hash)
   assert.equal(calls, 1)
 })

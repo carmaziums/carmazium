@@ -9,6 +9,7 @@ import { createQuotationSnapshot, MILLIMETRES_PER_MILE } from './marketplace-pri
 import { coversLocation } from './marketplace-coverage';
 import { MarketplaceRoadRouting } from './marketplace-road-routing';
 import { requireUkPostcode } from './service-validation';
+import { requireMarketplaceAddress } from './marketplace-address';
 
 export type CatalogueRow = {
     id: string; capabilityId: string; category: OfferingCategory; revision: number; configuration: OfferingConfiguration;
@@ -136,14 +137,18 @@ export class MarketplaceCatalogueService {
     }
     async quote(customerId: string, id: string, input: unknown) {
         this.enabled();
-        if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(k => !['collectionPostcode', 'destinationPostcode', 'vehicleType', 'vehicleCondition', 'packageId', 'preferredDate'].includes(k))) throw new BadRequestException('Invalid quotation fields.');
-        if (Object.values(input).some(v => typeof v !== 'string' || v.length > 120)) throw new BadRequestException('Invalid quotation values.');
+        if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(k => !['collectionPostcode', 'destinationPostcode', 'vehicleType', 'vehicleCondition', 'packageId', 'preferredDate', 'collectionAddress', 'destinationAddress'].includes(k))) throw new BadRequestException('Invalid quotation fields.');
+        if (Object.entries(input).some(([key, v]) => typeof v !== 'string' || v.length > (key.endsWith('Address') ? 300 : 120))) throw new BadRequestException('Invalid quotation values.');
         const body = input as Record<string, string>;
         const row = await this.row(id);
         if (marketplaceEligibility(row).length) throw new ConflictException('This service is not currently eligible for new quotations.');
         const c = parseOfferingConfiguration(row.category, row.configuration);
         const collection = requireUkPostcode(body.collectionPostcode, 'Collection postcode');
         const destination = row.category === 'inspection' ? null : requireUkPostcode(body.destinationPostcode, 'Destination postcode');
+        const addressRequested = body.collectionAddress !== undefined || body.destinationAddress !== undefined;
+        if (row.category === 'inspection' && body.destinationAddress !== undefined) throw new BadRequestException('An inspection only needs the vehicle location address.');
+        const collectionAddress = addressRequested ? requireMarketplaceAddress(body.collectionAddress, collection, row.category === 'inspection' ? 'Vehicle location address' : 'Collection address') : null;
+        const destinationAddress = addressRequested && destination ? requireMarketplaceAddress(body.destinationAddress, destination, 'Destination address') : null;
         if (!this.covered(c.collectionCoverage, collection) || (destination && !this.covered(c.destinationCoverage, destination))) throw new BadRequestException('This journey is outside the provider’s configured coverage.');
         if (!c.vehicleTypes.includes(body.vehicleType)) throw new BadRequestException('This provider does not support the selected vehicle type.');
         if (row.category !== 'inspection' && body.vehicleCondition !== 'RUNNING') throw new BadRequestException('Automatic pricing for non-running or damaged vehicles is not ready. No payment has been requested.');
@@ -158,20 +163,22 @@ export class MarketplaceCatalogueService {
         if (!rule) throw new BadRequestException('Choose an available inspection package.');
         // Durable route snapshots require explicit retention/contract approval before using a paid adapter.
         if (destination && this.config.get('TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED') !== 'true') throw new ServiceUnavailableException('Automatic road quotations are awaiting routing activation. No booking or payment has been made.');
-        const route = destination ? await this.routing.postcodeRoute(collection, destination) : null;
+        const route = destination ? (collectionAddress && destinationAddress
+            ? await this.routing.addressRoute(collection, destination, collectionAddress, destinationAddress)
+            : await this.routing.postcodeRoute(collection, destination)) : null;
         const now = new Date();
         const snapshot = createQuotationSnapshot({ id: randomUUID(), businessUserId: row.businessUserId, capabilityId: row.capabilityId,
             serviceCategory: row.category, createdAt: now, expiresAt: new Date(now.getTime() + 15 * 60_000), rule,
             context: { routeLegs: route ? [{ leg: 'COLLECTION_TO_DESTINATION', distanceMillimetres: route.distanceMillimetres }] : [], chargeIds: [], discountIds: [] } });
-        const details = { collectionPostcode: collection, destinationPostcode: destination, vehicleType: body.vehicleType, vehicleCondition: body.vehicleCondition ?? null, packageId: pkg?.id ?? null, preferredDate: body.preferredDate ?? null };
+        const details = { collectionPostcode: collection, destinationPostcode: destination, vehicleType: body.vehicleType, vehicleCondition: body.vehicleCondition ?? null, packageId: pkg?.id ?? null, preferredDate: body.preferredDate ?? null, collectionAddress, destinationAddress, precision: addressRequested ? 'ADDRESS_ESTIMATE' : 'POSTCODE_ESTIMATE' };
         await this.prisma.$transaction(async tx => {
             const current = await this.lockedRow(tx, id);
             if (marketplaceEligibility(current).length) throw new ConflictException('The provider’s eligibility changed. Please search again.');
             if (Date.now() >= new Date(snapshot.expiresAt).getTime()) throw new ConflictException('This quotation expired. Please calculate the price again.');
             await tx.$executeRaw(Prisma.sql`INSERT INTO marketplace_quotation_snapshots (id, "customerId", "revisionId", snapshot, details, "expiresAt") VALUES (${snapshot.id}, ${customerId}, ${id}, ${JSON.stringify(snapshot)}::jsonb, ${JSON.stringify(details)}::jsonb, ${new Date(snapshot.expiresAt)})`);
         });
-        return { ...snapshot, details, routeMiles: route ? route.distanceMillimetres / MILLIMETRES_PER_MILE : null,
+        return { ...snapshot, details, precision: details.precision, routeMiles: route ? route.distanceMillimetres / MILLIMETRES_PER_MILE : null,
             attribution: route?.attribution ?? null, bookingAvailable: false, availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
-            message: 'Price estimate saved for 15 minutes. Full addresses, capacity and final price must be confirmed before booking. Checkout is not active.' };
+            message: addressRequested ? 'Address-specific estimate saved for 15 minutes. Review this price. Availability and booking acceptance are still required; checkout is not active.' : 'Price estimate saved for 15 minutes. Full addresses, capacity and final price must be confirmed before booking. Checkout is not active.' };
     }
 }

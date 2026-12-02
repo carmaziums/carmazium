@@ -90,7 +90,7 @@
     "src/components/dealer/BidsOffersSwitch.tsx": "db4817a2670fcd0050ba95a6199ae11c519a7f68b8b09ab4d742ec58d2a92c6c",
     "src/components/dealer/DealerPurchasesView.tsx": "f410865f9dd25f9200c15d6f83def2278f3ee75ac17a2768c77c0c1ed821c917",
     "src/components/dealer/DealerServicePreferences.tsx": "9e5621a6d51036dde1cf99ecf87b1d9a141b3a0aff9caa29ef97bd27015ef941",
-    "src/components/features/MaziumWidget.tsx": "650aaea83054e836637559623bec44380952f14b58599b0cdba9ab6c90caac84",
+    "src/components/features/MaziumWidget.tsx": "774dab0b60ca3a7bc95e210f0ab99616e89e1153ddde0eb3ff7953eb0680c0d8",
     "src/components/finance/FinanceReferralForm.tsx": "dc6f3aa26dffcdfb462ce180024c4a5e9e1e9b1a0cc6e41c5b9a2cd124244df4",
     "src/components/layout/Header.tsx": "2e928bf29762e1367252ad4ea63b49494c5f3bad2563ea77e34e1580e2e290de",
     "src/components/listing/ListingWizard.tsx": "f049bf05ac7efbc5c053c42e93558390b5c55426a96304ae5acba4ba7a37f804",

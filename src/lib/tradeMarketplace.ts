@@ -52,9 +52,21 @@ export type ProviderOffering = {
     inspectionPackages: OfferingConfiguration['inspectionPackages']; workingHours: NonNullable<OfferingConfiguration['availability']>['weekly']; timeZone: string; verified: boolean; instantBookingAvailable: boolean
 }
 export type Quotation = {
-    id: string; expiresAt: string; routeMiles: number | null; attribution: string | null; message: string; bookingAvailable: false
+    id: string; expiresAt: string; precision?: 'POSTCODE_ESTIMATE' | 'ADDRESS_ESTIMATE'; routeMiles: number | null; attribution: string | null; message: string; bookingAvailable: false
     price: { currency: 'GBP'; pricingVersion: string; servicePence: number; basePence: number; minimumAdjustmentPence: number; subtotalPence: number; tax: { mode: string }; taxPence: number; grossPence: number; platformFeePence: number; contractorPence: number; billableMillimetres: number }
 }
 export async function findProviders(params: URLSearchParams) {
     return (await apiClient<{ data: { items: ProviderOffering[]; total: number; page: number; pageSize: number } }>(`/services/marketplace/providers?${params}`)).data
+}
+
+export function quotationErrorMessage(error: unknown): string {
+    const message = error instanceof Error ? error.message : ''
+    if (/too many requests|throttlerexception/i.test(message)) return 'You have requested several prices recently. Please wait a minute before trying again. No payment has been made.'
+    return message || 'A reliable price could not be calculated. No booking or payment has been made.'
+}
+
+/** Reuse the postcode already entered; pasted full addresses still undergo server validation. */
+export function addressWithPostcode(address: string, postcode: string): string {
+    const text = address.trim()
+    return /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i.test(text) ? text : `${text}, ${postcode}`
 }

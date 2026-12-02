@@ -52,3 +52,17 @@ test('legacy configuration adoption preserves service overrides and saved shared
     const saved=exports.transportSettingsFromRows([{category:'delivery',configuration:{...base,transportSettings:settings}}],base)
     assert.deepEqual(saved,settings); assert.notEqual(saved,settings)
 })
+
+const marketplace = {}
+new Function('exports', 'require', 'process', ts.transpileModule(readFileSync(new URL('../src/lib/tradeMarketplace.ts', import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText)(marketplace, () => ({ apiClient: () => { throw new Error('No network calls in helper tests') } }), { env: {} })
+test('address confirmation reuses the postcode and leaves mismatched pasted postcodes for server rejection', () => {
+    assert.equal(marketplace.addressWithPostcode('10 Example Road, Birmingham', 'B19 1ES'), '10 Example Road, Birmingham, B19 1ES')
+    assert.equal(marketplace.addressWithPostcode('10 Example Road B19 1ES', 'B19 1ES'), '10 Example Road B19 1ES')
+    assert.equal(marketplace.addressWithPostcode('10 Example Road B18 1AA', 'B19 1ES'), '10 Example Road B18 1AA')
+})
+test('quotation throttling is explained without changing or hiding a routing failure', () => {
+    assert.match(marketplace.quotationErrorMessage(new Error('ThrottlerException: Too Many Requests')), /wait a minute/)
+    assert.equal(marketplace.quotationErrorMessage(new Error('The road route could not be verified.')), 'The road route could not be verified.')
+})
