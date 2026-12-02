@@ -10,6 +10,7 @@ async function mount(platform, width, fontScale, role = 'dealer', staff = false)
   const nav = [];
   const data = { user: { id: 'test-provider', isDealerStaff: staff }, accountRole: role };
   const modules = {
+    '../../components/DashboardCards': { DashboardCards: () => { throw Error('Disabled business dashboard must not render in legacy layout tests'); } },
     react: React,
     'react-native': { ActivityIndicator: 'Loading', Text: 'Text', View: 'View', ScrollView: 'ScrollView', Platform: { OS: platform, isPad: false }, useWindowDimensions: () => ({ width, fontScale }), StyleSheet: { create: x => x } },
     '@react-navigation/native': { useFocusEffect: callback => React.useEffect(callback, [callback]) },
@@ -25,7 +26,7 @@ async function mount(platform, width, fontScale, role = 'dealer', staff = false)
   const source = readFileSync(new URL('../src/screens/main/ProviderOverviewScreen.tsx', import.meta.url), 'utf8');
   const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2022 } }).outputText;
   const exports = {};
-  runInNewContext(output, { exports, require: name => { assert.ok(name in modules, name); return modules[name]; } });
+  runInNewContext(output, { exports, process: { env: { EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED: 'false' } }, require: name => { assert.ok(name in modules, name); return modules[name]; } });
   let tree;
   await act(async () => { tree = create(React.createElement(exports.ProviderOverviewScreen, { navigation: { navigate: (...args) => nav.push(args) } })); });
   return { tree, nav, button: label => tree.root.findAllByType('Button').find(x => x.props.label === label) };
