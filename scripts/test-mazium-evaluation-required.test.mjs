@@ -91,3 +91,13 @@ test('email-delivery exception accepts only reviewed changes and rejects any AI 
  assert.equal(altered.size,0);
  assert.equal(needsModelEvaluation(['backend/src/ai/ai.service.ts'],()=>[],reviewed),true);
 });
+
+
+test('reviewed TradeXchange page fingerprints avoid paid calls while AI edits retain the gate',()=>{
+ const file='backend/evaluations/mazium-knowledge-sources.json';
+ const diff=['-  "reviewedAt": "2026-12-01",','+  "reviewedAt": "2026-12-02",','-    "src/app/auctions/page.tsx": "'+ 'a'.repeat(64)+'",','+    "src/app/auctions/page.tsx": "'+ 'b'.repeat(64)+'",'];
+ assert.equal(needsModelEvaluation([file,'src/app/auctions/page.tsx'],()=>diff),false);
+ assert.equal(needsModelEvaluation([file,'backend/src/ai/mazium-platform-knowledge.ts'],()=>diff),true);
+ assert.equal(needsModelEvaluation([file],()=>['+    "backend/src/ai/ai.service.ts": "'+ 'b'.repeat(64)+'",']),true);
+ assert.equal(needsModelEvaluation([file],()=>['+    "src/app/auctions/page.tsx": "unreviewed"']),true);
+});
