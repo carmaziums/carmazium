@@ -18,10 +18,12 @@ for(const width of [1440,390]){
  await wait("!!document.getElementById('dealer-current-fee')");
  await new Promise(r=>setTimeout(r,1600));
  await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Reject All')?.click();localStorage.setItem('mazium_greeting_dismissed','true')");
- await send('Page.reload');await wait("!!document.getElementById('dealer-current-fee')");await new Promise(r=>setTimeout(r,1000));
+ await send('Page.reload');await new Promise(r=>setTimeout(r,1500));await wait("!!document.getElementById('dealer-current-fee')");await new Promise(r=>setTimeout(r,1000));
+ await wait("!!document.querySelector('h1') && !!document.getElementById('dealer-current-fee') && [...document.querySelectorAll('a')].some(a=>a.textContent.includes('Join as a Dealer'))");
  const data=await evaluate("({title:document.querySelector('h1')?.textContent,overflow:document.documentElement.scrollWidth>innerWidth,cta:[...document.querySelectorAll('a')].filter(a=>a.textContent.includes('Join as a Dealer')).map(a=>a.getAttribute('href')),auction:[...document.querySelectorAll('a')].some(a=>a.getAttribute('href')==='/auctions/browse')})");
  if(data.overflow||!data.title?.includes('125')||!data.auction||!data.cta.includes('/auth/signup?role=dealer'))throw Error(JSON.stringify(data));
 
+ await evaluate('window.scrollTo(0,0)');await new Promise(r=>setTimeout(r,300));
  const hero=await send('Page.captureScreenshot',{format:'png'});writeFileSync(dir+'/pricing-'+width+'.png',Buffer.from(hero.data,'base64'));
  const setInputs=async(fee,count)=>{await evaluate(`(()=>{const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;for(const [id,value] of [['dealer-current-fee',${JSON.stringify(fee)}],['dealer-purchase-count',${JSON.stringify(count)}]]){const e=document.getElementById(id);set.call(e,value);e.dispatchEvent(new Event('input',{bubbles:true}))}const check=document.querySelector('#compare-fees input[type=checkbox]');if(!check.checked)check.click()})()`);await new Promise(r=>setTimeout(r,150))};
  await setInputs('450.00','20');
