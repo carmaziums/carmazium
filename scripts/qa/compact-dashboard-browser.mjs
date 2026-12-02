@@ -16,7 +16,7 @@ for(const width of [320,360,390,430,768,1024,1440]){
  await send('Emulation.setDeviceMetricsOverride',{width,height:width<768?900:1100,deviceScaleFactor:1,mobile:width<768});await new Promise(r=>setTimeout(r,200));
  const r=await evalJS("(()=>{const cards=[...document.querySelectorAll('[data-card-id]')];const rects=cards.map(c=>c.getBoundingClientRect());const top=rects[0].top;return {width:innerWidth,columns:rects.filter(r=>Math.abs(r.top-top)<2).length,overflow:document.documentElement.scrollWidth>innerWidth,maxCardHeight:Math.max(...rects.map(r=>r.height)),minCardWidth:Math.min(...rects.map(r=>r.width)),assistantDocked:!!document.querySelector('[data-dashboard-assistant-slot] button'),alerts:!!document.querySelector('[aria-label=\"Important business alerts\"]')}})()");
  if(r.overflow||!r.assistantDocked||!r.alerts||r.columns!==(width>=1440?5:width>=1024?4:width>=768?3:2))throw Error(JSON.stringify(r));results.push(r);
- if([320,390,768,1024,1440].includes(width)){
+ if([320,360,390,430,768,1024,1440].includes(width)){
   const clip=await evalJS("(()=>{window.scrollTo(0,0);const r=document.querySelector('[data-business-dashboard]').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:1}})()");
   const photo=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip});writeFileSync(dir+'/compact-dashboard-'+width+'.png',Buffer.from(photo.data,'base64'));
  }
@@ -33,5 +33,17 @@ await evalJS(button('Refresh')+'.click()');await new Promise(r=>setTimeout(r,500
 const saved=await evalJS("({moved:document.querySelector('[data-card-id]').dataset.cardId==='dealer-auctions',rose:document.querySelector('[data-card-id=\"dealer-stock\"] a').className.includes('from-rose'),overflow:document.documentElement.scrollWidth>innerWidth,alerts:!!document.querySelector('[aria-label=\"Important business alerts\"]')})");
 if(!saved.moved||!saved.rose||saved.overflow||!saved.alerts)throw Error(JSON.stringify(saved));
 await evalJS(button('Customise dashboard')+'.click()');await evalJS(button('Reset to default')+'.click()');await evalJS(button('Save layout')+'.click()');await wait("!document.querySelector('[aria-label=\"Dashboard editor\"]')");
+await evalJS(button('Customise dashboard')+'.click()');
+await evalJS(button('Remove card')+'.click()');
+await wait("!![...document.querySelectorAll('[aria-label=\"Card library\"] button')].find(b=>b.textContent.includes('My vehicles'))");
+await evalJS("[...document.querySelectorAll('[aria-label=\"Card library\"] button')].find(b=>b.textContent.includes('My vehicles')).click()");
+await wait("!!document.querySelector('[data-card-id=\"dealer-stock\"]')");
+while(await evalJS("!![...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Hide card')")){
+ await evalJS(button('Hide card')+'.click()');await new Promise(r=>setTimeout(r,50));
+}
+await evalJS(button('Save layout')+'.click()');await wait("!document.querySelector('[aria-label=\"Dashboard editor\"]')");
+const hiddenAlerts=await evalJS("({noCards:document.querySelectorAll('[data-card-id]').length===0,alerts:!!document.querySelector('[aria-label=\"Important business alerts\"]')})");
+if(!hiddenAlerts.noCards||!hiddenAlerts.alerts)throw Error(JSON.stringify(hiddenAlerts));
+await evalJS(button('Customise dashboard')+'.click()');await evalJS(button('Reset to default')+'.click()');await evalJS(button('Save layout')+'.click()');await wait("!document.querySelector('[aria-label=\"Dashboard editor\"]')");
 await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});await evalJS("document.querySelector('[data-business-dashboard]').scrollIntoView({block:'start'})");
-writeFileSync(dir+'/compact-dashboard-checks.json',JSON.stringify({viewports:results,editor,saved,scope:'Actual reusable components with isolated synthetic API; not authenticated production or native-device verification'},null,2));console.log(JSON.stringify({results,editor,saved}));w.close();
+writeFileSync(dir+'/compact-dashboard-checks.json',JSON.stringify({viewports:results,editor,saved,hiddenAlerts,scope:'Actual reusable components with isolated synthetic API; not authenticated production or native-device verification'},null,2));console.log(JSON.stringify({results,editor,saved}));w.close();
