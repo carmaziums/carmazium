@@ -29,10 +29,11 @@ test('native provider destinations and dealer cards match the website without le
   const webCards = JSON.parse(read('src/data/dashboardCards.json'));
   const appCards = JSON.parse(read(native + 'data/dashboardCards.json'));
   assert.deepEqual(webCards, appCards);
-  const dashboard = webCards.dealer.filter(item => item.href === '/dashboard/service');
+  const dashboard = webCards.dealer.filter(item => item.id === 'dealer-provider-dashboard');
   assert.equal(dashboard.length, 1);
-  assert.equal(dashboard[0].label, 'Provider Dashboard');
-  assert.equal(dashboard[0].stackScreen, 'ProviderOverview');
+  assert.equal(dashboard[0].label, 'Service work');
+  assert.equal(dashboard[0].href, '/dashboard/service/jobs');
+  assert.equal(dashboard[0].stackScreen, 'ProviderJobs');
   const setup = webCards.dealer.filter(item => item.id === 'dealer-partner');
   assert.equal(setup.length, 1, 'preserve the saved setup card identity');
   assert.equal(setup[0].label, 'Service Setup');

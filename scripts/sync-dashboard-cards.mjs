@@ -22,7 +22,7 @@ const destinations = {
   'dealer-team': '/dashboard/dealer/team', 'dealer-settings': '/profile?section=business',
   'dealer-finance': '/dashboard/dealer/finance', 'dealer-analytics': '/dashboard/dealer/analytics',
   'dealer-earnings': '/dashboard/dealer/earnings', 'dealer-partner': '/dashboard/partner',
-  'dealer-provider-dashboard': '/dashboard/service',
+  'dealer-provider-dashboard': '/dashboard/service/jobs',
   'dealer-customer-requests': '/services/jobs', 'dealer-warranties': '/dashboard/warranties',
 };
 const extra = {
