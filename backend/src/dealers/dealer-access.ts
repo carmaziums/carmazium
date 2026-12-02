@@ -79,13 +79,13 @@ export async function resolveDealerActor(
     const selectedProfileId = workspace?.slice('dealer:'.length);
     const ownerProfile = await prisma.dealerProfile.findUnique({
         where: { userId },
-        select: { id: true, userId: true, isVerified: true },
+        select: { id: true, userId: true, isVerified: true, deletedAt: true },
     });
 
     if (ownerProfile && (!selectedProfileId || ownerProfile.id === selectedProfileId)) {
         if (selectedProfileId) {
-            const owner = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-            if (owner?.role !== UserRole.DEALER) throw new ForbiddenException('Activate dealer access before selecting your own dealer business.');
+            const owner = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, deletedAt: true } });
+            if (ownerProfile.deletedAt || owner?.deletedAt || owner?.role !== UserRole.DEALER) throw new ForbiddenException('Activate dealer access before selecting your own dealer business.');
         }
         return {
             userId,
@@ -106,6 +106,7 @@ export async function resolveDealerActor(
                     id: true,
                     userId: true,
                     isVerified: true,
+                    deletedAt: true,
                 },
             },
         },
@@ -116,6 +117,12 @@ export async function resolveDealerActor(
         return null;
     }
 
+    if (selectedProfileId) {
+        const businessOwner = await prisma.user.findUnique({ where: { id: membership.dealerProfile.userId }, select: { role: true, deletedAt: true } });
+        if (membership.dealerProfile.deletedAt || businessOwner?.deletedAt || businessOwner?.role !== UserRole.DEALER) {
+            throw new ForbiddenException('This employer no longer has active dealer access.');
+        }
+    }
     return {
         userId,
         ownerUserId: membership.dealerProfile.userId,

@@ -5,7 +5,7 @@ function harness() {
  const prisma:any={
   dealerProfile:{findUnique:jest.fn().mockResolvedValue(null)},dealerStaff:{findFirst:jest.fn().mockResolvedValue(null)},
   auction:{findUnique:jest.fn().mockResolvedValue(auction),findMany:jest.fn().mockResolvedValue([auction]),count:jest.fn().mockResolvedValue(1)},
-  user:{findUnique:jest.fn().mockResolvedValue({preferences:{}})},$executeRaw:jest.fn().mockResolvedValue(1)
+  user:{findUnique:jest.fn().mockResolvedValue({role:"DEALER",preferences:{}})},$executeRaw:jest.fn().mockResolvedValue(1)
  };
  const service=new AuctionsService(prisma,{} as any,{} as any,{} as any,{} as any,{hydrateMany:jest.fn(async a=>a)} as any,{} as any);
  return {service,prisma,auction};

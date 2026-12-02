@@ -53,7 +53,7 @@ describe('explicit personal and work context', () => {
     });
     it('supports an employee who retains a personal primary role', async () => {
         const db = database();
-        db.user.findUnique.mockResolvedValue({ role: 'BUYER' });
+        db.user.findUnique.mockImplementation(async ({where}:any)=>({role:where.id === 'business-owner'?'DEALER':'BUYER'}));
         await expect(request('dealer:employer', () => resolveBusinessBuyerId(db, 'employee'))).resolves.toBe('business-owner');
         await expect(request('personal', () => resolveBusinessBuyerId(db, 'employee'))).resolves.toBe('employee');
     });
@@ -83,7 +83,7 @@ describe('explicit personal and work context', () => {
 describe('workspace role and verification boundaries',()=>{
  function context(req:any){return {getHandler:()=>null,getClass:()=>null,switchToHttp:()=>({getRequest:()=>req})} as any;}
  it('admits a verified employee without converting BUYER to DEALER',async()=>{
-  const db=database();db.user.findUnique.mockResolvedValue({id:'employee',role:'BUYER'});
+  const db=database();db.user.findUnique.mockImplementation(async ({where}:any)=>({id:where.id,role:where.id === 'business-owner'?'DEALER':'BUYER'}));
   const req={user:{id:'employee',role:'BUYER'},method:'GET',headers:{'x-carmazium-workspace':'dealer:employer'}};
   await dealerWorkspaceRequests.run(req,async()=>{
    await expect(new RolesGuard({getAllAndOverride:()=>['DEALER']} as any,db,{} as any).canActivate(context(req))).resolves.toBe(true);
@@ -93,7 +93,7 @@ describe('workspace role and verification boundaries',()=>{
   });
  });
  it('personal mode cannot grant dealer browsing or admin rights',async()=>{
-  const db=database();db.user.findUnique.mockResolvedValue({id:'employee',role:'BUYER'});
+  const db=database();db.user.findUnique.mockImplementation(async ({where}:any)=>({id:where.id,role:where.id === 'business-owner'?'DEALER':'BUYER'}));
   const req={user:{id:'employee',role:'BUYER'},method:'GET',headers:{'x-carmazium-workspace':'personal'}};
   await dealerWorkspaceRequests.run(req,async()=>{
    await expect(new VerifiedDealerGuard(db).canActivate(context(req))).rejects.toThrow();
@@ -107,3 +107,5 @@ describe('workspace role and verification boundaries',()=>{
   await expect(request('dealer:own',()=>resolveDealerActor(db,'employee'))).rejects.toThrow(/Activate dealer/);
  });
 });
+
+it('rejects a selected employer whose owner has returned to a personal account',async()=>{const db=database();db.user.findUnique.mockResolvedValue({role:'BUYER'});await expect(request('dealer:employer',()=>resolveDealerActor(db,'employee'))).rejects.toThrow(/no longer has active dealer access/);});

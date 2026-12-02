@@ -48,7 +48,8 @@ test('one account dashboard retains direct service work and contractor home acce
   assert.match(header, /profile\?\.role === 'ADMIN' \? '\/dashboard\/admin' : '\/dashboard'/);
   assert.match(header, /href="\/dashboard" onClick=\{\(\) => setIsMobileMenuOpen\(false\)\}/);
   assert.match(read('src/app/dashboard/dealer/page.tsx'), /href="\/dashboard\/service"/);
-  assert.match(read('src/app/dashboard/page.tsx'), /role === 'CONTRACTOR'[\s\S]*?router.push\('\/dashboard\/service'\)/);
+  assert.match(read('src/app/dashboard/page.tsx'), /role === 'CONTRACTOR'[\s\S]*?router.replace\(selectedWorkspace\(profile\).href\)/);
+  assert.ok(read('src/lib/dashboardWorkspace.ts').includes("id: 'provider', label: 'Work · service provider', href: '/dashboard/service'"));
   assert.match(read(native+'navigation/TabNavigator.tsx'), /accountRole === 'contractor'[\s\S]*?<ProviderOverviewScreen/);
   assert.match(read(native+'screens/main/DealerWebParityOverview.tsx'), /onNavigate\('provider-dashboard'\)/);
   assert.match(read(native+'screens/main/DealerProfileScreen.tsx'), /case 'provider-dashboard': navigation.navigate\('ProviderOverview'\)/);

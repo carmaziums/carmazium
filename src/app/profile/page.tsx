@@ -1,5 +1,5 @@
 "use client"
-import { chooseWorkspace } from "@/lib/dashboardWorkspace"
+import { chooseWorkspace, selectedWorkspace } from "@/lib/dashboardWorkspace"
 import { WorkspaceSwitcher } from "@/components/dashboard/WorkspaceSwitcher"
 import { DealerServicePreferences } from "@/components/dealer/DealerServicePreferences"
 import { ReplayIntroduction } from "@/components/onboarding/WebsiteIntroduction"
@@ -413,10 +413,12 @@ function ProfileContent() {
     const isPartner = currentRole === "DEALER" || currentRole === "CONTRACTOR"
     // A legacy dealerProfile record does not turn a personal account into a Partner.
     // Business settings are only available after explicitly switching account type.
-    const canOwnDealershipProfile = isPartner
+    const workspace = selectedWorkspace(profile)
+    const employerWorkspace = workspace.id.startsWith('dealer:') && workspace.id !== 'dealer:' + profile.dealerProfile?.id
+    const canOwnDealershipProfile = isPartner && !employerWorkspace
     const accountLabel = isPersonal ? "Personal Account" : isPartner ? "Partner Account" : currentRole
     const initials = `${profile?.firstName?.[0] || ""}${profile?.lastName?.[0] || ""}` || profile?.email?.[0] || "C"
-    const isSellerEligible = isPersonal || canOwnDealershipProfile
+    const isSellerEligible = isPersonal || isPartner
     const sections: { key: SettingsSection; label: string; icon: React.ComponentType<{ size?: number; className?: string }> }[] = [
         { key: "personal", label: "Personal details", icon: User },
         ...(canOwnDealershipProfile ? [
