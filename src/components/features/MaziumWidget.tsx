@@ -61,7 +61,7 @@ export function MaziumWidget() {
     const [isOpen, setIsOpen] = React.useState(false)
     const [dashboardAssistantHost, setDashboardAssistantHost] = React.useState<HTMLElement | null>(null)
     React.useEffect(() => {
-        const findHost = () => setDashboardAssistantHost(document.querySelector('[data-dashboard-assistant-slot]'))
+        const findHost = () => setDashboardAssistantHost(document.querySelector<HTMLElement>('[data-dashboard-assistant-slot]'))
         findHost()
         const observer = new MutationObserver(findHost)
         observer.observe(document.body, { childList: true, subtree: true })
