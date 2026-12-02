@@ -25,7 +25,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const id = randomUUID();
         owner = (await db.user.create({ data: { email: `draft-owner-${id}@invalid.example`, passwordHash: 'synthetic', role: 'DEALER' } })).id;
         outsider = (await db.user.create({ data: { email: `draft-outsider-${id}@invalid.example`, passwordHash: 'synthetic', role: 'BUYER' } })).id;
-        await db.dealerProfile.create({ data: { userId: owner, companyName: 'Synthetic draft business', vatNumber: 'SYNTHETIC' } });
+        await db.dealerProfile.create({ data: { userId: owner, companyName: 'Synthetic draft business', vatNumber: `SYNTHETIC-${id}` } });
         const p = await db.contractorProfile.create({ data: { userId: owner, serviceTypes: [], certifications: [] } });
         cap = (await db.contractorCapability.create({ data: { contractorId: p.id, serviceType: 'DELIVERY' } })).id;
     });
@@ -51,6 +51,14 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await expect(service.save(owner, cap, 'inspection', { expectedRevision: 0, configuration: inspection })).rejects.toBeInstanceOf(NotFoundException);
         await db.dealerProfile.update({ where: { userId: owner }, data: { deletedAt: new Date() } });
         await expect(save()).rejects.toBeInstanceOf(NotFoundException);
+    });
+    it('does not confuse an active sales-agent membership with business ownership', async () => {
+        const business = await db.dealerProfile.findUniqueOrThrow({ where: { userId: owner } });
+        await db.user.update({ where: { id: outsider }, data: { role: 'DEALER' } });
+        await db.dealerStaff.create({ data: { userId: outsider, dealerProfileId: business.id, role: 'SALES_AGENT', isActive: true } });
+        await save();
+        expect(await service.listMine(outsider)).toEqual([]);
+        await expect(service.save(outsider, cap, 'delivery', { expectedRevision: 1, configuration: draftFixture() })).rejects.toBeInstanceOf(NotFoundException);
     });
     it('serializes concurrent initial saves and reports a conflict instead of losing an update', async () => {
         const results = await Promise.allSettled([save(), save()]);

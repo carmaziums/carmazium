@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Put, UseGuards } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { SessionAuthGuard } from '../auth/guards/session-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -14,11 +14,13 @@ export class MarketplaceOfferingsController {
     constructor(private readonly offerings: MarketplaceOfferingsService) { }
 
     @Get('offerings/my')
+    @Header('Cache-Control', 'private, no-store')
     async mine(@CurrentUser() user: { id: string }) {
         return new StandardResponse(await this.offerings.listMine(user.id));
     }
 
     @Put('capabilities/:id/offerings/:category')
+    @Header('Cache-Control', 'private, no-store')
     @UseGuards(PartnerAgreementGuard)
     @Throttle({ default: { limit: 20, ttl: 60_000 } })
     async save(@CurrentUser() user: { id: string }, @Param('id') id: string,
