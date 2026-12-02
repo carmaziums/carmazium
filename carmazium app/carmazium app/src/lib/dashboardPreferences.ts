@@ -1,4 +1,11 @@
-export interface DashboardPreferences { order: string[]; hidden: string[] }
+export const dashboardThemes = ['ocean', 'teal', 'emerald', 'amber', 'violet', 'rose'] as const;
+export const dashboardSizes = ['compact', 'standard', 'wide'] as const;
+export type DashboardTheme = typeof dashboardThemes[number];
+export type DashboardSize = typeof dashboardSizes[number];
+export interface DashboardPreferences { order: string[]; hidden: string[]; removed?: string[]; appearance?: Record<string, { theme?: DashboardTheme; size?: DashboardSize; metric?: string }> }
+export type BusinessDashboardCard = { id: string; label: string; icon: string; href: string; stackScreen?: string; tabName?: string; stackParams?: Record<string, unknown>; theme: string; metrics: string[]; value?: string | number; detail?: string; error?: boolean };
+export type BusinessDashboardData = { businessId: string; businessName: string; revision: number; preferences: DashboardPreferences; cards: BusinessDashboardCard[]; alerts: { id: string; label: string; href: string; stackScreen?: string; tabName?: string; stackParams?: Record<string, unknown> }[] };
+
 export const defaultPreferences = (): DashboardPreferences => ({ order: [], hidden: [] });
 
 export function parseDashboardPreferences(raw: string | null): DashboardPreferences {
@@ -6,7 +13,15 @@ export function parseDashboardPreferences(raw: string | null): DashboardPreferen
     const value = JSON.parse(raw || '{}');
     const strings = (input: unknown): string[] => Array.isArray(input)
       ? [...new Set(input.filter((id): id is string => typeof id === 'string'))] : [];
-    return { order: strings(value?.order), hidden: strings(value?.hidden) };
+    const result: DashboardPreferences = { order: strings(value?.order), hidden: strings(value?.hidden) };
+    if (Array.isArray(value?.removed)) result.removed = strings(value.removed);
+    if (value?.appearance && typeof value.appearance === 'object' && !Array.isArray(value.appearance)) {
+      result.appearance = Object.fromEntries(Object.entries(value.appearance).filter(([id]) => /^[a-z0-9-]{1,80}$/.test(id)).slice(0,100).map(([id, raw]) => {
+        const item = raw as any;
+        return [id, { ...(dashboardThemes.includes(item?.theme) ? {theme:item.theme}:{}), ...(dashboardSizes.includes(item?.size) ? {size:item.size}:{}), ...(typeof item?.metric === 'string' && /^[a-zA-Z]{1,40}$/.test(item.metric) ? {metric:item.metric}:{}) }];
+      }));
+    }
+    return result;
   } catch { return defaultPreferences(); }
 }
 

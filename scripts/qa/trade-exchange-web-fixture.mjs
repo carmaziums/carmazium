@@ -4,7 +4,7 @@
  */
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 if (process.env.CARMAZIUM_LOCAL_QA !== '1') throw new Error('Explicit local QA opt-in required.');
 const root = process.cwd(), directory = resolve(root, 'src/app/trade-exchange-qa-local');
@@ -24,8 +24,12 @@ import { useState } from 'react'
 import { ProviderServiceManager } from '@/components/tradexchange/marketplace/ProviderServiceManager'
 import { ServiceMarketplace } from '@/components/tradexchange/marketplace/ServiceMarketplace'
 import { BusinessServices } from '@/components/tradexchange/marketplace/BusinessServices'
-export default function QA() { const [view,setView] = useState('settings'); return <main className="mx-auto max-w-6xl px-5 pt-28 pb-12"><div className="rounded-xl bg-amber-100 text-amber-950 p-4 mb-5 font-semibold">ISOLATED UI FIXTURE — synthetic business and API. No real account, route, booking or payment.</div><nav className="flex flex-wrap gap-4 mb-5">{['settings','marketplace','profile'].map(v=><button key={v} onClick={()=>setView(v)} className="rounded-xl border px-4 py-3">{v}</button>)}</nav>{view==='settings'?<ProviderServiceManager businessUserId="qa-business" capabilities={[{id:'qa-capability',serviceType:'DELIVERY',status:'APPROVED',verificationStatus:'VERIFIED',verificationExpiresAt:'2099-01-01T00:00:00Z'},{id:'qa-inspection',serviceType:'INSPECTION',status:'APPROVED',verificationStatus:'VERIFIED',verificationExpiresAt:'2099-01-01T00:00:00Z'}]}/>:view==='marketplace'?<ServiceMarketplace/>:<><h1 className="text-3xl font-bold mb-6">Synthetic QA Motors · shared profile sections</h1><BusinessServices businessUserId="qa-business"/></>}</main> }
+import { BusinessDashboardCards } from '@/components/dashboard/BusinessDashboardCards'
+export default function QA() { const [view,setView] = useState('settings'); return <main className="mx-auto max-w-6xl px-5 pt-28 pb-12"><div className="rounded-xl bg-amber-100 text-amber-950 p-4 mb-5 font-semibold">ISOLATED UI FIXTURE — synthetic business and API. No real account, route, booking or payment.</div><nav className="flex flex-wrap gap-4 mb-5">{['dashboard','settings','marketplace','profile'].map(v=><button key={v} onClick={()=>setView(v)} className="rounded-xl border px-4 py-3">{v}</button>)}</nav>{view==='dashboard'?<BusinessDashboardCards userId="synthetic-dashboard-user"/>:view==='settings'?<ProviderServiceManager businessUserId="qa-business" capabilities={[{id:'qa-capability',serviceType:'DELIVERY',status:'APPROVED',verificationStatus:'VERIFIED',verificationExpiresAt:'2099-01-01T00:00:00Z'},{id:'qa-inspection',serviceType:'INSPECTION',status:'APPROVED',verificationStatus:'VERIFIED',verificationExpiresAt:'2099-01-01T00:00:00Z'}]}/>:view==='marketplace'?<ServiceMarketplace/>:<><h1 className="text-3xl font-bold mb-6">Synthetic QA Motors · shared profile sections</h1><BusinessServices businessUserId="qa-business"/></>}</main> }
 `);
+const dashboardCards = JSON.parse(readFileSync(resolve(root,'src/data/businessDashboardCards.json'),'utf8'));
+let dashboardLayout = {order:[],hidden:[]}, dashboardRevision = 0;
+const dashboardFixture = () => ({businessId:'synthetic-dashboard-business',businessName:'Synthetic QA Motors',revision:dashboardRevision,preferences:dashboardLayout,cards:dashboardCards.map(c=>({...c,value:c.metrics[0]==='open'?'Open':'Example',detail:'Synthetic interface preview · not live business data'})),alerts:[{id:'synthetic-insurance',label:'Example: review insurance before new bookings',href:'/dashboard/partner#provider-business',stackScreen:'PartnerDashboard'}]});
 const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', 'http://127.0.0.1:4300'); res.setHeader('Access-Control-Allow-Credentials', 'true'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-CSRF-Token'); res.setHeader('Access-Control-Allow-Methods', 'GET,PUT,POST,OPTIONS'); res.setHeader('Cache-Control', 'no-store'); res.setHeader('Content-Type', 'application/json');
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
@@ -49,6 +53,11 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.endsWith('/readiness')) return send({ eligible: false, reasons: ['serviceVerification'] });
     if (url.pathname === '/services/marketplace/providers') { const items = !url.searchParams.get('collectionPostcode') || url.searchParams.get('collectionPostcode').toUpperCase().startsWith('B') ? (url.searchParams.has('businessUserId') ? categories : [url.searchParams.get('category') || 'delivery']).filter(c => categories.includes(c)).map(provider) : []; return send({ items, total: items.length, page: 1, pageSize: 20 }); }
     if (url.pathname.endsWith('/quotations')) { res.writeHead(503); return res.end(JSON.stringify({ message: 'Fixture routing unavailable. No booking or payment has been made.' })); }
+    if (url.pathname === '/dashboard/business' && req.method === 'GET') return send(dashboardFixture());
+    if (url.pathname === '/dashboard/business/layout' && req.method === 'PUT') {
+      if (body.businessId !== 'synthetic-dashboard-business' || body.expectedRevision !== dashboardRevision) {res.writeHead(409);return res.end(JSON.stringify({message:'Your dashboard changed on another device. Reload before saving.'}));}
+      dashboardLayout=body.preferences;dashboardRevision++;return send(dashboardFixture());
+    }
     if (url.pathname === '/settings/public') return send({});
     return send([], 404);
 });

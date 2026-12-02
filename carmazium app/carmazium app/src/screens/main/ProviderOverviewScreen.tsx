@@ -1,3 +1,4 @@
+import { DashboardCards } from '../../components/DashboardCards';
 import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -14,6 +15,7 @@ import { loadAllProviderJobs, loadProviderJobLists, type ProviderJobLists } from
 type Props = NativeStackScreenProps<MainStackParamList, 'ProviderOverview'>;
 export function ProviderOverviewScreen(props: Props) {
   const userId = useAuthStore(state => state.user?.id);
+  if (process.env.EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED === 'true') return <View style={s.screen}><WebsiteTopBar/><ScrollView contentContainerStyle={s.content}><DashboardCards mode="business"/></ScrollView></View>;
   return userId ? <ProviderOverview key={userId} {...props} /> : null;
 }
 function ProviderOverview({ navigation }: Props) {
