@@ -1,5 +1,6 @@
 "use client"
 
+import { BusinessDashboardCards } from './BusinessDashboardCards'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Car, PlusCircle, Search, Mail, Heart, Receipt, Settings, Users, Gavel, BarChart3, Wallet, Briefcase, ShieldCheck, Tag, Wrench, LayoutGrid, MessageSquare } from 'lucide-react'
@@ -14,8 +15,9 @@ const palette: Record<string, string> = { Sell: '#9d174d', Selling: '#9d174d', B
 const icons: Record<string, typeof Car> = { 'car-outline': Car, 'add-circle-outline': PlusCircle, 'search-outline': Search, 'mail-outline': Mail, 'heart-outline': Heart, 'receipt-outline': Receipt, 'bag-outline': Receipt, 'settings-outline': Settings, 'people-outline': Users, gavel: Gavel, 'hammer-outline': Gavel, 'bar-chart-outline': BarChart3, 'wallet-outline': Wallet, 'cash-outline': Wallet, 'briefcase-outline': Briefcase, 'shield-checkmark-outline': ShieldCheck, 'pricetag-outline': Tag, 'construct-outline': Wrench, 'grid-outline': LayoutGrid, 'chatbubbles-outline': MessageSquare, 'chatbubble-outline': MessageSquare }
 type Card = { id: string; label: string; section: string; icon: string; href: string; requiredPermission?: string }
 
-export function DashboardCards({ mode }: { mode: 'dealer' | 'personal' }) {
+export function DashboardCards({ mode }: { mode: 'dealer' | 'personal' | 'business' }) {
   const { user } = useAuth()
+  if (mode === 'business' || (mode === 'dealer' && process.env.NEXT_PUBLIC_BUSINESS_DASHBOARD_ENABLED === 'true')) return user ? <BusinessDashboardCards key={user.id} userId={user.id} /> : null
   return user ? <AccountCards key={`${user.id}:${mode}`} userId={user.id} mode={mode} /> : null
 }
 

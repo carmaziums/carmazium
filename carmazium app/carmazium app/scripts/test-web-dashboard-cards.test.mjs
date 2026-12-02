@@ -9,7 +9,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const root = new URL('../../../', import.meta.url);
 function compile(path, modules, globals = {}) {
   const code = ts.transpileModule(readFileSync(new URL(path, root), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const exports = {}; runInNewContext(code, { exports, require: name => { assert.ok(name in modules, name); return modules[name]; }, ...globals }); return exports;
+  const exports = {}; runInNewContext(code, { exports, require: name => { assert.ok(name in modules, name); return modules[name]; }, process: {env:{NEXT_PUBLIC_BUSINESS_DASHBOARD_ENABLED:'false'}}, ...globals }); return exports;
 }
 const prefs = compile('src/lib/dashboardPreferences.ts', {});
 const catalog = JSON.parse(readFileSync(new URL('src/data/dashboardCards.json', root), 'utf8'));
@@ -17,6 +17,7 @@ async function harness(mode = 'personal', permissions = []) {
   const saved = new Map(); let account = 'buyer-a', fail = false;
   const modules = {
     'react/jsx-runtime': await import('react/jsx-runtime'), react: React,
+    './BusinessDashboardCards': { BusinessDashboardCards: () => { throw Error('Disabled unified dashboard must not render in legacy compatibility tests'); } },
     'next/link': 'a', 'lucide-react': new Proxy({}, { get: () => 'svg' }),
     '@/context/AuthContext': { useAuth: () => ({ user: { id: account } }) },
     '@/context/DealerAccessContext': { useDealerAccess: () => ({ loading: false, hasPermission: p => permissions.includes(p) }) },

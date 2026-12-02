@@ -8,6 +8,7 @@ on:
       - 'scripts/run-mazium-model-eval-on-fly.mjs'
       - 'scripts/mazium-evaluation-required.mjs'
       - 'scripts/test-mazium-evaluation-required.test.mjs'
+      - 'scripts/test-mazium-paid-evaluation-approval.test.mjs'
       - 'scripts/check-unverified-signup-retention-on-fly.mjs'
       - 'scripts/check-terms-readiness-on-fly.mjs'
       - '.github/workflows/backend-fly.yml'
@@ -18,6 +19,7 @@ on:
       - 'scripts/run-mazium-model-eval-on-fly.mjs'
       - 'scripts/mazium-evaluation-required.mjs'
       - 'scripts/test-mazium-evaluation-required.test.mjs'
+      - 'scripts/test-mazium-paid-evaluation-approval.test.mjs'
       - 'scripts/check-unverified-signup-retention-on-fly.mjs'
       - 'scripts/check-terms-readiness-on-fly.mjs'
       - '.github/workflows/backend-fly.yml'
@@ -43,7 +45,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24.22.3'
-      - run: node --test scripts/test-mazium-evaluation-required.test.mjs
+      - run: node --test scripts/test-mazium-evaluation-required.test.mjs scripts/test-mazium-paid-evaluation-approval.test.mjs
       - id: classify
         env:
           BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha }}
@@ -128,7 +130,26 @@ jobs:
       - name: Prepare disposable PostgreSQL schema only
         run: npx prisma db push --skip-generate
       - name: Test owner, outsider, photo and dealer role with real transactions
-        run: npm test -- --runInBand src/damage/damage.integration.spec.ts src/services/services.audit.integration.spec.ts src/analytics/valuation-reliability.integration.spec.ts src/warranties/warranties.integration.spec.ts src/listings/caravan.integration.spec.ts src/listings/guest-enquiry.integration.spec.ts src/users/website-introduction.integration.spec.ts src/terms/terms.integration.spec.ts src/dealers/dealers.crm.integration.spec.ts src/chat/support-human-handoff.integration.spec.ts src/ai/mazium-support-dispatcher.integration.spec.ts src/tasks/unverified-signup-retention.integration.spec.ts src/bids/growth-corrections.integration.spec.ts src/email/email-delivery.integration.spec.ts
+        run: npm test -- --runInBand src/damage/damage.integration.spec.ts src/services/services.audit.integration.spec.ts src/services/marketplace-offerings.integration.spec.ts src/analytics/valuation-reliability.integration.spec.ts src/warranties/warranties.integration.spec.ts src/listings/caravan.integration.spec.ts src/listings/guest-enquiry.integration.spec.ts src/users/website-introduction.integration.spec.ts src/dashboard/business-dashboard.integration.spec.ts src/terms/terms.integration.spec.ts src/dealers/dealers.crm.integration.spec.ts src/chat/support-human-handoff.integration.spec.ts src/ai/mazium-support-dispatcher.integration.spec.ts src/tasks/unverified-signup-retention.integration.spec.ts src/bids/growth-corrections.integration.spec.ts src/email/email-delivery.integration.spec.ts
+
+
+      - name: Rehearse full synthetic database backup and restore
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec "$PG_CONTAINER" pg_dump -U qa -d carmazium_damage_qa -Fc > "$RUNNER_TEMP/trade-synthetic.dump"
+          docker exec "$PG_CONTAINER" createdb -U qa carmazium_trade_restore
+          docker exec -i "$PG_CONTAINER" pg_restore -U qa -d carmazium_trade_restore --exit-on-error < "$RUNNER_TEMP/trade-synthetic.dump"
+          for table in service_offering_revisions service_offering_publications marketplace_quotation_snapshots; do
+            query="SELECT count(*)::text || ':' || md5(COALESCE(string_agg(row_to_json(t)::text, ',' ORDER BY row_to_json(t)::text), '')) FROM $table t"
+            original=$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_damage_qa -Atc "$query")
+            restored=$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "$query")
+            test "$original" = "$restored"
+            test "$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "SELECT relrowsecurity FROM pg_class WHERE oid = '$table'::regclass")" = 't'
+            echo "$table: restored rows/checksum and RLS match"
+          done
+          test "$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "SELECT count(*) FROM pg_trigger WHERE tgname IN ('service_offering_revision_immutable','service_offering_publication_immutable','marketplace_quotation_snapshot_immutable')")" = '3'
 
   runtime-security:
     name: Verify actual runtime image security and compatibility
@@ -186,14 +207,21 @@ jobs:
 
   intelligence-evaluation:
     name: Evaluate MaziuM on 142 conversations and 11 account fixtures
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.model-relevance.outputs.required == 'true'
+    # A paid PR evaluation needs explicit approval for its exact same-repository head.
+    # Push/main retains the existing separate spending gate and deploy requirements.
+    if: >-
+      needs.model-relevance.outputs.required == 'true' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        vars.MAZIUM_APPROVED_EVALUATION_SHA == github.event.pull_request.head.sha))
     needs: [test-build, integration-security, model-relevance]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Require explicit approval before paid model testing
         env:
-          PAID_EVALUATION_APPROVED: ${{ vars.MAZIUM_PAID_EVALUATION_APPROVED }}
+          PAID_EVALUATION_APPROVED: ${{ (github.event_name == 'push' && vars.MAZIUM_PAID_EVALUATION_APPROVED == 'true') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.MAZIUM_APPROVED_EVALUATION_SHA == github.event.pull_request.head.sha) }}
         run: |
           if [ "$PAID_EVALUATION_APPROVED" != "true" ]; then
             echo "::error::Paid model evaluation is disabled. Obtain explicit owner spending authorisation before enabling MAZIUM_PAID_EVALUATION_APPROVED. Deployment remains blocked until the required evaluation passes."

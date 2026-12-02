@@ -1,0 +1,157 @@
+[
+  {
+    "id": "dealer-stock",
+    "label": "My vehicles",
+    "icon": "car-outline",
+    "href": "/dashboard/dealer/inventory",
+    "stackScreen": "DealerInventory",
+    "theme": "ocean",
+    "access": "VIEW_INVENTORY",
+    "metrics": [
+      "activeListings",
+      "allListings",
+      "open"
+    ]
+  },
+  {
+    "id": "dealer-auctions",
+    "label": "Auctions",
+    "icon": "hammer-outline",
+    "href": "/dashboard/dealer/auctions",
+    "stackScreen": "SellerAuctions",
+    "theme": "violet",
+    "access": "VIEW_TRADE",
+    "metrics": [
+      "activeAuctions",
+      "open"
+    ]
+  },
+  {
+    "id": "dealer-partner",
+    "label": "My services",
+    "icon": "briefcase-outline",
+    "href": "/dashboard/partner#service-settings",
+    "stackScreen": "PartnerDashboard",
+    "theme": "violet",
+    "access": "owner",
+    "metrics": [
+      "approvedServices",
+      "open"
+    ],
+    "stackParams": {
+      "openSection": "services"
+    }
+  },
+  {
+    "id": "service-bookings",
+    "label": "Bookings",
+    "icon": "calendar-outline",
+    "href": "/dashboard/service/jobs?tab=mine",
+    "stackScreen": "ProviderJobs",
+    "theme": "teal",
+    "access": "providerView",
+    "metrics": [
+      "activeJobs",
+      "completedJobs",
+      "open"
+    ],
+    "stackParams": {
+      "initialTab": "assigned"
+    }
+  },
+  {
+    "id": "dealer-messages",
+    "label": "Messages",
+    "icon": "chatbubble-outline",
+    "href": "/dashboard/dealer/messages",
+    "stackScreen": "Messages",
+    "theme": "ocean",
+    "access": "business",
+    "metrics": [
+      "open"
+    ]
+  },
+  {
+    "id": "service-finances",
+    "label": "Service earnings",
+    "icon": "wallet-outline",
+    "href": "/dashboard/service/jobs?tab=mine",
+    "stackScreen": "ProviderJobs",
+    "theme": "emerald",
+    "access": "providerOwner",
+    "metrics": [
+      "releasedTransfers",
+      "awaitingRelease",
+      "open"
+    ],
+    "stackParams": {
+      "initialTab": "assigned"
+    }
+  },
+  {
+    "id": "dealer-customers",
+    "label": "Customers",
+    "icon": "people-outline",
+    "href": "/dashboard/dealer/crm",
+    "theme": "amber",
+    "access": "MANAGE_CRM",
+    "metrics": [
+      "open"
+    ],
+    "tabName": "DealerCustomers"
+  },
+  {
+    "id": "dealer-analytics",
+    "label": "Analytics",
+    "icon": "bar-chart-outline",
+    "href": "/dashboard/dealer/analytics",
+    "stackScreen": "DealerAnalytics",
+    "theme": "violet",
+    "access": "VIEW_ANALYTICS",
+    "metrics": [
+      "open"
+    ]
+  },
+  {
+    "id": "dealer-purchases",
+    "label": "Purchases",
+    "icon": "bag-outline",
+    "href": "/dashboard/dealer/purchases",
+    "stackScreen": "DealerPurchases",
+    "theme": "teal",
+    "access": "VIEW_PURCHASES",
+    "metrics": [
+      "open"
+    ]
+  },
+  {
+    "id": "service-verification",
+    "label": "Verification",
+    "icon": "shield-checkmark-outline",
+    "href": "/dashboard/partner#provider-business",
+    "stackScreen": "PartnerDashboard",
+    "theme": "rose",
+    "access": "owner",
+    "metrics": [
+      "open"
+    ],
+    "stackParams": {
+      "openSection": "business"
+    }
+  },
+  {
+    "id": "dealer-settings",
+    "label": "Account settings",
+    "icon": "settings-outline",
+    "href": "/profile?section=business",
+    "stackScreen": "Settings",
+    "theme": "ocean",
+    "access": "business",
+    "metrics": [
+      "open"
+    ],
+    "stackParams": {
+      "section": "business"
+    }
+  }
+]

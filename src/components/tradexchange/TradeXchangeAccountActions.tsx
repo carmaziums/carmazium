@@ -28,7 +28,7 @@ export function TradeXchangeAccountActions({ paidJobsEnabled }: { paidJobsEnable
     </aside>
 }
 
-export function TradeXchangePartnerAction({ guestLabel = "Explore Partner Accounts" }: { guestLabel?: string } = {}) {
+export function TradeXchangePartnerAction({ guestLabel = "Explore Partner Accounts", serviceActivation = false }: { guestLabel?: string; serviceActivation?: boolean } = {}) {
     const { user, profile, loading } = useAuth()
     const current = !!user && profile?.id === user.id
     const staffOnly = current && !!profile.dealerStaffMemberships?.length && !profile.dealerProfile && profile.role !== "CONTRACTOR"
@@ -40,5 +40,5 @@ export function TradeXchangePartnerAction({ guestLabel = "Explore Partner Accoun
         ? ["DEALER", "CONTRACTOR"].includes(profile.role) ? "Manage Partner Account" : "Explore Partner Account setup"
         : staffOnly ? "Open dealer dashboard" : guestLabel
     if (user && (loading || !current)) return null
-    return <Link href={href} className="mt-5 inline-flex min-h-12 items-center gap-2 rounded-xl bg-red-700 px-5 py-3 font-bold text-white hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-body)]">{label}<ArrowRight size={18} aria-hidden="true" /></Link>
+    return <Link href={serviceActivation && href === "/dashboard/partner" ? `${href}#service-settings` : href} className="mt-5 inline-flex min-h-12 items-center gap-2 rounded-xl bg-red-700 px-5 py-3 font-bold text-white hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-body)]">{serviceActivation ? "Become a Service Provider" : label}<ArrowRight size={18} aria-hidden="true" /></Link>
 }

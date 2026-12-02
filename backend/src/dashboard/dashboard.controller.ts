@@ -1,4 +1,5 @@
-import { Controller, Get, UseGuards, ForbiddenException, Query } from '@nestjs/common';
+import { BusinessDashboardService } from './business-dashboard.service';
+import { Controller, Get, UseGuards, ForbiddenException, Query, Put, Body, Header } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiCookieAuth } from '@nestjs/swagger';
 import { DashboardService } from './dashboard.service';
 import { SessionAuthGuard } from '../auth/guards/session-auth.guard';
@@ -13,7 +14,19 @@ import { StandardResponse } from '../listings/dto/response.dto';
 @UseGuards(SessionAuthGuard)
 @ApiCookieAuth()
 export class DashboardController {
-    constructor(private readonly dashboardService: DashboardService) { }
+    constructor(private readonly dashboardService: DashboardService, private readonly businessDashboard: BusinessDashboardService) { }
+
+    @Get('business')
+    @Header('Cache-Control', 'private, no-store')
+    async getBusinessDashboard(@CurrentUser() user: User) {
+        return new StandardResponse(await this.businessDashboard.get(user.id));
+    }
+
+    @Put('business/layout')
+    @Header('Cache-Control', 'private, no-store')
+    async saveBusinessDashboard(@CurrentUser() user: User, @Body() body: unknown) {
+        return new StandardResponse(await this.businessDashboard.save(user.id, body));
+    }
 
     @Get('unified')
     @ApiOperation({ summary: 'Get unified user dashboard data (Buyer + Seller)' })

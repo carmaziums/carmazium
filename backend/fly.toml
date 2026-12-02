@@ -27,6 +27,9 @@ kill_timeout = 60
   # file as the whole truth and everything else as garbage to collect.
 
 [env]
+  # Verified account-backed compact dashboard; no schema migration required.
+  # Trade Exchange catalogue, routing, booking and payment activation stay separate.
+  BUSINESS_DASHBOARD_ENABLED = "true"
   MAZIUM_SUPPORT_AUTO_REPLY_ENABLED = "true"
   MAZIUM_SUPPORT_DISPATCH_ENABLED = "true"
   MAZIUM_SUPPORT_AUDIENCE = "all"

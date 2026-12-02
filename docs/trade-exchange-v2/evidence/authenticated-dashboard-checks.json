@@ -1,0 +1,84 @@
+{
+  "scope": "Authenticated existing business against real isolated staging API and database; dashboard flag enabled locally only",
+  "savedColourAndSizeAfterReload": true,
+  "resetSaved": true,
+  "essentialAlertsPreserved": true,
+  "widths": [
+    {
+      "width": 320,
+      "overflow": false,
+      "firstRow": 2,
+      "cardCount": 11,
+      "importantAlerts": true
+    },
+    {
+      "width": 360,
+      "overflow": false,
+      "firstRow": 2,
+      "cardCount": 11,
+      "importantAlerts": true
+    },
+    {
+      "width": 390,
+      "overflow": false,
+      "firstRow": 2,
+      "cardCount": 11,
+      "importantAlerts": true
+    },
+    {
+      "width": 430,
+      "overflow": false,
+      "firstRow": 2,
+      "cardCount": 11,
+      "importantAlerts": true
+    },
+    {
+      "width": 768,
+      "overflow": false,
+      "firstRow": 3,
+      "cardCount": 11,
+      "importantAlerts": true
+    },
+    {
+      "width": 1024,
+      "overflow": false,
+      "firstRow": 3,
+      "cardCount": 11,
+      "importantAlerts": true
+    },
+    {
+      "width": 1440,
+      "overflow": false,
+      "firstRow": 4,
+      "cardCount": 11,
+      "importantAlerts": true
+    }
+  ],
+  "apiResponses": [
+    {
+      "path": "/dashboard/business/layout",
+      "status": 204
+    },
+    {
+      "path": "/dashboard/business/layout",
+      "status": 200
+    },
+    {
+      "path": "/dashboard/business",
+      "status": 204
+    },
+    {
+      "path": "/dashboard/business",
+      "status": 200
+    },
+    {
+      "path": "/dashboard/business/layout",
+      "status": 204
+    },
+    {
+      "path": "/dashboard/business/layout",
+      "status": 200
+    }
+  ],
+  "notNativeDeviceEvidence": true
+}

@@ -1,3 +1,4 @@
+import { BusinessDashboardCards } from './BusinessDashboardCards';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -16,8 +17,9 @@ const palette: Record<string, string> = {
   Business: Colors.dashboardBusiness, Services: Colors.dashboardServices, Account: Colors.dashboardAccount,
 };
 
-export function DashboardCards({ mode }: { mode: 'dealer' | 'personal' }) {
+export function DashboardCards({ mode }: { mode: 'dealer' | 'personal' | 'business' }) {
   const userId = useAuthStore(s => s.user?.id);
+  if (mode === 'business' || (mode === 'dealer' && process.env.EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED === 'true')) return userId ? <BusinessDashboardCards key={userId} userId={userId}/> : null;
   // A different account/view gets a fresh component, including pending reads.
   return userId ? <AccountCards key={`${userId}:${mode}`} userId={userId} mode={mode} /> : null;
 }

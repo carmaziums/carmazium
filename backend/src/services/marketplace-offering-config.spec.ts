@@ -1,0 +1,64 @@
+import { draftFixture } from './marketplace-offering.test-fixture';
+import { BadRequestException } from '@nestjs/common';
+import { offeringMissingFields, parseOfferingConfiguration } from './marketplace-offering-config';
+
+describe('Private provider service configuration validation', () => {
+    it('keeps collection and destination separate without accepting arbitrary coordinates', () => {
+        const input = draftFixture();
+        expect(offeringMissingFields('delivery', parseOfferingConfiguration('delivery', input))).toEqual([]);
+        (input.collectionCoverage as any).centre = { latitude: 1, longitude: 1 };
+        expect(() => parseOfferingConfiguration('delivery', input)).toThrow(BadRequestException);
+    });
+    it('allows incomplete drafts but reports missing fields without inferring prices or coverage', () => {
+        const input = draftFixture();
+        Object.assign(input, { title: '', description: '', vehicleTypes: [], pricing: null, collectionCoverage: null, destinationCoverage: null, availability: null });
+        expect(offeringMissingFields('delivery', parseOfferingConfiguration('delivery', input))).toEqual([
+            'title', 'description', 'vehicleTypes', 'collectionCoverage', 'destinationCoverage', 'pricing', 'availability',
+        ]);
+    });
+    it.each(['published', 'businessName', 'logo', 'verificationStatus', 'commissionBasisPoints', 'userId'])(
+        'rejects injected %s fields instead of writing shared identity or approval', key => {
+            expect(() => parseOfferingConfiguration('delivery', { ...draftFixture(), [key]: true })).toThrow(BadRequestException);
+        });
+    it.each([null, undefined, [], 'string', { schemaVersion: 2 }])('rejects malformed configuration %p', input => {
+        expect(() => parseOfferingConfiguration('delivery', input)).toThrow(BadRequestException);
+    });
+    it.each([
+        (c: any) => { c.pricing.model.pencePerMile = -1; },
+        (c: any) => { c.pricing.charges = [{ id: 'x' }]; },
+        (c: any) => { c.pricing.billableLegs.push('COLLECTION_TO_DESTINATION'); },
+        (c: any) => { c.pricing.tax = { mode: 'EXCLUSIVE', basisPoints: 20.5 }; },
+        (c: any) => { c.pricing.model = { kind: 'TIERED_MILEAGE', tiers: 5 }; },
+        (c: any) => { c.availability.weekly.push({ day: 1, startMinute: 1000, endMinute: 1100, capacity: 1 }); },
+        (c: any) => { c.availability.weekly[0].capacity = 0; },
+        (c: any) => { c.availability.unavailableDates = ['2027-02-29']; },
+        (c: any) => { c.availability.timeZone = 'UTC'; },
+        (c: any) => { c.vehicleTypes = ['CAR', 'CAR']; },
+        (c: any) => { c.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: [] }; },
+    ])('rejects invalid prices, capacity and geography', change => {
+        const input = draftFixture(); change(input);
+        expect(() => parseOfferingConfiguration('delivery', input)).toThrow(BadRequestException);
+    });
+    it('accepts adjacent working periods and a valid leap date', () => {
+        const input = draftFixture();
+        input.availability!.weekly.push({ day: 1, startMinute: 1020, endMinute: 1100, capacity: 1 });
+        input.availability!.unavailableDates.push('2028-02-29');
+        expect(parseOfferingConfiguration('delivery', input).availability!.weekly).toHaveLength(2);
+    });
+    it('supports independent inspection packages with one service location', () => {
+        const input = draftFixture();
+        input.inspectionPackages = [{ id: 'comprehensive', name: 'Comprehensive inspection', description: '', includedChecks: ['Mechanical checks'],
+            durationMinutes: 90, vehicleTypes: ['CAR'], pricing: { ...input.pricing!, model: { kind: 'FIXED', pricePence: 15000 }, billableLegs: [] } }];
+        input.pricing = null; input.destinationCoverage = null;
+        expect(offeringMissingFields('inspection', parseOfferingConfiguration('inspection', input))).toEqual([]);
+        expect(() => parseOfferingConfiguration('delivery', input)).toThrow(BadRequestException);
+        input.inspectionPackages.push(input.inspectionPackages[0]);
+        expect(() => parseOfferingConfiguration('inspection', input)).toThrow(BadRequestException);
+    });
+    it('returns a detached configuration and bounds input size', () => {
+        const input = draftFixture(); const copy = parseOfferingConfiguration('delivery', input);
+        input.pricing!.minimumPence = 1;
+        expect(copy.pricing!.minimumPence).toBe(5000);
+        expect(() => parseOfferingConfiguration('delivery', { ...input, description: 'x'.repeat(65537) })).toThrow(BadRequestException);
+    });
+});

@@ -1,0 +1,184 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import axios from 'axios';
+import { PrismaService } from '../prisma/prisma.service';
+import { OfferingCategory, OfferingConfiguration, OFFERING_CATEGORIES, offeringMissingFields, parseOfferingConfiguration } from './marketplace-offering-config';
+import { createQuotationSnapshot, MILLIMETRES_PER_MILE } from './marketplace-pricing';
+import { coversLocation } from './marketplace-coverage';
+import { MarketplaceRoadRouting } from './marketplace-road-routing';
+import { requireUkPostcode } from './service-validation';
+import { requireMarketplaceAddress } from './marketplace-address';
+
+export type CatalogueRow = {
+    id: string; capabilityId: string; category: OfferingCategory; revision: number; configuration: OfferingConfiguration;
+    businessUserId: string; businessId: string; companyName: string; logo: string | null; businessAddress: string | null;
+    capabilityStatus: string; verificationStatus: string; verificationExpiresAt: Date | null;
+    businessVerified: boolean; kycStatus: string | null; emailVerified: boolean; serviceEnabled: boolean;
+};
+/** Listing and quoting apply the same current eligibility gate. Historical jobs are unaffected. */
+export function marketplaceEligibility(row: CatalogueRow, now = new Date()): string[] {
+    const reasons = offeringMissingFields(row.category, row.configuration);
+    if (!row.businessVerified || row.kycStatus !== 'APPROVED' || !row.emailVerified) reasons.push('businessVerification');
+    if (row.capabilityStatus !== 'APPROVED' || row.verificationStatus !== 'VERIFIED' || !row.verificationExpiresAt || !(new Date(row.verificationExpiresAt).getTime() > now.getTime())) reasons.push('serviceVerification');
+    if (!row.serviceEnabled) reasons.push('servicePaused');
+    // No authoritative geocoded business base currently exists on the shared profile.
+    if ([row.configuration.collectionCoverage, row.configuration.destinationCoverage].some(c => c?.kind === 'BASE_RADIUS')) reasons.push('verifiedOperatingCoordinates');
+    if (!publicOperatingArea(row.businessAddress)) reasons.push('operatingPostcode');
+    const rules = row.category === 'inspection' ? row.configuration.inspectionPackages.map(p => p.pricing) : row.configuration.pricing ? [row.configuration.pricing] : [];
+    if (rules.some(p => p.model.kind === 'HOURLY' || p.billableLegs.some(l => l !== 'COLLECTION_TO_DESTINATION') || p.charges.length || p.discounts.length)) reasons.push('advancedPricingAutomation');
+    return reasons;
+}
+/** Never disclose a registered/residential street address in marketplace cards. */
+export function publicOperatingArea(address: string | null): string | null {
+    return address?.toUpperCase().match(/\b([A-Z]{1,2}\d[A-Z\d]?)\s*\d[A-Z]{2}\b/)?.[1] ?? null;
+}
+const selection = Prisma.sql`SELECT r.id, r."capabilityId", r.category, r.revision, r.configuration,
+    u.id AS "businessUserId", b.id AS "businessId", b."companyName", b.logo, b."businessAddress",
+    c.status::text AS "capabilityStatus", c."verificationStatus", c."verificationExpiresAt",
+    b."isVerified" AS "businessVerified", k.status::text AS "kycStatus", u."isEmailVerified" AS "emailVerified",
+    CASE WHEN r.category = 'inspection' THEN b."inspectionServicesEnabled" ELSE b."deliveryServicesEnabled" END AS "serviceEnabled"
+    FROM service_offering_revisions r
+    JOIN contractor_capabilities c ON c.id = r."capabilityId"
+    JOIN contractor_profiles p ON p.id = c."contractorId"
+    JOIN users u ON u.id = p."userId"
+    JOIN dealer_profiles b ON b."userId" = u.id
+    LEFT JOIN dealer_kycs k ON k."dealerProfileId" = b.id`;
+const undeleted = Prisma.sql`p."deletedAt" IS NULL AND u."deletedAt" IS NULL AND b."deletedAt" IS NULL`;
+const published = Prisma.sql`EXISTS (SELECT 1 FROM service_offering_publications e
+    WHERE e."revisionId" = r.id AND e.action = 'PUBLISH' AND e.sequence = (
+        SELECT MAX(e2.sequence) FROM service_offering_publications e2
+        JOIN service_offering_revisions r2 ON r2.id = e2."revisionId"
+        WHERE r2."capabilityId" = r."capabilityId" AND r2.category = r.category))`;
+
+@Injectable()
+export class MarketplaceCatalogueService {
+    private readonly routing: MarketplaceRoadRouting;
+    constructor(private readonly prisma: PrismaService, private readonly config: ConfigService) {
+        this.routing = new MarketplaceRoadRouting(axios, { enabled: config.get('TRADEXCHANGE_ROAD_ROUTING_ENABLED') === 'true', googleMapsApiKey: config.get('GOOGLE_MAPS_API_KEY') });
+    }
+    private enabled() { if (this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') !== 'true') throw new NotFoundException('Service marketplace is not available.'); }
+    private async row(id: string, userId?: string, db: Pick<Prisma.TransactionClient, '$queryRaw'> = this.prisma): Promise<CatalogueRow> {
+        const rows = await db.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} WHERE r.id = ${id} AND ${undeleted} AND ${userId ? Prisma.sql`u.id = ${userId}` : published}`);
+        if (!rows[0]) throw new NotFoundException('Service not found.');
+        return rows[0];
+    }
+    /** Lock eligibility through commit. Re-read after waiting: publication/KYC may
+     * have changed while a concurrent transaction owned these rows. Never hold
+     * database locks during the external routing request.
+     */
+    private async lockedRow(tx: Prisma.TransactionClient, id: string, ownerId?: string): Promise<CatalogueRow> {
+        const rows = await tx.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} WHERE r.id = ${id} AND ${undeleted}
+            ${ownerId ? Prisma.sql`AND u.id = ${ownerId}` : Prisma.empty}
+            ${ownerId ? Prisma.sql`FOR UPDATE OF c` : Prisma.sql`FOR SHARE OF c`} FOR SHARE OF p, u, b`);
+        if (!rows[0]) throw new NotFoundException('Service not found.');
+        // The KYC join is nullable, so PostgreSQL cannot lock it in the outer
+        // SELECT. Lock its actual row separately, then refresh all eligibility.
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM dealer_kycs WHERE "dealerProfileId" = ${rows[0].businessId} FOR SHARE`);
+        return this.row(id, ownerId, tx);
+    }
+    private card(row: CatalogueRow) {
+        const c = row.configuration;
+        return { id: row.id, category: row.category, businessUserId: row.businessUserId, businessId: row.businessId,
+            businessName: row.companyName, logo: row.logo, operatingArea: publicOperatingArea(row.businessAddress),
+            profileHref: `/profile/${row.businessUserId}#service-${row.category}`,
+            title: c.title, description: c.description, vehicleTypes: c.vehicleTypes,
+            collectionCoverage: c.collectionCoverage, destinationCoverage: c.destinationCoverage,
+            pricing: c.pricing, inspectionPackages: c.inspectionPackages,
+            workingHours: c.availability?.weekly ?? [], timeZone: 'Europe/London',
+            verified: true, instantBookingAvailable: false };
+    }
+    async readiness(userId: string, id: string) {
+        this.enabled(); const row = await this.row(id, userId);
+        return { revisionId: row.id, reasons: marketplaceEligibility(row), eligible: marketplaceEligibility(row).length === 0 };
+    }
+    async publish(userId: string, id: string, action: unknown) {
+        this.enabled();
+        if (action !== 'PUBLISH' && action !== 'PAUSE') throw new BadRequestException('Choose publish or pause.');
+        return this.prisma.$transaction(async tx => {
+            // Lock the capability to serialize with draft saves; require the latest revision for publication.
+            const row = await this.lockedRow(tx, id, userId);
+            if (action === 'PUBLISH') {
+                const newer = await tx.$queryRaw<any[]>(Prisma.sql`SELECT id FROM service_offering_revisions WHERE "capabilityId" = ${row.capabilityId} AND category = ${row.category} AND revision > ${row.revision} LIMIT 1`);
+                if (newer.length) throw new ConflictException('Reload the latest settings before publishing.');
+                const reasons = marketplaceEligibility(row);
+                if (reasons.length) throw new BadRequestException(`Complete publication requirements: ${reasons.join(', ')}.`);
+            }
+            await tx.$executeRaw(Prisma.sql`INSERT INTO service_offering_publications ("revisionId", "actorUserId", action) VALUES (${id}, ${userId}, ${action})`);
+            return { revisionId: id, published: action === 'PUBLISH' };
+        });
+    }
+    async list(query: { category?: string; businessUserId?: string; name?: string; collectionPostcode?: string; destinationPostcode?: string; vehicleType?: string; page?: string }) {
+        this.enabled();
+        if (Object.entries(query).some(([key, value]) => !['category', 'businessUserId', 'name', 'collectionPostcode', 'destinationPostcode', 'vehicleType', 'page'].includes(key) || typeof value !== 'string' || value.length > 120)) throw new BadRequestException('Invalid search filters.');
+        if (query.category && !OFFERING_CATEGORIES.includes(query.category as OfferingCategory)) throw new BadRequestException('Unsupported category.');
+        const page = Number(query.page ?? 1);
+        if (!Number.isInteger(page) || page < 1 || page > 1000) throw new BadRequestException('Invalid page.');
+        const collection = query.collectionPostcode ? requireUkPostcode(query.collectionPostcode, 'Collection postcode') : null;
+        const destination = query.destinationPostcode ? requireUkPostcode(query.destinationPostcode, 'Destination postcode') : null;
+        // Eligibility is filtered before pagination. Scope is deliberately capped until spatial indexing is ready.
+        const rows = await this.prisma.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} WHERE ${undeleted} AND ${published}
+            AND c.status::text = 'APPROVED' AND c."verificationStatus" = 'VERIFIED' AND c."verificationExpiresAt" > CURRENT_TIMESTAMP
+            AND b."isVerified" AND k.status::text = 'APPROVED' AND u."isEmailVerified"
+            ${query.category ? Prisma.sql`AND r.category = ${query.category}` : Prisma.empty}
+            ${query.businessUserId ? Prisma.sql`AND u.id = ${query.businessUserId}` : Prisma.empty}
+            ${query.name ? Prisma.sql`AND POSITION(lower(${query.name.slice(0, 120)}) IN lower(b."companyName")) > 0` : Prisma.empty}
+            ORDER BY b."companyName", u.id, r.category LIMIT 501`);
+        if (rows.length > 500) throw new BadRequestException('Narrow your service or business search.');
+        const eligible = rows.filter(r => !marketplaceEligibility(r).length &&
+            (!query.vehicleType || r.configuration.vehicleTypes.includes(query.vehicleType)) &&
+            (!collection || this.covered(r.configuration.collectionCoverage, collection)) &&
+            (!destination || r.category === 'inspection' || this.covered(r.configuration.destinationCoverage, destination)));
+        return { items: eligible.slice((page - 1) * 20, page * 20).map(r => this.card(r)), total: eligible.length, page, pageSize: 20 };
+    }
+    private covered(coverage: OfferingConfiguration['collectionCoverage'], postcode: string) {
+        return !!coverage && coverage.kind !== 'BASE_RADIUS' && coversLocation(coverage, { postcode });
+    }
+    async quote(customerId: string, id: string, input: unknown) {
+        this.enabled();
+        if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(k => !['collectionPostcode', 'destinationPostcode', 'vehicleType', 'vehicleCondition', 'packageId', 'preferredDate', 'collectionAddress', 'destinationAddress'].includes(k))) throw new BadRequestException('Invalid quotation fields.');
+        if (Object.entries(input).some(([key, v]) => typeof v !== 'string' || v.length > (key.endsWith('Address') ? 300 : 120))) throw new BadRequestException('Invalid quotation values.');
+        const body = input as Record<string, string>;
+        const row = await this.row(id);
+        if (marketplaceEligibility(row).length) throw new ConflictException('This service is not currently eligible for new quotations.');
+        const c = parseOfferingConfiguration(row.category, row.configuration);
+        const collection = requireUkPostcode(body.collectionPostcode, 'Collection postcode');
+        const destination = row.category === 'inspection' ? null : requireUkPostcode(body.destinationPostcode, 'Destination postcode');
+        const addressRequested = body.collectionAddress !== undefined || body.destinationAddress !== undefined;
+        if (row.category === 'inspection' && body.destinationAddress !== undefined) throw new BadRequestException('An inspection only needs the vehicle location address.');
+        const collectionAddress = addressRequested ? requireMarketplaceAddress(body.collectionAddress, collection, row.category === 'inspection' ? 'Vehicle location address' : 'Collection address') : null;
+        const destinationAddress = addressRequested && destination ? requireMarketplaceAddress(body.destinationAddress, destination, 'Destination address') : null;
+        if (!this.covered(c.collectionCoverage, collection) || (destination && !this.covered(c.destinationCoverage, destination))) throw new BadRequestException('This journey is outside the provider’s configured coverage.');
+        if (!c.vehicleTypes.includes(body.vehicleType)) throw new BadRequestException('This provider does not support the selected vehicle type.');
+        if (row.category !== 'inspection' && body.vehicleCondition !== 'RUNNING') throw new BadRequestException('Automatic pricing for non-running or damaged vehicles is not ready. No payment has been requested.');
+        // A date is optional for price comparison. This does not reserve capacity.
+        if (body.preferredDate !== undefined) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(body.preferredDate) || !Number.isFinite(Date.parse(body.preferredDate)) || new Date(body.preferredDate).toISOString().slice(0, 10) !== body.preferredDate) throw new BadRequestException('Choose a valid service date.');
+            const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+            if (body.preferredDate < today || c.availability!.unavailableDates.includes(body.preferredDate) || !c.availability!.weekly.some(w => w.day === new Date(`${body.preferredDate}T12:00:00Z`).getUTCDay())) throw new BadRequestException('The provider does not work on the selected date.');
+        }
+        const pkg = row.category === 'inspection' ? c.inspectionPackages.find(p => p.id === body.packageId && p.vehicleTypes.includes(body.vehicleType)) : null;
+        const rule = row.category === 'inspection' ? pkg?.pricing : c.pricing;
+        if (!rule) throw new BadRequestException('Choose an available inspection package.');
+        // Durable route snapshots require explicit retention/contract approval before using a paid adapter.
+        if (destination && this.config.get('TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED') !== 'true') throw new ServiceUnavailableException('Automatic road quotations are awaiting routing activation. No booking or payment has been made.');
+        const route = destination ? (collectionAddress && destinationAddress
+            ? await this.routing.addressRoute(collection, destination, collectionAddress, destinationAddress)
+            : await this.routing.postcodeRoute(collection, destination)) : null;
+        const now = new Date();
+        const snapshot = createQuotationSnapshot({ id: randomUUID(), businessUserId: row.businessUserId, capabilityId: row.capabilityId,
+            serviceCategory: row.category, createdAt: now, expiresAt: new Date(now.getTime() + 15 * 60_000), rule,
+            context: { routeLegs: route ? [{ leg: 'COLLECTION_TO_DESTINATION', distanceMillimetres: route.distanceMillimetres }] : [], chargeIds: [], discountIds: [] } });
+        const details = { collectionPostcode: collection, destinationPostcode: destination, vehicleType: body.vehicleType, vehicleCondition: body.vehicleCondition ?? null, packageId: pkg?.id ?? null, preferredDate: body.preferredDate ?? null, collectionAddress, destinationAddress, precision: addressRequested ? 'ADDRESS_ESTIMATE' : 'POSTCODE_ESTIMATE' };
+        await this.prisma.$transaction(async tx => {
+            const current = await this.lockedRow(tx, id);
+            if (marketplaceEligibility(current).length) throw new ConflictException('The provider’s eligibility changed. Please search again.');
+            if (Date.now() >= new Date(snapshot.expiresAt).getTime()) throw new ConflictException('This quotation expired. Please calculate the price again.');
+            await tx.$executeRaw(Prisma.sql`INSERT INTO marketplace_quotation_snapshots (id, "customerId", "revisionId", snapshot, details, "expiresAt") VALUES (${snapshot.id}, ${customerId}, ${id}, ${JSON.stringify(snapshot)}::jsonb, ${JSON.stringify(details)}::jsonb, ${new Date(snapshot.expiresAt)})`);
+        });
+        return { ...snapshot, details, precision: details.precision, routeMiles: route ? route.distanceMillimetres / MILLIMETRES_PER_MILE : null,
+            attribution: route?.attribution ?? null, bookingAvailable: false, availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
+            message: addressRequested ? 'Address-specific estimate saved for 15 minutes. Review this price. Availability and booking acceptance are still required; checkout is not active.' : 'Price estimate saved for 15 minutes. Full addresses, capacity and final price must be confirmed before booking. Checkout is not active.' };
+    }
+}

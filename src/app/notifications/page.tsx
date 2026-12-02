@@ -135,7 +135,6 @@ export default function NotificationsPage() {
                 method: "PATCH",
                 body: JSON.stringify({
                     preferences: {
-                        ...currentPreferences,
                         notifications: {
                             ...currentNotifications,
                             email: next,

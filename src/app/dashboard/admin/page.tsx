@@ -1,5 +1,6 @@
 "use client"
 
+import { DashboardMetricCard } from "@/components/dashboard/DashboardMetricCard"
 import * as React from "react"
 import { OnlineNowCard } from "@/components/admin/OnlineNowCard"
 import { AppInstallsCard } from "@/components/admin/AppInstallsCard"
@@ -667,26 +668,7 @@ export default function AdminDashboard() {
                             {kpiCards.map((card) => {
                                 const Icon = card.icon
                                 return (
-                                    <Link
-                                        key={card.label}
-                                        href={card.href}
-                                        aria-label={`Open ${card.label} admin page`}
-                                        className={`group relative overflow-hidden rounded-[22px] border bg-gradient-to-br ${card.cardClass} bg-[var(--bg-card)] p-4 sm:p-5 shadow-[0_14px_32px_rgba(15,23,42,0.08)] hover:-translate-y-1 hover:shadow-[0_20px_42px_rgba(15,23,42,0.14)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-page)] transition-all duration-300 cursor-pointer`}
-                                    >
-                                        <div className={`pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full ${card.glowClass} blur-2xl group-hover:scale-125 transition-transform duration-500`} />
-                                        <div className="relative flex items-start justify-between gap-2 mb-4">
-                                            <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${card.iconClass} text-white flex items-center justify-center border border-white/30`}>
-                                                <Icon size={18} />
-                                            </div>
-                                            <ChevronRight size={16} className="text-[var(--text-muted)] opacity-60 group-hover:translate-x-0.5 group-hover:text-[var(--text-primary)] transition-all" />
-                                        </div>
-                                        <div className="relative">
-                                            <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.16em] font-black text-[var(--text-muted)] mb-1">{card.label}</p>
-                                            <p className="text-xl sm:text-2xl font-black text-[var(--text-primary)] truncate tracking-tight">
-                                                {loading ? "..." : card.value}
-                                            </p>
-                                        </div>
-                                    </Link>
+                                    <DashboardMetricCard key={card.label} href={card.href} label={card.label} value={loading ? '...' : card.value} icon={Icon} cardClass={card.cardClass} glowClass={card.glowClass} iconClass={card.iconClass} ariaLabel={`Open ${card.label} admin page`} />
                                 )
                             })}
                         </div>

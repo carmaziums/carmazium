@@ -19,7 +19,8 @@ test('native notification choices only render after a verified preferences read'
 });
 
 test('saving notifications preserves all previously saved unknown keys', () => {
-  assert.match(backend, /\.\.\.data\.preferences/); // the user preference top-level PATCH uses shallow merge
+  assert.match(backend, /businessDashboardLayouts: _reservedLayout, \.\.\.allowedPreferences/);
+  assert.match(backend, /UPDATE users SET preferences = COALESCE\(preferences, '\{\}'::jsonb\) \|\| \$\{patch\}::jsonb/); // atomic merge preserves unrelated values and reserved layouts
   assert.match(native, /setSavedNotifications\(saved \?\? \{\}\)/);
   assert.match(native, /const nextNotifications = \{\s*\.\.\.savedNotifications,/);
   assert.match(native, /notifications: nextNotifications/);

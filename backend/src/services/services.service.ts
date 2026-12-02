@@ -1,3 +1,4 @@
+import { splitMarketplaceGross } from './marketplace-money';
 import { ServiceJobAlertsService } from './service-job-alerts.service';
 import { dealerServiceEligibilityWhere, assertDealerServiceReady } from './dealer-service-eligibility';
 import {
@@ -116,8 +117,7 @@ export class ServicesService {
      */
     private split(grossPence: number) {
         const rate = this.feeRate();
-        const platformFeePence = Math.round(grossPence * rate);
-        return { rate, platformFeePence, contractorPence: grossPence - platformFeePence };
+        return { rate, ...splitMarketplaceGross(grossPence) };
     }
 
     private frontendUrl(): string {

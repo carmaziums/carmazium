@@ -374,6 +374,9 @@ enum ServicePaymentStatus {
 // ============================================================================
 
 model User {
+  serviceOfferingRevisions ServiceOfferingRevision[]
+  servicePublications ServiceOfferingPublication[]
+  marketplaceQuotations MarketplaceQuotationSnapshot[]
   termsAcceptances TermsAcceptance[]
   termsNotices TermsNoticeDelivery[]
   guestListingEnquiries GuestListingEnquiry[]
@@ -2139,6 +2142,7 @@ model AddressVerification {
 /// A contractor's permission to take work in one service area. One row per
 /// contractor per service; admin-approved.
 model ContractorCapability {
+  offeringRevisions ServiceOfferingRevision[]
   /// Business declaration submitted by the account owner; never grants approval by itself.
   providerDeclaration Json?
   id           String           @id @default(uuid())
@@ -2189,6 +2193,27 @@ model ContractorCapability {
   @@unique([contractorId, serviceType])
   @@index([serviceType, status])
   @@map("contractor_capabilities")
+}
+
+/// Private, append-only provider settings. Identity/logo/KYC remain on the
+/// existing business. Saving a revision does not approve or publish a service.
+model ServiceOfferingRevision {
+  publications ServiceOfferingPublication[]
+  quotations MarketplaceQuotationSnapshot[]
+  id            String   @id @default(uuid())
+  capabilityId  String
+  category      String
+  revision      Int
+  configuration Json
+  createdById   String
+  createdAt     DateTime @default(now())
+
+  capability ContractorCapability @relation(fields: [capabilityId], references: [id], onDelete: Restrict)
+  createdBy  User                 @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([capabilityId, category, revision])
+  @@index([createdById])
+  @@map("service_offering_revisions")
 }
 
 /// A Finance or Warranty enquiry submitted by a customer. These rows contain
@@ -2588,4 +2613,34 @@ model TermsNoticeDelivery {
  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
  @@unique([userId, version])
  @@map("terms_notice_deliveries")
+}
+
+/// Append-only publication decisions referencing existing immutable configuration.
+model ServiceOfferingPublication {
+  sequence BigInt @id @default(autoincrement())
+  revisionId String
+  actorUserId String
+  action String
+  createdAt DateTime @default(now())
+  revision ServiceOfferingRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  actor User @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  @@index([revisionId, sequence(sort: Desc)], map: "service_offering_publications_revision_idx")
+  @@index([actorUserId], map: "service_offering_publications_actor_idx")
+  @@map("service_offering_publications")
+}
+
+/// Private postcode estimates; immutable prices, never booking/payment authority.
+model MarketplaceQuotationSnapshot {
+  id String @id @default(uuid())
+  customerId String
+  revisionId String
+  snapshot Json
+  details Json
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  customer User @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  revision ServiceOfferingRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  @@index([customerId, createdAt], map: "marketplace_quotation_snapshots_customer_idx")
+  @@index([revisionId], map: "marketplace_quotation_snapshots_revision_idx")
+  @@map("marketplace_quotation_snapshots")
 }

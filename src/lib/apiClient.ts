@@ -23,7 +23,7 @@ function redirectToLogin(reason?: 'session-expired') {
         return;
     }
 
-    const redirect = encodeURIComponent(window.location.pathname + window.location.search);
+    const redirect = encodeURIComponent(window.location.pathname + window.location.search + window.location.hash);
     window.location.href = `/auth/login?redirect=${redirect}${reason ? '&reason=session-expired' : ''}`;
 }
 

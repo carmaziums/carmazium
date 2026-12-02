@@ -1,3 +1,5 @@
+import { TradeServicesHome } from "@/components/tradexchange/marketplace/TradeServicesHome"
+import { marketplaceExperienceEnabled } from "@/lib/tradeMarketplace"
 import Link from "next/link"
 import Image from "next/image"
 import { ArrowRight, Banknote, Building2, ClipboardCheck, Gavel, ShieldCheck, Truck, type LucideIcon } from "lucide-react"
@@ -41,6 +43,7 @@ function ServiceCard({ service }: { service: Service }) {
 }
 
 export default function TradeXchangePage() {
+    if (marketplaceExperienceEnabled) return <TradeServicesHome />
     const paidJobsEnabled = deliveryServiceEnabled || inspectionServiceEnabled
     return <div className="min-h-screen bg-[var(--bg-body)]">
         <PageJsonLd path="/auctions" title="TradeXchange Car Auctions & Vehicle Services UK | CarMazium"

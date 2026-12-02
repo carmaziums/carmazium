@@ -1,0 +1,84 @@
+{
+  "viewports": [
+    {
+      "width": 320,
+      "columns": 2,
+      "overflow": false,
+      "maxCardHeight": 171.33334350585938,
+      "minCardWidth": 135,
+      "assistantDocked": true,
+      "alerts": true
+    },
+    {
+      "width": 360,
+      "columns": 2,
+      "overflow": false,
+      "maxCardHeight": 151.33334350585938,
+      "minCardWidth": 155,
+      "assistantDocked": true,
+      "alerts": true
+    },
+    {
+      "width": 390,
+      "columns": 2,
+      "overflow": false,
+      "maxCardHeight": 151.33334350585938,
+      "minCardWidth": 170,
+      "assistantDocked": true,
+      "alerts": true
+    },
+    {
+      "width": 430,
+      "columns": 2,
+      "overflow": false,
+      "maxCardHeight": 135.33334350585938,
+      "minCardWidth": 190,
+      "assistantDocked": true,
+      "alerts": true
+    },
+    {
+      "width": 768,
+      "columns": 3,
+      "overflow": false,
+      "maxCardHeight": 139.33334350585938,
+      "minCardWidth": 232.6666717529297,
+      "assistantDocked": true,
+      "alerts": true
+    },
+    {
+      "width": 1024,
+      "columns": 4,
+      "overflow": false,
+      "maxCardHeight": 139.33334350585938,
+      "minCardWidth": 235.5,
+      "assistantDocked": true,
+      "alerts": true
+    },
+    {
+      "width": 1440,
+      "columns": 5,
+      "overflow": false,
+      "maxCardHeight": 139.33334350585938,
+      "minCardWidth": 212.7916717529297,
+      "assistantDocked": true,
+      "alerts": true
+    }
+  ],
+  "editor": {
+    "overflow": false,
+    "saveVisible": true,
+    "focused": true,
+    "assistantDocked": true
+  },
+  "saved": {
+    "moved": true,
+    "rose": true,
+    "overflow": false,
+    "alerts": true
+  },
+  "hiddenAlerts": {
+    "noCards": true,
+    "alerts": true
+  },
+  "scope": "Actual reusable components with isolated synthetic API; not authenticated production or native-device verification"
+}

@@ -1,5 +1,6 @@
 "use client"
 
+import { DashboardCards } from "@/components/dashboard/DashboardCards"
 import * as React from "react"
 import Link from "next/link"
 import { buttonVariants } from "@/components/ui/buttonVariants"
@@ -37,6 +38,7 @@ import { loadAllProviderJobs, loadProviderJobLists } from "@/lib/tradeXchangePro
 export default function ServiceDashboard() {
     const { user, loading } = useAuth()
     if (loading || !user) return <div className="p-12 text-center">Loading your provider dashboard…</div>
+    if (process.env.NEXT_PUBLIC_BUSINESS_DASHBOARD_ENABLED === 'true') return <div className="flex min-h-screen bg-[var(--bg-page)]"><DashboardSidebar role="provider"/><main className="min-w-0 flex-1 p-4 md:p-8"><DashboardCards mode="business"/></main></div>
     return <ProviderOverview key={user.id} />
 }
 
