@@ -1,5 +1,7 @@
 ﻿"use client";
 
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
+import { chooseWorkspace } from "@/lib/dashboardWorkspace";
 import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -420,26 +422,10 @@ export function KycOverlayForm({
     onSkip?.();
   };
 
-  // Option B — switch role to BUYER immediately
-  const handleSwitchToBuyer = async () => {
-    setSwitchingRole(true);
-    try {
-      await apiClient('/users/elevate', {
-        method: 'POST',
-        body: JSON.stringify({ newRole: 'BUYER' }),
-      });
-      await refreshProfile();
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem(KYC_SKIP_KEY);
-      }
-      router.push('/dashboard');
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to switch role. Please try again.');
-    } finally {
-      setSwitchingRole(false);
-    }
+  // Personal activity does not require changing business capabilities.
+  const handleSwitchToBuyer = () => {
+    if (profile) chooseWorkspace(profile, 'personal');
   };
-
   // A sole trader is not registered at Companies House and is usually below the
   // VAT threshold, so the limited-company evidence simply does not exist for
   // them. Asking for it anyway is what was blocking them from verifying at all.
@@ -676,7 +662,7 @@ export function KycOverlayForm({
               className="flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 font-bold text-xs uppercase tracking-widest transition-all cursor-pointer disabled:opacity-50"
             >
               {switchingRole ? <Loader2 className="animate-spin" size={14} /> : <User size={14} />}
-              Become a Buyer / Seller
+              Open Personal
             </button>
           </div>
         </div>
@@ -772,7 +758,7 @@ export function KycOverlayForm({
               className="flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 font-bold text-xs uppercase tracking-widest transition-all cursor-pointer disabled:opacity-50"
             >
               {switchingRole ? <Loader2 className="animate-spin" size={14} /> : <User size={14} />}
-              Become a Buyer / Seller
+              Open Personal
             </button>
           </div>
         </div>
@@ -787,6 +773,7 @@ export function KycOverlayForm({
       <div className="absolute bottom-10 right-10 w-96 h-96 bg-blue-500/10 rounded-full blur-[140px] pointer-events-none" />
 
       <div className="w-full max-w-3xl mx-auto px-4 py-8">
+        <div className="mb-5 max-w-md"><WorkspaceSwitcher /></div>
         {/* Header Block */}
         <div className="flex items-start sm:items-center justify-between mb-6 gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -798,7 +785,7 @@ export function KycOverlayForm({
                 Dealer KYC Portal
               </h1>
               <p className="text-xs sm:text-xs text-[var(--text-muted)] uppercase tracking-widest font-bold truncate">
-                Verification Required for Dashboard Access
+                Verification required for dealer tools
               </p>
             </div>
           </div>
@@ -818,7 +805,7 @@ export function KycOverlayForm({
                   className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-lg border border-blue-500/20 bg-blue-500/10 hover:bg-blue-500/20 text-xs font-bold text-blue-300 transition-colors disabled:opacity-50"
                 >
                   {switchingRole ? <Loader2 className="animate-spin" size={12} /> : <User size={12} />}
-                  Buyer / Seller
+                  Open Personal
                 </button>
               </>
             )}

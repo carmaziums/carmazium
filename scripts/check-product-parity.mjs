@@ -340,6 +340,7 @@ const mobileTabNavigator = read('carmazium app/carmazium app/src/navigation/TabN
 const mobileLegacyPartnerDashboard = read('carmazium app/carmazium app/src/screens/account/LegacyPartnerDashboardScreen.tsx');
 const mobileLegacyPartnerApi = read('carmazium app/carmazium app/src/lib/legacyPartnerApi.ts');
 const webDashboardRoleRouter = read('src/app/dashboard/page.tsx');
+const webDashboardWorkspaces = read('src/lib/dashboardWorkspace.ts');
 const webFinancePartnerDashboard = read('src/app/dashboard/finance/page.tsx');
 const webInsurancePartnerDashboard = read('src/app/dashboard/insurance/page.tsx');
 const webPartnerApi = read('src/lib/partnerApi.ts');
@@ -350,7 +351,8 @@ const webCheckout = read('src/app/checkout/page.tsx');
 // now receives the finance contact page; INSURANCE_PARTNER retains its operations.
 if (
   !webDashboardRoleRouter.includes("role === 'CONTRACTOR'") ||
-  !webDashboardRoleRouter.includes("router.push('/dashboard/service')") ||
+  !webDashboardRoleRouter.includes("router.replace(selectedWorkspace(profile).href)") ||
+  !webDashboardWorkspaces.includes("id: 'provider', label: 'Work · service provider', href: '/dashboard/service'") ||
   !webDashboardRoleRouter.includes("role === 'FINANCE_PARTNER'") ||
   !webDashboardRoleRouter.includes("router.push('/dashboard/finance')") ||
   !webDashboardRoleRouter.includes("role === 'INSURANCE_PARTNER'") ||

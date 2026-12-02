@@ -1,4 +1,6 @@
 "use client"
+import { chooseWorkspace } from "@/lib/dashboardWorkspace"
+import { WorkspaceSwitcher } from "@/components/dashboard/WorkspaceSwitcher"
 import { DealerServicePreferences } from "@/components/dealer/DealerServicePreferences"
 import { ReplayIntroduction } from "@/components/onboarding/WebsiteIntroduction"
 
@@ -386,6 +388,14 @@ function ProfileContent() {
         return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="animate-spin text-primary" /></div>
     }
 
+    if (!profile) {
+        return <section className="mx-auto max-w-lg px-5 py-24 space-y-4">
+            <h1 className="text-2xl font-bold">Account settings are unavailable</h1>
+            <p>We could not load your account. Retry, or sign in again if your session has expired.</p>
+            <div className="flex flex-wrap gap-3"><Button onClick={() => void refreshProfile()}>Retry loading account</Button><Link href="/auth/login?redirect=%2Fprofile" className="underline p-3">Sign in again</Link></div>
+        </section>
+    }
+
     if (showBusinessVerification) {
         return (
             <KycOverlayForm
@@ -680,8 +690,9 @@ function ProfileContent() {
                         <Link href={currentRole.includes("FINANCE") ? "/dashboard/finance/settings" : currentRole.includes("INSURANCE") ? "/dashboard/insurance/settings" : "/dashboard/partner#provider-business"}><Button variant="outline">Manage partner integration <ExternalLink size={15} className="ml-2" /></Button></Link>
                     </div>
                 )}
+                <WorkspaceSwitcher />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {!isPersonal && <AccountCard icon={User} label="Personal Account" sub="Buy and sell vehicles as an individual" button="Switch to Personal Account" loading={loading} onClick={() => handleRoleElevation("BUYER")} />}
+                    {!isPersonal && <AccountCard icon={User} label="Personal Account" sub="Buy and sell vehicles as an individual" button="Open Personal" loading={loading} onClick={() => chooseWorkspace(profile, "personal")} />}
                     {!isPartner && <FinancePreference />}
                     <FinanceProviderContact />
                     {(currentRole === "CONTRACTOR" || !isPartner) && <AccountCard icon={Building2} label="Dealer access" sub="Activate dealer tools on this account. Existing business details and service records stay linked; dealer verification is still required before bidding." button="Activate Dealer Access" loading={loading} onClick={() => handleRoleElevation("DEALER")} />}

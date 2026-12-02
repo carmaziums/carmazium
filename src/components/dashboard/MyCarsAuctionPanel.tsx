@@ -1,5 +1,6 @@
 "use client"
 
+import { AuctionManagementActions } from "@/components/auctions/AuctionManagementActions"
 import * as React from "react"
 import Link from "next/link"
 import { buttonVariants } from "@/components/ui/buttonVariants"
@@ -7,7 +8,7 @@ import Image from "next/image"
 import { Gavel, Loader2, RefreshCw } from "lucide-react"
 import { getMyAuctions, type Auction } from "@/lib/auctionApi"
 
-type StatusFilter = "ALL" | "ACTIVE" | "SCHEDULED" | "ENDED" | "CANCELLED"
+type StatusFilter = "ALL" | "ACTIVE" | "SCHEDULED" | "ENDED" | "CANCELLED" | "ARCHIVED"
 
 /**
  * Auction portion of the unified private "My cars" dashboard. Seller tools
@@ -32,7 +33,9 @@ export function MyCarsAuctionPanel() {
         return () => { active = false }
     }, [version])
 
-    const visible = status === "ALL" ? auctions : auctions.filter(a => a.status === status)
+    const visible = auctions.filter(a => status === "ARCHIVED"
+        ? a.sellerManagement?.archived
+        : !a.sellerManagement?.archived && (status === "ALL" || a.status === status))
     return (
         <section aria-label="My car auctions" className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -54,7 +57,7 @@ export function MyCarsAuctionPanel() {
                 </div>
             </div>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Filter auction status">
-                {(["ALL", "ACTIVE", "SCHEDULED", "ENDED", "CANCELLED"] as const).map(value => (
+                {(["ALL", "ACTIVE", "SCHEDULED", "ENDED", "CANCELLED", "ARCHIVED"] as const).map(value => (
                     <button key={value} type="button" onClick={() => setStatus(value)}
                         aria-pressed={status === value}
                         className={`rounded-xl border px-3 py-2 text-xs font-bold ${status === value
@@ -87,6 +90,7 @@ export function MyCarsAuctionPanel() {
                                     className={buttonVariants({ variant: "outline", size: "sm", className: "mt-1" })}>
                                     Manage auction and handover
                                 </Link>
+                                <AuctionManagementActions auction={auction} workspace="personal" onChanged={() => setVersion(v => v + 1)} />
                             </div>
                         </article>
                     ))}

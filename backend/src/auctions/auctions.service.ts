@@ -1,3 +1,5 @@
+import { auctionManagementPolicy } from './auction-management-policy';
+import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
 import { capturePurchaseSnapshot } from '../dealers/purchase-listing-record';
 import { readAuctionDamageRecords } from './auction-damage-access';
 import {
@@ -816,6 +818,34 @@ export class AuctionsService {
         return readAuctionDamageRecords(this.prisma, id, viewerId);
     }
 
+    async archiveFromSellerList(id: string, userId: string, archived: boolean) {
+        if (typeof archived !== 'boolean') throw new BadRequestException('Choose whether to archive or restore this auction.');
+        const sellerId = await this.resolveSellerBusinessId(userId, 'MANAGE_INVENTORY');
+        const auction = await this.prisma.auction.findUnique({
+            where: { id },
+            include: { listing: { select: { sellerId: true, status: true, type: true, deletedAt: true } } },
+        });
+        if (!auction || auction.deletedAt) throw new NotFoundException('Auction not found');
+        if (auction.listing?.sellerId !== sellerId) throw new ForbiddenException('You do not own this auction');
+        if (archived && !auctionManagementPolicy(auction).canArchive) {
+            throw new BadRequestException('Live auctions and outstanding sale or provisional-offer actions cannot be archived.');
+        }
+        const run = archived ? this.auctionRunKey(auction) : null;
+        // A personal view preference, never a deletion of bids, sales or handovers.
+        // Bind it to this auction run so a later relist reappears automatically.
+        await this.prisma.$executeRaw`
+            UPDATE users SET preferences = jsonb_set(
+                COALESCE(preferences, '{}'::jsonb),
+                '{auctionHistoryArchives}',
+                COALESCE(preferences->'auctionHistoryArchives', '{}'::jsonb)
+                    || jsonb_build_object(${id}::text, ${run}::text),
+                true
+            ), "updatedAt" = NOW()
+            WHERE id = ${userId} AND "deletedAt" IS NULL
+        `;
+        return { id, archived };
+    }
+
     async findMyAuctions(userId: string, page = 1, limit = 20): Promise<{ data: any[]; total: number }> {
         // VIEW_INVENTORY is enough to inspect dealership auctions, but handover
         // evidence can contain signatures, names and addresses. Only roles that
@@ -862,13 +892,22 @@ export class AuctionsService {
             this.prisma.auction.count({ where }),
         ]);
 
+        const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { preferences: true } });
+        const preferences = user?.preferences as Record<string, any> | null;
+        const archives = preferences?.auctionHistoryArchives || {};
+        const management = (auction: any) => ({
+            ...auctionManagementPolicy(auction, canManageHandover),
+            archived: archives[auction.id] === this.auctionRunKey(auction),
+        });
+
         if (canManageHandover) {
-            return { data: (await this.handoverDocuments.hydrateMany(data)).map((a: any) => ({ ...a, buyerFeeDeadlineAt: buyerFeeDeadlineAt(a) })), total };
+            return { data: (await this.handoverDocuments.hydrateMany(data)).map((a: any) => ({ ...a, buyerFeeDeadlineAt: buyerFeeDeadlineAt(a), sellerManagement: management(a) })), total };
         }
 
         const redacted = data.map((auction: any) => {
             const safe = {
                 ...auction,
+                sellerManagement: management(auction),
                 handoverProofUrl: null,
                 handoverProofIsPrivate: Boolean(auction.handoverProofPath),
                 buyerFeeDeadlineAt: buyerFeeDeadlineAt(auction),
@@ -3160,7 +3199,7 @@ export class AuctionsService {
             where: { id: buyerId },
             select: { role: true },
         });
-        if (user?.role !== 'DEALER') {
+        if (user?.role !== 'DEALER' && !requestedDealerWorkspace(buyerId)?.startsWith('dealer:')) {
             throw new ForbiddenException('Only verified dealers can use Buy It Now on auctions.');
         }
 

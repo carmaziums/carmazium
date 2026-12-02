@@ -592,7 +592,8 @@ describe('DealersService — staff permission boundaries', () => {
     });
 
     it('allows dealer ADMIN staff to read the team but blocks FINANCE_MANAGER', async () => {
-        prisma.dealerProfile.findUnique.mockResolvedValue(null);
+        prisma.dealerProfile.findUnique.mockImplementation(async ({ where }: any) => where.id === 'dealer-1'
+            ? { id: 'dealer-1', userId: 'owner-1', isVerified: true, staff: [] } : null);
         prisma.dealerStaff.findFirst.mockResolvedValue({
             role: 'ADMIN',
             dealerProfile: {

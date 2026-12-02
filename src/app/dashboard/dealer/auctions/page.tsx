@@ -1,5 +1,8 @@
 ﻿"use client"
 
+import { AuctionManagementActions, AuctionHistoryFilter } from "@/components/auctions/AuctionManagementActions"
+import { getCompletePrivateListings } from "@/lib/privateCarsListings"
+import { eligibleAuctionListings } from "@/lib/auctionListingEligibility"
 import * as React from "react"
 import Link from "next/link"
 import Image from "next/image"
@@ -26,7 +29,7 @@ import { apiClient } from "@/lib/apiClient"
 import { getSellerAuctionStage, getSellerStageLabel, getSellerStageHint } from "@/lib/auctionSellerStage"
 import { createChatRoom } from "@/lib/chatApi"
 import { AuctionResultsModal } from "@/components/auctions/AuctionResultsModal"
-import { getStripeConnectStatus, type StripeConnectStatus, type Listing } from "@/lib/listingApi"
+import { alsoAuction, getStripeConnectStatus, type StripeConnectStatus, type Listing } from "@/lib/listingApi"
 import { getAuctionFirstOfferFloor } from "@/lib/auctionPricing"
 
 const STATUS_STYLES: Record<string, string> = {
@@ -109,6 +112,8 @@ function DealerAuctionsPage() {
     const searchParams = useSearchParams()
     const preselectedListingId = searchParams.get("listingId") ?? ""
     const [auctions, setAuctions] = React.useState<Auction[]>([])
+    const [historyView, setHistoryView] = React.useState<"working" | "archived">("working")
+    const visibleAuctions = auctions.filter(auction => Boolean(auction.sellerManagement?.archived) === (historyView === "archived"))
     const [loading, setLoading] = React.useState(true)
     const [error, setError] = React.useState<string | null>(null)
     const [showForm, setShowForm] = React.useState(false)
@@ -238,29 +243,23 @@ function DealerAuctionsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [preselectedListingId, authLoading, user])
 
-    async function openForm() {
+    async function openForm(targetListingId = preselectedListingId) {
         setShowForm(true)
         setFormError(null)
+        setFormListingId(targetListingId)
+        setEligibleListings([])
         try {
-            const [listingsRes, freshAuctions] = await Promise.all([
-                apiClient<{ data: Listing[] }>("/listings/my"),
-                getMyAuctions(),
-            ])
-            const listed = listingsRes?.data ?? []
-            const auctionListingIds = new Set(
-                (freshAuctions ?? [])
-                    .filter(a => a.status === "SCHEDULED" || a.status === "ACTIVE")
-                    .map(a => a.listingId)
-            )
-            setEligibleListings(
-                listed.filter(l =>
-                    l.status === "ACTIVE" &&
-                    !auctionListingIds.has(l.id) &&
-                    !(l as any).linkedListingId
-                )
-            )
-        } catch {
-            setFormError("Failed to load your listings.")
+            const [listed, freshAuctions] = await Promise.all([getCompletePrivateListings(), getMyAuctions()])
+            const eligible = eligibleAuctionListings(listed, freshAuctions)
+            setEligibleListings(eligible)
+            if (targetListingId && !eligible.some(listing => listing.id === targetListingId)) {
+                setFormListingId("")
+                const previous = freshAuctions.find(auction => auction.listingId === targetListingId)
+                setFormError(previous?.sellerManagement?.relistReason || "This vehicle is not eligible for another auction. It may have been retired, sold, or already scheduled. Manage the vehicle in My cars or Stock before retrying.")
+            }
+        } catch (err: any) {
+            setFormListingId("")
+            setFormError(err.message || "Failed to load your complete vehicle inventory. Please retry.")
         }
     }
 
@@ -288,7 +287,12 @@ function DealerAuctionsPage() {
                     ? { buyItNowPrice: Number(formBuyItNowPrice) }
                     : {}),
             }
-            await createAuction(dto)
+            const selected = eligibleListings.find(listing => listing.id === formListingId)
+            if (selected?.type === "CLASSIFIED" && selected.status === "ACTIVE") {
+                await alsoAuction(selected.id, { startTime: dto.startTime, reservePrice: dto.reservePrice, startingBid: dto.startingBid, minIncrement: dto.minIncrement, buyItNowPrice: dto.buyItNowPrice })
+            } else {
+                await createAuction(dto)
+            }
             const endDisplay = addHours(new Date(formStartTime).toISOString(), 24)
             setSuccessMsg(`Auction scheduled! It will run until ${endDisplay}.`)
             setShowForm(false)
@@ -383,7 +387,7 @@ function DealerAuctionsPage() {
                             subHeader={auctionRoute?.subHeader ?? "Manage live vehicle auctions & bidding"}
                         >
                             <Button
-                                onClick={openForm}
+                                onClick={() => openForm("")}
                                 className="gap-2 h-11 px-6 rounded-xl shadow-[0_0_20px_rgba(237,28,36,0.3)] bg-gradient-to-r from-red-600 to-red-700 hover:scale-105 transition-transform"
                             >
                                 <PlusCircle size={18} /> Create Auction
@@ -609,6 +613,7 @@ function DealerAuctionsPage() {
                         )}
                     </AnimatePresence>
 
+                    <AuctionHistoryFilter value={historyView} onChange={setHistoryView} archivedCount={auctions.filter(a => a.sellerManagement?.archived).length} />
                     {/* Auctions table */}
                     <div className="dealer-glass-card overflow-hidden">
 
@@ -627,20 +632,20 @@ function DealerAuctionsPage() {
                                         <span className="text-sm">{error}</span>
                                     </div>
                                 </div>
-                            ) : auctions.length === 0 ? (
+                            ) : visibleAuctions.length === 0 ? (
                                 <div className="px-6 py-16 text-center">
                                     <Gavel className="h-12 w-12 text-[var(--text-muted)] mx-auto mb-3" />
-                                    <p className="text-[var(--text-muted)] font-bold">No auctions yet</p>
-                                    <p className="text-gray-600 text-sm mt-1">Create your first auction to start selling</p>
+                                    <p className="text-[var(--text-muted)] font-bold">{historyView === "archived" ? "No archived auctions" : "No auctions in your working list"}</p>
+                                    <p className="text-gray-600 text-sm mt-1">{historyView === "archived" ? "Completed auctions you archive will appear here." : "Create an auction or check Archived for previous results."}</p>
                                     <Button
-                                        onClick={openForm}
+                                        onClick={() => openForm("")}
                                         className="mt-4 gap-2 bg-gradient-to-r from-red-600 to-red-700"
                                     >
                                         <PlusCircle size={16} /> Create Auction
                                     </Button>
                                 </div>
                             ) : (
-                                auctions.map(auction => {
+                                visibleAuctions.map(auction => {
                                     const bidCount = getBidCount(auction)
                                     const currentBid = getCurrentBid(auction)
                                     const firstOfferFloor = bidCount === 0
@@ -737,6 +742,7 @@ function DealerAuctionsPage() {
                                                         {cancelling === auction.id ? <Loader2 size={16} className="animate-spin" /> : <><XCircle size={16} /> Cancel</>}
                                                     </button>
                                                 )}
+                                                <AuctionManagementActions auction={auction} workspace="dealer" canManage={canManageInventory} onChanged={fetchAuctions} onRelist={() => openForm(auction.listingId)} />
                                                 {(auction.status === "ENDED" || auction.status === "CANCELLED") && (
                                                     <button onClick={() => setResultsAuction(auction)} className="w-full min-h-[46px] flex items-center justify-center gap-2 rounded-xl border border-[var(--border-default)] text-[var(--text-muted)] font-bold text-sm">
                                                         <BarChart2 size={16} /> View Results
@@ -778,14 +784,14 @@ function DealerAuctionsPage() {
                                                 </div>
                                             </td>
                                         </tr>
-                                    ) : auctions.length === 0 ? (
+                                    ) : visibleAuctions.length === 0 ? (
                                         <tr>
                                             <td colSpan={6} className="px-6 py-16 text-center">
                                                 <Gavel className="h-12 w-12 text-[var(--text-muted)] mx-auto mb-3" />
-                                                <p className="text-[var(--text-muted)] font-bold">No auctions yet</p>
-                                                <p className="text-gray-600 text-sm mt-1">Create your first auction to start selling</p>
+                                                <p className="text-[var(--text-muted)] font-bold">{historyView === "archived" ? "No archived auctions" : "No auctions in your working list"}</p>
+                                                <p className="text-gray-600 text-sm mt-1">{historyView === "archived" ? "Completed auctions you archive will appear here." : "Create an auction or check Archived for previous results."}</p>
                                                 <Button
-                                                    onClick={openForm}
+                                                    onClick={() => openForm("")}
                                                     className="mt-4 gap-2 bg-gradient-to-r from-red-600 to-red-700"
                                                 >
                                                     <PlusCircle size={16} /> Create Auction
@@ -793,7 +799,7 @@ function DealerAuctionsPage() {
                                             </td>
                                         </tr>
                                     ) : (
-                                        auctions.map(auction => (
+                                        visibleAuctions.map(auction => (
                                             <tr key={auction.id} className="group hover:bg-white/[0.02] transition-colors">
                                                 {/* Vehicle */}
                                                 <td className="px-8 py-6">
@@ -916,6 +922,7 @@ function DealerAuctionsPage() {
                                                                 Cancel
                                                             </Button>
                                                         )}
+                                                        <AuctionManagementActions auction={auction} workspace="dealer" canManage={canManageInventory} onChanged={fetchAuctions} onRelist={() => openForm(auction.listingId)} />
                                                         {(auction.status === "ENDED" || auction.status === "CANCELLED") && (
                                                             <Button
                                                                 variant="ghost"
@@ -1138,7 +1145,7 @@ function DealerAuctionsPage() {
                     onReauction={(a) => {
                         setResultsAuction(null)
                         setFormListingId(a.listingId)
-                        openForm()
+                        openForm(a.listingId)
                     }}
                     onConnectWithWinner={handleConnectWithWinner}
                     connectingChat={connectingChat}

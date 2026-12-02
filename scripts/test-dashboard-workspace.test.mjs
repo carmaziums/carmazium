@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+const source = fs.readFileSync(new URL('../src/lib/dashboardWorkspace.ts', import.meta.url), 'utf8');
+function load(saved = null, path = '/dashboard') {
+    let stored = saved && JSON.stringify(saved);
+    const module = { exports: {} };
+    const window = {
+        location: { pathname: path, assign: href => { window.destination = href; } },
+        sessionStorage: { getItem: () => stored, setItem: (_, value) => { stored = value; } },
+        alert: () => {},
+    };
+    vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+        { module, exports: module.exports, window, atob: text => Buffer.from(text, 'base64').toString() });
+    return { ...module.exports, window };
+}
+const buyer = { id: 'a', role: 'BUYER', dealerProfile: { id: 'old', isVerified: false } };
+const mixed = { id: 'a', role: 'DEALER', dealerProfile: { id: 'own', companyName: 'Own', isVerified: false },
+    dealerStaffMemberships: [{ role: 'SALES_AGENT', dealerProfile: { id: 'employer', companyName: 'Employer', isVerified: true } }] };
+test('private buyers with an old dealer profile remain personal', () => {
+    const m = load(); assert.equal(m.selectedWorkspace(buyer).id, 'personal');
+    assert.equal(m.availableWorkspaces(buyer).length, 1);
+});
+test('mixed accounts start personal and list authorised owned/employer choices', () => {
+    const m = load(); assert.equal(m.selectedWorkspace(mixed).id, 'personal');
+    assert.deepEqual(Array.from(m.availableWorkspaces(mixed), c => c.id), ['personal', 'dealer:own', 'dealer:employer']);
+});
+test('existing dedicated dealers retain their dashboard; new dealers can verify', () => {
+    const m = load();
+    assert.equal(m.selectedWorkspace({ ...mixed, dealerStaffMemberships: [] }).href, '/dashboard/dealer');
+    assert.equal(m.selectedWorkspace({ id: 'a', role: 'DEALER' }).id, 'dealer');
+});
+test('invalid and another account selections are ignored', () => {
+    assert.equal(load({ userId: 'other', id: 'dealer:employer' }).selectedWorkspace(mixed).id, 'personal');
+    assert.equal(load({ userId: 'a', id: 'dealer:forged' }).selectedWorkspace(mixed).id, 'personal');
+});
+test('switching workspaces navigates without mutating the account role', () => {
+    const m = load(); m.chooseWorkspace(mixed, 'dealer:employer');
+    assert.equal(m.window.destination, '/dashboard/dealer');
+    assert.equal(m.readWorkspaceSelection().id, 'dealer:employer');
+    assert.equal(mixed.role, 'DEALER');
+    m.chooseWorkspace(mixed, 'personal'); assert.equal(m.window.destination, '/dashboard/user');
+});
+test('personal deep links cannot inherit employer scope', () => {
+    const m = load({ userId: 'a', id: 'dealer:employer' }, '/dashboard/user');
+    assert.equal(m.workspaceRequestHeader()['X-Carmazium-Workspace'], 'personal');
+});
+test('stored work scope is bound to the token user and discarded after account changes', () => {
+    const m = load({ userId: 'a', id: 'dealer:employer' }, '/dashboard/dealer');
+    const token = id => 'header.' + Buffer.from(JSON.stringify({ sub: id })).toString('base64url') + '.signature';
+    assert.equal(m.workspaceRequestHeader(token('a'))['X-Carmazium-Workspace'], 'dealer:employer');
+    assert.equal(Object.keys(m.workspaceRequestHeader(token('other'))).length, 0);
+});
+
+const compatibilitySource = fs.readFileSync(new URL('../src/lib/workspaceCompatibility.ts', import.meta.url), 'utf8');
+function compatibility(fetcher) {
+ const module={exports:{}};
+ vm.runInNewContext(ts.transpileModule(compatibilitySource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,
+ {module,exports:module.exports,require:()=>({fetchWithRetry:fetcher})});
+ return module.exports;
+}
+test('scoped operations require server workspace support and cache a confirmed context',async()=>{
+ let calls=0;
+ const m=compatibility(async(url,opts)=>{calls++;return {ok:true,json:async()=>({data:{version:1,workspace:opts.headers['X-Carmazium-Workspace']}})}});
+ await m.ensureWorkspaceSupport('https://api.invalid','token','personal');
+ await m.ensureWorkspaceSupport('https://api.invalid','token','personal');
+ assert.equal(calls,1);
+ await m.ensureWorkspaceSupport('https://api.invalid','token','dealer:employer');assert.equal(calls,2);
+});
+test('an older server or mismatched workspace fails closed before scoped operations',async()=>{
+ const old=compatibility(async()=>({ok:false,status:404}));
+ await assert.rejects(old.ensureWorkspaceSupport('https://api.invalid','token','dealer:employer'),/temporarily unavailable/);
+ const wrong=compatibility(async()=>({ok:true,json:async()=>({data:{version:1,workspace:'personal'}})}));
+ await assert.rejects(wrong.ensureWorkspaceSupport('https://api.invalid','token','dealer:employer'),/could not be confirmed/);
+});
+
+test('dedicated providers retain their operational home and may choose Personal',()=>{const m=load();const p={id:'p',role:'CONTRACTOR'};assert.equal(m.selectedWorkspace(p).href,'/dashboard/service');m.chooseWorkspace(p,'personal');assert.equal(m.selectedWorkspace(p).href,'/dashboard/user');});

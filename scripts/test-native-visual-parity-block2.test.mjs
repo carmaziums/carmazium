@@ -38,11 +38,12 @@ test('actual website dealer bottom More panel is matched by native dealer mode o
   assert.ok(drawer.includes("BackHandler.addEventListener('hardwareBackPress'"));
 });
 
-test('dashboard cards replace the More tab while keeping the main dashboard reachable', () => {
+test('native cards keep dashboard access while the website also provides All tools', () => {
   assert.ok(!tabs.includes('DealerMore'));
   assert.ok(tabs.includes('<Tab.Screen name="DealerHome"'));
   assert.ok(web('src/app/dashboard/dealer/page.tsx').includes('<DashboardCards mode="dealer"'));
-  assert.ok(web('src/components/dashboard/DashboardSidebar.tsx').includes('!usesDashboardCards && isMobileMenuOpen'));
+  assert.ok(web('src/components/dashboard/DashboardSidebar.tsx').includes('isMobileMenuOpen && <AccessibleModal'));
+  assert.ok(web('src/components/dashboard/DashboardSidebar.tsx').includes('>All tools</'));
 });
 
 test('website-styled header uses the real asset, adapts logo to viewport and toggles menu', () => {

@@ -1,4 +1,6 @@
 "use client"
+import { selectedWorkspace } from "@/lib/dashboardWorkspace"
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { AccessibleModal } from "@/components/ui/AccessibleModal"
 
 import * as React from "react"
@@ -74,6 +76,14 @@ interface SidebarProps {
  */
 export function DashboardSidebar(props: SidebarProps) {
     const { provided } = useDealerAccess()
+    const { profile } = useAuth()
+    const pathname = usePathname()
+    const personalPath = /^\/dashboard\/(user|buyer|seller)(\/|$)/.test(pathname) || pathname === '/services/jobs'
+    if (profile && !['admin', 'finance', 'insurance'].includes(props.role)) {
+        const workspace = selectedWorkspace(profile)
+        if (personalPath || workspace.id === 'personal') props = { ...props, role: 'seller', userType: 'Personal Account' }
+        else if ((props.role === 'buyer' || props.role === 'seller') && workspace.id.startsWith('dealer:')) props = { ...props, role: 'dealer', userType: 'Work Account' }
+    }
     if (props.role === "dealer" && !provided) {
         return (
             <DealerAccessProvider>
@@ -221,7 +231,6 @@ function DashboardSidebarInner({ role, userName: initialUserName, userType: init
     // Buyer and seller share one canonical private dashboard. Specialist
     // standalone actions remain accessible from the corresponding tab.
     const sellerLinks: LinkObj[] = unifiedLinks
-    const usesDashboardCards = role === 'dealer' || role === 'buyer' || role === 'seller'
 
     const links: Record<string, LinkObj[]> = {
         buyer: unifiedLinks,
@@ -325,9 +334,12 @@ function DashboardSidebarInner({ role, userName: initialUserName, userType: init
     const mobileLinks = primaryMobileHrefs
         .map(href => currentLinks.find(link => link.href === href))
         .filter((link): link is LinkObj => Boolean(link))
-    // Account tools live in the customisable dashboard cards. Only admin and
-    // provider workspaces retain their existing overflow navigation.
-    const mobileOverflowLinks = usesDashboardCards ? [] : currentLinks.filter(link => !primaryMobileHrefs.includes(link.href))
+    // Every permitted tool remains reachable even when its home card is hidden.
+    const mobileOverflowLinks = role === 'dealer'
+        ? sortBySection(DEALER_ROUTE_CONFIG
+            .filter(route => dealerRouteVisible(route) && route.href !== '/dashboard/dealer/auctions/won')
+            .map(toDealerLink))
+        : currentLinks
 
     const isAdmin = profile?.role === 'ADMIN'
 
@@ -352,7 +364,7 @@ function DashboardSidebarInner({ role, userName: initialUserName, userType: init
         <>
             {/* Mobile Bottom Tab Navigation */}
             <div className="lg:hidden fixed bottom-0 left-0 right-0 z-50 backdrop-blur-lg border-t pb-[env(safe-area-inset-bottom)]" style={{ background: 'var(--bg-dropdown)', borderColor: 'var(--border-default)' }}>
-                <div className="grid items-center py-2 px-1" style={{ gridTemplateColumns: `repeat(${Math.max(1, mobileLinks.length + (usesDashboardCards ? 0 : 1))}, minmax(0, 1fr))` }}>
+                <div className="grid items-center py-2 px-1" style={{ gridTemplateColumns: `repeat(${Math.max(1, mobileLinks.length + 1)}, minmax(0, 1fr))` }}>
                     {mobileLinks.map((link) => {
                         const isActive = isLinkActive(link.href, link.activePrefixes)
                         const Icon = link.icon
@@ -390,7 +402,7 @@ function DashboardSidebarInner({ role, userName: initialUserName, userType: init
                             </Link>
                         )
                     })}
-                    {!usesDashboardCards && (<button
+                    {(<button
                         onClick={toggleMobileMenu}
                         aria-expanded={isMobileMenuOpen}
                         aria-controls="dashboard-mobile-menu"
@@ -399,12 +411,12 @@ function DashboardSidebarInner({ role, userName: initialUserName, userType: init
                         style={!isMobileMenuOpen ? { color: 'var(--text-muted)' } : undefined}
                     >
                         {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-                        <span className="text-[10px] sm:text-xs mt-1 font-medium">More</span>
+                        <span className="text-[10px] sm:text-xs mt-1 font-medium">All tools</span>
                     </button>)}
                 </div>
             </div>
 
-            {!usesDashboardCards && isMobileMenuOpen && <AccessibleModal label="Dashboard menu" onClose={() => setIsMobileMenuOpen(false)} className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-none border-0 bg-transparent p-0 text-[var(--text-primary)] backdrop:bg-black/70 backdrop:backdrop-blur-sm">
+            {isMobileMenuOpen && <AccessibleModal label="Dashboard menu" onClose={() => setIsMobileMenuOpen(false)} className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-none border-0 bg-transparent p-0 text-[var(--text-primary)] backdrop:bg-black/70 backdrop:backdrop-blur-sm">
             <div id="dashboard-mobile-menu" className="border-t rounded-t-2xl" style={{ background: 'var(--bg-dropdown)', borderColor: 'var(--border-default)' }}>
                 <div className="flex justify-between items-center px-5 pt-4"><h2 className="font-bold">Dashboard menu</h2><button type="button" aria-label="Close dashboard menu" onClick={() => setIsMobileMenuOpen(false)} className="p-3 rounded-lg border border-[var(--border-default)]"><X size={20} /></button></div>
                 <div className="p-4 pb-12 max-h-[68vh] overflow-y-auto">
@@ -418,6 +430,7 @@ function DashboardSidebarInner({ role, userName: initialUserName, userType: init
                         </div>
                     </div>
 
+                    <div className="mb-4"><WorkspaceSwitcher /></div>
                     <div className="space-y-1">
                         {mobileOverflowLinks.map((link, index) => {
                             const isActive = isLinkActive(link.href, link.activePrefixes)
@@ -503,6 +516,7 @@ function DashboardSidebarInner({ role, userName: initialUserName, userType: init
                         </div>
                     </div>
 
+                    <div className="mb-4"><WorkspaceSwitcher /></div>
                     <nav className="space-y-1">
                         {currentLinks.map((link, index) => {
                             const isActive = isLinkActive(link.href, link.activePrefixes)

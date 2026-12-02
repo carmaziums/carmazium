@@ -1,5 +1,6 @@
 "use client"
 
+import { WorkspaceSwitcher } from "@/components/dashboard/WorkspaceSwitcher"
 import * as React from "react"
 import Link from "next/link"
 import Image from "next/image"
@@ -460,6 +461,7 @@ export function Header() {
                                     <div className="px-4 py-3 border-b mb-2" style={{ borderColor: 'var(--border-default)' }}>
                                         <p className="text-xs font-bold uppercase tracking-widest mb-1" style={{ color: 'var(--text-muted)' }}>Signed in as</p>
                                         <p className="text-sm font-semibold truncate">{user.email}</p>
+                                        <div className="mt-3"><WorkspaceSwitcher /></div>
                                     </div>
                                     <Link
                                         href={profile?.role === 'ADMIN' ? '/dashboard/admin' : '/dashboard'}

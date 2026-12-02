@@ -4419,18 +4419,10 @@ export class ListingsService {
      * so all aggregations (revenue, listings) reflect the dealership as a unit.
      */
     private async resolveOwnerId(userId: string): Promise<string> {
-        try {
-            const staffRecord = await this.prisma.dealerStaff.findFirst({
-                where: { userId, isActive: true },
-                select: { dealerProfile: { select: { userId: true } } },
-            });
-            if (staffRecord?.dealerProfile?.userId) {
-                return staffRecord.dealerProfile.userId;
-            }
-        } catch {
-            // Fall through and return the original userId on any lookup failure
-        }
-        return userId;
+        const actor = await resolveDealerActor(this.prisma, userId);
+        if (!actor) return userId;
+        assertDealerPermission(actor, 'VIEW_ANALYTICS', 'Your dealership role does not allow business analytics.');
+        return actor.ownerUserId;
     }
 
     /**
@@ -4570,14 +4562,7 @@ export class ListingsService {
     async getEarnings(userId: string, page = 1, limit = 20, personal = false) {
         // Personal screens must not silently switch to the staff member's employer.
         // Existing dealer callers retain their dealership scope.
-        let targetOwnerId = userId;
-        if (!personal) {
-            const staffRecord = await this.prisma.dealerStaff.findFirst({
-                where: { userId, isActive: true },
-                select: { dealerProfile: { select: { userId: true } } },
-            });
-            if (staffRecord) targetOwnerId = staffRecord.dealerProfile.userId;
-        }
+        const targetOwnerId = personal ? userId : await this.resolveOwnerId(userId);
 
         const skip = (page - 1) * limit;
         const where = { sellerId: targetOwnerId };
