@@ -16,6 +16,7 @@ export function EditorialTopicLinks({ title, tags = [] }: { title: string; tags?
     const topic = [title, ...tags].join(" ").toLowerCase()
 
     const selling = /\b(sell|selling|seller|valuation|value my car|value your car|trade-in|part exchange|car worth)\b/.test(topic)
+    const sellingComparison = selling && /\b(alternative|alternatives|compare|comparison|platforms)\b/.test(topic)
     const auctions = /\b(auction|auctions|bidding|bidder|reserve price|dealer auction)\b/.test(topic)
     const buying = /\b(buy|buying|buyer|used cars?|second.hand car|car shopping|vehicle history|hpi|mot history)\b/.test(topic)
     const bodyTypes = /\b(suv|hatchback|estate|saloon|mpv|coupe|convertible|pickup|body type|family car)\b/.test(topic)
@@ -29,11 +30,18 @@ export function EditorialTopicLinks({ title, tags = [] }: { title: string; tags?
             description: "Compare your CarMazium auction and retail selling options.",
         })
     }
-    if (auctions) {
+    if (auctions || sellingComparison) {
         links.push({
             href: "/auctions/how-it-works",
             label: "How CarMazium dealer auctions work",
             description: "Learn about free seller listings and verified trade bidding.",
+        })
+    }
+    if (sellingComparison) {
+        links.push({
+            href: "/pricing",
+            label: "Check current selling fees",
+            description: "Review listing packages and optional extras before choosing a selling route.",
         })
     }
     if (buying || bodyTypes) {
