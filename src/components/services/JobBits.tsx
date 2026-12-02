@@ -23,11 +23,11 @@ const STATUS: Record<ServiceJobStatus, { label: string; cls: string }> = {
     DISPUTED:    { label: "Disputed",          cls: "bg-red-500/10 border-red-500/25 text-red-500" },
 }
 
-export function JobStatusBadge({ status }: { status: ServiceJobStatus }) {
+export function JobStatusBadge({ status, directBookingStatus }: { status: ServiceJobStatus; directBookingStatus?: ServiceJob["directBookingStatus"] }) {
     const s = STATUS[status]
     return (
         <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap border ${s.cls}`}>
-            {s.label}
+            {directBookingStatus === "AWAITING_PROVIDER" ? "Awaiting provider" : s.label}
         </span>
     )
 }
@@ -123,7 +123,7 @@ export function JobListCard({ job, href, trailing }: { job: ServiceJob; href: st
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {job.isRecovery && <RecoveryBadge />}
-                    <JobStatusBadge status={job.status} />
+                    <JobStatusBadge status={job.status} directBookingStatus={job.directBookingStatus} />
                 </div>
             </div>
             <JobRoute job={job} className="mb-2" />

@@ -374,6 +374,7 @@ enum ServicePaymentStatus {
 // ============================================================================
 
 model User {
+  marketplaceBookingEvents MarketplaceBookingEvent[]
   serviceOfferingRevisions ServiceOfferingRevision[]
   servicePublications ServiceOfferingPublication[]
   marketplaceQuotations MarketplaceQuotationSnapshot[]
@@ -2295,6 +2296,7 @@ model ServiceLeadRecipient {
 
 /// A piece of work a customer wants done. Any signed-in user can post one.
 model ServiceJob {
+  marketplaceBooking MarketplaceBooking?
   id          String           @id @default(uuid())
   customerId  String
   serviceType ServiceType
@@ -2649,6 +2651,7 @@ model MarketplaceQuotationSnapshot {
 /// A short-lived capacity reservation attached to an existing immutable quotation.
 /// No checkout, provider confirmation or ServiceJob is implied.
 model MarketplaceCapacityHold {
+  booking MarketplaceBooking?
   id String @id @default(uuid())
   quotationId String @unique
   serviceDate DateTime @db.Date
@@ -2667,4 +2670,26 @@ model MarketplaceCapacityCancellation {
   createdAt DateTime @default(now())
   hold MarketplaceCapacityHold @relation(fields: [holdId], references: [id], onDelete: Restrict)
   @@map("marketplace_capacity_cancellations")
+}
+
+model MarketplaceBooking {
+  jobId String @id
+  holdId String @unique
+  mode String
+  createdAt DateTime @default(now())
+  job ServiceJob @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  hold MarketplaceCapacityHold @relation(fields: [holdId], references: [id], onDelete: Restrict)
+  events MarketplaceBookingEvent[]
+  @@map("marketplace_bookings")
+}
+model MarketplaceBookingEvent {
+  sequence BigInt @id @default(autoincrement())
+  jobId String
+  actorUserId String?
+  action String
+  createdAt DateTime @default(now())
+  booking MarketplaceBooking @relation(fields: [jobId], references: [jobId], onDelete: Restrict)
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  @@index([jobId, sequence(sort: Desc)], map: "marketplace_booking_events_job_idx")
+  @@map("marketplace_booking_events")
 }

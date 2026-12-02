@@ -1,3 +1,4 @@
+import { lockLegacyServiceCapacity } from './marketplace-legacy-capacity';
 import { splitMarketplaceGross } from './marketplace-money';
 import { ServiceJobAlertsService } from './service-job-alerts.service';
 import { dealerServiceEligibilityWhere, assertDealerServiceReady } from './dealer-service-eligibility';
@@ -1062,6 +1063,20 @@ export class ServicesService {
         return job;
     }
 
+    private async directBookingMetadata<T extends { id: string; status: string }>(jobs: T[]) {
+        if (this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') !== 'true' || !jobs.length) return jobs;
+        const bookings = await this.prisma.marketplaceBooking.findMany({
+            where: { jobId: { in: jobs.map(job => job.id) } },
+            select: { jobId: true, events: { orderBy: { sequence: 'desc' }, take: 1, select: { action: true } } },
+        });
+        const byId = new Map(bookings.map(b => [b.jobId, b]));
+        return jobs.map(job => {
+            const booking = byId.get(job.id);
+            return { ...job, directBooking: !!booking, directBookingStatus: booking && job.status === 'ACCEPTED'
+                ? booking.events[0]?.action === 'REQUESTED' ? 'AWAITING_PROVIDER' : 'AWAITING_PAYMENT' : undefined };
+        });
+    }
+
     async myJobsPage(
         customerId: string,
         options: { limit?: number; cursor?: string } = {},
@@ -1087,7 +1102,7 @@ export class ServicesService {
                 _count: { select: { quotes: { where: { status: ServiceQuoteStatus.ACTIVE } } } },
             },
         });
-        return makeServicePage(jobs, limit, (job) => ({
+        return makeServicePage(await this.directBookingMetadata(jobs), limit, (job) => ({
             at: job.createdAt.toISOString(),
             id: job.id,
         }));
@@ -1169,6 +1184,8 @@ export class ServicesService {
         const { rate, platformFeePence, contractorPence } = this.split(quote.amountPence);
 
         const payment = await this.prisma.$transaction(async (tx) => {
+            if (this.config.get('TRADEXCHANGE_CAPACITY_HOLDS_ENABLED') === 'true' || this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') === 'true')
+                await lockLegacyServiceCapacity(tx, quote.contractorId, job.serviceType, job.requestedFor);
             const claimedJob = await tx.serviceJob.updateMany({
                 where: {
                     id: jobId,
@@ -1439,6 +1456,10 @@ export class ServicesService {
         if (!job) throw new NotFoundException('Job not found.');
         const customer = job.customerId === userId;
         if (!customer && (!contractorId || contractorId !== job.contractorId)) throw new ForbiddenException('Not a participant in this job.');
+        if (this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') === 'true'
+            && await this.prisma.marketplaceBooking.findUnique({ where: { jobId }, select: { jobId: true } })) {
+            throw new ConflictException('Use the direct booking controls. Rescheduling requires a new availability check.');
+        }
         const reason = dto.reason?.trim();
         if (!reason || reason.length < 3) throw new BadRequestException('Explain what needs to change.');
         if (job.status === ServiceJobStatus.ACCEPTED && ['CANCEL', 'CANNOT_ATTEND'].includes(dto.kind)) {
@@ -1683,7 +1704,7 @@ export class ServicesService {
         }));
         return {
             ...page,
-            items: page.items.map((job) => this.redact(job, this.contactUnlocked(job.payment?.status))),
+            items: (await this.directBookingMetadata(page.items)).map((job) => this.redact(job, this.contactUnlocked(job.payment?.status))),
         };
     }
 
@@ -1966,8 +1987,11 @@ export class ServicesService {
             && job.quotes.some(q => q.contractorId === viewer.contractorProfileId
                 && q.status === ServiceQuoteStatus.ACTIVE);
 
+        const directBooking = this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') === 'true'
+            ? !!await this.prisma.marketplaceBooking.findUnique({ where: { jobId }, select: { jobId: true } }) : false;
         return {
             ...shaped,
+            directBooking,
             canQuote,
             canWithdrawQuote,
             review,

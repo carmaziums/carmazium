@@ -1,5 +1,7 @@
 # Capacity hold implementation and verification — 2 December 2026
 
+Later development: [Direct booking verification](DIRECT_BOOKING_VERIFICATION.md) supersedes the unimplemented conversion/legacy-acceptance items below. This document preserves the original capacity-hold milestone evidence.
+
 Parent #1046; booking work #1052; successor development after merged PR #1057.
 
 ## Implemented on the development branch

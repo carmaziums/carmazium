@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { DirectBookingPanel } from "@/components/tradexchange/marketplace/DirectBookingPanel"
 import { ServiceJobChanges } from "@/components/services/ServiceJobChanges"
 import Link from "next/link"
 import { buttonVariants } from "@/components/ui/buttonVariants"
@@ -239,13 +240,14 @@ function JobDetail({ id }: { id: string }) {
                         <h1 className="min-w-0 break-words text-2xl md:text-3xl font-black font-heading tracking-tight">{job.title}</h1>
                         <div className="flex flex-wrap items-center gap-2">
                             {job.isRecovery && <RecoveryBadge />}
-                            <JobStatusBadge status={job.status} />
+                            {!job.directBooking && <JobStatusBadge status={job.status} />}
                         </div>
                     </div>
                     <JobRoute job={job} className="mb-1" />
                     <div className="mb-6"><JobTiming job={job} /></div>
 
-            <section aria-label="Next step" className="mb-6 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4 sm:p-5">
+            {job.directBooking && <DirectBookingPanel jobId={job.id} onChange={load} />}
+            {!job.directBooking && <section aria-label="Next step" className="mb-6 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4 sm:p-5">
                 <p className="text-xs font-bold uppercase tracking-wide text-[var(--text-muted)]">Next step</p>
                 <h2 className="mt-1 text-xl font-bold">{nextStep.title}</h2>
                 <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{nextStep.description}</p>
@@ -395,7 +397,7 @@ function JobDetail({ id }: { id: string }) {
                 {canMessageProvider && <Button type="button" variant="outline" className="mt-3 min-h-12" disabled={busy !== null} onClick={() => void openJobChat()}>
                     {busy === "chat" ? <Loader2 className="animate-spin" size={16} /> : <><MessageSquare size={16} /> Message {providerLabel}</>}
                 </Button>}
-            </section>
+            </section>}
             <div className="mb-8">                    {job.status === "OPEN" && (
                         <section>
                             <h2 className="text-xs font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">
@@ -473,7 +475,7 @@ function JobDetail({ id }: { id: string }) {
                         </div>
                     )}
 
-                    {job.agreedAmountPence != null && (
+                    {job.agreedAmountPence != null && (!job.directBooking || !!job.payment) && (
                         <div className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5">
                             <p className="text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">Price</p>
                             <p className="text-3xl font-black font-heading">{formatPence(job.agreedAmountPence)}</p>
@@ -502,7 +504,7 @@ function JobDetail({ id }: { id: string }) {
                 </aside>
             </div>
             <div className="mt-8">
-                <ServiceJobChanges job={job} role="customer" onChange={load} disabled={busy !== null} onBusyChange={value => { actionPending.current = value; setBusy(value ? "support" : null) }} />
+                {!job.directBooking && <ServiceJobChanges job={job} role="customer" onChange={load} disabled={busy !== null} onBusyChange={value => { actionPending.current = value; setBusy(value ? "support" : null) }} />}
             </div>
         </div>
     )

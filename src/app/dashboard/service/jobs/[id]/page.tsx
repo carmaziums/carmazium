@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { DirectBookingPanel } from "@/components/tradexchange/marketplace/DirectBookingPanel"
 import { ServiceJobChanges } from "@/components/services/ServiceJobChanges"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
@@ -91,7 +92,8 @@ export default function ContractorJobPage() {
             <div className="container mx-auto px-5 flex flex-col lg:flex-row gap-8">
                 <DashboardSidebar role="provider" userName={userName} userType="Service Provider" />
                 <div className="flex-1 max-w-4xl">
-            {job && isMine && <ServiceJobChanges job={job} role="provider" onChange={load} />}
+            {job && isMine && !job.directBooking && <ServiceJobChanges job={job} role="provider" onChange={load} />}
+                    {job?.directBooking && <DirectBookingPanel jobId={job.id} onChange={load} />}
                     <Link href="/dashboard/service/jobs" className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-muted)] hover:text-primary mb-6"><ArrowLeft size={14} /> Jobs</Link>
 
                     {flash && <div className="mb-6 p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 text-sm flex items-start gap-3"><CheckCircle size={18} className="shrink-0 mt-0.5" /> {flash}</div>}
@@ -103,7 +105,7 @@ export default function ContractorJobPage() {
                             <div>
                                 <div className="flex items-start justify-between gap-3 mb-2">
                                     <h1 className="text-2xl md:text-3xl font-black font-heading tracking-tight">{job.title}</h1>
-                                    <div className="flex items-center gap-2 shrink-0">{job.isRecovery && <RecoveryBadge />}<JobStatusBadge status={job.status} /></div>
+                                    <div className="flex items-center gap-2 shrink-0">{job.isRecovery && <RecoveryBadge />}{!job.directBooking && <JobStatusBadge status={job.status} />}</div>
                                 </div>
                                 <JobRoute job={job} className="mb-1" />
                                 <div className="mb-6"><JobTiming job={job} /></div>
@@ -185,7 +187,7 @@ export default function ContractorJobPage() {
                                     </p>
                                 )}
 
-                                {isMine && job.agreedAmountPence != null && (
+                                {isMine && job.agreedAmountPence != null && (!job.directBooking || !!job.payment) && (
                                     <div className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5">
                                         <p className="text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">Your payout</p>
                                         {paymentEvidence ? (
@@ -302,7 +304,7 @@ export default function ContractorJobPage() {
                                     </div>
                                 )}
 
-                                {isMine && job.status === "ACCEPTED" && <p className="text-sm text-[var(--text-muted)] text-center">Your quote was accepted. Waiting for the customer to pay{settings ? ` within ${settings.acceptedPaymentTimeoutMinutes} minutes` : ""}. If payment is not completed, the job reopens safely.</p>}
+                                {isMine && !job.directBooking && job.status === "ACCEPTED" && <p className="text-sm text-[var(--text-muted)] text-center">Your quote was accepted. Waiting for the customer to pay{settings ? ` within ${settings.acceptedPaymentTimeoutMinutes} minutes` : ""}. If payment is not completed, the job reopens safely.</p>}
                                 {isMine && job.status === "COMPLETED" && <p className="text-sm text-[var(--text-muted)] text-center">Waiting for the customer to confirm. Auto-releases 48h after completion.</p>}
                                 {job.status !== "OPEN" && !isMine && <p className="text-sm text-[var(--text-muted)] text-center">This job is no longer open for quotes.</p>}
                             </aside>

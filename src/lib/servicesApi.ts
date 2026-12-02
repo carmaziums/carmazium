@@ -91,6 +91,8 @@ export interface ServiceJobChange {
 }
 
 export interface ServiceJob {
+    directBookingStatus?: "AWAITING_PROVIDER" | "AWAITING_PAYMENT"
+    directBooking?: boolean
   changeRequest?: ServiceJobChange | null;
   id: string;
   customerId?: string | null;

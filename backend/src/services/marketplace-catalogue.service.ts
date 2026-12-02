@@ -85,6 +85,11 @@ export class MarketplaceCatalogueService {
         if (marketplaceEligibility(row).length) throw new ConflictException('This provider is not eligible for new reservations.');
         return row;
     }
+    async lockExistingBookingRevision(tx: Prisma.TransactionClient, id: string, providerUserId: string) {
+        const row = await this.lockedRow(tx, id, providerUserId);
+        if (marketplaceEligibility(row).length) throw new ConflictException('The provider is not eligible to confirm this booking.');
+        return row;
+    }
     private card(row: CatalogueRow) {
         const c = row.configuration;
         return { id: row.id, category: row.category, businessUserId: row.businessUserId, businessId: row.businessId,

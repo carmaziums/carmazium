@@ -1,15 +1,18 @@
 "use client"
 import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/Button'
 import { apiClient } from '@/lib/apiClient'
 import { money, quotationErrorMessage, type Quotation } from '@/lib/tradeMarketplace'
 
 type Window = { startMinute: number; endMinute: number; remaining: number }
-type Hold = { id: string; expiresAt: string; message: string }
+type Hold = { id: string; expiresAt: string; message: string; bookingAvailable?: boolean }
 const clock = (minute: number) => `${Math.floor(minute / 60).toString().padStart(2, '0')}:${(minute % 60).toString().padStart(2, '0')}`
 
 /** Capacity preview remains private and explicitly cannot create a booking or charge. */
 export function QuotationAvailability({ quote }: { quote: Quotation }) {
+    const router = useRouter()
+    const [registration, setRegistration] = useState(''), [vehicleDetails, setVehicleDetails] = useState('')
     const [date, setDate] = useState(''), [windows, setWindows] = useState<Window[] | null>(null)
     const [selected, setSelected] = useState(''), [accepted, setAccepted] = useState(false)
     const [busy, setBusy] = useState(false), [error, setError] = useState(''), [hold, setHold] = useState<Hold | null>(null)
@@ -39,6 +42,17 @@ export function QuotationAvailability({ quote }: { quote: Quotation }) {
             setHold(response.data)
         })
     }
+    async function book(event: React.FormEvent) {
+        event.preventDefault()
+        if (!hold) return
+        await run(async () => {
+            const result = await apiClient<{ data: { href: string } }>(`/services/marketplace/holds/${encodeURIComponent(hold.id)}/booking`, {
+                method: 'POST', body: JSON.stringify({ acceptedGrossPence: quote.price.grossPence, vehicleRegistration: registration, vehicleDetails }),
+            })
+            if (!result.data.href.startsWith('/services/jobs/')) throw new Error('Booking destination could not be verified.')
+            router.push(result.data.href)
+        })
+    }
     async function cancel() {
         if (!hold) return
         await run(async () => {
@@ -48,12 +62,22 @@ export function QuotationAvailability({ quote }: { quote: Quotation }) {
     }
     return <section className="space-y-3 border-t border-[var(--border-default)] pt-4" aria-label="Check service availability">
         <h4 className="text-lg font-bold">Check availability</h4>
-        <p className="text-sm">Preview only: you can temporarily hold capacity. Booking confirmation and checkout are not active.</p>
+        <p className="text-sm">Development preview: check availability and hold capacity. Checkout is not active.</p>
         {(expired || cancelled) ? <p role="status" className="text-sm font-semibold">{cancelled ? 'Your hold has been released.' : 'This quotation or hold has expired.'} Recalculate to continue.</p> :
             hold ? <div role="status" className="rounded-xl bg-emerald-50 p-3 text-emerald-950">
                 <p className="font-semibold">Capacity held until {new Date(hold.expiresAt).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' })} (UK time)</p>
                 <p className="my-2 text-sm">{hold.message} Changing the quotation will not extend this hold.</p>
                 <Button type="button" disabled={busy} onClick={cancel}>Release hold</Button>
+                {hold.bookingAvailable && <form onSubmit={book} className="mt-4 space-y-3">
+                    <label className="block text-sm font-semibold">Vehicle registration
+                        <input value={registration} maxLength={15} onChange={e => setRegistration(e.target.value)} className="mt-1 min-h-11 w-full rounded-xl border bg-white p-2 text-slate-900" />
+                    </label>
+                    <label className="block text-sm font-semibold">Vehicle details (required if no registration)
+                        <textarea value={vehicleDetails} maxLength={300} required={!registration.trim()} onChange={e => setVehicleDetails(e.target.value)} className="mt-1 w-full rounded-xl border bg-white p-2 text-slate-900" />
+                    </label>
+                    <p className="text-sm">Create a direct booking at {money(quote.price.grossPence)} for the confirmed addresses and service window. Provider confirmation may be required. Checkout remains inactive.</p>
+                    <Button type="submit" disabled={busy}>Create direct booking</Button>
+                </form>}
             </div> : <>
                 <form onSubmit={check} className="flex flex-wrap items-end gap-3">
                     <label className="min-w-0 flex-1 text-sm font-semibold">Preferred service date

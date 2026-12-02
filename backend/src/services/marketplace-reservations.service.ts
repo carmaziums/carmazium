@@ -25,7 +25,7 @@ export class MarketplaceReservationsService {
     private async occupied(tx: Prisma.TransactionClient, row: CatalogueRow, date: string, now: Date) {
         // All transport categories share one capability and its daily capacity.
         const holds = await tx.marketplaceCapacityHold.findMany({
-            where: { serviceDate: new Date(date), expiresAt: { gt: now }, cancellation: null,
+            where: { serviceDate: new Date(date), expiresAt: { gt: now }, cancellation: null, booking: null,
                 quotation: { revision: { capabilityId: row.capabilityId } } },
             select: { id: true, capacityLimit: true, quotation: { select: { customerId: true } } },
         });
@@ -45,6 +45,14 @@ export class MarketplaceReservationsService {
             ...w, remaining: busy.unscheduled ? 0 : Math.max(0, Math.min(w.capacity, ...busy.holds.map(h => h.capacityLimit)) - busy.count),
         }));
         return { windows, busy };
+    }
+    async assertConvertibleCapacity(tx: Prisma.TransactionClient, row: CatalogueRow, hold: { id: string; serviceDate: Date; startMinute: number; endMinute: number }, now: Date) {
+        const date = hold.serviceDate.toISOString().slice(0, 10);
+        const { windows, busy } = await this.options(tx, row, date, now);
+        const window = windows.find(w => w.startMinute === hold.startMinute && w.endMinute === hold.endMinute);
+        if (!window || busy.unscheduled || !busy.holds.some(h => h.id === hold.id) ||
+            busy.count > Math.min(window.capacity, ...busy.holds.map(h => h.capacityLimit)))
+            throw new ConflictException('Capacity changed. Choose another service date.');
     }
     async availability(customerId: string, id: string, dateInput: unknown) {
         this.enabled();
@@ -85,7 +93,8 @@ export class MarketplaceReservationsService {
                 const pack = row.configuration.inspectionPackages.find(p => p.id === details.packageId);
                 if (!pack || pack.durationMinutes > chosen.endMinute - chosen.startMinute) throw new ConflictException('This inspection does not fit the service window.');
             }
-            const existing = await tx.marketplaceCapacityHold.findUnique({ where: { quotationId: id }, include: { cancellation: true } });
+            const existing = await tx.marketplaceCapacityHold.findUnique({ where: { quotationId: id }, include: { cancellation: true, booking: true } });
+            if (existing?.booking) throw new ConflictException('This hold has already become a direct booking. Open your booking history.');
             if (existing) {
                 if (!existing.cancellation && existing.expiresAt > now && existing.serviceDate.toISOString().slice(0, 10) === date &&
                     existing.startMinute === b.startMinute && existing.endMinute === b.endMinute) return this.response(existing);
@@ -105,7 +114,7 @@ export class MarketplaceReservationsService {
     private response(hold: { id: string; quotationId: string; serviceDate: Date; startMinute: number; endMinute: number; expiresAt: Date }) {
         return { id: hold.id, quotationId: hold.quotationId, date: hold.serviceDate.toISOString().slice(0, 10),
             startMinute: hold.startMinute, endMinute: hold.endMinute, expiresAt: hold.expiresAt.toISOString(),
-            status: 'HELD', bookingAvailable: false, paymentAvailable: false,
+            status: 'HELD', bookingAvailable: this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') === 'true', paymentAvailable: false,
             message: 'Capacity is held temporarily. This is not a confirmed booking and no payment has been taken.' };
     }
     async cancel(customerId: string, id: string) {
@@ -113,11 +122,13 @@ export class MarketplaceReservationsService {
         return this.db.$transaction(async tx => {
             const hold = await tx.marketplaceCapacityHold.findFirst({ where: { id, quotation: { customerId } } });
             if (!hold) throw new NotFoundException('Reservation not found.');
+            if (await tx.marketplaceBooking.findUnique({ where: { holdId: id } })) throw new ConflictException('This hold is a booking. Cancel it from the booking details.');
             // Cancellation is always allowed for the owner, even after publication/insurance changes.
             await tx.$queryRaw(Prisma.sql`SELECT c.id FROM contractor_capabilities c
                 JOIN service_offering_revisions r ON r."capabilityId" = c.id
                 JOIN marketplace_quotation_snapshots q ON q."revisionId" = r.id
                 WHERE q.id = ${hold.quotationId} FOR UPDATE OF c`);
+            if (await tx.marketplaceBooking.findUnique({ where: { holdId: id } })) throw new ConflictException('This hold is a booking. Cancel it from the booking details.');
             await tx.marketplaceCapacityCancellation.createMany({ data: [{ holdId: id }], skipDuplicates: true });
             return { id, status: 'CANCELLED', bookingAvailable: false, paymentAvailable: false };
         });

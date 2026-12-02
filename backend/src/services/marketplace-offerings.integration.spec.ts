@@ -5,6 +5,8 @@ import { resolve } from 'node:path';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketplaceOfferingsService } from './marketplace-offerings.service';
+import { MarketplaceBookingsService } from './marketplace-bookings.service';
+import { lockLegacyServiceCapacity } from './marketplace-legacy-capacity';
 import { MarketplaceReservationsService } from './marketplace-reservations.service';
 import { MarketplaceCatalogueService } from './marketplace-catalogue.service';
 import { draftFixture } from './marketplace-offering.test-fixture';
@@ -17,6 +19,11 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         db = new PrismaService();
         // db push prepares the complete disposable schema; replay the production
         // migration here as well to test its constraints, private grants and trigger.
+        await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS service_job_direct_no_reopen ON service_jobs');
+        await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS service_quote_direct_no_bidding ON service_quotes');
+        await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS prevent_direct_booking_bidding()');
+        await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_booking_events');
+        await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_bookings');
         await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_capacity_cancellations');
         await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_capacity_holds');
         await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_quotation_snapshots');
@@ -30,6 +37,8 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         for (const statement of marketplaceSql.split('-- statement-break')) await db.$executeRawUnsafe(statement);
         const holdSql = readFileSync(resolve(__dirname, '../../prisma/migrations/20261202220000_marketplace_capacity_holds/migration.sql'), 'utf8');
         for (const statement of holdSql.split('-- statement-break')) await db.$executeRawUnsafe(statement);
+        const bookingSql = readFileSync(resolve(__dirname, '../../prisma/migrations/20261202223000_marketplace_direct_bookings/migration.sql'), 'utf8');
+        for (const statement of bookingSql.split('-- statement-break')) await db.$executeRawUnsafe(statement);
         service = new MarketplaceOfferingsService(db, { get: () => 'true' } as any);
     });
     beforeEach(async () => {
@@ -254,10 +263,11 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     });
 
 
-    async function reservationFixture(capacity = 1) {
+    async function reservationFixture(capacity = 1, bookingMode: 'INSTANT' | 'PROVIDER_CONFIRMED' = 'PROVIDER_CONFIRMED') {
         await eligibleBusiness();
         await db.contractorCapability.update({ where: { id: cap }, data: { verificationExpiresAt: new Date(Date.now() + 365 * 86400000) } });
         const config = draftFixture(); config.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] };
+        config.availability!.bookingMode = bookingMode;
         config.availability!.weekly = [{ day: 1, startMinute: 540, endMinute: 1020, capacity }];
         const revision = await save(0, config);
         const flags = { get: (key: string) => ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_CAPACITY_HOLDS_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any;
@@ -366,6 +376,99 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await f.market.publish(owner, f.revision.id, 'PAUSE');
         await expect(f.holds.reserve(outsider, quote.id, f.request)).rejects.toBeInstanceOf(NotFoundException);
         expect(await db.marketplaceCapacityHold.count({ where: { quotationId: quote.id } })).toBe(0);
+    });
+
+
+    function bookingService(f: Awaited<ReturnType<typeof reservationFixture>>) {
+        return new MarketplaceBookingsService(db, { get: () => 'true' } as any, f.market, f.holds);
+    }
+    const vehicleBooking = { acceptedGrossPence: 5000, vehicleRegistration: 'TEST 123', vehicleDetails: 'Synthetic passenger car' };
+    it('converts a hold into one existing job, confirms the provider, retains its snapshot and never creates a bid/payment', async () => {
+        const f = await reservationFixture(), q = await f.quote();
+        const h = await f.holds.reserve(outsider, q.id, f.request), bookings = bookingService(f);
+        const attempts = await Promise.all([bookings.create(outsider, h.id, vehicleBooking), bookings.create(outsider, h.id, vehicleBooking)]);
+        expect(attempts[0].jobId).toBe(attempts[1].jobId);
+        const b = attempts[0]; expect(b.status).toBe('AWAITING_PROVIDER');
+        expect(await db.serviceQuote.count({ where: { jobId: b.jobId } })).toBe(0);
+        expect(await db.servicePayment.count({ where: { jobId: b.jobId } })).toBe(0);
+        expect(await db.marketplaceBookingEvent.count({ where: { jobId: b.jobId } })).toBe(1);
+        expect((await f.holds.availability(outsider, q.id, f.date)).windows[0].remaining).toBe(0);
+        await expect(f.holds.cancel(outsider, h.id)).rejects.toBeInstanceOf(ConflictException);
+        await expect(bookings.act(outsider, b.jobId, 'CONFIRM')).rejects.toBeInstanceOf(NotFoundException);
+        const changed = { ...f.config, pricing: { ...f.config.pricing!, minimumPence: 9000 } };
+        const revision = await save(1, changed); await f.market.publish(owner, revision.id, 'PUBLISH');
+        // A new published price does not invalidate an already committed booking or retry.
+        expect((await bookings.create(outsider, h.id, vehicleBooking)).jobId).toBe(b.jobId);
+        const confirmed = await bookings.act(owner, b.jobId, 'CONFIRM');
+        expect(confirmed).toMatchObject({ status: 'AWAITING_PAYMENT', grossPence: 5000, platformFeePence: 450, providerPence: 4550, paymentAvailable: false });
+        await bookings.act(owner, b.jobId, 'CONFIRM');
+        expect(await db.marketplaceBookingEvent.count({ where: { jobId: b.jobId } })).toBe(2);
+        const unrelated = (await db.user.create({ data: { email: randomUUID() + '@invalid.example', passwordHash: 'synthetic' } })).id;
+        await expect(bookings.get(unrelated, b.jobId)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(bookings.create(outsider, h.id, { ...vehicleBooking, acceptedGrossPence: 1 })).rejects.toBeInstanceOf(ConflictException);
+    });
+    it('declines a direct booking without reopening bidding, erasing money snapshots or permitting new competitive quotes', async () => {
+        const f = await reservationFixture(), q = await f.quote(), bookings = bookingService(f);
+        const h = await f.holds.reserve(outsider, q.id, f.request), b = await bookings.create(outsider, h.id, vehicleBooking);
+        expect((await bookings.act(owner, b.jobId, 'DECLINE')).status).toBe('CANCELLED');
+        expect((await bookings.act(owner, b.jobId, 'DECLINE')).status).toBe('CANCELLED');
+        const job = await db.serviceJob.findUniqueOrThrow({ where: { id: b.jobId } });
+        expect(job).toMatchObject({ status: 'CANCELLED', agreedAmountPence: 5000, platformFeePence: 450, contractorAmountPence: 4550 });
+        expect((await f.holds.availability(outsider, q.id, f.date)).windows[0].remaining).toBe(1);
+        await expect(db.serviceJob.update({ where: { id: job.id }, data: { status: 'OPEN' } })).rejects.toThrow('cannot reopen for bidding');
+        await expect(db.serviceQuote.create({ data: { jobId: job.id, contractorId: job.contractorId!, submittedById: owner, amountPence: 100 } })).rejects.toThrow('do not accept competitive quotes');
+        await expect(db.$executeRaw(Prisma.sql`DELETE FROM marketplace_bookings WHERE "jobId" = ${job.id}`)).rejects.toThrow('append-only');
+        await expect(db.$executeRaw(Prisma.sql`DELETE FROM marketplace_booking_events WHERE "jobId" = ${job.id}`)).rejects.toThrow('append-only');
+    });
+    it('supports instant booking and expires unpaid reservations to EXPIRED, never OPEN', async () => {
+        const f = await reservationFixture(1, 'INSTANT'), q = await f.quote(), bookings = bookingService(f);
+        const h = await f.holds.reserve(outsider, q.id, f.request), b = await bookings.create(outsider, h.id, vehicleBooking);
+        expect(b.status).toBe('AWAITING_PAYMENT');
+        await db.serviceJob.update({ where: { id: b.jobId }, data: { expiresAt: new Date(Date.now() - 1000) } });
+        expect(await bookings.expireUnpaid()).toBe(1);
+        expect(await bookings.expireUnpaid()).toBe(0);
+        expect((await bookings.get(outsider, b.jobId)).status).toBe('EXPIRED');
+        await expect(bookings.act(owner, b.jobId, 'CONFIRM')).rejects.toBeInstanceOf(ConflictException);
+        expect(await db.servicePayment.count({ where: { jobId: b.jobId } })).toBe(0);
+    });
+    it('coordinates legacy acceptance with held and committed direct capacity', async () => {
+        const f = await reservationFixture(), q = await f.quote(), bookings = bookingService(f);
+        const h = await f.holds.reserve(outsider, q.id, f.request);
+        const capRow = await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } });
+        const requestedFor = new Date(f.date + 'T12:00:00Z');
+        await expect(db.$transaction(tx => lockLegacyServiceCapacity(tx, capRow.contractorId, 'DELIVERY', requestedFor))).rejects.toBeInstanceOf(ConflictException);
+        await expect(db.$transaction(tx => lockLegacyServiceCapacity(tx, capRow.contractorId, 'DELIVERY', null))).rejects.toBeInstanceOf(ConflictException);
+        const b = await bookings.create(outsider, h.id, vehicleBooking);
+        await expect(db.$transaction(tx => lockLegacyServiceCapacity(tx, capRow.contractorId, 'DELIVERY', requestedFor))).rejects.toBeInstanceOf(ConflictException);
+        await bookings.act(outsider, b.jobId, 'CANCEL');
+        await expect(db.$transaction(tx => lockLegacyServiceCapacity(tx, capRow.contractorId, 'DELIVERY', requestedFor))).resolves.toBeUndefined();
+    });
+
+
+    it('waits for legacy acceptance and then rejects a competing hold for the last capacity', async () => {
+        const f = await reservationFixture(), q = await f.quote();
+        const provider = await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } });
+        let release!: () => void, acquired!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; }), ready = new Promise<void>(resolve => { acquired = resolve; });
+        const acceptance = db.$transaction(async tx => {
+            await lockLegacyServiceCapacity(tx, provider.contractorId, 'DELIVERY', new Date(f.date + 'T12:00:00Z'));
+            await tx.serviceJob.create({ data: { customerId: outsider, contractorId: provider.contractorId, serviceType: 'DELIVERY', status: 'ACCEPTED',
+                title: 'Synthetic legacy acceptance', requestedFor: new Date(f.date + 'T12:00:00Z'), expiresAt: new Date(Date.now() + 3600000) } });
+            acquired(); await gate;
+        }, { timeout: 10000 });
+        await ready;
+        let finished = false;
+        const reservation = f.holds.reserve(outsider, q.id, f.request).then(value => ({ ok: true, value }), error => ({ ok: false, error })).finally(() => { finished = true; });
+        let waited = false;
+        try {
+            for (let n = 0; n < 80 && !finished; n++) {
+                const [state] = await db.$queryRaw<{ waiting: boolean }[]>(Prisma.sql`SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND wait_event_type='Lock' AND query LIKE '%FOR UPDATE%') AS waiting`);
+                if (state.waiting) { waited = true; break; }
+                await new Promise(resolve => setTimeout(resolve, 25));
+            }
+        } finally { release(); await acceptance; }
+        expect(waited).toBe(true); expect((await reservation).ok).toBe(false);
+        expect(await db.marketplaceCapacityHold.count({ where: { quotationId: q.id } })).toBe(0);
     });
 
 });
