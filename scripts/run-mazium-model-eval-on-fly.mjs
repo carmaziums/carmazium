@@ -22,6 +22,8 @@ fs.writeFileSync('/tmp/mazium-model-evaluation.jsonl',lines.join('\n')+'\n');
 for(const line of lines)console.log(line);
 if(!lines.some(x=>x.startsWith('MAZIUM_SUMMARY '))){
  console.error('No evaluation summary returned. '+(result.error?.code||'REMOTE_EXECUTION_UNAVAILABLE'));
+ const diagnostic=(result.stderr||'').replaceAll(payload,'[SOURCE_PAYLOAD]').replace(/(?:Bearer\s+|(?:FlyV1|fo1|fm2|sk-)[A-Za-z0-9_-]*)[A-Za-z0-9_.=-]+/gi,'[REDACTED]').replace(/[A-Za-z0-9+/=_-]{100,}/g,'[LONG_VALUE]');
+ console.error(JSON.stringify({exitStatus:result.status,signal:result.signal,diagnostic:diagnostic.slice(-3000)}));
  process.exitCode=1;
 } else {
  // Let stdout flush the final fixture answers and summary before exiting.

@@ -77,3 +77,28 @@ test('an older server or mismatched workspace fails closed before scoped operati
 });
 
 test('dedicated providers retain their operational home and may choose Personal',()=>{const m=load();const p={id:'p',role:'CONTRACTOR'};assert.equal(m.selectedWorkspace(p).href,'/dashboard/service');m.chooseWorkspace(p,'personal');assert.equal(m.selectedWorkspace(p).href,'/dashboard/user');});
+
+function trading(m) {
+ const source=fs.readFileSync(new URL('../src/lib/auctionWorkspacePermissions.ts',import.meta.url),'utf8'), module={exports:{}};
+ vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module,exports:module.exports,require:()=>m});
+ return module.exports.auctionWorkspacePermissions;
+}
+const access={dealerProfileId:'employer',ownerUserId:'owner',isOwner:false,role:'SALES_AGENT',isVerified:true,permissions:['PLACE_BID','MANAGE_INVENTORY']};
+test('a BUYER employee can bid in selected Work without changing personal role',()=>{
+ const p={...mixed,role:'BUYER'}, m=load({userId:'a',id:'dealer:employer'});
+ const result=trading(m)(p,access);
+ assert.equal(result.businessUserId,'owner');assert.equal(result.canPlaceBid,true);
+ assert.equal(result.canPayAuctionFee,false);assert.equal(p.role,'BUYER');
+});
+test('Personal never inherits business bid or payment controls, even for a registered dealer',()=>{
+ const m=load({userId:'a',id:'personal'}), result=trading(m)(mixed,access);
+ assert.equal(result.businessUserId,'a');assert.equal(result.isDealerWorkspace,false);
+ assert.equal(result.canPlaceBid,false);assert.equal(result.canManageDealerInventory,false);
+});
+test('Finance Manager and stale business responses cannot acquire bidding permission',()=>{
+ const m=load({userId:'a',id:'dealer:employer'}), permissions=trading(m);
+ assert.equal(permissions(mixed,{...access,role:'FINANCE_MANAGER',permissions:['PAY_AUCTION_FEE']}).canPlaceBid,false);
+ assert.equal(permissions(mixed,{...access,role:'FINANCE_MANAGER',permissions:['PAY_AUCTION_FEE']}).canPayAuctionFee,true);
+ assert.equal(permissions(mixed,{...access,dealerProfileId:'own'}).canPlaceBid,false);
+ assert.equal(permissions(mixed,{...access,isVerified:false}).canPlaceBid,false);
+});

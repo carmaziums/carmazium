@@ -1082,9 +1082,11 @@ if (
 // accounts drifting back to personal winner IDs or exposing fee/bid mutations
 // to Finance/Sales roles that do not own those permissions.
 if (
-  !webDealerLiveAuction.includes('dealerAccess?.ownerUserId ?? user?.id') ||
-  !webDealerLiveAuction.includes("permissions?.includes('PLACE_BID')") ||
-  !webDealerLiveAuction.includes("permissions?.includes('PAY_AUCTION_FEE')") ||
+  !webDealerLiveAuction.includes('auctionWorkspacePermissions(profile, dealerAccess)') ||
+  !fs.readFileSync('src/lib/auctionWorkspacePermissions.ts', 'utf8').includes('matchingAccess?.ownerUserId ?? profile?.id') ||
+  !fs.readFileSync('src/lib/auctionWorkspacePermissions.ts', 'utf8').includes("matchingAccess.permissions.includes('PLACE_BID')") ||
+  !fs.readFileSync('src/lib/auctionWorkspacePermissions.ts', 'utf8').includes("matchingAccess.permissions.includes('PAY_AUCTION_FEE')") ||
+  !fs.readFileSync('src/lib/auctionWorkspacePermissions.ts', 'utf8').includes('access?.dealerProfileId === workspace!.id.slice(7)') ||
   !webDealerLiveAuction.includes('canManageSellerAuction') ||
   !webDealerWonAuctions.includes('hasPermission("PAY_AUCTION_FEE")') ||
   !webDealerWonAuctions.includes('hasPermission("PLACE_BID")')

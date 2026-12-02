@@ -10,6 +10,8 @@ on:
       - 'scripts/test-auction-listing-eligibility.test.mjs'
       - 'src/lib/dashboardWorkspace.ts'
       - 'src/lib/auctionListingEligibility.ts'
+      - 'src/lib/auctionWorkspacePermissions.ts'
+      - 'src/app/auctions/live/**'
       - 'src/components/dashboard/Workspace*.tsx'
       - 'src/components/auctions/AuctionManagementActions.tsx'
       - 'scripts/test-native-visual-baseline-block1.test.mjs'
