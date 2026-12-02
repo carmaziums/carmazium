@@ -100,6 +100,7 @@ const sections = [
     body: (
       <>
         <p>We keep personal data only for as long as reasonably necessary for the purpose for which it was collected and for legal, tax, accounting, fraud-prevention, security, dispute or regulatory requirements.</p>
+        <p>Unused email/password signups that have never verified their email or signed in are automatically removed after 30 days. The 30 days are measured from signup creation, including for existing pending signups. Accounts with a completed application profile, stored files, activity or business records are excluded from this automatic cleanup and follow the account-deletion and record-retention rules below. After an unused signup expires, the person can register again.</p>
         <p>Successful account deletion removes the sign-in identity, sensitive KYC documents, account-owned files and transient personal records, withdraws unfinished listings and irreversibly anonymises the application account used as a reference by shared marketplace records.</p>
         <p>Completed transaction, payment, bid, offer, sale, dispute, moderation, service and transactional-chat records may be retained in pseudonymous form where they remain necessary to protect other users, administer refunds or payouts, establish or defend legal claims, prevent fraud, meet financial-record obligations or comply with law. Private chat attachments are removed. When a retention purpose expires, the remaining record should be deleted or further anonymised.</p>
       </>
@@ -142,7 +143,7 @@ export default function PrivacyPolicyPage() {
         <div className="mb-8">
           <p className="text-xs font-black uppercase tracking-[0.2em] text-primary">Legal</p>
           <h1 className="mt-2 text-4xl md:text-5xl font-black font-heading uppercase tracking-tight text-[var(--text-primary)]">Privacy Policy</h1>
-          <p className="mt-3 text-sm text-[var(--text-muted)]">Last updated: 18 November 2026</p>
+          <p className="mt-3 text-sm text-[var(--text-muted)]">Last updated: 29 November 2026</p>
           <p className="mt-5 max-w-3xl text-[var(--text-secondary)] leading-7">
             This policy explains how CarMazium handles personal data across the website, iPhone and Android apps, marketplace, auctions, Partner services and MaziuM AI.
           </p>

@@ -1,5 +1,7 @@
+import { ImageLightbox } from '../ImageLightbox';
+import { ListingText as Text } from '../ListingText';
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@/components/BrandIcon';
 import { Colors } from '../../constants/colors';
@@ -49,6 +51,7 @@ const formatPart = (part: string): string =>
 // used to render here (see mobile-production-readiness-plan.md F8).
 export const BuyerDamageViewer: React.FC<Props> = ({ records, isLoading, bodyTypeLabel, hasError, onRetry }) => {
   const [selectedDamageId, setSelectedDamageId] = useState<string | null>(null);
+  const [damagePhoto, setDamagePhoto] = useState<string | null>(null);
   const pins = buildBuyerDamagePins(hasError || isLoading ? [] : records, bodyTypeLabel);
   const toggleRecord = (id: string) => setSelectedDamageId(previous => previous === id ? null : id);
 
@@ -97,7 +100,12 @@ export const BuyerDamageViewer: React.FC<Props> = ({ records, isLoading, bodyTyp
                   key={record.id}
                   style={[styles.listRow, isSelected && styles.listRowSelected]}
                   activeOpacity={0.75}
-                  onPress={() => toggleRecord(record.id)}
+                  onPress={() => {
+                    toggleRecord(record.id);
+                    if (Platform.OS === 'android' && record.imageUrl) setDamagePhoto(record.imageUrl);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`View damage: ${formatPart(record.part)}`}
                 >
                   {record.imageUrl ? (
                     <Image
@@ -121,6 +129,8 @@ export const BuyerDamageViewer: React.FC<Props> = ({ records, isLoading, bodyTyp
           </View>
         </>
       )}
+      {Platform.OS === 'android' && <ImageLightbox visible={!!damagePhoto} images={damagePhoto ? [damagePhoto] : []}
+        onClose={() => setDamagePhoto(null)} />}
     </View>
   );
 };

@@ -1,3 +1,4 @@
+import { approvedPartnerListingIds, partnerPermissionWhere } from '../listings/account-partner-permission';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
@@ -50,6 +51,7 @@ export class SimpleDmsService {
 
   private liveWhere(now: Date): Prisma.AuctionWhereInput {
     return {
+      listingId: { in: approvedPartnerListingIds(this.config.get<string>('PARTNER_API_SIMPLEDMS_LISTING_IDS')) },
       status: 'ACTIVE',
       deletedAt: null,
       startTime: { lte: now },
@@ -62,7 +64,7 @@ export class SimpleDmsService {
           // Explicit seller acknowledgement is necessary (but not by itself
           // sufficient) for partner distribution. Null legacy rows are excluded
           // in both list AND detail queries until legal/rights approval.
-          partnerDistributionAcceptedAt: { not: null },
+          ...partnerPermissionWhere(this.isEnabled('PARTNER_API_SIMPLEDMS_ACCOUNT_TERMS_APPROVED')),
         },
       },
     };

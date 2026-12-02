@@ -37,7 +37,10 @@ export interface CreateListingRequest {
     images: string[]
     listingType: 'AUCTION' | 'CLASSIFIED'
     /** Seller acknowledged live distribution through approved automotive partners under current Terms/Privacy. */
-    partnerDistributionAccepted?: boolean
+    partnerDisclosureVersion?: string;
+  partnerDisclosureSha256?: string;
+  partnerDisclosureChannel?: 'WEB' | 'ANDROID' | 'IOS';
+  partnerDistributionAccepted?: boolean
     // Initial auction schedule. When supplied for a new AUCTION listing the
     // backend creates Listing + Auction atomically in one Prisma transaction.
     auctionStartTime?: string
@@ -1404,9 +1407,11 @@ export async function getAuctionDamageRecords(auctionId: string): Promise<any[]>
 }
 
 export async function getDamageRecords(listingId: string): Promise<any[]> {
-    const data = await apiClient<{ data: any[] }>(`/damage/${listingId}`, {
+    const data = await apiClient<{ success: boolean; data: any[] }>(`/damage/${listingId}`, {
         method: 'GET',
+        cache: 'no-store',
     })
+    if (!data?.success || !Array.isArray(data.data)) throw new Error('Invalid listing damage response')
     return data.data
 }
 

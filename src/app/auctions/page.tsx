@@ -28,7 +28,7 @@ function ServiceCard({ service }: { service: Service }) {
         <span className={"flex size-12 shrink-0 items-center justify-center rounded-xl " + service.tone}><Icon size={25} aria-hidden="true" /></span>
         <h3 className="mt-4 text-xl font-bold font-heading leading-snug text-[var(--text-primary)]">{service.title}</h3>
         <p className="mt-2 text-base leading-7 text-[var(--text-secondary)]">{service.description}</p>
-        <p className="mt-4 text-sm leading-6 text-[var(--text-muted)]">{service.detail}</p>
+        <p className="mt-4 text-base leading-7 text-[var(--text-secondary)]">{service.detail}</p>
         <span className="mt-auto pt-5 flex items-center justify-between gap-2 font-bold text-base">
             {service.enabled ? <><span className="text-red-700 dark:text-red-300">{service.cta}</span><ArrowRight size={20} className="shrink-0 text-red-700 dark:text-red-300" aria-hidden="true" /></> : <span className="text-[var(--text-muted)]">Temporarily unavailable</span>}
         </span>
@@ -41,6 +41,7 @@ function ServiceCard({ service }: { service: Service }) {
 }
 
 export default function TradeXchangePage() {
+    const paidJobsEnabled = deliveryServiceEnabled || inspectionServiceEnabled
     return <div className="min-h-screen bg-[var(--bg-body)]">
         <PageJsonLd path="/auctions" title="TradeXchange Car Auctions & Vehicle Services UK | CarMazium"
             description="Vehicle auctions, delivery, collection, recovery, inspections, finance and warranty services across the UK."
@@ -51,15 +52,58 @@ export default function TradeXchangePage() {
         <section className="relative isolate overflow-hidden bg-slate-950 text-white">
             <Image src="/assets/images/live-auction-hero.webp" alt="" fill priority sizes="100vw" className="object-cover object-center opacity-35" />
             <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/85 to-slate-950/60" aria-hidden="true" />
-            <div className="relative mx-auto max-w-7xl px-5 py-12 sm:px-8 sm:py-16 lg:py-20">
-                <div className="max-w-3xl">
-                    <p className="text-sm font-bold tracking-wide text-red-200">CarMazium TradeXchange</p>
-                    <h1 className="mt-3 text-4xl font-heading font-black tracking-tight leading-[1.12] sm:text-5xl lg:text-6xl">Everything your vehicle needs.<br className="hidden sm:block" /> One marketplace.</h1>
-                    <p className="mt-5 max-w-2xl text-base leading-7 text-slate-100 sm:text-lg">Sell at auction, buy at auction as a verified motor trader, arrange vehicle transport and inspections, explore finance and choose warranty cover. For private customers and automotive businesses across the UK.</p>
-                    <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-                        <a href="#tradexchange-areas" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-red-700 px-5 py-3 font-bold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">Explore services <ArrowRight size={18} aria-hidden="true" /></a>
-                        <a href="#business-partnerships" className="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 px-5 py-3 font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">For automotive businesses</a>
+            <div className="relative mx-auto grid max-w-7xl gap-8 px-5 py-8 sm:px-8 sm:py-10 lg:grid-cols-2 lg:items-center lg:gap-12">
+                <div className="min-w-0">
+                    <p className="text-base font-bold tracking-wide text-red-200">CarMazium TradeXchange</p>
+                    <h1 className="mt-3 text-4xl font-heading font-black tracking-tight leading-[1.12] sm:text-5xl">Find the service.<br /> Grow your business.</h1>
+                    <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-100">Sell your vehicle, buy at auction as a verified motor trader, or find the vehicle services you need.</p>
+                    <div className="mt-6 grid grid-cols-2 gap-3 sm:flex">
+                        <a href="#tradexchange-areas" className="inline-flex min-h-12 items-center justify-center rounded-xl bg-red-700 px-3 py-3 text-center font-bold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:px-5">I need a service</a>
+                        <a href="#business-partnerships" className="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 px-3 py-3 text-center font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:px-5">I provide services</a>
                     </div>
+                    <a href="#tradexchange-fees" className="mt-4 inline-flex min-h-12 items-center font-semibold text-white underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">See fees and how it works</a>
+                </div>
+                {paidJobsEnabled && <aside aria-labelledby="provider-share-heading" className="min-w-0 rounded-2xl border border-white/20 bg-white p-6 text-slate-950 shadow-xl sm:p-8">
+                    <h2 id="provider-share-heading" className="text-xl font-heading font-bold">Find work for your automotive business</h2>
+                    <p className="mt-3 text-base leading-7 text-slate-700">Quote for approved transport or inspection work through CarMazium.</p>
+                    <dl className="mt-5 grid grid-cols-2 gap-4 border-y border-slate-200 py-5">
+                        <div><dt className="text-base font-semibold text-slate-700">Your share</dt><dd className="mt-2 text-5xl font-black tracking-tight text-red-700">91%</dd></div>
+                        <div><dt className="text-base font-semibold text-slate-700">Platform fee</dt><dd className="mt-2 text-5xl font-black tracking-tight">9%</dd></div>
+                    </dl>
+                    <p className="mt-4 text-base leading-7 text-slate-700">For completed paid transport and inspection jobs. Service approval and payment-release terms apply.</p>
+                    <TradeXchangePartnerAction guestLabel="Become a service provider" />
+                </aside>}
+            </div>
+        </section>
+
+        <section id="tradexchange-fees" aria-labelledby="fees-heading" className="scroll-mt-24 border-b border-[var(--border-default)] bg-[var(--bg-card)]">
+            <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-10">
+                <h2 id="fees-heading" className="text-2xl font-heading font-bold sm:text-3xl">Know the cost before you start</h2>
+                <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                    <article className="min-w-0 border-l-4 border-red-700 pl-5">
+                        <h3 className="text-base font-bold">Auction sellers</h3>
+                        <p className="mt-2 text-4xl font-black tracking-tight">FREE</p>
+                        <p className="mt-2 text-base leading-7 text-[var(--text-secondary)]">List your vehicle in a dealer auction with no seller listing fee.</p>
+                        <Link href="/auctions/how-it-works" className={focus + " mt-2 inline-flex min-h-12 items-center font-bold text-red-700 underline underline-offset-4 dark:text-red-300"}>How auctions work</Link>
+                    </article>
+                    <article className="min-w-0 border-l-4 border-[var(--border-default)] pl-5">
+                        <h3 className="text-base font-bold">Winning motor traders</h3>
+                        <p className="mt-2 text-4xl font-black tracking-tight">£125</p>
+                        <p className="mt-2 text-base leading-7 text-[var(--text-secondary)]">Buyer fee per auction won, due within 72 hours. Vehicle price paid separately to the seller.</p>
+                        <Link href="/pricing/traders" className={focus + " mt-2 inline-flex min-h-12 items-center font-bold text-red-700 underline underline-offset-4 dark:text-red-300"}>See trader pricing</Link>
+                    </article>
+                    <article className="min-w-0 border-l-4 border-[var(--border-default)] pl-5">
+                        <h3 className="text-base font-bold">Account verification</h3>
+                        <p className="mt-2 text-4xl font-black tracking-tight">£1 <span className="text-base font-semibold tracking-normal">one time</span></p>
+                        <p className="mt-2 text-base leading-7 text-[var(--text-secondary)]">Reused when you add services to your Partner Account. Not a new charge for each service.</p>
+                        <Link href="/become-a-partner" className={focus + " mt-2 inline-flex min-h-12 items-center font-bold text-red-700 underline underline-offset-4 dark:text-red-300"}>See joining requirements</Link>
+                    </article>
+                    {paidJobsEnabled && <article className="min-w-0 border-l-4 border-[var(--border-default)] pl-5">
+                        <h3 className="text-base font-bold">Transport &amp; inspection customers</h3>
+                        <p className="mt-2 text-3xl font-black tracking-tight">Your quote</p>
+                        <p className="mt-2 text-base leading-7 text-[var(--text-secondary)]">Compare fixed-price quotes. Review the work and total before accepting and paying.</p>
+                        <a href="#request-services" className={focus + " mt-2 inline-flex min-h-12 items-center font-bold text-red-700 underline underline-offset-4 dark:text-red-300"}>See the booking steps</a>
+                    </article>}
                 </div>
             </div>
         </section>
@@ -73,7 +117,7 @@ export default function TradeXchangePage() {
                     <span className="flex size-12 items-center justify-center rounded-xl bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100"><Building2 size={25} aria-hidden="true" /></span>
                     <h3 className="mt-4 text-xl font-bold font-heading text-[var(--text-primary)]">Business partnerships</h3>
                     <p className="mt-2 text-base leading-7 text-[var(--text-secondary)]">Join CarMazium as a motor trader or service provider, or discuss a specialist integration with our team.</p>
-                    <p className="mt-4 text-sm leading-6 text-[var(--text-muted)]">One Partner Account for eligible trading and paid services</p>
+                    <p className="mt-4 text-base leading-7 text-[var(--text-secondary)]">One Partner Account for eligible trading and paid services</p>
                     <span className="mt-auto flex items-center justify-between gap-2 pt-5 font-bold text-red-700 dark:text-red-300">Explore partnerships <ArrowRight size={20} className="shrink-0" aria-hidden="true" /></span>
                 </a></li>
             </ul>
@@ -90,7 +134,7 @@ export default function TradeXchangePage() {
                     </li>)}
                 </ol>
                 <div className="mt-6 flex flex-wrap gap-3">{deliveryServiceEnabled && <Link href="/services/delivery/new" className="inline-flex min-h-12 items-center rounded-xl bg-red-700 px-5 py-3 font-bold text-white hover:bg-red-800">Request transport</Link>}{inspectionServiceEnabled && <Link href="/services/inspection/new" className="inline-flex min-h-12 items-center rounded-xl border border-[var(--border-default)] px-5 py-3 font-bold hover:bg-[var(--bg-input)]">Request inspection</Link>}</div>
-                <p className="mt-6 text-sm leading-6 text-[var(--text-muted)]">Service availability depends on suitable providers. Vehicle purchase funds are paid directly between buyer and seller, separately from paid service jobs.</p>
+                <p className="mt-6 text-base leading-7 text-[var(--text-secondary)]">Service availability depends on suitable providers. Vehicle purchase funds are paid directly between buyer and seller, separately from paid service jobs.</p>
             </div>
         </section>}
 
@@ -101,8 +145,17 @@ export default function TradeXchangePage() {
                 <article className={panel + " p-5 sm:p-7"}>
                     <h3 className="text-xl font-heading font-bold">Motor traders and paid service providers</h3>
                     <p className="mt-3 text-base leading-7 text-[var(--text-secondary)]">Use one Partner Account for trading and apply for delivery, collection, recovery or inspection services. Each service requires approval before you can quote.</p>
-                    <p className="mt-3 text-sm leading-6 text-[var(--text-muted)]">For completed paid transport and inspection jobs, the platform fee is 9% and the provider share is 91%. Payment release is subject to the service terms.</p>
-                    <TradeXchangePartnerAction />
+                    {paidJobsEnabled && <div className="mt-5 rounded-xl bg-[var(--bg-input)] p-5">
+                        <h4 className="text-lg font-bold">A £100 service job, explained</h4>
+                        <dl className="mt-4 space-y-3 text-lg">
+                            <div className="flex flex-wrap justify-between gap-x-4"><dt>Customer pays</dt><dd className="font-bold">£100</dd></div>
+                            <div className="flex flex-wrap justify-between gap-x-4"><dt>CarMazium fee (9%)</dt><dd className="font-bold">£9</dd></div>
+                            <div className="flex flex-wrap justify-between gap-x-4 border-t border-[var(--border-default)] pt-3"><dt className="font-bold">Provider share (91%)</dt><dd className="text-3xl font-black text-red-700 dark:text-red-300">£91</dd></div>
+                        </dl>
+                        <p className="mt-4 text-base leading-7 text-[var(--text-secondary)]">Illustrative split of an agreed £100 job total, before your own business costs and taxes. This is your share, not profit. Applicable VAT treatment is shown on the platform or invoice.</p>
+                        <p className="mt-3 text-base leading-7 text-[var(--text-secondary)]">Payment release follows completion and confirmation under the service terms. Refunds or disputes can affect the amount or timing. Bank payout timing depends on Stripe.</p>
+                    </div>}
+                    <TradeXchangePartnerAction guestLabel="Become a service provider" />
                 </article>
                 <article className={panel + " p-5 sm:p-7"}>
                     <h3 className="text-xl font-heading font-bold">Finance, warranty and insurance businesses</h3>
@@ -112,6 +165,26 @@ export default function TradeXchangePage() {
                     </div>
                 </article>
             </div>
+            {paidJobsEnabled && <div className="mt-8">
+                <h3 className="text-2xl font-heading font-bold">From joining to your first service job</h3>
+                <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {[
+                        ["Create your account", "Use one Partner Account for your business. Already registered? Continue with your existing account."],
+                        ["Complete verification", "Add your business details and complete the one-time £1 account verification. It is reused when you add services."],
+                        ["Get service approval", "Provide the documents and insurance required for your chosen work and set up business payouts."],
+                        ["Quote for work", "Once approved, review available jobs and submit fixed-price quotes for work you can fulfil. Jobs are not guaranteed."],
+                        ["Complete the job", "When your quote is accepted and payment is confirmed, carry out the agreed work and record completion."],
+                        ["Receive your share", "The 91% provider share is released to your business payout account under the service payment terms."],
+                    ].map(([title, description], index) => <li key={title} className={panel + " flex gap-4 p-5"}>
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-input)] font-bold" aria-hidden="true">{index + 1}</span>
+                        <div className="min-w-0"><h4 className="text-lg font-bold">{title}</h4><p className="mt-2 text-base leading-7 text-[var(--text-secondary)]">{description}</p></div>
+                    </li>)}
+                </ol>
+                <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2">
+                    <Link href="/become-a-partner" className={focus + " inline-flex min-h-12 items-center font-bold text-red-700 underline underline-offset-4 dark:text-red-300"}>Check documents and insurance requirements</Link>
+                    <Link href="/terms" className={focus + " inline-flex min-h-12 items-center font-semibold underline underline-offset-4"}>Read the terms and conditions</Link>
+                </div>
+            </div>}
             <Link href="/business-spotlight" className="mt-5 inline-flex min-h-12 items-center gap-2 rounded-xl border border-[var(--border-default)] px-5 py-3 font-semibold hover:bg-[var(--bg-input)]">Explore Business Spotlight <ArrowRight size={18} aria-hidden="true" /></Link>
         </section>
     </div>

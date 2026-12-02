@@ -23,10 +23,12 @@ on:
       - 'scripts/test-native-app-audit-block9.test.mjs'
       - 'scripts/test-native-app-audit-block4.test.mjs'
       - 'scripts/test-native-app-integration-block6.test.mjs'
+      - 'scripts/test-native-network-reachability.test.mjs'
       - 'scripts/test-native-visual-parity-block7.test.mjs'
       - 'scripts/test-native-web-vehicle-parity-20261015.test.mjs'
       - 'scripts/test-home-retail-inventory-truth.test.mjs'
       - 'scripts/test-seo-indexing-contract.test.mjs'
+      - 'scripts/test-adsense-content-eligibility.test.mjs'
       - 'scripts/test-blog-discovery-refresh.test.mjs'
       - 'scripts/test-seo-trust-reviews.test.mjs'
       - 'scripts/test-public-contact-parity.test.mjs'
@@ -48,6 +50,8 @@ on:
       - 'scripts/test-ios-candidate-metadata.test.mjs'
       - 'scripts/test-ios-candidate-archive.py'
       - 'scripts/test-google-play-candidate.test.mjs'
+      - 'scripts/test-google-play-distribution.test.mjs'
+      - 'scripts/prepare-google-play-distribution.mjs'
       - '.github/workflows/carmazium-android-play-candidate.yml'
       - '.github/workflows/carmazium-ios-release-candidate.yml'
       - 'scripts/verify-android-release-keystore.mjs'
@@ -229,7 +233,7 @@ jobs:
       - name: Check genuine homepage inventory and truthful retail cards
         run: node --test scripts/test-home-retail-inventory-truth.test.mjs
       - name: Ensure SEO sitemap respects published article noindex and retail status
-        run: node --test scripts/test-seo-indexing-contract.test.mjs
+        run: node --test scripts/test-seo-indexing-contract.test.mjs scripts/test-adsense-content-eligibility.test.mjs
       - name: Ensure customer reviews are genuine and accessible
         run: node --test scripts/test-seo-trust-reviews.test.mjs
       - name: Verify public contact enquiries and native contact detail parity
@@ -271,7 +275,7 @@ jobs:
       - name: Audit bid confirmation and listing submission
         run: node --test scripts/test-native-app-audit-block5.test.mjs
       - name: Confirm integrated native audit guards remain consistent
-        run: node --test scripts/test-native-app-integration-block6.test.mjs
+        run: node --test scripts/test-native-app-integration-block6.test.mjs scripts/test-native-network-reachability.test.mjs
       - name: Audit standalone Android test-build safety, channel and real release isolation
         run: node --test scripts/test-native-app-audit-block7.test.mjs
       - name: Audit easy-to-find unified settings and source-labelled Android QA feedback
@@ -319,7 +323,7 @@ jobs:
       - name: Verify exact reviewed IPA bytes and packaged iPhone identity with rejection fixtures
         run: python3 scripts/test-ios-candidate-archive.py
       - name: Validate Google Play AAB candidate and approval safety
-        run: node --test scripts/test-google-play-candidate.test.mjs
+        run: node --test scripts/test-google-play-candidate.test.mjs scripts/test-google-play-distribution.test.mjs
       - name: Self-test signed-evidence validator
         env:
           CARMAZIUM_RELEASE_SHA: ${{ github.sha }}
@@ -357,7 +361,7 @@ jobs:
       - name: Verify bounded, jittered backend read reconnection without duplicate writes
         run: node --test scripts/test-backend-connection-recovery.test.mjs
       - name: Verify login session rebridge, token freshness and identity safeguards
-        run: node --test scripts/test-login-session-rebridge.test.mjs scripts/test-login-profile-recovery.test.mjs scripts/test-desktop-dealer-auth-loading.test.mjs
+        run: node --test scripts/test-login-session-rebridge.test.mjs scripts/test-login-profile-recovery.test.mjs scripts/test-desktop-dealer-auth-loading.test.mjs scripts/test-auth-email-recovery.test.mjs
       - name: Audit public Apple and Android app install link safety
         run: node --test scripts/test-website-mobile-app-downloads.test.mjs
       - name: Keep both declared app-link hosts directly verifiable without losing canonical redirects
@@ -385,6 +389,10 @@ jobs:
       - run: npm run typescript
       - name: Verify native website-parity interactions and photo selection
         run: node --test scripts/*.test.mjs
+      - name: Typecheck the prepared Google Play distribution
+        run: |
+          node ../../scripts/prepare-google-play-distribution.mjs
+          npm run typescript
 
   backend:
     name: Backend typecheck + tests + build

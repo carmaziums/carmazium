@@ -33,6 +33,7 @@ const DEDICATED_EMAIL_TYPES = new Set([
     // Both live below-reserve bids and ended provisional sales already send
     // sendAuctionProvisionalOfferEmail to the seller.
     'AUCTION_OFFER_RECEIVED',
+    'AUCTION_LIVE_OFFER_DIGEST',
 
     'HANDOVER_APPROVED',
     'HANDOVER_DENIED',

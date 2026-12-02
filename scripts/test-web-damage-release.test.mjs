@@ -83,3 +83,32 @@ test('server authenticates owner or authorized dealer role inside transaction; e
 });
 
 test('failed existing damage load blocks website submission instead of replacing records with empty data',()=>{assert.match(wizard,/setDamageEditLoaded\(false\)/);assert.match(wizard,/if \(!Array.isArray\(damageData\)\) throw/);assert.match(wizard,/setDamageRecords\(mapped\)\s+setDamageEditLoaded\(true\)/);assert.match(wizard,/if \(editId && !damageEditLoaded\) return/);assert.match(wizard,/referenceBodyType: record.bodyType/);});
+
+test('existing damage read is authenticated-ready, independent and retryable without resetting the form', () => {
+  assert.match(wizard, /if \(!editId \|\| authLoading \|\| !user\?\.id\) return/);
+  assert.match(wizard, /if \(!l \|\| l\.id !== editId\) throw/);
+  assert.match(wizard, /getDamageRecords\(damageEditTarget\.editId\)/);
+  assert.match(wizard, /\[damageEditTarget, damageRetryCount, editId, authLoading, user\?\.id\]/);
+  assert.match(wizard, /onClick=\{\(\) => setDamageRetryCount\(count => count \+ 1\)\}/);
+  assert.match(wizard, /\(!editId \|\| damageEditLoaded\) && \(/);
+  assert.match(wizard, /No damage recorded\. If there is no damage to declare/);
+});
+
+test('damage API accepts an explicit empty result but rejects failures or malformed responses', async () => {
+  const api = read('src/lib/listingApi.ts');
+  const match = api.match(/export async function getDamageRecords\(listingId: string\): Promise<any\[\]> \{([\s\S]*?)\n\}/);
+  assert.ok(match);
+  const body = match[1].replace(/apiClient<\{ success: boolean; data: any\[\] \}>/, 'apiClient');
+  const load = (response) => new Function('apiClient', 'listingId', 'return (async () => {' + body + '})()')(
+    async (url, options) => {
+      assert.equal(url, '/damage/listing-1');
+      assert.equal(options.cache, 'no-store');
+      if (response instanceof Error) throw response;
+      return response;
+    }, 'listing-1');
+  assert.deepEqual(await load({ success: true, data: [] }), []);
+  assert.deepEqual(await load({ success: true, data: [{ id: 'existing-damage' }] }), [{ id: 'existing-damage' }]);
+  for (const invalid of [null, {}, { success: false, data: [] }, { success: true, data: null }, new Error('network failure')]) {
+    await assert.rejects(load(invalid));
+  }
+});

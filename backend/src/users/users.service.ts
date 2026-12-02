@@ -1,3 +1,4 @@
+import { assertDealerRoleRetained } from '../dealers/dealer-role-integrity';
 import { DELETED_EMAIL_DOMAIN, SELF_DELETED_PASSWORD_MARKER } from './account-deletion';
 import { normalizeBankDetails } from './bank-details';
 import {
@@ -828,6 +829,8 @@ export class UsersService {
             throw new ForbiddenException('Admin accounts cannot change their own role.');
         }
 
+        await assertDealerRoleRetained(this.prisma, userId, newRole);
+
         const updated = await this.prisma.user.update({
             where: { id: userId },
             data: { role: newRole },
@@ -971,6 +974,8 @@ export class UsersService {
         id?: string;
         supabaseAuthId?: string;
         email: string;
+        /** Supplied only by AuthService.getSupabaseIdentity, never the request body. */
+        isEmailVerified?: boolean;
         firstName?: string;
         lastName?: string;
         role?: UserRole;
@@ -986,6 +991,9 @@ export class UsersService {
             data.role && isSelfServiceUserRole(data.role) ? data.role : undefined;
 
         const update = {
+            // Preserve trusted OAuth/email confirmation on the very first sync.
+            // A false/absent value must not undo an already confirmed account.
+            ...(data.isEmailVerified === true && { isEmailVerified: true }),
             // Login sync must not overwrite an established account role.
             ...(data.firstName && { firstName: data.firstName }),
             ...(data.lastName && { lastName: data.lastName }),
@@ -1002,6 +1010,7 @@ export class UsersService {
                     data: {
                         ...(userId && { id: userId }),
                         email,
+                        isEmailVerified: data.isEmailVerified === true,
                         firstName: data.firstName,
                         lastName: data.lastName,
                         ...(requestedRole !== undefined && { role: requestedRole }),

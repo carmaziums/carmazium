@@ -17,10 +17,12 @@ const mockSupabaseStorage = {
 };
 
 jest.mock('child_process', () => ({
+  ...jest.requireActual('child_process'),
   execSync: jest.fn().mockReturnValue(Buffer.from('-- SQL dump --')),
 }));
 
 jest.mock('zlib', () => ({
+  ...jest.requireActual('zlib'),
   gzipSync: jest.fn().mockReturnValue(Buffer.from('compressed')),
 }));
 
@@ -32,13 +34,8 @@ jest.mock('@supabase/supabase-js', () => ({
 
 describe('DbBackupService', () => {
   beforeAll(() => {
-    try {
       DbBackupService = require('./db-backup.service').DbBackupService;
       EmailService = require('../email/email.service').EmailService;
-    } catch {
-      // File does not exist yet — tests will be skipped via conditional
-      DbBackupService = null;
-    }
   });
 
   beforeEach(() => {

@@ -29,6 +29,8 @@ jobs:
           node-version: 20
       - name: Check web/mobile/backend business-rule parity
         run: node scripts/check-product-parity.mjs
+      - name: Verify exact Terms document parity
+        run: node --test scripts/test-terms-document-parity.test.mjs
       - name: Verify navigation parity catches real group differences
         run: node --test scripts/test-product-navigation-parity.test.mjs
       - name: Verify vehicle catalogue and filter parity across web, backend and native

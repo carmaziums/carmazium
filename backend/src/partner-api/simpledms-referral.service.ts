@@ -1,3 +1,4 @@
+import { approvedPartnerListingIds, partnerPermissionWhere } from '../listings/account-partner-permission';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
@@ -79,11 +80,12 @@ export class SimpleDmsReferralService {
     const live = await this.prisma.auction.findFirst({
       where: {
         id, status: 'ACTIVE', deletedAt: null,
+        listingId: { in: approvedPartnerListingIds(this.config.get<string>('PARTNER_API_SIMPLEDMS_LISTING_IDS')) },
         startTime: { lte: new Date() }, endTime: { gt: new Date() },
         // A previously issued link must not bypass seller withdrawal or the
         // same fail-closed partner eligibility gate as the inventory feed.
         listing: { is: { type: 'AUCTION', status: 'ACTIVE', deletedAt: null,
-          partnerDistributionAcceptedAt: { not: null } } },
+          ...partnerPermissionWhere(this.config.get<string>('PARTNER_API_SIMPLEDMS_ACCOUNT_TERMS_APPROVED') === 'true') } },
       },
       select: { id: true },
     });
@@ -122,7 +124,7 @@ export class SimpleDmsReferralService {
       where: { id: payload.auctionId },
       select: { id: true, listingId: true },
     });
-    if (!auction) throw new NotFoundException();
+    if (!auction || !approvedPartnerListingIds(this.config.get<string>('PARTNER_API_SIMPLEDMS_LISTING_IDS')).includes(auction.listingId)) throw new NotFoundException();
     const buyerId = await resolveBusinessBuyerId(this.prisma, userId);
     // Repeated page loads should not inflate the same partner claim.
     const existing = await this.prisma.analyticsEvent.findFirst({

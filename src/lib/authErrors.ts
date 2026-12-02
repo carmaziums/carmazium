@@ -20,6 +20,10 @@ export function friendlyAuthError(err: unknown, fallback = "Something went wrong
     const said = (...needles: string[]) =>
         needles.some(n => message.toLowerCase().includes(n))
 
+    if (code === "otp_expired" || said("email link is invalid or has expired", "token has expired")) {
+        return "This email link has expired or has already been used. Sign in if you have already verified your account, or request a new verification email and use the newest link."
+    }
+
     // Too many emails — either the per-user interval or the project's hourly
     // Auth quota. Deliberately vague about the wait: the two limits have very
     // different windows, and promising "a minute" when it is an hour is worse

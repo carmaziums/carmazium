@@ -1,3 +1,5 @@
+import { commercialPerformance } from './commercial-performance';
+import { assertDealerRoleRetained } from '../dealers/dealer-role-integrity';
 import { AdminUserFilters, adminUserWhere } from './admin-user-filters';
 import { publishDraftRetailFree, ADMIN_FREE_RETAIL_EVENT } from './admin-free-retail';
 import { faultDeclarationError } from '../listings/seller-fault-declaration';
@@ -270,6 +272,7 @@ export class AdminService {
     }
 
     async updateUserRole(userId: string, role: UserRole) {
+        await assertDealerRoleRetained(this.prisma, userId, role);
         return this.prisma.user.update({
             where: { id: userId },
             data: { role },
@@ -2777,12 +2780,16 @@ export class AdminService {
                 _sum: { amount: true },
             }),
             this.prisma.transaction.count({
-                where: { status: 'COMPLETED', deletedAt: null, type: 'COMMISSION', ...createdAt },
+                where: { status: 'COMPLETED', deletedAt: null, type: 'COMMISSION', amount: { gt: 0 }, ...createdAt },
             }),
         ]);
         return Math.round(
             (Number(feeAgg._sum?.amount ?? 0) + commissionCount * this.AUCTION_PLATFORM_FEE_CUT) * 100,
         ) / 100;
+    }
+
+    async getCommercialPerformance(from: string, to: string) {
+        return commercialPerformance(this.prisma, from, to);
     }
 
     async getPlatformStats() {
@@ -2869,7 +2876,7 @@ export class AdminService {
                     }
                 }
             },
-            orderBy: { submittedAt: 'desc' },
+            orderBy: { submittedAt: 'asc' },
         });
     }
 
@@ -2957,8 +2964,8 @@ export class AdminService {
             ? [...commonFields, 'proofOfAddress']
             : [
                 ...commonFields,
-                'vatNumber',
-                'vatProof',
+                'vatNumber', // Admin reviews the explicit non-registration declaration here.
+                ...(kyc.vatRegistered === false ? [] : ['vatProof']),
                 'companyRegistrationNumber',
                 'companyRegistrationProof',
                 'personOfSignificantControl',
@@ -2988,15 +2995,20 @@ export class AdminService {
             overallStatus = 'APPROVED';
         }
 
-        // Update the KYC record
-        const updatedKyc = await this.prisma.dealerKyc.update({
-            where: { id: kycId },
-            data: {
-                businessType: effectiveBusinessType,
-                status: overallStatus,
-                documentStatuses: updatedDocStatuses,
-                reviewedAt: new Date(),
-            },
+        // Persist decision, verification and role atomically; never replace other roles.
+        const updatedKyc = await this.prisma.$transaction(async tx => {
+            const decision = await tx.dealerKyc.update({ where: { id: kycId },
+                data: { businessType: effectiveBusinessType, status: overallStatus,
+                    documentStatuses: updatedDocStatuses, reviewedAt: new Date() } });
+            if (overallStatus === 'APPROVED') {
+                await tx.dealerProfile.update({ where: { id: kyc.dealerProfileId },
+                    data: { isVerified: true, verificationDate: new Date() } });
+                await tx.user.updateMany({ where: { id: kyc.dealerProfile.user.id,
+                    role: 'BUYER', deletedAt: null }, data: { role: 'DEALER' } });
+            } else if (overallStatus === 'REJECTED') {
+                await tx.dealerProfile.update({ where: { id: kyc.dealerProfileId }, data: { isVerified: false } });
+            }
+            return decision;
         });
 
         const dealerEmail = kyc.dealerProfile.user.email;
@@ -3005,15 +3017,6 @@ export class AdminService {
         const dealerUserId = kyc.dealerProfile.user?.id ?? null;
 
         if (overallStatus === 'APPROVED') {
-            // Unblock dealer dashboard
-            await this.prisma.dealerProfile.update({
-                where: { id: kyc.dealerProfileId },
-                data: {
-                    isVerified: true,
-                    verificationDate: new Date(),
-                },
-            });
-
             // Send approval email
             await this.emailService.sendKycApprovedDealerAlert(dealerEmail, dealerName).catch(console.error);
 
@@ -3034,14 +3037,6 @@ export class AdminService {
                 }
             }
         } else if (overallStatus === 'REJECTED') {
-            // Keep blocked
-            await this.prisma.dealerProfile.update({
-                where: { id: kyc.dealerProfileId },
-                data: {
-                    isVerified: false,
-                },
-            });
-
             // Send rejection email
             await this.emailService.sendKycRejectedDealerAlert(dealerEmail, dealerName, rejectedFields).catch(console.error);
 

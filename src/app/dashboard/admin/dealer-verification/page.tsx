@@ -66,7 +66,7 @@ const KYC_FIELDS = [
 function fieldsFor(kyc: any) {
   const soleTrader = kyc?.businessType === "SOLE_PROPRIETORSHIP";
   return KYC_FIELDS.filter((f: any) =>
-    soleTrader ? !f.ltdOnly : !f.soleTraderOnly,
+    (soleTrader ? !f.ltdOnly : !f.soleTraderOnly) && !(f.id === "vatProof" && kyc?.vatRegistered === false),
   );
 }
 
@@ -426,6 +426,7 @@ export default function AdminDealerVerificationPage() {
                   const companyName = item.dealerProfile?.companyName || "Unknown Dealership";
                   const ownerEmail = item.dealerProfile?.user?.email || "No email";
                   const isSubmitting = submittingId === item.id;
+                  const ageHours = Math.max(0, Math.floor((Date.now() - new Date(item.submittedAt).getTime()) / 3600000));
 
                   return (
                     <div
@@ -449,6 +450,10 @@ export default function AdminDealerVerificationPage() {
                             </h3>
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-[var(--text-muted)] font-semibold">
                               <span>Owner: {item.representativeName}</span>
+                              <span className={item.status === "PENDING" && ageHours >= 48 ? "text-red-500 font-bold" : ""}>
+                                {ageHours < 48 ? `${ageHours} hours since submission` : `${Math.floor(ageHours / 24)} days since submission`}
+                                {item.status === "PENDING" && ageHours >= 48 ? " — overdue for review (48-hour target)" : ""}
+                              </span>
                               <span className="h-1.5 w-1.5 rounded-full bg-white/20" />
                               <span>Email: {ownerEmail}</span>
                             </div>
@@ -653,7 +658,7 @@ export default function AdminDealerVerificationPage() {
               </h4>
               <div className="grid grid-cols-1 gap-3">
                 {catFields.map((field) => {
-                  const val = item[field.id];
+                  const val = field.id === "vatNumber" && item.vatRegistered === false ? "Not VAT registered" : item[field.id];
                   const decision = decisions[field.id] || { status: "APPROVED", note: "" };
                   const isApproved = decision.status === "APPROVED";
                   const isRejected = decision.status === "REJECTED";

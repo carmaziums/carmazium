@@ -1,3 +1,5 @@
+import { partnerPermissionWhere } from '../listings/account-partner-permission';
+import { PARTNER_DISCLOSURE, PARTNER_DISCLOSURE_SHA256 } from '../listings/partner-disclosure';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { SimpleDmsService } from './simpledms.service';
 
@@ -73,6 +75,7 @@ describe('SimpleDmsService partner data boundary', () => {
       expect(raw).not.toContain(secret);
     }
     const where = prisma.auction.findMany.mock.calls[0][0].where;
+    expect(where.listingId).toEqual({ in: [] });
     expect(where.status).toBe('ACTIVE');
     expect(where.deletedAt).toBeNull();
     expect(where.startTime.lte).toBeInstanceOf(Date);
@@ -81,7 +84,7 @@ describe('SimpleDmsService partner data boundary', () => {
       type: 'AUCTION',
       status: 'ACTIVE',
       deletedAt: null,
-      partnerDistributionAcceptedAt: { not: null },
+      ...partnerPermissionWhere(),
     });
   });
 
@@ -178,4 +181,14 @@ describe('SimpleDmsService partner data boundary', () => {
       expect(params.where.listing.is.partnerDistributionAcceptedAt).toEqual({ not: null });
     }
   });
+});
+
+
+it('uses the approved inventory for list, count and detail', async () => {
+ const id='11111111-1111-4111-8111-111111111111';
+ const {service,prisma}=harness({PARTNER_API_SIMPLEDMS_LISTING_IDS:id});
+ await service.list(1,25); await service.detail('auction-1');
+ for(const method of [prisma.auction.findMany,prisma.auction.count,prisma.auction.findFirst]) {
+  expect(method.mock.calls[0][0].where.listingId).toEqual({in:[id]});
+ }
 });

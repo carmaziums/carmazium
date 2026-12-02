@@ -24,7 +24,6 @@
   "dependencies": {
     "@godaddy/terminus": "^4.12.1",
     "@nestjs/axios": "^4.0.1",
-    "@nestjs/cli": "^11.0.0",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.2",
     "@nestjs/core": "^11.0.1",
@@ -32,17 +31,16 @@
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/platform-socket.io": "^11.1.13",
     "@nestjs/schedule": "^6.1.1",
-    "@nestjs/schematics": "^11.0.0",
     "@nestjs/swagger": "^11.2.5",
     "@nestjs/terminus": "^11.0.0",
     "@nestjs/throttler": "^6.5.0",
     "@nestjs/websockets": "^11.1.13",
-    "@prisma/client": "^6.19.2",
+    "@prisma/client": "6.19.3",
     "@socket.io/redis-adapter": "^8.3.0",
     "@supabase/supabase-js": "^2.95.3",
     "@types/nodemailer": "^8.0.1",
     "axios": "^1.13.5",
-    "bcrypt": "^5.1.1",
+    "bcrypt": "^6.0.0",
     "cheerio": "^1.2.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.3",
@@ -52,7 +50,9 @@
     "express-session": "^1.18.1",
     "geoip-lite": "^2.0.3",
     "helmet": "^8.1.0",
+    "imapflow": "2.12.2",
     "ioredis": "^5.9.3",
+    "mailparser": "3.15.1",
     "nest-winston": "^1.10.2",
     "next-themes": "^0.4.6",
     "nodemailer": "^10.0.3",
@@ -69,6 +69,8 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
     "@eslint/js": "^9.18.0",
+    "@nestjs/cli": "^11.0.0",
+    "@nestjs/schematics": "^11.0.0",
     "@nestjs/testing": "^11.0.1",
     "@swc/cli": "^0.6.0",
     "@swc/core": "^1.15.11",
@@ -78,6 +80,7 @@
     "@types/express-session": "^1.18.1",
     "@types/geoip-lite": "^1.4.4",
     "@types/jest": "^30.0.0",
+    "@types/mailparser": "3.9.0",
     "@types/node": "^22.10.7",
     "@types/supertest": "^6.0.2",
     "eslint": "^9.18.0",
@@ -86,7 +89,7 @@
     "globals": "^16.0.0",
     "jest": "^30.0.0",
     "prettier": "^3.4.2",
-    "prisma": "^6.19.2",
+    "prisma": "6.19.3",
     "source-map-support": "^0.5.21",
     "supertest": "^7.0.0",
     "ts-jest": "^29.2.5",
@@ -122,6 +125,10 @@
     "node": ">=20.0.0"
   },
   "overrides": {
-    "proxy-addr": "2.0.8"
+    "proxy-addr": "2.0.8",
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.2",
+      "effect": "3.22.5"
+    }
   }
 }

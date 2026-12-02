@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = {
   title: { absolute: "Get the CarMazium App | iPhone, Android and Windows" },
-  description: "Install CarMazium on iPhone, Android and Windows. Add it to your iPhone Home Screen, install it on Windows from Edge or Chrome, or download the signed Android app. No app store needed.",
+  description: "Find the official CarMazium installation options for iPhone, Android and Windows.",
   alternates: { canonical: "/download-app" },
 }
 
@@ -45,16 +45,16 @@ function FeatureList({ items }: { items: string[] }) {
 
 const FEATURES = {
   ios: ["Home Screen icon, opens full screen", "Live auctions, search and chat", "Always up to date"],
-  android: ["The full CarMazium app", "Official app from CarMazium", "No Google Play needed"],
+  android: ["The full CarMazium app", "Official app from CarMazium", "Use your existing CarMazium account"],
   windows: ["Its own window and taskbar icon", "Manage stock on a big screen", "Always up to date"],
 } as const
 
 export default function DownloadAppPage() {
   const links = getMobileAppLinks()
   const iosHref = links.ios.href ?? links.iosTestFlight.href
-  const androidHref = links.androidApk.href ?? links.android.href
+  const androidAvailable = Boolean(links.android.href || links.androidApk.href)
   const windowsHref = links.microsoftStore.href
-  const anyAvailable = Boolean(iosHref || androidHref || windowsHref)
+  const anyAvailable = Boolean(iosHref || androidAvailable || windowsHref)
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#101c44] pb-20 pt-24 text-white sm:pt-28">
@@ -72,11 +72,10 @@ export default function DownloadAppPage() {
                 </span>
                 <ArrowRight className="ml-auto h-4 w-4 shrink-0" aria-hidden="true" />
               </a>
-              <a href={androidHref ?? "#android"} className={appPromoButtonClass}
-                aria-label={androidHref ? "Open verified CarMazium Android installation" : "See Android installation status"}>
+              <a href="#android" className={appPromoButtonClass} aria-label="See CarMazium Android download options">
                 <FaAndroid className="h-7 w-7 shrink-0 text-emerald-300" aria-hidden="true" />
                 <span className="min-w-0 text-xs leading-4">
-                  {androidHref ? "Install for" : "Explore"} <strong className="block text-base">Android</strong>
+                  {androidAvailable ? "Choose download for" : "Explore"} <strong className="block text-base">Android</strong>
                 </span>
                 <ArrowRight className="ml-auto h-4 w-4 shrink-0" aria-hidden="true" />
               </a>
@@ -104,7 +103,7 @@ export default function DownloadAppPage() {
             <p className="text-xs font-black uppercase tracking-[0.22em] text-cyan-300">Choose your device</p>
             <h2 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Your CarMazium. Your way.</h2>
             <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-blue-100 sm:text-base">
-              Install CarMazium on your phone or computer straight from this website — no app store needed.
+              Choose the official installation option for your phone or computer.
             </p>
           </div>
 
@@ -148,24 +147,39 @@ export default function DownloadAppPage() {
                   <FaAndroid className="h-10 w-10" aria-hidden="true" />
                 </div>
                 <h3 id="android-app-title" className="text-2xl font-black">CarMazium for Android</h3>
-                <p className="mt-3 text-sm leading-6 text-blue-100">Download the CarMazium app straight to your Android phone.</p>
+                <p className="mt-3 text-sm leading-6 text-blue-100">
+                  Choose how to install CarMazium on your Android device.
+                </p>
                 <FeatureList items={[...FEATURES.android]} />
-                <div className="mt-auto pt-6">
+                <div className="mt-auto space-y-5 pt-6">
                   {links.android.href ? (
-                    <a href={links.android.href} className={installButtonClass}
-                      aria-label="Install CarMazium from Google Play">
-                      <FaGooglePlay className="h-5 w-5" aria-hidden="true" />
-                      Get it on Google Play <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                    </a>
-                  ) : links.androidApk.href ? (
-                    <TrackedDownloadLink href={links.androidApk.href} platform="android" className={installButtonClass}
-                      ariaLabel="Download the CarMazium Android app">
-                      <ArrowDownToLine className="h-5 w-5" aria-hidden="true" />
-                      Download for Android
-                    </TrackedDownloadLink>
+                    <div>
+                      <a href={links.android.href} className={installButtonClass}
+                        aria-label="Install CarMazium from Google Play">
+                        <FaGooglePlay className="h-5 w-5" aria-hidden="true" />
+                        Get it on Google Play <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                      </a>
+                      <p className="mt-2 text-xs leading-5 text-blue-100">Install and receive updates through Google Play.</p>
+                    </div>
                   ) : (
-                    <InstallWebAppButton platform="android" />
+                    <p className="text-sm leading-6 text-blue-100">Google Play download is coming soon.</p>
                   )}
+                  {links.androidApk.href ? (
+                    <div id="android-apk" className="scroll-mt-28">
+                      <TrackedDownloadLink href={links.androidApk.href} platform="android" className={installButtonClass}
+                        ariaLabel="Download CarMazium APK directly">
+                        <ArrowDownToLine className="h-5 w-5" aria-hidden="true" />
+                        Download APK directly
+                      </TrackedDownloadLink>
+                      <p className="mt-2 text-xs leading-5 text-blue-100">
+                        Official signed APK from CarMazium. Android asks you to confirm installation.
+                        The APK app checks for approved direct-download updates.
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-sm leading-6 text-blue-100">The direct APK download is not currently available.</p>
+                  )}
+                  {!androidAvailable && <InstallWebAppButton platform="android" />}
                 </div>
               </div>
             </section>

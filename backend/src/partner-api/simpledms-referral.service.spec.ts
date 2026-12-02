@@ -1,7 +1,9 @@
+import { partnerPermissionWhere } from '../listings/account-partner-permission';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { SimpleDmsReferralService, signSimpleDmsLink } from './simpledms-referral.service';
 
 const AUCTION = '11111111-1111-4111-8111-111111111111';
+const LISTING = '22222222-2222-4222-8222-222222222222';
 const KEY = 'local-test-referral-signing-secret-strong-enough';
 function validLink(id = AUCTION) {
   const expires = Date.now() + 60_000;
@@ -14,6 +16,7 @@ function visitValid(service: SimpleDmsReferralService, id = AUCTION) {
 
 function harness(overrides: Record<string, string> = {}) {
   const env = {
+    PARTNER_API_SIMPLEDMS_LISTING_IDS: LISTING,
     PARTNER_API_ENABLED: 'true',
     PARTNER_API_SIMPLEDMS_ENABLED: 'true',
     PARTNER_API_SIMPLEDMS_PRODUCTION_APPROVED: 'true',
@@ -25,9 +28,9 @@ function harness(overrides: Record<string, string> = {}) {
   const prisma: any = {
     auction: {
       findFirst: jest.fn().mockResolvedValue({ id: AUCTION }),
-      findUnique: jest.fn().mockResolvedValue({ id: AUCTION, listingId: 'listing-1' }),
+      findUnique: jest.fn().mockResolvedValue({ id: AUCTION, listingId: LISTING }),
       findMany: jest.fn().mockResolvedValue([{
-        id: AUCTION, listingId: 'listing-1', winnerId: 'dealer-1', buyerFeePaid: true,
+        id: AUCTION, listingId: LISTING, winnerId: 'dealer-1', buyerFeePaid: true,
         sellerBonusReleased: true, buyerRefusedAt: null, status: 'ENDED',
       }]),
     },
@@ -52,6 +55,11 @@ function harness(overrides: Record<string, string> = {}) {
 }
 
 describe('SimpleDmsReferralService security and attribution', () => {
+  it.each(['', 'false', 'true'])('enforces account-disclosure approval on signed links (%s)', async flag => {
+    const {service, prisma} = harness({PARTNER_API_SIMPLEDMS_ACCOUNT_TERMS_APPROVED: flag});
+    await visitValid(service);
+    expect(prisma.auction.findFirst.mock.calls[0][0].where.listing.is).toMatchObject(partnerPermissionWhere(flag === 'true'));
+  });
   it('never generates referrals when partner access is disabled', async () => {
     const { service } = harness({ PARTNER_API_SIMPLEDMS_REFERRALS_ENABLED: 'false' });
     await expect(visitValid(service)).rejects.toThrow(NotFoundException);
@@ -132,7 +140,7 @@ describe('SimpleDmsReferralService security and attribution', () => {
     expect(event.type).toBe('partner_simpledms_claim');
     expect(event.userId).toBe('dealer-1');
     expect(event.payload).toMatchObject({
-      partner: 'simpledms', auctionId: AUCTION, listingId: 'listing-1', buyerId: 'dealer-1',
+      partner: 'simpledms', auctionId: AUCTION, listingId: LISTING, buyerId: 'dealer-1',
     });
     prisma.analyticsEvent.findFirst.mockResolvedValue({ id: 'already-claimed' });
     expect(await service.claim('dealer-1', 'DEALER', token)).toEqual({ attributed: true });
@@ -145,16 +153,16 @@ describe('SimpleDmsReferralService security and attribution', () => {
     prisma.analyticsEvent.findMany.mockResolvedValue([{
       userId: 'dealer-1', createdAt: new Date(),
       payload: { partner: 'simpledms', auctionId: AUCTION,
-        listingId: 'listing-1', buyerId: 'dealer-1', clickedAt: visited },
+        listingId: LISTING, buyerId: 'dealer-1', clickedAt: visited },
     }]);
     prisma.user.findMany.mockResolvedValue([{
       id: 'dealer-1', createdAt: new Date(visited),
     }]);
     prisma.bid.findMany.mockResolvedValue([
-      { id: 'bid-1', bidderId: 'dealer-1', listingId: 'listing-1', createdAt: new Date() },
+      { id: 'bid-1', bidderId: 'dealer-1', listingId: LISTING, createdAt: new Date() },
     ]);
     prisma.sale.findMany.mockResolvedValue([
-      { id: 'sale-1', buyerId: 'dealer-1', listingId: 'listing-1', createdAt: new Date() },
+      { id: 'sale-1', buyerId: 'dealer-1', listingId: LISTING, createdAt: new Date() },
     ]);
     const success = await service.report();
     expect(success).toMatchObject({
@@ -162,7 +170,7 @@ describe('SimpleDmsReferralService security and attribution', () => {
       newDealerAccounts: 1, bids: 1, completedPurchases: 1,
     });
     prisma.auction.findMany.mockResolvedValue([{
-      id: AUCTION, listingId: 'listing-1', winnerId: 'dealer-1', buyerFeePaid: true,
+      id: AUCTION, listingId: LISTING, winnerId: 'dealer-1', buyerFeePaid: true,
       sellerBonusReleased: false, buyerRefusedAt: null, status: 'ENDED',
     }]);
     const pending = await service.report();
@@ -170,7 +178,7 @@ describe('SimpleDmsReferralService security and attribution', () => {
 
     // A sale row on the same listing is not proof the referred business won.
     prisma.auction.findMany.mockResolvedValue([{
-      id: AUCTION, listingId: 'listing-1', winnerId: 'other-dealer',
+      id: AUCTION, listingId: LISTING, winnerId: 'other-dealer',
       buyerFeePaid: true, sellerBonusReleased: true,
       buyerRefusedAt: null, status: 'ENDED',
     }]);
@@ -178,4 +186,14 @@ describe('SimpleDmsReferralService security and attribution', () => {
     expect(wrongWinner.bids).toBe(1); // legitimate referred bid still counted
     expect(wrongWinner.completedPurchases).toBe(0);
   });
+});
+
+
+it('restricts signed redirects and rejects claims after inventory approval is removed', async () => {
+ const {service,prisma}=harness();
+ const url=new URL(await visitValid(service));
+ expect(prisma.auction.findFirst.mock.calls[0][0].where.listingId).toEqual({in:[LISTING]});
+ const removed=harness({PARTNER_API_SIMPLEDMS_LISTING_IDS:''});
+ await expect(removed.service.claim('dealer-1','DEALER',url.searchParams.get('partner_ref')!)).rejects.toThrow(NotFoundException);
+ expect(removed.prisma.analyticsEvent.create).not.toHaveBeenCalled();
 });

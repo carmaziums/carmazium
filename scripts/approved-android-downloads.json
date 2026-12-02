@@ -11,6 +11,61 @@
       "apk_sha256": "c0ac76a6a14cba1e52558beb310dbbe515400e17eaf19a8acd0e711fc655a5a1",
       "signing_certificate_sha256": "ea9b8d6733ee68d6e36ce092e81c0e360330a56dde9ed0b4edb2c421c8600f24",
       "source_sha": "b7831ff86fdac30c91a622ce3dd585d9bfbd1cbf"
+    },
+    {
+      "filename": "CarMazium-1.0.2-v136.apk",
+      "package_name": "uk.carmazium.app",
+      "version_name": "1.0.2",
+      "version_code": 136,
+      "apk_size_bytes": 120660193,
+      "apk_sha256": "683560a9b919955d16ceb91191ed7d039f426191e5ca02d340c00e81b35359e5",
+      "signing_certificate_sha256": "ea9b8d6733ee68d6e36ce092e81c0e360330a56dde9ed0b4edb2c421c8600f24",
+      "source_sha": "ec508e8d02128d8862edc8d8aab00c7c325da5d5",
+      "publication_status": "already-public"
+    },
+    {
+      "filename": "CarMazium-1.0.2-v138.apk",
+      "package_name": "uk.carmazium.app",
+      "version_name": "1.0.2",
+      "version_code": 138,
+      "apk_size_bytes": 120670741,
+      "apk_sha256": "c1c1bf45c902e36ece22ea78d41afb933efc1d8f0c867496f6b0567e4aec7ce2",
+      "signing_certificate_sha256": "ea9b8d6733ee68d6e36ce092e81c0e360330a56dde9ed0b4edb2c421c8600f24",
+      "source_sha": "066927247aeeecb9060c9376359b86d98ed92832",
+      "publication_status": "already-public"
+    },
+    {
+      "filename": "CarMazium-1.0.2-v140.apk",
+      "package_name": "uk.carmazium.app",
+      "version_name": "1.0.2",
+      "apk_size_bytes": 120677125,
+      "apk_sha256": "9e6c23a165adb8ac6a8fdad2d2f606fd645d671d06a34eb5a849dfc7c966e3bb",
+      "signing_certificate_sha256": "ea9b8d6733ee68d6e36ce092e81c0e360330a56dde9ed0b4edb2c421c8600f24",
+      "source_sha": "c8ba8e5813c15581271ab38c720202194d8dd25d",
+      "version_code": 140,
+      "publication_status": "already-public"
+    },
+    {
+      "filename": "CarMazium-1.0.2-v141.apk",
+      "package_name": "uk.carmazium.app",
+      "version_name": "1.0.2",
+      "version_code": 141,
+      "apk_size_bytes": 120678625,
+      "apk_sha256": "8a84bcc63c38a8c88d082e3a93f02152f904b65742d4e3c5ed7a731f60546228",
+      "signing_certificate_sha256": "ea9b8d6733ee68d6e36ce092e81c0e360330a56dde9ed0b4edb2c421c8600f24",
+      "source_sha": "afd1ddda825df8e5967444e6cd9f0525377f8f4e",
+      "publication_status": "already-public"
+    },
+    {
+      "package_name": "uk.carmazium.app",
+      "version_name": "1.0.2",
+      "apk_size_bytes": 120679389,
+      "apk_sha256": "fcd8e596299b18fb59e35aef89a9175b9f951e644a812bc55dee9ed5a2207bcf",
+      "signing_certificate_sha256": "ea9b8d6733ee68d6e36ce092e81c0e360330a56dde9ed0b4edb2c421c8600f24",
+      "source_sha": "ee5473381c4dca30338862ea88b9b0f7cfc9995c",
+      "filename": "CarMazium-1.0.2-v142.apk",
+      "version_code": 142,
+      "publication_status": "already-public"
     }
   ]
 }

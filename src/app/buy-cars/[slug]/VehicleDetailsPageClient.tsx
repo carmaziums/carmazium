@@ -552,7 +552,7 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
     }
 
     return (
-        <div className="min-h-screen pt-24 pb-36 lg:pb-12 relative">
+        <div data-copyable-listing className="min-h-screen pt-24 pb-36 lg:pb-12 relative">
             {/* Background gradient */}
             <div className="fixed inset-0 -z-10" style={{ background: 'var(--bg-body)' }} />
 
@@ -996,7 +996,7 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
 
                         </div>
 
-                        {listing.type === 'CLASSIFIED' && <GoogleAdBanner />}
+                        {listing.type === 'CLASSIFIED' && listing.status === 'ACTIVE' && listing.description?.trim() && <GoogleAdBanner />}
 
                         {/* Vehicle Description */}
                         {listing.description && (

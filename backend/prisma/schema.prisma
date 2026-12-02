@@ -374,6 +374,8 @@ enum ServicePaymentStatus {
 // ============================================================================
 
 model User {
+  termsAcceptances TermsAcceptance[]
+  termsNotices TermsNoticeDelivery[]
   guestListingEnquiries GuestListingEnquiry[]
   id                              String    @id @default(uuid())
   email                           String    @unique
@@ -565,6 +567,8 @@ model DealerKyc {
   companyHouseName           String
   representativeName         String
   representativePosition     String
+  /// Null preserves the VAT requirements for legacy company applications.
+  vatRegistered              Boolean?
   vatNumber                  String
   vatProof                   String? // Optional URL to stored VAT proof image
   companyRegistrationNumber  String
@@ -893,6 +897,9 @@ model Listing {
   // leave CarMazium through an external marketplace/dealer-research feed.
   // Existing/legacy listings remain null by default and therefore fail closed.
   partnerDistributionAcceptedAt DateTime?
+  partnerDisclosureVersion String?
+  partnerDisclosureSha256 String?
+  partnerDisclosureChannel String?
 
   // Admin review — set when status transitions to/from PENDING_REVIEW
   rejectionReason String?
@@ -2557,4 +2564,28 @@ model GuestListingEnquiry {
   @@index([sellerId, verifiedAt])
   @@index([notifiedAt, verifiedAt])
   @@map("guest_listing_enquiries")
+}
+
+// Explicit account-level acceptance. Never populated from login, notices or listing consent.
+model TermsAcceptance {
+  id String @id @default(uuid())
+  userId String
+  version String
+  documentSha256 String
+  acceptedAt DateTime @default(now())
+  channel String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, version])
+  @@map("terms_acceptances")
+}
+
+model TermsNoticeDelivery {
+ id String @id @default(uuid())
+ userId String
+ version String
+ documentSha256 String
+ notifiedAt DateTime @default(now())
+ user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+ @@unique([userId, version])
+ @@map("terms_notice_deliveries")
 }

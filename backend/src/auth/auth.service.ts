@@ -16,6 +16,9 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { isSelfServiceUserRole } from '../core/account-roles';
 import { getAccountOnboardingGuide } from '../core/account-onboarding';
 import { verifySupabaseJwt } from '../core/supabase-jwt';
+import { EmailDeliveryService } from '../email/email-delivery.service';
+import { Optional } from '@nestjs/common';
+import { resolveFrontendUrl } from '../core/frontend-url';
 
 const BCRYPT_ROUNDS = 12;
 
@@ -84,6 +87,7 @@ export class AuthService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly emailService: EmailService,
+        @Optional() private readonly delivery?: EmailDeliveryService,
     ) {
         const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
         const supabaseKey = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -352,12 +356,19 @@ export class AuthService {
      * to" before deciding what to write (e.g. /users/sync, which must trust
      * the token for identity, never the request body).
      */
-    async getSupabaseIdentity(token: string): Promise<{ id: string; email: string } | null> {
+    async getSupabaseIdentity(token: string): Promise<{ id: string; email: string; isEmailVerified: boolean } | null> {
         if (!token?.trim()) return null;
         try {
             const { data, error } = await this.supabase.auth.getUser(token);
             if (error || !data.user?.email) return null;
-            return { id: data.user.id, email: data.user.email.toLowerCase().trim() };
+            return {
+                id: data.user.id,
+                email: data.user.email.toLowerCase().trim(),
+                // Only the Auth server's confirmation timestamp is authoritative.
+                // Never infer verification from a provider name, relay domain or
+                // client-editable user_metadata.email_verified.
+                isEmailVerified: Boolean(data.user.email_confirmed_at),
+            };
         } catch (e: any) {
             this.logger.warn(`getSupabaseIdentity failed: ${e?.message}`);
             return null;
@@ -639,6 +650,20 @@ export class AuthService {
      * side effect of being verified, same as a signup link would.
      */
     async sendVerificationEmail(email: string, redirectTo: string): Promise<void> {
+        email = typeof email === 'string' ? email.trim().toLowerCase() : '';
+        if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) throw new BadRequestException('Enter a valid email address');
+        // The public resend endpoint must not create accounts or issue login links for verified users.
+        const pending = await this.prisma.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM auth.users WHERE lower(email)=${email} AND email_confirmed_at IS NULL
+              AND deleted_at IS NULL LIMIT 1`;
+        if (!pending.length) return;
+        if (this.delivery && !await this.delivery.claimVerification(email)) return;
+        const frontend = new URL(resolveFrontendUrl(process.env.FRONTEND_URL));
+        let requested: URL | undefined;
+        try { requested = new URL(redirectTo, frontend); } catch { /* use safe default */ }
+        if (requested?.origin !== frontend.origin || requested?.pathname !== '/auth/callback') {
+            redirectTo = `${frontend.origin}/auth/callback?redirect_to=%2Fauth%2Fonboarding`;
+        }
         const { data, error } = await this.supabase.auth.admin.generateLink({
             type: 'magiclink',
             email,
@@ -721,6 +746,7 @@ export class AuthService {
                 <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05); border-radius: 12px; padding: 16px; text-align: center;">
                     <p style="margin: 0; font-size: 12px; color: #475569; line-height: 1.6;">
                         This link expires in <strong style="color: #64748b;">24 hours</strong>. If you didn't create a CarMazium account, you can safely ignore this email.
+                        Unused signups that remain unverified are automatically removed after 30 days. You can register again if your signup expires.
                     </p>
                 </div>
             `,
@@ -743,6 +769,6 @@ export class AuthService {
             throw new Error('Failed to send verification email');
         }
 
-        this.logger.log(`Verification email sent to ${email}`);
+        this.logger.log('Verification email accepted by sending provider; delivery not yet confirmed');
     }
 }

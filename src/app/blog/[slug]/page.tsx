@@ -333,9 +333,14 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
                             </details>
                         )}
 
-                        <GoogleAdBanner />
-
                         <BlogContent content={post.content} />
+
+                        <p className="mt-8 text-sm leading-6 text-[var(--text-muted)]">
+                            Published by CarMazium, a commercial vehicle marketplace. These guides are general information;
+                            check the linked sources for your circumstances. <Link href="/editorial-policy" className="text-primary underline underline-offset-4">About our guides and corrections</Link>.
+                        </p>
+
+                        {post.status === "PUBLISHED" && !post.noIndex && post.content.trim() && <GoogleAdBanner />}
 
                         <EditorialTopicLinks title={post.title} tags={tags} />
 
