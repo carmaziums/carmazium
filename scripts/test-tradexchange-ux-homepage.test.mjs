@@ -68,15 +68,15 @@ test('linked business guide matches both insurance requirements',()=>{
  assert.doesNotMatch(guide,/inspection service setup does not require document uploads/);
 });
 
-test('provider dashboard shortcut is visible for business owners but not ordinary customers or staff-only accounts',()=>{
+test('canonical dashboard shortcut is visible for business owners but not ordinary customers or staff-only accounts',()=>{
  for(const role of ['DEALER','CONTRACTOR']){
-  set(role);assert.match(render('TradeXchangeAccountActions',{paidJobsEnabled:false}),/href="\/dashboard\/service"/);
+  set(role);assert.match(render('TradeXchangeAccountActions',{paidJobsEnabled:false}),/href="\/dashboard"/);
  }
  for(const role of ['BUYER','SELLER','FINANCE_PARTNER','INSURANCE_PARTNER','ADMIN']){
-  set(role);assert.doesNotMatch(render('TradeXchangeAccountActions',{paidJobsEnabled:true}),/href="\/dashboard\/service"/);
+  set(role);assert.doesNotMatch(render('TradeXchangeAccountActions',{paidJobsEnabled:true}),/href="\/dashboard"/);
  }
  set('DEALER');auth.profile.dealerStaffMemberships=[{id:'staff'}];
- assert.doesNotMatch(render('TradeXchangeAccountActions',{paidJobsEnabled:true}),/href="\/dashboard\/service"/);
+ assert.doesNotMatch(render('TradeXchangeAccountActions',{paidJobsEnabled:true}),/href="\/dashboard"/);
 });
 test('native and web directory preserve the same six service titles, descriptions and hero asset',()=>{
  const native=read('carmazium app/carmazium app/src/screens/main/ServicesScreen.tsx');

@@ -333,11 +333,11 @@
     {
       "id": "dealer-provider-dashboard",
       "section": "Services",
-      "label": "Provider Dashboard",
-      "icon": "grid-outline",
+      "label": "Service work",
+      "icon": "briefcase-outline",
       "iconLib": "ion",
-      "stackScreen": "ProviderOverview",
-      "href": "/dashboard/service"
+      "stackScreen": "ProviderJobs",
+      "href": "/dashboard/service/jobs"
     },
     {
       "id": "dealer-partner",

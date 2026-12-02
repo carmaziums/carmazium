@@ -10,9 +10,9 @@ test('provider sidebar exposes the operational dashboard, jobs and setup directl
   const provider = sidebar.match(/        provider: \[([\s\S]*?)\n        \],/);
   assert.ok(provider, 'provider navigation must exist');
   const hrefs = [...provider[1].matchAll(/href: "([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(hrefs, ['/dashboard/service', '/dashboard/service/jobs', '/dashboard/service/jobs?tab=mine', '/dashboard/service/messages', '/dashboard/partner', '/profile']);
+  assert.deepEqual(hrefs, ['/dashboard', '/dashboard/service/jobs', '/dashboard/service/jobs?tab=mine', '/dashboard/service/messages', '/dashboard/partner', '/profile']);
   assert.equal(new Set(hrefs).size, hrefs.length, 'one entry per destination');
-  assert.match(provider[1], /href: "\/dashboard\/service", label: "Provider Dashboard"/);
+  assert.match(provider[1], /href: "\/dashboard", label: "Home"/);
   assert.match(provider[1], /href: "\/dashboard\/partner", label: "Service Setup"/);
 });
 test('native provider destinations and dealer cards match the website without legacy duplicates', () => {
@@ -29,10 +29,11 @@ test('native provider destinations and dealer cards match the website without le
   const webCards = JSON.parse(read('src/data/dashboardCards.json'));
   const appCards = JSON.parse(read(native + 'data/dashboardCards.json'));
   assert.deepEqual(webCards, appCards);
-  const dashboard = webCards.dealer.filter(item => item.href === '/dashboard/service');
+  const dashboard = webCards.dealer.filter(item => item.id === 'dealer-provider-dashboard');
   assert.equal(dashboard.length, 1);
-  assert.equal(dashboard[0].label, 'Provider Dashboard');
-  assert.equal(dashboard[0].stackScreen, 'ProviderOverview');
+  assert.equal(dashboard[0].label, 'Service work');
+  assert.equal(dashboard[0].href, '/dashboard/service/jobs');
+  assert.equal(dashboard[0].stackScreen, 'ProviderJobs');
   const setup = webCards.dealer.filter(item => item.id === 'dealer-partner');
   assert.equal(setup.length, 1, 'preserve the saved setup card identity');
   assert.equal(setup[0].label, 'Service Setup');
@@ -40,11 +41,12 @@ test('native provider destinations and dealer cards match the website without le
   assert.equal(setup[0].stackScreen, 'PartnerDashboard');
   assert.ok(!webCards.dealer.some(item => ['dealer-service-addons', 'dealer-service-jobs'].includes(item.id)));
 });
-test('provider entry is available outside customisable cards and contractor home opens work', () => {
+test('one account dashboard retains direct service work and contractor home access', () => {
   const header = read('src/components/layout/Header.tsx');
   assert.match(header, /profile\?\.role === 'DEALER' \|\| profile\?\.role === 'CONTRACTOR'/);
-  assert.match(header, /href="\/dashboard\/service" onClick=\{\(\) => setIsUserMenuOpen\(false\)\}/);
-  assert.match(header, /href="\/dashboard\/service" onClick=\{\(\) => setIsMobileMenuOpen\(false\)\}/);
+  assert.doesNotMatch(header, /Provider Dashboard/);
+  assert.match(header, /profile\?\.role === 'ADMIN' \? '\/dashboard\/admin' : '\/dashboard'/);
+  assert.match(header, /href="\/dashboard" onClick=\{\(\) => setIsMobileMenuOpen\(false\)\}/);
   assert.match(read('src/app/dashboard/dealer/page.tsx'), /href="\/dashboard\/service"/);
   assert.match(read('src/app/dashboard/page.tsx'), /role === 'CONTRACTOR'[\s\S]*?router.push\('\/dashboard\/service'\)/);
   assert.match(read(native+'navigation/TabNavigator.tsx'), /accountRole === 'contractor'[\s\S]*?<ProviderOverviewScreen/);

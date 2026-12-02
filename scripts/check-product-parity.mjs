@@ -1037,8 +1037,8 @@ if (
   !webDealerRoutes.includes('label: "Stock"') ||
   !webDealerRoutes.includes('label: "Customers"') ||
   !webDealerRoutes.includes('label: "Offers received"') ||
-  !webDealerRoutes.includes('label: "Provider Dashboard"') ||
-  !mobileDealerDrawer.includes("label: 'Provider Dashboard'") ||
+  !webDealerRoutes.includes('label: "Service work"') ||
+  !mobileDealerDrawer.includes("label: 'Service work'") ||
   !webDealerRoutes.includes('label: "Service Setup"') ||
   !mobileDealerDrawer.includes("label: 'Service Setup'") ||
   !mobileDealerDrawer.includes("label: 'Stock'") ||
