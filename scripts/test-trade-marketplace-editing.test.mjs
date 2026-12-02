@@ -1,12 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { copyTransportSettings, applyWorkingHours, previewSimplePrice } from '../src/lib/tradeMarketplaceEditing.ts'
+import { readFileSync } from 'node:fs'
+import ts from 'typescript'
+const exports = {}
+const source = readFileSync(new URL('../src/lib/tradeMarketplaceEditing.ts', import.meta.url), 'utf8')
+new Function('exports', ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(exports)
+const { copyTransportSettings, applyWorkingHours, previewSimplePrice } = exports
 const rule = () => ({ version: 'published-v1', model: { kind: 'MILEAGE', pencePerMile: 125 }, billableLegs: ['COLLECTION_TO_DESTINATION'], minimumPence: 5000, basePence: 0, charges: [], discounts: [], discountTiming: 'BEFORE_MINIMUM', tax: { mode: 'NONE' } })
 test('copied transport settings are independent and do not copy a pricing version', () => {
-    const source = { schemaVersion: 1, title: 'Delivery', description: 'My service', vehicleTypes: ['CAR'], collectionCoverage: { kind: 'POSTCODE_AREAS', areas: ['B'] }, destinationCoverage: { kind: 'UK_NATIONWIDE' }, pricing: rule(), inspectionPackages: [], availability: { weekly: [{ day: 1, startMinute: 540, endMinute: 1020, capacity: 2 }], unavailableDates: ['2027-01-01'], timeZone: 'Europe/London', bookingMode: 'PROVIDER_CONFIRMED' } }
+    const source = { capabilityId: 'must-not-copy', verificationStatus: 'VERIFIED', published: true, schemaVersion: 1, title: 'Delivery', description: 'My service', vehicleTypes: ['CAR'], collectionCoverage: { kind: 'POSTCODE_AREAS', areas: ['B'] }, destinationCoverage: { kind: 'UK_NATIONWIDE' }, pricing: rule(), inspectionPackages: [], availability: { weekly: [{ day: 1, startMinute: 540, endMinute: 1020, capacity: 2 }], unavailableDates: ['2027-01-01'], timeZone: 'Europe/London', bookingMode: 'PROVIDER_CONFIRMED' } }
     const copy = copyTransportSettings(source, 'collection', 'Collection')
     copy.pricing.minimumPence = 7500; copy.collectionCoverage.areas.push('CV'); copy.availability.weekly[0].capacity = 3
     assert.equal(source.pricing.minimumPence, 5000); assert.deepEqual(source.collectionCoverage.areas, ['B']); assert.equal(source.availability.weekly[0].capacity, 2)
+    assert.equal('verificationStatus' in copy, false); assert.equal('capabilityId' in copy, false); assert.equal('published' in copy, false)
     assert.equal(copy.title, 'Collection'); assert.equal(copy.pricing.version, 'draft'); assert.equal(source.pricing.version, 'published-v1')
     assert.throws(() => copyTransportSettings(source, 'inspection', 'Inspection'))
 })

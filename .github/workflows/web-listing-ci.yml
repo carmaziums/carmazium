@@ -235,7 +235,7 @@ jobs:
         run: npm ci
 
       - name: Trade Exchange editing and earnings regressions
-        run: node --experimental-strip-types --test scripts/test-trade-marketplace-editing.test.mjs
+        run: node --test scripts/test-trade-marketplace-editing.test.mjs
 
       - name: Seller gearbox and body-type regression tests
         run: npm run test:seller-specs
