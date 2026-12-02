@@ -26,12 +26,12 @@ Defaults remain off: `BUSINESS_DASHBOARD_ENABLED`, `NEXT_PUBLIC_BUSINESS_DASHBOA
 
 ## Verification ledger
 
-Implementation commits on PR #1057: `9962c7454496abc7f890d5e9e4f890e0c5e53a5e`, then focus/navigation/financial-range refinement `a5e1af34247c3ee9d5e771c7a14239f0fec68614`.
+Implementation commits on PR #1057: `9962c7454496abc7f890d5e9e4f890e0c5e53a5e`, then focus/navigation/financial-range refinement `a5e1af34247c3ee9d5e771c7a14239f0fec68614`, and older-client preference compatibility `25d8e0ebd4491318ffd5654e2ba4f22395a3089e`.
 
 | Evidence | Result | Scope |
 | --- | --- | --- |
-| Full backend Jest suite | 2,510 passed, 116 skipped; 199 passed suites | Local equivalent source of a5e1af34; PostgreSQL suites are explicitly skipped here |
-| Dashboard-focused backend suite | 30 passed | Ownership, staff, expiry, hidden queries, alerts, money labels/range, conflict handling and legacy dashboard regression |
+| Full backend Jest suite | 2,511 passed, 116 skipped; 200 passed suites | Local equivalent source of 25d8e0eb; PostgreSQL suites are explicitly skipped in this unit run |
+| Dashboard-focused backend suite | 30 passed, plus one old-client compatibility regression | Ownership, staff, expiry, hidden queries, alerts, money labels/range, conflict handling and legacy dashboard regression |
 | Client registry/preference/navigation suite | 29 passed | Existing route reuse, native destinations, old preferences and shared parser/hook |
 | Web / backend / native TypeScript | Passed | No app build submission or device acceptance implied |
 | Chrome desktop interaction | 14 assertions passed | Colour, size, metric, move, remove/add, hide/save, cancel, all-hidden alerts, reset, overflow; isolated API |
@@ -40,10 +40,19 @@ Implementation commits on PR #1057: `9962c7454496abc7f890d5e9e4f890e0c5e53a5e`, 
 | Mobile web | Passed at 390px | One column, no horizontal overflow; Save/Cancel/Reset touch targets 52px high |
 | Doubled text size | Passed at 390px | Root font size doubled; no horizontal overflow (not a full assistive-technology audit) |
 | Stale save UI | Passed | Simulated second-client revision produces a visible conflict; draft remains; Cancel/Refresh recovers |
-| PostgreSQL concurrency | Added, execution pending | Four disposable PostgreSQL tests in existing CI: competing saves, profile/layout races, reserved key and reset preservation |
+| PostgreSQL concurrency | **4 passed on real PostgreSQL 17.12** | Isolated laptop database: competing saves, profile/layout races, reserved-key protection for older clients, reset preservation |
+| Dashboard backup/restore | **Passed** | Exact checksum match for synthetic account identity, business, verification and layout/preferences after pg_dump/pg_restore |
 | Current-head GitHub Actions | Not yet verified | Only Vercel Preview Comments returned for a5e1af34 at check time; earlier green runs are not claimed for this head |
 
 Commands: `cd backend && npm test -- --runInBand`; `node --test scripts/test-business-dashboard.test.mjs scripts/test-dashboard-card-parity.test.mjs scripts/test-dealer-dashboard-navigation.test.mjs scripts/test-product-navigation-parity.test.mjs`; TypeScript `--noEmit --incremental false` for web, backend and native projects. Knowledge-source review/fingerprints updated with an explicit default-off rollout explanation.
+
+### Isolated PostgreSQL evidence
+
+The existing laptop had no PostgreSQL/Docker runtime. A portable PostgreSQL 17.12 runtime was extracted from the [official EDB Windows archive](https://get.enterprisedb.com/postgresql/postgresql-17.12-2-windows-x64-binaries.zip), after SHA-256 verification against its published checksum `520c8c6f19abb3b31fa83ec5e486e2f769eedd7593d94e60a7cda8a5bfb4df91`; Windows confirmed a valid EnterpriseDB Corporation executable signature. No Windows service, system PATH change, production connection or paid subscription was created.
+
+The isolated cluster listened only on `127.0.0.1:5432`. The guarded test suite ran against `carmazium_damage_qa`, passed all four tests in 14.721 seconds, and was followed by a custom-format dump/restore into `carmazium_dashboard_restore_qa`. A separately created synthetic record retained the same account ID, shared business ID/details, verification status and complete preferences; SHA-256 matched: `2655c545ce47411fd1b79b76daae3f65159f9a563a899294f4fea72aecd1a78d`. The PostgreSQL server was stopped after verification. This validates the dashboard preference data, not every Trade Exchange migration/history trigger or production backup.
+
+The compatibility test also confirms that an older client's whole-preferences notification save preserves a newer dashboard revision. New web notification saves now send only their notification patch. No actual customer/dealer/test-account record was changed during this database rehearsal.
 
 ### Actual laptop Chrome captures
 
@@ -64,6 +73,6 @@ No production deployment, production database change, live payment activation, s
 
 ## Programme tracking
 
-Backend implementation: gated endpoint, registry, real scoped metrics, conflict-safe preference writes and tests implemented. Frontend: shared card shell and web editor implemented and rendered. Native: equivalent component/shared hook implemented and typechecked, not device-verified. Database: no migration needed; real PostgreSQL concurrency acceptance pending. Signed-in staging: not established for this increment. Payments and production readiness: unchanged, inactive. Live links retired: none; the duplicate provider shortcut is suppressed only behind the dashboard rollout flag.
+Backend implementation: gated endpoint, registry, real scoped metrics, conflict-safe preference writes and tests implemented. Frontend: shared card shell and web editor implemented and rendered. Native: equivalent component/shared hook implemented and typechecked, not device-verified. Database: no migration needed; real PostgreSQL concurrency and synthetic dashboard backup/restore passed. Signed-in staging: not established for this increment. Payments and production readiness: unchanged, inactive. Live links retired: none; the duplicate provider shortcut is suppressed only behind the dashboard rollout flag.
 
 Weighted full-journey acceptance remains the parent issue's **0% verified baseline**, not an estimate of code completion. This increment supplies component evidence; it does not satisfy the still-unverified commercial journey gates. Additional expenditure initiated: **£0**.
