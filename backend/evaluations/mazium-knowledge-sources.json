@@ -25,7 +25,7 @@
     "backend/src/listings/retail-collections.controller.ts": "909aac38f009ded748ab1745ac3c499b597365fff28e582e5f3a751de2b00620",
     "backend/src/payments/payments.service.ts": "ddf3f1d4246f516df82da5e3e2f21e09e255623288b7d86f8a02b84573428dd3",
     "backend/src/sale-cancellations/sale-cancellations.service.ts": "0c53e375cdedb595a7afc32d0122608b34fd988717bcf1201caa5998714a1b1f",
-    "backend/src/services/services.service.ts": "08e0c6a46f6a7dc267c8a39740efdf943591e6bd239f4a68136c4e21fc94d23f",
+    "backend/src/services/services.service.ts": "42cc7357072784532f53af3fc72527c2ec334406280e60fb09d20e5e982e0000",
     "backend/src/services/warranty-retail-tariff.ts": "f61a609b1a5fdaea532e92b4b9f0da0b17fd91f0d5ae1f4153ed39765aedbf10",
     "backend/src/tasks/unverified-account-cleanup.service.ts": "d56627c60be6ed21159fbdf6180f4417d2e67fd3b0d0f0a19646940b6d0f9318",
     "carmazium app/carmazium app/src/components/DashboardCards.tsx": "4e2c1515f7e5702a232df3b3a2532531720d68d22de776e9dbf075f2b749284d",

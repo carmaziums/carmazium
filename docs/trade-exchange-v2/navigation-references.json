@@ -1,0 +1,2815 @@
+{
+  "baseline": "246c91676b2e1e8c5350bdeb3ce959310e0346eb",
+  "generatedAt": "2026-12-02",
+  "scope": "Source references, not proof every dynamic link is covered. Test fixtures excluded. Review and classify each before cutover.",
+  "references": [
+    {
+      "source": "src/data/dashboardCards.json",
+      "line": 109,
+      "reference": "\"href\": \"/services/jobs\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/data/dashboardCards.json",
+      "line": 229,
+      "reference": "\"href\": \"/auctions/browse\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/data/dashboardCards.json",
+      "line": 340,
+      "reference": "\"href\": \"/dashboard/service\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/data/dashboardCards.json",
+      "line": 349,
+      "reference": "\"href\": \"/dashboard/partner\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/data/dashboardCards.json",
+      "line": 358,
+      "reference": "\"href\": \"/services/jobs\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/hpiApi.ts",
+      "line": 182,
+      "reference": "* `returnPath` must be a `/buy-cars/...` or `/auctions/...` path \u2014 the",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/guidedWebsiteTour.ts",
+      "line": 16,
+      "reference": "const home = dealer ? \"/dashboard/dealer\" : contractor ? \"/dashboard/service\" : profile.role === \"FINANCE_PARTNER\" ? \"/dashboard/finance\" : profile.role === \"INSURANCE_PARTNER\" ? \"/dashboard/insurance\" : \"/dashboard/user\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/guidedWebsiteTour.ts",
+      "line": 54,
+      "reference": "{ id: \"live\", title: \"Live dealer auctions\", href: \"/auctions/browse\", target: heading, description: \"Verified dealers can browse and bid on live auctions. Review the listing, minimum next bid and closing time before bidding. The winning dealer pays the \u00a3125 buyer fee; vehicle funds are paid directly to the seller.\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/guidedWebsiteTour.ts",
+      "line": 76,
+      "reference": "{ id: \"service-jobs\", title: \"Delivery and inspection jobs\", href: \"/services/jobs\", target: heading, description: \"Track service jobs you request, quotes and their status. Review the provider, scope and price before booking or paying. This tour does not post a job or accept a quote.\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/guidedWebsiteTour.ts",
+      "line": 80,
+      "reference": "{ id: \"partner\", title: \"TradeXchange services and approvals\", href: \"/dashboard/partner\", target: heading, description: \"Manage business details, multiple delivery and inspection applications, Motor Trade and Public Liability Insurance, payout verification and job preferences in one place. Dealer finance and warranty badges apply only to your own vehicle listings.\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/guidedWebsiteTour.ts",
+      "line": 81,
+      "reference": "{ id: \"jobs\", title: \"Available service jobs\", href: \"/dashboard/service/jobs\", target: heading, description: \"Review jobs available to your approved services and submit quotes only when eligible. Enabling a service preference does not approve an application or bypass insurance and payout checks.\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/guidedWebsiteTour.ts",
+      "line": 83,
+      "reference": "if (dealer || contractor) steps.push({ id: \"my-work\", title: \"Your accepted service jobs\", href: \"/dashboard/service/jobs?tab=mine\", target: heading, description: \"My Work contains jobs assigned to your business. Open a job to follow its payment, progress and completion requirements. Previously accepted work stays accessible even if approval for new jobs needs renewal.\" })",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/userAttention.ts",
+      "line": 60,
+      "reference": "href: `/auctions/live/${a.id}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/dealerAttention.ts",
+      "line": 75,
+      "reference": "href: `/auctions/live/${a.id}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/notificationNavigation.ts",
+      "line": 9,
+      "reference": "return '/dashboard/partner#provider-business';",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/notificationNavigation.ts",
+      "line": 12,
+      "reference": "return '/dashboard/partner#provider-preferences';",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/notificationNavigation.ts",
+      "line": 14,
+      "reference": "if (href === '/dashboard/service/capabilities' || href.startsWith('/dashboard/service/capabilities/')) {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/notificationNavigation.ts",
+      "line": 15,
+      "reference": "return '/dashboard/partner#provider-services';",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/notificationNavigation.ts",
+      "line": 17,
+      "reference": "if (href === '/dashboard/service/settings') return '/dashboard/partner#provider-business';",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/notificationNavigation.ts",
+      "line": 63,
+      "reference": "return `/auctions/live/${auctionId}`;",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/notificationNavigation.ts",
+      "line": 83,
+      "reference": "return `/auctions/live/${notification.entityId}`;",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/welcomeTour.ts",
+      "line": 15,
+      "reference": "const safePages = [\"/\", \"/search\", \"/buy-cars\", \"/dashboard\", \"/dashboard/user\", \"/dashboard/buyer\", \"/dashboard/seller\", \"/dashboard/dealer\", \"/dashboard/partner\", \"/dashboard/finance\", \"/dashboard/insurance\", \"/dashboard/service\", \"/dashboard/admin\"]",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/listingApi.ts",
+      "line": 1404,
+      "reference": "const result = await apiClient<{ success: boolean; data: any[] }>(`/auctions/${auctionId}/damage`, { method: \"GET\" });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/auctionApi.ts",
+      "line": 403,
+      "reference": "`/auctions/${auctionId}/bin-trigger`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/auctionApi.ts",
+      "line": 410,
+      "reference": "await apiClient(`/auctions/${auctionId}/bin-confirm`, { method: 'POST' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/auctionApi.ts",
+      "line": 414,
+      "reference": "await apiClient(`/auctions/${auctionId}/bin-decline`, { method: 'POST' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 296,
+      "reference": "&& url.pathname === `/services/jobs/${encodeURIComponent(jobId)}`",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 377,
+      "reference": "const r = await apiClient<{ data: ServiceJob }>('/services/jobs', { method: 'POST', body: JSON.stringify(input) });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 389,
+      "reference": "const r = await apiClient<{ data: ServiceJob }>('/services/jobs/from-purchase', { method: 'POST', body: JSON.stringify(input) });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 398,
+      "reference": "const r = await apiClient<{ data: ServiceJob }>('/services/jobs/inspection/from-auction', {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 408,
+      "reference": "const r = await apiClient<{ data: CursorPage<ServiceJob> }>(`/services/jobs/my?${q.toString()}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 415,
+      "reference": "const r = await apiClient<{ data: ServiceJob }>(`/services/jobs/${id}`); return r.data;",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 418,
+      "reference": "await apiClient(`/services/jobs/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 421,
+      "reference": "const r = await apiClient<{ data: { checkoutUrl: string } }>(`/services/jobs/${jobId}/quotes/${quoteId}/accept`, { method: 'POST' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 424,
+      "reference": "export async function confirmCompletion(id: string): Promise<void> { await apiClient(`/services/jobs/${id}/confirm`, { method: 'POST' }); }",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 426,
+      "reference": "await apiClient(`/services/jobs/${id}/dispute`, { method: 'POST', body: JSON.stringify({ reason }) });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 432,
+      "reference": "const r = await apiClient<{ data: ServiceReview }>(`/services/jobs/${id}/review`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 487,
+      "reference": "const r = await apiClient<{ data: CursorPage<ServiceJob> }>(`/services/jobs/feed?${q.toString()}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 497,
+      "reference": "const r = await apiClient<{ data: CursorPage<ServiceJob> }>(`/services/jobs/assigned?${q.toString()}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 504,
+      "reference": "const r = await apiClient<{ data: ServiceQuote }>(`/services/jobs/${jobId}/quote`, { method: 'PUT', body: JSON.stringify(input) }); return r.data;",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 506,
+      "reference": "export async function withdrawQuote(jobId: string): Promise<void> { await apiClient(`/services/jobs/${jobId}/quote`, { method: 'DELETE' }); }",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 507,
+      "reference": "export async function startJob(id: string): Promise<void> { await apiClient(`/services/jobs/${id}/start`, { method: 'POST' }); }",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 512,
+      "reference": "await apiClient(`/services/jobs/${id}/complete`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 636,
+      "reference": "const r = await apiClient<{ data: ServiceJob[] }>(`/admin/services/jobs${suffix}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 673,
+      "reference": "await apiClient(`/services/jobs/${encodeURIComponent(id)}/change-request`, { method: 'POST', body: JSON.stringify(input) });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/servicesApi.ts",
+      "line": 676,
+      "reference": "await apiClient(`/services/jobs/${encodeURIComponent(id)}/reschedule/accept`, { method: 'POST' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/adminListingModeration.ts",
+      "line": 64,
+      "reference": "return '/auctions/live/' + encodeURIComponent(listing.auction.id)",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/lib/dealerPurchaseDetail.ts",
+      "line": 93,
+      "reference": "return `/services/delivery/new?${params.toString()}`",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/HomeClient.tsx",
+      "line": 358,
+      "reference": "<Link href=\"/auctions/browse\" className={buttonVariants({ variant: \"outline\", size: \"sm\", className: \"shrink-0\" })}>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/HomeClient.tsx",
+      "line": 377,
+      "reference": "<Link href={`/auctions/live/${auction.id}`} className=\"group block bg-slate-900/80 rounded-2xl overflow-hidden border border-[var(--border-default)] hover:border-red-500/30 transition-all duration-300 hover:shadow-[0_8px_30px_rgba(220,38,38,0.12)]\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/manifest.ts",
+      "line": 32,
+      "reference": "{ name: \"Live auctions\", url: \"/auctions/browse\", icons: [{ src: \"/pwa/icon-192.png\", sizes: \"192x192\" }] },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/page.tsx",
+      "line": 263,
+      "reference": "<Link href=\"/auctions\" className={buttonVariants({ variant: \"outline\", className: \"mt-5\" })}>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/sitemap.ts",
+      "line": 40,
+      "reference": "\"/services/delivery\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/sitemap.ts",
+      "line": 41,
+      "reference": "\"/services/inspection\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/sitemap.ts",
+      "line": 46,
+      "reference": "\"/auctions\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/sitemap.ts",
+      "line": 47,
+      "reference": "\"/auctions/how-it-works\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/config/dealerRouteConfig.ts",
+      "line": 95,
+      "reference": "href: \"/auctions/browse\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/config/dealerRouteConfig.ts",
+      "line": 199,
+      "reference": "href: \"/services/jobs\", label: \"My Service Requests\", title: \"My Service Requests\", subHeader: \"Quotes and services requested by your account\", icon: ClipboardList, section: \"Services\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/config/dealerRouteConfig.ts",
+      "line": 202,
+      "reference": "href: \"/dashboard/service\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/config/dealerRouteConfig.ts",
+      "line": 208,
+      "reference": "activePrefixes: [\"/dashboard/service/jobs\", \"/dashboard/service/messages\"]",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/config/dealerRouteConfig.ts",
+      "line": 211,
+      "reference": "href: \"/dashboard/partner\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/sell/page.tsx",
+      "line": 800,
+      "reference": "<Link href=\"/auctions/how-it-works\" className=\"font-bold text-primary underline underline-offset-2 hover:opacity-80\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/about/page.tsx",
+      "line": 145,
+      "reference": "<Link href=\"/auctions\">Explore TradeXchange <ArrowRight size={14} /></Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/blog/page.tsx",
+      "line": 181,
+      "reference": "{ href: \"/auctions/how-it-works\", title: \"Understand dealer car auctions\", description: \"Learn how sellers list for free and verified traders bid.\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/layout.tsx",
+      "line": 21,
+      "reference": "canonical: \"/auctions\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/layout.tsx",
+      "line": 27,
+      "reference": "url: \"/auctions\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/page.tsx",
+      "line": 15,
+      "reference": "{ title: \"Vehicle auctions\", description: \"Sell your vehicle through a free dealer auction, or browse live auctions as a verified motor trader.\", href: \"/auctions/how-it-works\", cta: \"Explore auctions\", icon: Gavel, tone: \"bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-200\", enabled: true, detail: \"Free seller listing \u00b7 Verified dealer bidding\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/page.tsx",
+      "line": 16,
+      "reference": "{ title: \"Vehicle transport\", description: \"Arrange delivery, collection or recovery for one vehicle or several. Compare fixed-price quotes from approved transport providers.\", href: \"/services/delivery\", cta: \"Get transport quotes\", icon: Truck, tone: \"bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-200\", enabled: deliveryServiceEnabled, detail: \"Delivery \u00b7 Collection \u00b7 Recovery\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/page.tsx",
+      "line": 17,
+      "reference": "{ title: \"Vehicle inspections\", description: \"Request an independent vehicle inspection and compare quotes from approved inspection businesses.\", href: \"/services/inspection\", cta: \"Request an inspection\", icon: ClipboardCheck, tone: \"bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200\", enabled: inspectionServiceEnabled, detail: \"Pre-purchase and condition checks\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/page.tsx",
+      "line": 46,
+      "reference": "<PageJsonLd path=\"/auctions\" title=\"TradeXchange Car Auctions & Vehicle Services UK | CarMazium\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/page.tsx",
+      "line": 49,
+      "reference": "mainEntity={{ \"@type\": \"ItemList\", \"@id\": SEO_SITE + \"/auctions#service-directory\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/page.tsx",
+      "line": 87,
+      "reference": "<Link href=\"/auctions/how-it-works\" className={focus + \" mt-2 inline-flex min-h-12 items-center font-bold text-red-700 underline underline-offset-4 dark:text-red-300\"}>How auctions work</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/page.tsx",
+      "line": 136,
+      "reference": "<div className=\"mt-6 flex flex-wrap gap-3\">{deliveryServiceEnabled && <Link href=\"/services/delivery/new\" className=\"inline-flex min-h-12 items-center rounded-xl bg-red-700 px-5 py-3 font-bold text-white hover:bg-red-800\">Request transport</Link>}{inspectionServiceEnabled && <Link href=\"/services/inspection/new\" className=\"inline-flex min-h-12 items-center rounded-xl border border-[var(--border-default)] px-5 py-3 font-bold hover:bg-[var(--bg-input)]\">Request inspection</Link>}</div>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/how-it-works/page.tsx",
+      "line": 294,
+      "reference": "ctaHref=\"/auctions/how-it-works\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/search/page.tsx",
+      "line": 1263,
+      "reference": "<Link href=\"/auctions/browse\" className=\"inline-flex min-h-11 items-center text-xs font-bold text-primary underline\">Browse live auctions</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/page.tsx",
+      "line": 38,
+      "reference": "router.push('/dashboard/service')",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/profile/page.tsx",
+      "line": 33,
+      "reference": "import { ProfileImageUploader } from \"@/components/profile/ProfileImageUploader\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/profile/page.tsx",
+      "line": 34,
+      "reference": "import { ServiceBadgePill } from \"@/components/profile/ServiceBadgePill\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/profile/page.tsx",
+      "line": 374,
+      "reference": "router.push(\"/dashboard/partner\")",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/profile/page.tsx",
+      "line": 431,
+      "reference": "{profile?.id && <div className=\"flex flex-wrap gap-3\"><ReplayIntroduction /><Link href={`/profile/${profile.id}`}><Button variant=\"outline\">View Public Profile</Button></Link></div>}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/profile/page.tsx",
+      "line": 505,
+      "reference": "<Link href=\"/dashboard/partner\"><Button>Open Partner Dashboard</Button></Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/profile/page.tsx",
+      "line": 665,
+      "reference": "{profile?.id && <Link href={`/profile/${profile.id}`}><Button size=\"sm\">Open public reviews</Button></Link>}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/profile/page.tsx",
+      "line": 680,
+      "reference": "<Link href={currentRole.includes(\"FINANCE\") ? \"/dashboard/finance/settings\" : currentRole.includes(\"INSURANCE\") ? \"/dashboard/insurance/settings\" : \"/dashboard/partner#provider-business\"}><Button variant=\"outline\">Manage partner integration <ExternalLink size={15} className=\"ml-2\" /></Button></Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/profile/page.tsx",
+      "line": 707,
+      "reference": "<div className=\"flex items-center justify-between gap-3\"><Link href={person ? `/profile/${person.id}` : \"#\"} className=\"font-semibold hover:text-primary\">{person?.displayName || \"CarMazium Member\"}</Link><Stars rating={review.rating} /></div>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/jobs/page.tsx",
+      "line": 16,
+      "reference": "{deliveryServiceEnabled && <Link href=\"/services/delivery/new\" className={buttonVariants({className:\"min-h-12\"})}><Truck size={18}/> Request transport</Link>}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/jobs/page.tsx",
+      "line": 17,
+      "reference": "{inspectionServiceEnabled && <Link href=\"/services/inspection/new\" className={buttonVariants({variant:\"outline\",className:\"min-h-12\"})}><ClipboardCheck size={18}/> Request inspection</Link>}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/jobs/page.tsx",
+      "line": 45,
+      "reference": "<Link href=\"/auctions\" className=\"mb-5 inline-flex min-h-12 items-center gap-2 font-semibold hover:underline\"><ArrowLeft size={18}/> TradeXchange</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/jobs/page.tsx",
+      "line": 59,
+      "reference": "{visible.map(j=><JobListCard key={j.id} job={j} href={\"/services/jobs/\"+j.id} trailing={<div className=\"text-right shrink-0\"><p className=\"text-sm font-semibold\">{requestNextStep(j)}</p>{j.status===\"OPEN\"?<p className=\"text-sm text-[var(--text-secondary)]\">{j._count?.quotes??0} active quotes</p>:j.agreedAmountPence!=null?<p className=\"text-sm\">{formatPence(j.agreedAmountPence)}</p>:null}</div>}/>)}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/jobs/page.tsx",
+      "line": 67,
+      "reference": "return <div className=\"min-h-screen bg-[var(--bg-body)]\"><RequireAuth title=\"Sign in to see your service requests\" message=\"Your requests, quotes and completed services live here.\" helpHref=\"/auctions\" helpLabel=\"Explore TradeXchange\"><AccountRequests/></RequireAuth></div>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/warranty/layout.tsx",
+      "line": 29,
+      "reference": "{ label: \"TradeXchange\", path: \"/auctions\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/warranty/page.tsx",
+      "line": 12,
+      "reference": "<Link href=\"/auctions\" className=\"mb-6 inline-flex min-h-12 items-center gap-2 font-semibold hover:underline\"><ArrowLeft size={18} aria-hidden=\"true\"/> Back to TradeXchange</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/leads/page.tsx",
+      "line": 45,
+      "reference": "<Link href=\"/auctions\" className=\"text-sm font-bold text-primary\">TradeXchange</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/finance/layout.tsx",
+      "line": 30,
+      "reference": "{ label: \"TradeXchange\", path: \"/auctions\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/finance/page.tsx",
+      "line": 14,
+      "reference": "<Link href=\"/auctions\" className=\"mb-6 inline-flex min-h-12 items-center gap-2 font-semibold hover:underline\"><ArrowLeft size={18} aria-hidden=\"true\"/> Back to TradeXchange</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/delivery/layout.tsx",
+      "line": 7,
+      "reference": "alternates: { canonical: \"/services/delivery\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/delivery/layout.tsx",
+      "line": 11,
+      "reference": "url: \"/services/delivery\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/delivery/layout.tsx",
+      "line": 24,
+      "reference": "path=\"/services/delivery\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/delivery/layout.tsx",
+      "line": 29,
+      "reference": "{ label: \"TradeXchange\", path: \"/auctions\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/delivery/layout.tsx",
+      "line": 30,
+      "reference": "{ label: \"Vehicle delivery, collection and recovery\", path: \"/services/delivery\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/delivery/layout.tsx",
+      "line": 34,
+      "reference": "\"@id\": SEO_SITE + \"/services/delivery#service\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/delivery/layout.tsx",
+      "line": 38,
+      "reference": "url: SEO_SITE + \"/services/delivery\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/delivery/page.tsx",
+      "line": 20,
+      "reference": "<Link href=\"/auctions\" className=\"mb-6 inline-flex min-h-12 items-center gap-2 text-[var(--text-secondary)] font-semibold hover:underline\"><ArrowLeft size={18} aria-hidden=\"true\" /> Back to TradeXchange</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/delivery/page.tsx",
+      "line": 28,
+      "reference": "<div className=\"mt-5 grid gap-4 sm:grid-cols-3\">{choices.map(choice => <Link key={choice.kind} href={\"/services/delivery/new?kind=\" + choice.kind} className={panel + \" flex flex-col gap-3 hover:border-primary focus-visible:outline-2 focus-visible:outline-primary\"}>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/delivery/page.tsx",
+      "line": 33,
+      "reference": "<Link href=\"/services/jobs\" className={action + \" mt-4 border border-[var(--border-default)] hover:bg-[var(--bg-input)]\"}>My service requests</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/inspection/layout.tsx",
+      "line": 7,
+      "reference": "alternates: { canonical: \"/services/inspection\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/inspection/layout.tsx",
+      "line": 11,
+      "reference": "url: \"/services/inspection\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/inspection/layout.tsx",
+      "line": 24,
+      "reference": "path=\"/services/inspection\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/inspection/layout.tsx",
+      "line": 29,
+      "reference": "{ label: \"TradeXchange\", path: \"/auctions\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/inspection/layout.tsx",
+      "line": 30,
+      "reference": "{ label: \"Vehicle inspection\", path: \"/services/inspection\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/inspection/layout.tsx",
+      "line": 34,
+      "reference": "\"@id\": SEO_SITE + \"/services/inspection#service\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/inspection/layout.tsx",
+      "line": 38,
+      "reference": "url: SEO_SITE + \"/services/inspection\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/inspection/page.tsx",
+      "line": 20,
+      "reference": "<Link href=\"/auctions\" className=\"mb-6 inline-flex min-h-12 items-center gap-2 font-semibold hover:underline\"><ArrowLeft size={18} aria-hidden=\"true\" /> Back to TradeXchange</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/inspection/page.tsx",
+      "line": 28,
+      "reference": "<div className=\"mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4\">{choices.map(choice => <Link key={choice.kind} href={\"/services/inspection/new?kind=\" + choice.kind} className={panel + \" flex flex-col gap-3 hover:border-primary focus-visible:outline-2 focus-visible:outline-primary\"}>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/inspection/page.tsx",
+      "line": 33,
+      "reference": "<Link href=\"/services/jobs\" className=\"mt-4 inline-flex min-h-12 items-center rounded-xl border border-[var(--border-default)] px-5 py-3 font-semibold hover:bg-[var(--bg-input)]\">My service requests</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/jobs/[id]/page.tsx",
+      "line": 32,
+      "reference": "* at /dashboard/service/jobs/[id] \u2014 same job, different actions and visibility.",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/jobs/[id]/page.tsx",
+      "line": 60,
+      "reference": "router.replace(`/dashboard/service/jobs/${id}`)",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/jobs/[id]/page.tsx",
+      "line": 187,
+      "reference": "<p><Link href=\"/services/jobs\" className=\"text-primary\">My Service Requests</Link></p>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/jobs/[id]/page.tsx",
+      "line": 207,
+      "reference": "<Link href=\"/services/jobs\" className=\"inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-muted)] hover:text-primary\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/delivery/new/page.tsx",
+      "line": 173,
+      "reference": "router.push(`/services/jobs/${job.id}?posted=1`)",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/delivery/new/page.tsx",
+      "line": 183,
+      "reference": "<Link href=\"/services/delivery\" className=\"mb-5 inline-flex min-h-12 items-center font-semibold underline\">Back to Vehicle Transport</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/delivery/new/page.tsx",
+      "line": 331,
+      "reference": "const returnTo = \"/services/delivery/new\" + (query ? \"?\" + query : \"\")",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/delivery/new/page.tsx",
+      "line": 338,
+      "reference": "helpHref=\"/services/delivery\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/inspection/new/page.tsx",
+      "line": 85,
+      "reference": "router.push(\"/auth/login?redirect=\" + encodeURIComponent(\"/services/inspection/new\" + (params.size ? \"?\" + params.toString() : \"\")))",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/inspection/new/page.tsx",
+      "line": 104,
+      "reference": "router.push(\"/services/jobs/\" + job.id + \"?posted=1\")",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/services/inspection/new/page.tsx",
+      "line": 113,
+      "reference": "<Link href=\"/services/inspection\" className=\"mb-5 inline-flex min-h-12 items-center gap-2 font-semibold hover:underline\"><ArrowLeft size={18} /> Back to Vehicle Inspections</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auth/registration-complete/page.tsx",
+      "line": 100,
+      "reference": "dashboardPath: \"/dashboard/partner\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auth/registration-complete/page.tsx",
+      "line": 131,
+      "reference": "dashboardPath: \"/dashboard/service\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/blog/[slug]/page.tsx",
+      "line": 362,
+      "reference": "<Link href=\"/auctions/browse\" className=\"inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] px-5 py-2.5 text-sm font-bold text-[var(--text-primary)] hover:border-primary/40 transition-colors\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/pricing/traders/page.tsx",
+      "line": 93,
+      "reference": "<Link href=\"/auctions/browse\">Browse Auctions</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/browse/page.tsx",
+      "line": 225,
+      "reference": "href={`/auctions/live/${auction.id}`}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/how-it-works/layout.tsx",
+      "line": 7,
+      "reference": "alternates: { canonical: \"/auctions/how-it-works\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/how-it-works/layout.tsx",
+      "line": 11,
+      "reference": "url: \"/auctions/how-it-works\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/how-it-works/layout.tsx",
+      "line": 17,
+      "reference": "return <><PageJsonLd path=\"/auctions/how-it-works\" title=\"How CarMazium Vehicle Auctions Work\" description={metadata.description as string} about={SEO_TRADEXCHANGE} />{children}</>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/how-it-works/page.tsx",
+      "line": 9,
+      "reference": "<Link href=\"/auctions\" className=\"mb-6 inline-flex min-h-12 items-center gap-2 font-semibold text-[var(--text-secondary)] hover:underline\"><ArrowLeft size={18} aria-hidden=\"true\" /> Back to TradeXchange</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/won/[id]/page.tsx",
+      "line": 126,
+      "reference": "router.replace(`/auctions/live/${auctionId}`)",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/won/[id]/page.tsx",
+      "line": 179,
+      "reference": "<Link href=\"/auctions/browse\" className={buttonVariants()}>Browse auctions</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/live/[id]/page.tsx",
+      "line": 784,
+      "reference": "<Link href=\"/auctions/browse\" className=\"text-[var(--text-muted)] text-xs font-bold hover:text-primary dark:hover:text-white transition-colors flex items-center gap-1\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/live/[id]/page.tsx",
+      "line": 972,
+      "reference": "<Link href=\"/auctions/browse\" className=\"text-[var(--text-muted)] hover:text-primary dark:hover:text-white transition-colors shrink-0\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/auctions/live/[id]/page.tsx",
+      "line": 1057,
+      "reference": "<Link href=\"/auctions/browse\" className={buttonVariants({ variant: \"outline\", size: \"sm\", className: \"ml-auto shrink-0\" })}>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/buy-cars/[slug]/VehicleDeliveryShortcut.tsx",
+      "line": 36,
+      "reference": "href={`/services/delivery/new?${params.toString()}`}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/buy-cars/[slug]/VehicleDetailsPageClient.tsx",
+      "line": 478,
+      "reference": "router.push(`/auctions/live/${listing.auction.id}`)",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/buy-cars/[slug]/VehicleDetailsPageClient.tsx",
+      "line": 907,
+      "reference": "href={`/auctions/live/${listing.linkedListing.auction.id}`}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/buy-cars/[slug]/VehicleDetailsPageClient.tsx",
+      "line": 1381,
+      "reference": "href={`/auctions/live/${listing.linkedListing.auction.id}`}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/buy-cars/[slug]/page.tsx",
+      "line": 103,
+      "reference": "permanentRedirect(`/auctions/live/${initialListing.auction.id}`)",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/page.tsx",
+      "line": 129,
+      "reference": "<Link href=\"/dashboard/partner#provider-services\" className=\"inline-flex items-center gap-2 rounded-xl border border-[var(--border-default)] px-4 py-2.5 text-xs font-black uppercase tracking-widest hover:border-primary/40 transition-colors\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/page.tsx",
+      "line": 132,
+      "reference": "<Link href=\"/dashboard/service/jobs\" className=\"inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-black uppercase tracking-widest text-white hover:bg-primary/90 transition-colors\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/page.tsx",
+      "line": 135,
+      "reference": "<Link href=\"/dashboard/service/jobs?tab=mine\" className={buttonVariants({ variant: \"outline\", size: \"sm\" })}>My work</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/page.tsx",
+      "line": 155,
+      "reference": "<Link href=\"/dashboard/partner#provider-services\" className={buttonVariants({ size: \"sm\", className: \"mt-3\" })}>Open service setup</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/page.tsx",
+      "line": 167,
+      "reference": "<Link href=\"/dashboard/service/jobs\" className=\"group rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-6 hover:border-primary/40 transition-colors\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/page.tsx",
+      "line": 180,
+      "reference": "<Link href=\"/dashboard/service/jobs?tab=mine\" className=\"rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-6 hover:border-primary/40\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/page.tsx",
+      "line": 192,
+      "reference": "<Link href=\"/dashboard/service/jobs?tab=mine\" className={buttonVariants({ variant: \"outline\", size: \"sm\", className: \"shrink-0\" })}>View all</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/page.tsx",
+      "line": 201,
+      "reference": "<Link href=\"/dashboard/service/jobs\" className={buttonVariants({ size: \"sm\", className: \"mt-4\" })}>Browse open jobs <ChevronRight size={14} /></Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/page.tsx",
+      "line": 209,
+      "reference": "href={`/dashboard/service/jobs/${job.id}`}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/page.tsx",
+      "line": 230,
+      "reference": "<Link href=\"/dashboard/partner#provider-services\" className={buttonVariants({ variant: \"outline\", size: \"sm\", className: \"shrink-0\" })}>Complete service setup</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/dealer/page.tsx",
+      "line": 229,
+      "reference": "<Link href=\"/dashboard/service\" className=\"flex min-h-12 items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-5 py-3 font-bold text-primary hover:bg-primary/10\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/partner/page.tsx",
+      "line": 103,
+      "reference": "router.replace(\"/dashboard/partner\")",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/partner/page.tsx",
+      "line": 183,
+      "reference": "router.replace(\"/auth/login?redirect=/dashboard/partner\")",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/partner/page.tsx",
+      "line": 217,
+      "reference": "<Link href=\"/dashboard/service\" className={buttonVariants()}>Provider Dashboard</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/partner/page.tsx",
+      "line": 219,
+      "reference": "<Link href=\"/dashboard/service/jobs\" className={buttonVariants({ variant: \"outline\" })}>Find jobs</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/partner/page.tsx",
+      "line": 220,
+      "reference": "<Link href=\"/dashboard/service/jobs?tab=mine\" className={buttonVariants({ variant: \"outline\" })}>My work</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/partner/page.tsx",
+      "line": 251,
+      "reference": "<Link href=\"/dashboard/service\" className={buttonVariants({ variant: \"outline\" })}>Provider Dashboard</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/partner/page.tsx",
+      "line": 318,
+      "reference": "{!enabled && <div className=\"flex flex-wrap items-center gap-2\"><p className=\"text-xs text-[var(--text-muted)]\">No new jobs while paused. Existing work, evidence and approval history are preserved.</p><Link className=\"text-sm font-semibold text-primary underline\" href=\"/dashboard/service/jobs?tab=mine\">View existing work</Link></div>}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/partner/page.tsx",
+      "line": 326,
+      "reference": ": <Link href=\"/dashboard/service/jobs\" className={buttonVariants({ size: \"sm\", variant: \"outline\" })}>View jobs</Link>}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/settings/page.tsx",
+      "line": 5,
+      "reference": "redirect(\"/dashboard/partner#provider-business\")",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/jobs/page.tsx",
+      "line": 39,
+      "reference": "`/dashboard/service/jobs?tab=${value}${serviceType ? `&service=${serviceType}` : \"\"}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/jobs/page.tsx",
+      "line": 43,
+      "reference": "`/dashboard/service/jobs?tab=${tab}${value === \"ALL\" ? \"\" : `&service=${value}`}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/jobs/page.tsx",
+      "line": 137,
+      "reference": "<Link href=\"/dashboard/service\" className=\"inline-flex items-center gap-2 rounded-xl border border-[var(--border-default)] px-4 py-2.5 text-xs font-black uppercase tracking-widest hover:border-primary/40 transition-colors\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/jobs/page.tsx",
+      "line": 143,
+      "reference": "Looking for the customer side instead? Any signed-in CarMazium user can <Link href=\"/auctions#request-services\" className=\"font-bold text-primary hover:underline\">post a job here</Link> and approved providers will see matching work in this marketplace.",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/jobs/page.tsx",
+      "line": 171,
+      "reference": "Manage opt-in, approvals and job areas in <Link className=\"underline\" href=\"/dashboard/partner\">My services</Link>. Email alerts also depend on your notification preferences.",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/jobs/page.tsx",
+      "line": 182,
+      "reference": "<Link href=\"/dashboard/partner#provider-business\" className={buttonVariants({ variant: \"outline\", size: \"sm\", className: \"shrink-0\" })}>Review verification \u2192</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/jobs/page.tsx",
+      "line": 209,
+      "reference": "return <JobListCard key={j.id} job={j} href={`/dashboard/service/jobs/${j.id}`} trailing={trailing} />",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/capabilities/page.tsx",
+      "line": 5,
+      "reference": "redirect(\"/dashboard/partner#provider-services\")",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/messages/page.tsx",
+      "line": 34,
+      "reference": "<RoleMessagesInbox backHref=\"/dashboard/service\" subtitle=\"Customer and provider conversations\" />",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/jobs/[id]/page.tsx",
+      "line": 95,
+      "reference": "<Link href=\"/dashboard/service/jobs\" className=\"inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-muted)] hover:text-primary mb-6\"><ArrowLeft size={14} /> Jobs</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/jobs/[id]/page.tsx",
+      "line": 173,
+      "reference": "payout setup and team permissions in <Link className=\"underline text-primary\" href=\"/dashboard/partner\">My services</Link>.",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/capabilities/[id]/matching/page.tsx",
+      "line": 6,
+      "reference": "redirect(`/dashboard/partner?capability=${encodeURIComponent(id)}#provider-preferences`)",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/service/capabilities/[id]/verification/page.tsx",
+      "line": 6,
+      "reference": "redirect(`/dashboard/partner?capability=${encodeURIComponent(id)}#provider-business`)",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/dealer/auctions/page.tsx",
+      "line": 176,
+      "reference": "await apiClient(`/auctions/${auction.id}/seller-funds-confirmation`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/dealer/auctions/page.tsx",
+      "line": 205,
+      "reference": "await apiClient(`/auctions/${auctionId}/handover-proof/document`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/dealer/auctions/page.tsx",
+      "line": 726,
+      "reference": "<Link href={`/auctions/live/${auction.id}`} className=\"w-full min-h-[46px] flex items-center justify-center gap-2 rounded-xl bg-emerald-500 text-white font-bold text-sm\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/dealer/auctions/page.tsx",
+      "line": 884,
+      "reference": "<Link href={`/auctions/live/${auction.id}`}>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/dealer/bids/page.tsx",
+      "line": 172,
+      "reference": "<Link href=\"/auctions/browse\" className=\"inline-block mt-6\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/dealer/bids/page.tsx",
+      "line": 265,
+      "reference": "<Link href={`/auctions/live/${position.auctionId}`} className=\"block\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/dealer/purchases/[id]/page.tsx",
+      "line": 317,
+      "reference": "<Link href={`/services/jobs/${encodeURIComponent(purchase.delivery.jobId)}`}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/dealer/purchases/[id]/page.tsx",
+      "line": 350,
+      "reference": "<Link href={`/services/jobs/${encodeURIComponent(purchase.delivery.jobId)}`}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/admin/services/page.tsx",
+      "line": 151,
+      "reference": "{jobs && tab === \"jobs\" && <div className=\"space-y-3\">{jobs.length===0 && <p className=\"text-sm text-[var(--text-muted)] py-10 text-center\">No jobs yet.</p>}{jobs.map(j => <JobListCard key={j.id} job={j} href={`/dashboard/admin/services/jobs/${j.id}`} trailing={<span className=\"text-xs text-[var(--text-muted)]\">{j.customer?.firstName} {j.customer?.lastName}{j.contractor ? ` \u2192 ${j.contractor.businessName || j.contractor.user.firstName}` : \"\"}{j.agreedAmountPence != null ? ` \u00b7 ${formatPence(j.agreedAmountPence)}` : \"\"}</span>} />)}</div>}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/admin/services/page.tsx",
+      "line": 161,
+      "reference": "{disputes && tab === \"disputes\" && <div className=\"space-y-3\">{activeDisputes.length===0 && <p className=\"text-sm text-[var(--text-muted)] py-10 text-center\">Nothing in dispute.</p>}{activeDisputes.map(j => <div key={j.id} className=\"rounded-2xl border border-red-500/30 bg-[var(--bg-card)] p-5\"><div className=\"flex items-start justify-between gap-4\"><div><h3 className=\"font-heading font-bold\">{j.title}</h3><p className=\"text-xs text-[var(--text-muted)]\">Held: {j.payment ? formatPence(j.payment.grossPence) : \"\u2014\"} \u00b7 provider share {j.payment ? formatPence(j.payment.contractorPence) : \"\u2014\"}</p>{j.cancelReason && <p className=\"text-sm mt-2\">{j.cancelReason}</p>}<p className=\"text-xs text-[var(--text-muted)] mt-2\">Settlement is available only inside the full dispute case so evidence and the audi",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/admin/auctions/page.tsx",
+      "line": 369,
+      "reference": "<Link href={`/auctions/live/${a.id}`} target=\"_blank\" className=\"p-2.5 hover:bg-white/10 rounded-lg transition-colors text-blue-400 hover:text-primary dark:hover:text-white inline-flex\" title=\"View Auction\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/admin/marketing-popup/page.tsx",
+      "line": 97,
+      "reference": "const updated = await updateMarketingPopupConfig({ linkUrl: linkUrlDraft || '/auctions' })",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/admin/marketing-popup/page.tsx",
+      "line": 226,
+      "reference": "placeholder=\"/auctions\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/seller/auctions/page.tsx",
+      "line": 429,
+      "reference": "await apiClient(`/auctions/${auction.id}/seller-funds-confirmation`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/seller/auctions/page.tsx",
+      "line": 451,
+      "reference": "await apiClient(`/auctions/${auctionId}/handover-proof/document`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/seller/auctions/page.tsx",
+      "line": 841,
+      "reference": "href={`/auctions/live/${auction.id}`}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/seller/auctions/page.tsx",
+      "line": 1027,
+      "reference": "href={`/auctions/live/${auction.id}`}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/buyer/bids/page.tsx",
+      "line": 236,
+      "reference": "href={`/auctions/live/${auction.id}`}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/dashboard/buyer/bids/page.tsx",
+      "line": 257,
+      "reference": "href={`/auctions/live/${auction.id}`}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/profile/[id]/page.tsx",
+      "line": 4,
+      "reference": "import { ProfileReviewForm } from \"@/components/profile/ProfileReviewForm\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/profile/[id]/page.tsx",
+      "line": 5,
+      "reference": "import { ServiceBadgePill } from \"@/components/profile/ServiceBadgePill\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/profile/[id]/page.tsx",
+      "line": 193,
+      "reference": "<Link href={`/profile/${review.reviewer.id}`} className=\"h-10 w-10 overflow-hidden rounded-full bg-primary/10 flex items-center justify-center shrink-0\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/profile/[id]/page.tsx",
+      "line": 197,
+      "reference": "<Link href={`/profile/${review.reviewer.id}`} className=\"font-semibold hover:text-primary\">{review.reviewer.displayName}</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/profile/[id]/page.tsx",
+      "line": 220,
+      "reference": "<Link href={`/profile/${review.target.id}`} className=\"h-10 w-10 overflow-hidden rounded-full bg-primary/10 flex items-center justify-center shrink-0\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/profile/[id]/page.tsx",
+      "line": 224,
+      "reference": "<Link href={`/profile/${review.target.id}`} className=\"font-semibold hover:text-primary\">{review.target.displayName}</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 7,
+      "reference": "'/auctions/live/*',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 8,
+      "reference": "'/auctions',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 9,
+      "reference": "'/auctions/',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 10,
+      "reference": "'/auctions/how-it-works',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 11,
+      "reference": "'/auctions/browse',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 14,
+      "reference": "'/services/jobs',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 15,
+      "reference": "'/services/jobs/*',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 16,
+      "reference": "'/services/delivery',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 17,
+      "reference": "'/services/delivery/',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 18,
+      "reference": "'/services/delivery/new',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 19,
+      "reference": "'/services/delivery/new/',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 20,
+      "reference": "'/services/inspection',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 21,
+      "reference": "'/services/inspection/',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 22,
+      "reference": "'/services/inspection/new',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 23,
+      "reference": "'/services/inspection/new/',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 31,
+      "reference": "'/dashboard/service',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 32,
+      "reference": "'/dashboard/service/',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 33,
+      "reference": "'/dashboard/service/jobs',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 34,
+      "reference": "'/dashboard/service/jobs/*',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 35,
+      "reference": "'/dashboard/partner',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/app/api/app-links/apple/route.ts",
+      "line": 36,
+      "reference": "'/dashboard/partner/',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dealer/DealerSavedAuctionsView.tsx",
+      "line": 132,
+      "reference": "href=\"/auctions/browse\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dealer/DealerSavedAuctionsView.tsx",
+      "line": 170,
+      "reference": "<Link href=\"/auctions/browse\" className=\"mt-5 inline-flex min-h-11 items-center rounded-xl bg-primary px-5 text-sm font-bold text-white\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dealer/DealerSavedAuctionsView.tsx",
+      "line": 190,
+      "reference": "<Link href={\"/auctions/live/\" + a.id} className=\"relative block h-44 shrink-0 sm:h-auto sm:w-44\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dealer/DealerSavedAuctionsView.tsx",
+      "line": 215,
+      "reference": "<Link href={\"/auctions/live/\" + a.id} className=\"mt-1 block font-bold text-[var(--text-primary)] hover:text-primary\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dealer/DealerSavedAuctionsView.tsx",
+      "line": 236,
+      "reference": "href={\"/auctions/live/\" + a.id}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dealer/BuyAndBidTabs.tsx",
+      "line": 31,
+      "reference": "{ href: \"/auctions/browse\", label: \"Live Auctions\", icon: Flame, permission: \"VIEW_TRADE\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dealer/DealerPurchasesView.tsx",
+      "line": 383,
+      "reference": "<Link href=\"/auctions/browse\" className={buttonVariants({ size: \"sm\", className: \"mt-4\" })}>Browse live auctions</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dealer/DealerAuctionWinsView.tsx",
+      "line": 336,
+      "reference": "<SecondaryButton href={`/auctions/won/${auction.id}`} icon={FileSearch}>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dealer/DealerAuctionWinsView.tsx",
+      "line": 340,
+      "reference": "<SecondaryButton href={`/auctions/won/${auction.id}`} icon={MessageSquare}>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dealer/DealerAuctionWinsView.tsx",
+      "line": 378,
+      "reference": "<SecondaryButton href={`/auctions/live/${auction.id}`} icon={Gavel}>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dealer/DealerAuctionWinsView.tsx",
+      "line": 382,
+      "reference": "<PrimaryButton href={`/auctions/live/${auction.id}`} icon={Gavel}>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dealer/DealerAuctionWinsView.tsx",
+      "line": 509,
+      "reference": "href=\"/auctions/browse\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/features/MarketingPopup.tsx",
+      "line": 153,
+      "reference": "href={config?.linkUrl || \"/auctions\"}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/features/CarCard.tsx",
+      "line": 83,
+      "reference": "const detailHref = listingType === \"AUCTION\" && auction?.id ? `/auctions/live/${auction.id}` : href",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/features/MaziumWidget.tsx",
+      "line": 59,
+      "reference": "const quietServiceGreeting = [\"/services/jobs\", \"/dashboard/service\", \"/dashboard/partner\", \"/services/delivery/new\", \"/services/inspection/new\"].some(path => pathname === path || pathname.startsWith(path + \"/\"))",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/features/DealerCtaButton.tsx",
+      "line": 10,
+      "reference": "const href = user ? \"/dashboard/partner\" : \"/auth/signup?role=dealer\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/services/ServiceTemporarilyUnavailable.tsx",
+      "line": 19,
+      "reference": "<Link href=\"/auctions\"><ArrowLeft size={15} className=\"mr-2\" /> View available services</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/services/ArrangeDelivery.tsx",
+      "line": 35,
+      "reference": "router.push(`/services/jobs/${job.id}?posted=1`)",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/services/ArrangeInspection.tsx",
+      "line": 20,
+      "reference": "router.push(`/services/jobs/${job.id}?posted=1`)",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/auth/RequireAuth.tsx",
+      "line": 90,
+      "reference": "helpHref = \"/auctions/how-it-works\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/auth/RequireAuth.tsx",
+      "line": 103,
+      "reference": "const safeReturn = returnTo && pathname && (returnTo === pathname || returnTo.startsWith(pathname + \"?\")) ? returnTo : pathname || \"/auctions\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/chat/ChatWindow.tsx",
+      "line": 29,
+      "reference": "return `/profile/${encodeURIComponent(userId)}`",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/listing/ListingWizard.tsx",
+      "line": 1870,
+      "reference": "await apiClient('/auctions', {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/blog/EditorialTopicLinks.tsx",
+      "line": 34,
+      "reference": "href: \"/auctions/how-it-works\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/auctions/AuctionResultsModal.tsx",
+      "line": 222,
+      "reference": "href={`/auctions/live/${auction.id}`}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/auctions/AuctionResultsModal.tsx",
+      "line": 245,
+      "reference": "<Link href={'/auctions/live/' + auction.id} onClick={onClose}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/auctions/HowAuctionsWork.tsx",
+      "line": 79,
+      "reference": "<div className=\"mt-auto flex flex-wrap gap-2 pt-6\"><Link href=\"/auctions/browse\" className={primary}>Browse dealer auctions <ArrowRight size={18} aria-hidden=\"true\" /></Link><Link href=\"/become-a-partner\" className={secondary}>Partner Account guide</Link></div>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/auctions/HowAuctionsWork.tsx",
+      "line": 99,
+      "reference": "<div className=\"mt-4 flex flex-wrap gap-2\">{inspectionServiceEnabled && <Link href=\"/services/inspection\" className={secondary}>Explore vehicle inspections</Link>}{deliveryServiceEnabled && <Link href=\"/services/delivery\" className={secondary}>Explore vehicle transport</Link>}</div>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dashboard/DashboardSidebar.tsx",
+      "line": 53,
+      "reference": "provider: \"/dashboard/service/messages\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dashboard/DashboardSidebar.tsx",
+      "line": 214,
+      "reference": "{ href: \"/services/jobs\", label: \"My Service Requests\", icon: Briefcase, section: \"Services\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dashboard/DashboardSidebar.tsx",
+      "line": 230,
+      "reference": "{ href: \"/dashboard/service\", label: \"Provider Dashboard\", icon: LayoutDashboard, section: \"Services\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dashboard/DashboardSidebar.tsx",
+      "line": 231,
+      "reference": "{ href: \"/dashboard/service/jobs\", label: \"Find Jobs\", icon: Briefcase, section: \"Services\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dashboard/DashboardSidebar.tsx",
+      "line": 232,
+      "reference": "{ href: \"/dashboard/service/jobs?tab=mine\", label: \"My Work\", icon: ClipboardList, section: \"Services\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dashboard/DashboardSidebar.tsx",
+      "line": 233,
+      "reference": "{ href: \"/dashboard/service/messages\", label: \"Messages\", icon: MessageSquare, badge: unreadCount, section: \"Account\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dashboard/DashboardSidebar.tsx",
+      "line": 234,
+      "reference": "{ href: \"/dashboard/partner\", label: \"Service Setup\", icon: ShieldCheck, section: \"Account\", activePrefixes: [\"/dashboard/service/capabilities\", \"/dashboard/service/settings\"] },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dashboard/DashboardSidebar.tsx",
+      "line": 312,
+      "reference": "\"/auctions/browse\",",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/dashboard/DashboardSidebar.tsx",
+      "line": 343,
+      "reference": "if (pathname === \"/dashboard/service/jobs\" && linkPath === pathname) {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Footer.tsx",
+      "line": 49,
+      "reference": "<li><Link href=\"/auctions\" className={footerLinkClass}>TradeXchange</Link></li>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 86,
+      "reference": "|| activeLink === \"/auctions/browse\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 87,
+      "reference": "|| activeLink.startsWith(\"/auctions/live/\")",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 92,
+      "reference": "activeLink === \"/auctions\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 93,
+      "reference": "|| activeLink === \"/auctions/how-it-works\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 222,
+      "reference": "href=\"/auctions/browse\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 322,
+      "reference": "{ name: \"TradeXchange Overview\", href: \"/auctions\", icon: LayoutGrid, desc: \"See every TradeXchange service area.\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 323,
+      "reference": "{ name: \"Vehicle Auctions\", href: \"/auctions/browse\", icon: Gavel, desc: \"Buy and sell trade stock through live auctions.\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 324,
+      "reference": "{ name: \"Vehicle Transport\", href: \"/services/delivery\", icon: Truck, desc: \"Arrange vehicle transport and recovery.\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 325,
+      "reference": "{ name: \"Vehicle Inspections\", href: \"/services/inspection\", icon: Wrench, desc: \"Request independent vehicle inspections.\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 465,
+      "reference": "href={profile?.role === 'ADMIN' ? '/dashboard/admin' : profile?.role === 'CONTRACTOR' ? '/dashboard/service' : '/dashboard'}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 474,
+      "reference": "<Link href=\"/dashboard/service\" onClick={() => setIsUserMenuOpen(false)} className=\"flex min-h-11 items-center gap-3 px-4 py-2 text-sm font-semibold text-primary hover:bg-primary/5\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 564,
+      "reference": "<Link href=\"/dashboard/service\" onClick={() => setIsMobileMenuOpen(false)} className=\"flex min-h-12 items-center justify-center gap-2 rounded-xl border border-primary/35 bg-primary/10 px-4 py-3 text-base font-bold text-primary\">",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 614,
+      "reference": "href=\"/auctions/browse\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 702,
+      "reference": "{ name: \"TradeXchange Overview\", href: \"/auctions\", icon: LayoutGrid },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 703,
+      "reference": "{ name: \"Vehicle Auctions\", href: \"/auctions/browse\", icon: Gavel },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 704,
+      "reference": "{ name: \"Vehicle Transport\", href: \"/services/delivery\", icon: Truck },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/layout/Header.tsx",
+      "line": 705,
+      "reference": "{ name: \"Vehicle Inspections\", href: \"/services/inspection\", icon: Wrench },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/tradexchange/ProviderSettingsSections.tsx",
+      "line": 87,
+      "reference": "method:\"POST\",body:JSON.stringify({returnUrl:origin+\"/dashboard/partner#provider-business\",refreshUrl:origin+\"/dashboard/partner#provider-business\"})",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/tradexchange/TradeXchangeAccountActions.tsx",
+      "line": 21,
+      "reference": "<Link href=\"/services/jobs\" className={linkClass}><ClipboardList size={19} aria-hidden=\"true\" /> My service requests</Link>",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/tradexchange/TradeXchangeAccountActions.tsx",
+      "line": 23,
+      "reference": "{[\"DEALER\", \"CONTRACTOR\"].includes(profile.role) && (!profile.dealerStaffMemberships?.length || !!profile.dealerProfile || profile.role === \"CONTRACTOR\") && <Link href=\"/dashboard/service\" className={linkClass}>Provider Dashboard <ArrowRight size={17} aria-hidden=\"true\" /></Link>}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/tradexchange/TradeXchangeAccountActions.tsx",
+      "line": 24,
+      "reference": "{paidJobsEnabled && deliveryServiceEnabled && <Link href=\"/services/delivery/new\" className={linkClass}>Request transport <ArrowRight size={17} aria-hidden=\"true\" /></Link>}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/tradexchange/TradeXchangeAccountActions.tsx",
+      "line": 25,
+      "reference": "{paidJobsEnabled && inspectionServiceEnabled && <Link href=\"/services/inspection/new\" className={linkClass}>Request inspection <ArrowRight size={17} aria-hidden=\"true\" /></Link>}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "src/components/tradexchange/TradeXchangeAccountActions.tsx",
+      "line": 38,
+      "reference": "const href = current && !specialist && !staffOnly ? \"/dashboard/partner\" : staffOnly ? \"/dashboard/dealer\" : \"/become-a-partner\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/notifications/live-auction-email-queue.ts",
+      "line": 22,
+      "reference": "amount: input.amount, pending: true, link: `/auctions/live/${input.auctionId}` });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/partner-api/simpledms-referral.service.ts",
+      "line": 107,
+      "reference": "return origin + '/auctions/live/' + encodeURIComponent(id) +",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/partner-api/simpledms.service.ts",
+      "line": 92,
+      "reference": "return origin + '/auctions/live/' + encodeURIComponent(id) + '?utm_source=simpledms&utm_medium=partner_api';",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/service-leads.service.ts",
+      "line": 522,
+      "reference": "link: '/dashboard/service/leads',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/service-leads.service.ts",
+      "line": 1112,
+      "reference": "link: '/dashboard/service/leads',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/service-job-alerts.service.ts",
+      "line": 33,
+      "reference": "data: { jobId: job.id, serviceType: job.serviceType, screen: 'ProviderJobDetail', params: { jobId: job.id } }, link: `/dashboard/service/jobs/${job.id}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services-lifecycle.service.ts",
+      "line": 110,
+      "reference": "link: `/dashboard/service/capabilities/${capability.id}/verification`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services-lifecycle.service.ts",
+      "line": 139,
+      "reference": "link: `/dashboard/service/capabilities/${capability.id}/verification`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services-lifecycle.service.ts",
+      "line": 165,
+      "reference": "link: `/dashboard/service/capabilities/${capability.id}/verification`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services-lifecycle.service.ts",
+      "line": 271,
+      "reference": "link: `/services/jobs/${payment.jobId}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services-lifecycle.service.ts",
+      "line": 287,
+      "reference": "link: `/dashboard/service/jobs/${payment.jobId}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 618,
+      "reference": "`You can now quote on ${label} jobs in TradeXchange.`, '/dashboard/service/jobs');",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 621,
+      "reference": "'See open jobs', '/dashboard/service/jobs');",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 625,
+      "reference": "dto.reviewNote || `Your ${label} application was ${verb}.`, '/dashboard/service/capabilities');",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 628,
+      "reference": "'View application', '/dashboard/service/capabilities');",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 665,
+      "reference": "const link = `/dashboard/admin/services/jobs/${job.id}`;",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1132,
+      "reference": "`\"${job.title}\" was cancelled by the customer.`, `/dashboard/service/jobs`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1233,
+      "reference": "`The customer went with another provider for \"${job.title}\".`, '/dashboard/service/jobs');",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1281,
+      "reference": "return `${base}/services/jobs/${jobId}?paid=1`;",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1304,
+      "reference": "success_url: `${base}/services/jobs/${jobId}?paid=1`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1305,
+      "reference": "cancel_url: `${base}/services/jobs/${jobId}?paid=0`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1371,
+      "reference": "`\"${job.title}\" is paid and ready. Contact details are now unlocked.`, `/dashboard/service/jobs/${jobId}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1378,
+      "reference": "`/dashboard/service/jobs/${jobId}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1382,
+      "reference": "'Open the job', `/dashboard/service/jobs/${jobId}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1385,
+      "reference": "`Your provider for \"${job.title}\" has been notified. Their contact details are on the job.`, `/services/jobs/${jobId}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1388,
+      "reference": "'View the job', `/services/jobs/${jobId}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1472,
+      "reference": "`${job.title}: ${reason}. Any unreleased payment is held while this is resolved.`, customer ? `/dashboard/service/jobs/${jobId}` : `/services/jobs/${jobId}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1500,
+      "reference": "`The new date for \"${job?.title}\" is agreed.`, id === job?.customerId ? `/services/jobs/${jobId}` : `/dashboard/service/jobs/${jobId}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1536,
+      "reference": "customer ? reason : `${reason}. Your unpaid job is open again for another provider.`, `/services/jobs/${job.id}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1755,
+      "reference": "`${who} quoted ${gbp(dto.amountPence)} for \"${job.title}\".`, `/services/jobs/${jobId}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1760,
+      "reference": "'Compare quotes', `/services/jobs/${jobId}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1813,
+      "reference": "`Your provider has started \"${job.title}\".`, `/services/jobs/${jobId}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1877,
+      "reference": "`/services/jobs/${jobId}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 1880,
+      "reference": "'Confirm completion', `/services/jobs/${jobId}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 2232,
+      "reference": "`${gbp(amount!)} refunded for \"${job.title}\".`, `/services/jobs/${jobId}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 2235,
+      "reference": "`\"${job.title}\": customer refund ${gbp(amount!)}, provider share ${gbp(split.contractorPence)}.`, `/dashboard/service/jobs/${jobId}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 2270,
+      "reference": "`\"${j.title}\" closed after ${JOB_OPEN_DAYS} days without an accepted quote. You can post it again.`, `/services/jobs/${j.id}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 2407,
+      "reference": "`${gbp(job.payment.contractorPence)} for \"${job.title}\" is on its way to your account.`, `/dashboard/service/jobs/${jobId}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 2410,
+      "reference": "'View the job', `/dashboard/service/jobs/${jobId}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/services.service.ts",
+      "line": 2412,
+      "reference": "`\"${job.title}\" is done and your provider has been paid. Thanks for using TradeXchange.`, `/services/jobs/${jobId}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/services/trade-team.service.ts",
+      "line": 548,
+      "reference": "link: '/dashboard/partner#provider-documents',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/chat/chat-routing.ts",
+      "line": 14,
+      "reference": "return `/dashboard/service/messages?room=${roomId}`;",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/core/account-onboarding.ts",
+      "line": 55,
+      "reference": "dashboardPath: '/dashboard/partner',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/core/account-onboarding.ts",
+      "line": 71,
+      "reference": "dashboardPath: '/dashboard/service',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/marketing/marketing.service.ts",
+      "line": 33,
+      "reference": "linkUrl: dto.linkUrl ?? '/auctions',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/auctions/auction.gateway.ts",
+      "line": 56,
+      "reference": "namespace: '/auctions',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/auctions/auctions.service.ts",
+      "line": 1541,
+      "reference": "link: '/auctions/live/' + auctionId,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/auctions/auctions.service.ts",
+      "line": 3018,
+      "reference": "link: '/auctions/live/' + auction.id,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/auctions/auctions.service.ts",
+      "line": 3043,
+      "reference": "link: '/auctions/live/' + auction.id,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/auctions/auctions.service.ts",
+      "line": 3318,
+      "reference": "link: `/auctions/live/${auctionId}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/auctions/auctions.service.ts",
+      "line": 3558,
+      "reference": "link: `/auctions/live/${auctionId}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/email/email.service.ts",
+      "line": 875,
+      "reference": "const auctionUrl = this.frontendUrl + '/auctions/live/' + encodeURIComponent(options.auctionId);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/email/email.service.ts",
+      "line": 916,
+      "reference": "const url = this.frontendUrl + '/auctions/live/' + encodeURIComponent(options.auctionId);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/email/email.service.ts",
+      "line": 934,
+      "reference": "const link = this.frontendUrl + '/auctions/live/' + encodeURIComponent(options.auctionId);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/email/email.service.ts",
+      "line": 956,
+      "reference": "const auctionUrl = this.frontendUrl + '/auctions/live/' + encodeURIComponent(options.auctionId);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/bids/bids.service.ts",
+      "line": 504,
+      "reference": "link: `/auctions/live/${lockedAuction.id}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/bids/bids.service.ts",
+      "line": 518,
+      "reference": "link: `/auctions/live/${lockedAuction.id}?sellerOffer=${bid.id}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/bids/bids.service.ts",
+      "line": 542,
+      "reference": "link: `/auctions/live/${lockedAuction.id}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/bids/bids.service.ts",
+      "line": 865,
+      "reference": "link: `/auctions/live/${listing.auction.id}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/bids/bids.service.ts",
+      "line": 884,
+      "reference": "? `/auctions/live/${listing.auction.id}?sellerOffer=${afterHighest.id}`",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/bids/bids.service.ts",
+      "line": 885,
+      "reference": ": `/auctions/live/${listing.auction.id}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/bids/bids.service.ts",
+      "line": 903,
+      "reference": "link: `/auctions/live/${listing.auction.id}?sellerOffer=${afterHighest.id}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-platform-knowledge.ts",
+      "line": 49,
+      "reference": "sources: ['src/app/profile/page.tsx','src/app/dashboard/partner/page.tsx','src/app/pricing/traders/page.tsx','backend/src/dealers/dealer-access.ts','backend/src/admin/admin.controller.ts','src/app/dashboard/admin/auctions/page.tsx','src/app/dashboard/admin/users/page.tsx','src/components/dashboard/AccountFilters.tsx','backend/src/admin/admin-user-filters.ts']",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-platform-knowledge.ts",
+      "line": 120,
+      "reference": "sources: ['src/app/pricing/page.tsx','src/app/how-it-works/page.tsx','src/app/dashboard/seller/auctions/page.tsx','src/app/profile/page.tsx']",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-platform-knowledge.ts",
+      "line": 155,
+      "reference": "'Dealers manage initial dealer KYC at /profile?section=verification; TradeXchange provider services, approval status, insurance documents and preferences use the single /dashboard/partner hub. The original \u00a31 dealer account verification is not repeated when opting into services.',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-platform-knowledge.ts",
+      "line": 159,
+      "reference": "sources: ['backend/src/dealers/dealers.service.ts','src/components/dealer/DealerServicePreferences.tsx','src/app/profile/page.tsx','src/app/dashboard/partner/page.tsx']",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-platform-knowledge.ts",
+      "line": 192,
+      "reference": "'Any signed-in customer can request transport at /services/delivery/new or inspection at /services/inspection/new, subject to availability. See My Service Requests at /services/jobs.',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-platform-knowledge.ts",
+      "line": 193,
+      "reference": "'Service Provider Dashboard is /dashboard/service, directly accessible from the provider account menu and dealer dashboard. Contractor accounts open this operational overview from Dashboard on the website and Profile in the original native app. Approved and eligible providers find matching jobs at /dashboard/service/jobs and can quote. Service Setup at /dashboard/partner manages business details, service applications, insurance evidence, payout verification and job preferences; old capability links still redirect to setup.',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-platform-knowledge.ts",
+      "line": 196,
+      "reference": "'Completed, unconfirmed service jobs are eligible for automatic release after 48 hours from provider completion, subject to settlement checks. Leaving a job unconfirmed or merely sending a chat message does not freeze that process. If work was not completed correctly, open the job in /services/jobs and promptly use Something is wrong \u2014 raise a dispute before that window ends. If settlement is already in progress or released, ask staff to review; never promise a refund or that a chat message halted release.',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-platform-knowledge.ts",
+      "line": 202,
+      "reference": "sources: ['src/app/auctions/page.tsx','src/app/services/jobs/[id]/page.tsx','src/app/dashboard/service/page.tsx','src/components/layout/Header.tsx','carmazium app/carmazium app/src/screens/main/ProviderOverviewScreen.tsx','carmazium app/carmazium app/src/screens/main/CustomerServiceJobDetailScreen.tsx','src/lib/featureFlags.ts','backend/src/services/services.service.ts','src/app/dashboard/admin/services/page.tsx']",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-platform-knowledge.ts",
+      "line": 211,
+      "reference": "'Manage own-listing Finance and Warranty badges in Account Settings /profile?section=business. Manage Delivery/Recovery and Inspection service applications, approved evidence, payout setup and job-area preferences together from the TradeXchange hub /dashboard/partner, not a separate capability settings page. Open Service Provider Dashboard at /dashboard/service directly from the account or dealer navigation; Find Jobs and My Work remain at /dashboard/service/jobs. Existing providers keep their accounts and existing jobs.',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-platform-knowledge.ts",
+      "line": 214,
+      "reference": "sources: ['src/components/dealer/DealerServicePreferences.tsx','src/app/auctions/page.tsx','src/app/dashboard/partner/page.tsx','backend/src/ai/mazium-site-navigation.ts','carmazium app/carmazium app/src/screens/main/PartnerDashboardScreen.tsx']",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-platform-knowledge.ts",
+      "line": 242,
+      "reference": "sources: ['src/app/auth/login/page.tsx','src/app/auth/verify-email/page.tsx','src/app/auth/forgot-password/page.tsx','src/app/profile/page.tsx','src/app/privacy-policy/page.tsx','docs/privacy/ACCOUNT_DELETION_RETENTION.md','backend/src/tasks/unverified-account-cleanup.service.ts','backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql']",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-site-navigation.ts",
+      "line": 37,
+      "reference": "- TradeXchange overview: /auctions. For service jobs: /services/delivery/new for transport or /services/inspection/new for inspection, /services/jobs to see jobs and",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-site-navigation.ts",
+      "line": 38,
+      "reference": "/dashboard/service/jobs for an approved service provider to find and quote matching jobs.",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-site-navigation.ts",
+      "line": 39,
+      "reference": "- Service Provider Dashboard: /dashboard/service, directly available from provider account and dealer navigation. Its Find Jobs and My Work actions use /dashboard/service/jobs. Provider dashboard access does not itself approve a provider for new work.",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-site-navigation.ts",
+      "line": 40,
+      "reference": "- Service Setup for TradeXchange applications, insurance documents, business/payout details and job-area preferences: /dashboard/partner. Old /dashboard/service/capabilities routes redirect to this setup hub; no additional dealer registration is required for existing providers.",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-site-navigation.ts",
+      "line": 75,
+      "reference": "'/auctions',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-site-navigation.ts",
+      "line": 76,
+      "reference": "'/auctions/browse',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-site-navigation.ts",
+      "line": 88,
+      "reference": "'/services/inspection',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-site-navigation.ts",
+      "line": 89,
+      "reference": "'/services/delivery',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-site-navigation.ts",
+      "line": 90,
+      "reference": "'/services/delivery/new',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-site-navigation.ts",
+      "line": 91,
+      "reference": "'/services/inspection/new',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-site-navigation.ts",
+      "line": 92,
+      "reference": "'/services/jobs',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-site-navigation.ts",
+      "line": 115,
+      "reference": "'/dashboard/partner',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-site-navigation.ts",
+      "line": 116,
+      "reference": "'/dashboard/service',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-site-navigation.ts",
+      "line": 117,
+      "reference": "'/dashboard/service/jobs',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-site-navigation.ts",
+      "line": 118,
+      "reference": "'/dashboard/service/capabilities',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/ai/mazium-assistant-tools.ts",
+      "line": 41,
+      "reference": "reviewPath: user.role === 'ADMIN' ? '/dashboard/admin/services?tab=jobs' : '/services/jobs',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/profiles/profiles.service.ts",
+      "line": 87,
+      "reference": "* created or changed, otherwise /seller/:id and /profile/:id could disagree.",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/tasks/watchlist-reminder.service.ts",
+      "line": 63,
+      "reference": "link: `/auctions/live/${auction.id}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/tasks/provisional-auction-reminder.service.ts",
+      "line": 91,
+      "reference": "link: '/auctions/live/' + auction.id,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/tasks/provisional-auction-reminder.service.ts",
+      "line": 173,
+      "reference": "link: '/auctions/live/' + auction.id,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/tasks/auction-lifecycle.service.ts",
+      "line": 203,
+      "reference": "link: `/auctions/live/${auction.id}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/tasks/provisional-auction-expiry.service.ts",
+      "line": 177,
+      "reference": "link: '/auctions/live/' + auction.id,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/tasks/provisional-auction-expiry.service.ts",
+      "line": 326,
+      "reference": "link: '/auctions/live/' + row.entityId,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "backend/src/marketing/dto/update-marketing-popup.dto.ts",
+      "line": 16,
+      "reference": "@ApiProperty({ description: 'Where clicking the popup image navigates to', example: '/auctions', required: false })",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/navigation/linking.ts",
+      "line": 52,
+      "reference": "// mistake the retired /services/jobs/new URL for a real job ID.",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/navigation/linking.ts",
+      "line": 54,
+      "reference": "'/auctions', '/services', '/auctions/how-it-works', '/auctions/browse',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/navigation/linking.ts",
+      "line": 55,
+      "reference": "'/services/jobs/new', '/services/delivery', '/services/delivery/new',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/navigation/linking.ts",
+      "line": 56,
+      "reference": "'/services/inspection', '/services/inspection/new', '/services/finance',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/data/dashboardCards.json",
+      "line": 109,
+      "reference": "\"href\": \"/services/jobs\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/data/dashboardCards.json",
+      "line": 229,
+      "reference": "\"href\": \"/auctions/browse\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/data/dashboardCards.json",
+      "line": 340,
+      "reference": "\"href\": \"/dashboard/service\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/data/dashboardCards.json",
+      "line": 349,
+      "reference": "\"href\": \"/dashboard/partner\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/data/dashboardCards.json",
+      "line": 358,
+      "reference": "\"href\": \"/services/jobs\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/myAuctionsApi.ts",
+      "line": 23,
+      "reference": "`/auctions/my/${kind}?page=${page}&limit=${PAGE_SIZE}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/nativeContentLinks.ts",
+      "line": 18,
+      "reference": "const simple: Record<string, string> = { '/terms': 'Terms', '/privacy-policy': 'PrivacyPolicy', '/contact': 'Contact', '/pricing': 'Pricing', '/about': 'About', '/how-it-works': 'HowItWorks', '/auctions/how-it-works': 'AuctionGuide', '/auctions': 'Services', '/services': 'Services', '/blog': 'Blog', '/business-spotlight': 'BusinessSpotlight', '/used-car-types': 'CarBodyGuide', '/services/warranty': 'Warranty', '/dashboard/warranties': 'WarrantyOrders', '/delete-account': 'Settings', '/cookie-policy': 'CookiePolicy' };",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/nativeContentLinks.ts",
+      "line": 36,
+      "reference": "if (path === '/services/delivery' || path === '/services/delivery/new') {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/nativeContentLinks.ts",
+      "line": 40,
+      "reference": "if (path === '/services/inspection' || path === '/services/inspection/new') {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/nativeContentLinks.ts",
+      "line": 44,
+      "reference": "if (path === '/services/jobs/new') return { name: 'Services' };",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/nativeContentLinks.ts",
+      "line": 45,
+      "reference": "if (path === '/services/jobs') return { name: 'CustomerServiceJobs' };",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/nativeContentLinks.ts",
+      "line": 46,
+      "reference": "if (path === '/auctions/browse') return { name: 'Tabs', params: { screen: 'Live' } };",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/userAttention.ts",
+      "line": 61,
+      "reference": "href: `/auctions/live/${a.id}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/dealerAttention.ts",
+      "line": 76,
+      "reference": "href: `/auctions/live/${a.id}`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/guidedTourContent.ts",
+      "line": 17,
+      "reference": "const home = dealer ? \"/dashboard/dealer\" : contractor ? \"/dashboard/service\" : profile.role === \"FINANCE_PARTNER\" ? \"/dashboard/finance\" : profile.role === \"INSURANCE_PARTNER\" ? \"/dashboard/insurance\" : \"/dashboard/user\"",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/guidedTourContent.ts",
+      "line": 55,
+      "reference": "{ id: \"live\", title: \"Live dealer auctions\", href: \"/auctions/browse\", target: heading, description: \"Verified dealers can browse and bid on live auctions. Review the listing, minimum next bid and closing time before bidding. The winning dealer pays the \u00a3125 buyer fee; vehicle funds are paid directly to the seller.\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/guidedTourContent.ts",
+      "line": 77,
+      "reference": "{ id: \"service-jobs\", title: \"Delivery and inspection jobs\", href: \"/services/jobs\", target: heading, description: \"Track service jobs you request, quotes and their status. Review the provider, scope and price before booking or paying. This tour does not post a job or accept a quote.\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/guidedTourContent.ts",
+      "line": 81,
+      "reference": "{ id: \"partner\", title: \"TradeXchange services and approvals\", href: \"/dashboard/partner\", target: heading, description: \"Manage business details, multiple delivery and inspection applications, Motor Trade and Public Liability Insurance, payout verification and job preferences in one place. Dealer finance and warranty badges apply only to your own vehicle listings.\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/guidedTourContent.ts",
+      "line": 82,
+      "reference": "{ id: \"jobs\", title: \"Available service jobs\", href: \"/dashboard/service/jobs\", target: heading, description: \"Review jobs available to your approved services and submit quotes only when eligible. Enabling a service preference does not approve an application or bypass insurance and payout checks.\" },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/guidedTourContent.ts",
+      "line": 84,
+      "reference": "if (dealer || contractor) steps.push({ id: \"my-work\", title: \"Your accepted service jobs\", href: \"/dashboard/service/jobs?tab=mine\", target: heading, description: \"My Work contains jobs assigned to your business. Open a job to follow its payment, progress and completion requirements. Previously accepted work stays accessible even if approval for new jobs needs renewal.\" })",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/auctionApi.ts",
+      "line": 238,
+      "reference": "const res = await apiClient<{ success: boolean; data: AuctionDetail[] }>('/auctions/active');",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/auctionApi.ts",
+      "line": 252,
+      "reference": "}>(`/auctions/scheduled?page=${page}&limit=${limit}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/auctionApi.ts",
+      "line": 296,
+      "reference": "const res = await apiClient<{ success: boolean; data: AuctionDetail }>(`/auctions/${id}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/auctionApi.ts",
+      "line": 301,
+      "reference": "await apiClient(`/auctions/${auctionId}/decline-provisional`, { method: 'POST' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/auctionApi.ts",
+      "line": 311,
+      "reference": "}>(`/auctions/${auctionId}/refuse-after-inspection`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/auctionApi.ts",
+      "line": 337,
+      "reference": "`/auctions/${auctionId}/bin-trigger`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/auctionApi.ts",
+      "line": 344,
+      "reference": "await apiClient(`/auctions/${auctionId}/bin-confirm`, { method: 'POST' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/auctionApi.ts",
+      "line": 348,
+      "reference": "await apiClient(`/auctions/${auctionId}/bin-decline`, { method: 'POST' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/auctionApi.ts",
+      "line": 369,
+      "reference": "await apiClient(`/auctions/${auctionId}/handover-proof/document`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 383,
+      "reference": "&& url.pathname === `/services/jobs/${encodeURIComponent(jobId)}`",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 528,
+      "reference": "returnUrl: 'https://www.carmazium.com/dashboard/partner?stripe=done',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 529,
+      "reference": "refreshUrl: 'https://www.carmazium.com/dashboard/partner',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 549,
+      "reference": "const r = await apiClient<{ data: ServiceJob }>('/services/jobs/inspection/from-auction', {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 564,
+      "reference": "const r = await apiClient<{ data: CursorPage<ServiceJob> }>(`/services/jobs/my?${query}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 569,
+      "reference": "const r = await apiClient<{ data: ServiceJob }>(`/services/jobs/${id}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 575,
+      "reference": "`/services/jobs/${jobId}/quotes/${quoteId}/accept`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 582,
+      "reference": "await apiClient(`/services/jobs/${id}/cancel`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 589,
+      "reference": "await apiClient(`/services/jobs/${id}/confirm`, { method: 'POST' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 593,
+      "reference": "await apiClient(`/services/jobs/${id}/dispute`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 603,
+      "reference": "const r = await apiClient<{ data: ServiceReview }>(`/services/jobs/${id}/review`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 620,
+      "reference": "const r = await apiClient<{ data: CursorPage<ServiceJob> }>(`/services/jobs/feed?${query}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 634,
+      "reference": "const r = await apiClient<{ data: CursorPage<ServiceJob> }>(`/services/jobs/assigned?${query}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 639,
+      "reference": "const r = await apiClient<{ data: ServiceJob }>(`/services/jobs/${id}`);",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 647,
+      "reference": "const r = await apiClient<{ data: ServiceQuote }>(`/services/jobs/${jobId}/quote`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 655,
+      "reference": "await apiClient(`/services/jobs/${jobId}/quote`, { method: 'DELETE' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 659,
+      "reference": "await apiClient(`/services/jobs/${id}/start`, { method: 'POST' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 666,
+      "reference": "await apiClient(`/services/jobs/${id}/complete`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 720,
+      "reference": "await apiClient(`/services/jobs/${encodeURIComponent(id)}/change-request`, { method: 'POST', body: JSON.stringify(input) });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "line": 723,
+      "reference": "await apiClient(`/services/jobs/${encodeURIComponent(id)}/reschedule/accept`, { method: 'POST' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/nativeTourRoutes.ts",
+      "line": 31,
+      "reference": "if (path === '/auctions/browse') return role === 'dealer' ? tab('DealerBuyBid', { initialSection: 'live' }) : tab('Live');",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/nativeTourRoutes.ts",
+      "line": 36,
+      "reference": "if (path === '/dashboard/service/jobs') return { screen: 'ProviderJobs', params: { initialTab: params.get('tab') === 'mine' ? 'assigned' : 'open' } };",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/nativeTourRoutes.ts",
+      "line": 43,
+      "reference": "if (path === '/dashboard/service/settings' || path === '/dashboard/service/capabilities') {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/nativeTourRoutes.ts",
+      "line": 64,
+      "reference": "'/dashboard/warranties': 'WarrantyOrders', '/services/jobs': 'CustomerServiceJobs',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/nativeTourRoutes.ts",
+      "line": 65,
+      "reference": "'/dashboard/cancellations': 'SaleCancellations', '/dashboard/service': 'ProviderOverview',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/nativeTourRoutes.ts",
+      "line": 66,
+      "reference": "'/dashboard/service/capabilities': 'PartnerDashboard', '/dashboard/partner': 'PartnerDashboard',",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/notificationRouting.ts",
+      "line": 69,
+      "reference": "if (path === '/dashboard/service/jobs') return {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/notificationRouting.ts",
+      "line": 73,
+      "reference": "if (path === '/services/jobs') return { screen: 'CustomerServiceJobs' };",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/notificationRouting.ts",
+      "line": 74,
+      "reference": "if (path === '/dashboard/service') return { screen: 'ProviderOverview' };",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/lib/notificationRouting.ts",
+      "line": 75,
+      "reference": "if (path === '/dashboard/service/capabilities' || path === '/dashboard/partner') return { screen: 'PartnerDashboard' };",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/sell/SellCarFlowScreen.tsx",
+      "line": 2380,
+      "reference": "await apiClient('/auctions', { method: 'POST', body: JSON.stringify(auctionPayload) });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/vehicle/AuctionDetailScreen.tsx",
+      "line": 458,
+      "reference": "apiClient<{ success: boolean; data: any[] }>(`/auctions/${auctionId}/damage`)",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/vehicle/AuctionDetailScreen.tsx",
+      "line": 981,
+      "reference": "await apiClient(`/auctions/${auction.id}/accept-bid`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/vehicle/AuctionDetailScreen.tsx",
+      "line": 1018,
+      "reference": "await apiClient(`/auctions/${auction.id}/close`, { method: 'POST' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/seller/SellerAuctionsScreen.tsx",
+      "line": 448,
+      "reference": "await apiClient(`/auctions/${item.id}/seller-funds-confirmation`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/seller/SellerAuctionsScreen.tsx",
+      "line": 512,
+      "reference": "await apiClient(`/auctions/${item.id}/close`, { method: 'POST' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/seller/SellerAuctionsScreen.tsx",
+      "line": 618,
+      "reference": "`/auctions/${digestAuction.id}/digest`,",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/seller/SellerAuctionsScreen.tsx",
+      "line": 783,
+      "reference": "await apiClient(`/auctions/${item.id}/cancel`, { method: 'PATCH' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/seller/SellerAuctionsScreen.tsx",
+      "line": 817,
+      "reference": "await apiClient(`/auctions/${item.id}`, {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/seller/SellerAuctionsScreen.tsx",
+      "line": 1059,
+      "reference": "await apiClient('/auctions', {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/seller/SellerProfileScreen.tsx",
+      "line": 25,
+      "reference": "import { ProfileReviewForm } from '../../components/profile/ProfileReviewForm';",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/main/CreateServiceJobScreen.tsx",
+      "line": 183,
+      "reference": "const result = await apiClient<{ data: { id: string } }>('/services/jobs', {",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/main/SettingsScreen.tsx",
+      "line": 304,
+      "reference": "const url = await uploadToStorage(jpegUri, 'listings', `${userId}/profile/${Date.now()}.jpg`, 'image/jpeg');",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/main/ServicesScreen.tsx",
+      "line": 22,
+      "reference": "{ title: 'Vehicle auctions', desc: 'Sell your vehicle through a free dealer auction, or browse live auctions as a verified motor trader.', detail: 'Free seller listing \u00b7 Verified dealer bidding', icon: 'hammer-outline', path: '/auctions/how-it-works', cta: 'Explore auctions' },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/main/ServicesScreen.tsx",
+      "line": 23,
+      "reference": "{ title: 'Vehicle transport', desc: 'Arrange delivery, collection or recovery for one vehicle or several. Compare fixed-price quotes from approved transport providers.', detail: 'Delivery \u00b7 Collection \u00b7 Recovery', icon: 'car-outline', path: '/services/delivery/new', cta: 'Get transport quotes', flag: 'DELIVERY' },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/main/ServicesScreen.tsx",
+      "line": 24,
+      "reference": "{ title: 'Vehicle inspections', desc: 'Request an independent vehicle inspection and compare quotes from approved inspection businesses.', detail: 'Pre-purchase and condition checks', icon: 'search-outline', path: '/services/inspection/new', cta: 'Request an inspection', flag: 'INSPECTION' },",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/main/ServicesScreen.tsx",
+      "line": 66,
+      "reference": "if (path === '/services/delivery/new') navigation.navigate('CreateServiceJob', { serviceType: 'DELIVERY' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/main/ServicesScreen.tsx",
+      "line": 67,
+      "reference": "else if (path === '/services/inspection/new') navigation.navigate('CreateServiceJob', { serviceType: 'INSPECTION' });",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/main/ServicesScreen.tsx",
+      "line": 68,
+      "reference": "else if (path === '/auctions/how-it-works') navigation.navigate('AuctionGuide');",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/main/ServicesScreen.tsx",
+      "line": 117,
+      "reference": "{enabled('DELIVERY') && <Button label=\"Request transport\" variant=\"outline\" onPress={() => openService('/services/delivery/new')} />}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/main/ServicesScreen.tsx",
+      "line": 118,
+      "reference": "{enabled('INSPECTION') && <Button label=\"Request inspection\" variant=\"outline\" onPress={() => openService('/services/inspection/new')} />}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/main/ServicesScreen.tsx",
+      "line": 125,
+      "reference": "{enabled('DELIVERY') && <Button label=\"Request transport\" onPress={() => openService('/services/delivery/new')} />}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/screens/main/ServicesScreen.tsx",
+      "line": 126,
+      "reference": "{enabled('INSPECTION') && <Button label=\"Request inspection\" variant=\"outline\" onPress={() => openService('/services/inspection/new')} />}",
+      "review": "pending-cutover-review"
+    },
+    {
+      "source": "carmazium app/carmazium app/src/components/profile/ProfileReviewForm.tsx",
+      "line": 14,
+      "reference": "* \"Rate this seller\" \u2014 mirrors web's components/profile/ProfileReviewForm.",
+      "review": "pending-cutover-review"
+    }
+  ]
+}

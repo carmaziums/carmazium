@@ -1,3 +1,4 @@
+import { capabilityVerificationIsCurrent, verifiedCapabilityWhere } from '../services/capability-verification';
 import {
     BadRequestException,
     ForbiddenException,
@@ -5,7 +6,6 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 import {
-    CapabilityStatus,
     DeliveryStatus,
     ServiceJobStatus,
     ServiceType,
@@ -53,7 +53,7 @@ export class ProfilesService {
         }
 
         for (const capability of user.contractorProfile?.capabilities ?? []) {
-            if (capability.status !== CapabilityStatus.APPROVED) continue;
+            if (!capabilityVerificationIsCurrent(capability)) continue;
             const label = SERVICE_LABELS[capability.serviceType as ServiceType];
             if (label) add(`service-${String(capability.serviceType).toLowerCase()}`, label, true);
         }
@@ -155,8 +155,8 @@ export class ProfilesService {
                         serviceArea: true,
                         certifications: true,
                         capabilities: {
-                            where: { status: CapabilityStatus.APPROVED },
-                            select: { serviceType: true, status: true },
+                            where: verifiedCapabilityWhere(),
+                            select: { serviceType: true, status: true, verificationStatus: true, verificationExpiresAt: true },
                         },
                     },
                 },
@@ -206,7 +206,7 @@ export class ProfilesService {
             business: user.dealerProfile,
             provider: user.contractorProfile
                 ? {
-                    businessName: user.contractorProfile.businessName,
+                    businessName,
                     serviceArea: user.contractorProfile.serviceArea,
                     certifications: user.contractorProfile.certifications,
                 }

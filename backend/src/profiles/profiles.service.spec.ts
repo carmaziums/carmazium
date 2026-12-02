@@ -77,8 +77,8 @@ describe('ProfilesService', () => {
                 serviceArea: 'West Midlands',
                 certifications: [],
                 capabilities: [
-                    { serviceType: ServiceType.DELIVERY, status: CapabilityStatus.APPROVED },
-                    { serviceType: ServiceType.INSPECTION, status: CapabilityStatus.APPROVED },
+                    { serviceType: ServiceType.DELIVERY, status: CapabilityStatus.APPROVED, verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86_400_000) },
+                    { serviceType: ServiceType.INSPECTION, status: CapabilityStatus.APPROVED, verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86_400_000) },
                 ],
             },
             financePartnerProfile: null,
@@ -134,7 +134,7 @@ describe('ProfilesService', () => {
                 serviceArea: 'West Midlands',
                 certifications: [],
                 capabilities: [
-                    { serviceType: ServiceType.DELIVERY, status: CapabilityStatus.APPROVED },
+                    { serviceType: ServiceType.DELIVERY, status: CapabilityStatus.APPROVED, verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86_400_000) },
                 ],
             },
             financePartnerProfile: null,
@@ -153,6 +153,25 @@ describe('ProfilesService', () => {
         expect(result.badges).not.toEqual(expect.arrayContaining([
             expect.objectContaining({ key: 'vehicle-dealer' }),
         ]));
+    });
+
+    it.each([
+        { status: CapabilityStatus.APPROVED, verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(0) },
+        { status: CapabilityStatus.APPROVED, verificationStatus: 'REVERIFICATION_REQUIRED', verificationExpiresAt: new Date(Date.now() + 86400000) },
+        { status: CapabilityStatus.APPROVED, verificationStatus: 'VERIFIED', verificationExpiresAt: null },
+        { status: CapabilityStatus.SUSPENDED, verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86400000) },
+    ])('does not advertise expired, incomplete or suspended service approval: %j', async capability => {
+        const prisma = buildPrisma();
+        prisma.user.findFirst.mockResolvedValue({
+            id: 'business', role: UserRole.DEALER, dealerProfile: { companyName: 'Current name', logo: 'existing-logo' },
+            contractorProfile: { businessName: 'Stale copied name', capabilities: [{ serviceType: ServiceType.DELIVERY, ...capability }] },
+        });
+        const result = await new ProfilesService(prisma as any).getPublicProfile('business');
+        expect(result.badges).toEqual([]);
+        expect(result.provider?.businessName).toBe('Current name');
+        expect(result.avatar).toBe('existing-logo');
+        expect(prisma.user.findFirst.mock.calls[0][0].select.contractorProfile.select.capabilities.where)
+            .toMatchObject({ status: CapabilityStatus.APPROVED, verificationStatus: 'VERIFIED', verificationExpiresAt: { gt: expect.any(Date) } });
     });
 
     it('blocks a review when the two profiles have no completed CarMazium interaction', async () => {
