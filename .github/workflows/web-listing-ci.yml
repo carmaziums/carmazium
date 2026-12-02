@@ -106,6 +106,8 @@ on:
       - "src/components/features/DealerCtaButton.tsx"
       - "src/app/become-a-partner/**"
       - "src/lib/dealerFeeComparison.ts"
+      - "src/lib/motorwayFeeSchedule.ts"
+      - "src/app/profile/page.tsx"
       - "scripts/test-dealer-fee-comparison.test.mjs"
       - "src/app/dashboard/seller/auctions/**"
       - "src/app/dashboard/dealer/inventory/**"

@@ -1,51 +1,37 @@
-# Flat-fee dealer recruitment — 2 December 2026
+# Dealer recruitment implementation — 2 December 2026
 
-Tracker: #1058. Separate development branch from Trade Exchange PR #1057. No production release or expenditure.
+Tracker #1058; draft PR #1059. This is separate from Trade Exchange PR #1057. No production release, fee change or additional expenditure.
 
-## Evidence and scope
+## Targeted design correction
+The approved £125 Flat banner remains. Three compact pastel benefit cards now show the configured £125 auction buyer fee, £0 retail buyer fee and retail listings from £1 until sold. The calculator follows immediately; secondary education is below it. The existing partner recruitment page reuses the promotion.
 
-Read and visually examined all four pages of the director's Dealer Fee Comparison Visual Handover PDF. Existing /pricing/traders already consumes PRICING.marketplace.auction.buyerFee; existing dealer CTA sends signed-in users to /dashboard/partner and new users to /auth/signup?role=dealer. These destinations and verification requirements remain.
+The calculator opens with an explicitly labelled illustrative £450 total fee and 20 purchases per month, producing £6,500 monthly and £78,000 annual potential fee difference. These are NOT Motorway rates. Inputs are editable immediately. Colourful bars and separate monthly/annual figures update on change. Negative differences display additional cost; equal/zero inputs are honest. Money uses integer pennies, strict parsing and bounded whole purchase counts. No guaranteed savings, stock, profit or permanent fee freeze.
 
-Backend payments.service.ts uses AUCTION_BUYER_FEE = 125. Hosted checkout uses one line item with unit_amount = amount × 100, without an additional automatic_tax/tax_rates setting in that flow. Native PaymentSheet derives the same fee on the server. No payment code or fee configuration changed. The £125 cash charge in code is not evidence of a specific VAT classification or reclaimable VAT amount. Terms section on fees defers VAT treatment to the platform/invoice. Confirm current invoice/accounting treatment before public release.
+All amounts compared are total payable cash fees before VAT recovery. The existing £125 checkout total is unchanged; invoice VAT classification still requires confirmation. Account-specific grants are preserved and excluded from the generic calculator.
 
-Motorway official source supplied by director:
+## Same-account dealer activation
+Existing dealer/admin accounts open the dealer dashboard. Other signed-in accounts open the existing profile account section at #upgrade-role; signed-out users enter existing unified dealer signup. Existing service providers can now see Activate Dealer Access, which was previously hidden by the partner-role condition. The existing role-elevation endpoint is reused; shared business and service records are not recreated. Dealer approval remains required for restricted auction access.
+
+A targeted backend regression verifies a provider-to-dealer request changes only the same user's role and does not create or overwrite a business profile. Existing dealer-role and auction-access guard tests remain passing. This is source/unit verification, not an authenticated staging journey.
+
+## Official Motorway source
+The director's supplied official article opened successfully in authorised laptop Chrome after earlier HTTP retrieval returned 403:
 https://help.dealers.motorway.co.uk/hc/en-gb/articles/23946158609436-What-are-Motorway-fees-from-1st-January-2027
 
-On 2 December: web retrieval inaccessible; independent laptop HTTP fetch returned 403. Official-domain search did not retrieve the January 2027 buyer-fee table. Seller service fees and third-party descriptions are not suitable substitutes. No named numerical comparison, fee bands or claims of an increase have been published in this implementation. Before adding them obtain old/new official tables, effective date, VAT basis, mandatory charges, payment-method conditions and source link. January 2027 fees must be labelled future-effective until then.
+The article states the new rate card applies from the first auction on 1 January 2027 at 4:30 pm. Its embedded official rate-card image (attachment 32289773496860) was visually read; all 18 2027 buyer-fee bands are recorded in src/lib/motorwayFeeSchedule.ts. [Source capture](evidence/motorway-official-2027.png). This supersedes the earlier inaccessible-source finding.
 
-## Implemented navigation
+Motorway general terms, https://pro.motorway.co.uk/terms, section 6: fees normally VAT-exclusive unless the platform says otherwise (6.8); transport, Protect and other services are separately charged (6.4); winning bid determines the band except Motorway Pay uses final purchase price (6.1–6.2). Standard UK VAT is 20%: https://www.gov.uk/vat-rates. A schedule/platform exception and account-specific arrangements must be checked before publication.
 
-| Existing destination | Change | Preserved |
-| --- | --- | --- |
-| /pricing/traders | IMPROVE: flat-fee hero, calculator at #compare-fees, purchase-value table | canonical, auctions link, retail link, Partner Account, seller-direct payment explanation |
-| /become-a-partner | IMPROVE: reuse promotional component and account-aware CTA | same account, onboarding and insurance/verification guidance |
-| DealerCtaButton | IMPROVE: clearer new-dealer label, wrapping on narrow screens | signed-in account destination and signup path |
-
-No new page, dashboard, navigation menu, API, database migration, dependency or pricing policy. No change to vehicle bidding, checkout, grants, eligibility or account identities.
-
-## Calculator
-
-User-entered total payable fee, explicitly including any VAT and equivalent mandatory buyer charges, compared with current standard configured fee. No competitor data/default synthetic result. Positive differences labelled potential savings; negative differences labelled additional cost; zero explained. Annual extrapolation is monthly × 12, not a profit forecast or fixed-price promise. VAT recovery and account grants excluded. Amount parsing uses integer pennies, accepts at most two decimal places and rejects negative/exponential/ambiguous amounts; purchases are whole integers 0–10,000. Upper fee £100,000 maintains safe integer totals. Results require the user's comparison-basis confirmation.
+The named table is implemented for INTERNAL REVIEW ONLY. It adds 20% VAT to the verified schedule and compares to CarMazium's unchanged checkout total, clearly marking the remaining invoice-basis and mandatory-charge review. It shows vehicle value, both fees, monetary and percentage difference, effective date, source and material service/payment differences. It requires NODE_ENV=development AND DEALER_COMPARISON_REVIEW=true; the flag alone cannot publish it in production. No named numerical comparison is live or approved for advertising.
 
 ## Verification
+- 24 JavaScript tests passed: 13 comparison/activation checks plus 11 existing pricing/signup checks.
+- 10 backend tests passed across provider activation preservation, dealer role integrity and auction access guard suites.
+- Website TypeScript passed; affected knowledge fingerprints updated.
+- Actual laptop Chrome routes /pricing/traders and /become-a-partner, using isolated local API/auth settings. All seven widths 320, 360, 390, 430, 768, 1024, 1440 passed overflow, CTA, initial illustrative result, immediate editing, positive/negative/equal/zero/invalid and maximum-value checks. Partner promotion and comparison link passed.
+- [Desktop page](evidence/pricing-1440.png), [mobile page](evidence/pricing-390.png), [desktop calculator](evidence/calculator-1440.png), [mobile calculator](evidence/calculator-390.png).
+- Machine evidence: evidence/browser-checks.json. Runner: scripts/qa/dealer-promotion-browser.mjs. Review-only table has a separate runner, screenshots and checks.
+- No genuine account signed in or altered during browser tests; no test payment made. Native dealer activation/browser parity remains unverified.
 
-- Nine calculation/configuration tests passed, including £450 × 20 → £6,500 monthly / £78,000 annual difference, negative and zero differences, decimal pennies, malformed and maximum inputs.
-- Website TypeScript check passed on local development source.
-- Knowledge-source fingerprints checked after reviewing affected pricing/onboarding content; fee policy unchanged.
-- Browser evidence and final branch/commit details recorded below after rendering.
-
-## Release conditions
-
-Draft development only. Confirm invoice VAT treatment and public disclosures; complete branch CI and browser checks before release. Named Motorway comparisons remain separately blocked on the official schedule. Outreach materials are prepared only. Additional expenditure £0; no emails, social posts, ads, production deployment, database writes or payment activation.
-
-## Rendered browser evidence
-
-Laptop Chrome, actual development routes /pricing/traders and /become-a-partner, localhost port 4320; backend/auth pointed only at isolated local QA. No real account sign-in, payments or production writes. Desktop 1440×1100 and mobile 390×844. User-entered illustrative £450/20 example, not competitor data. Cookie rejection and existing greeting dismissal used for unobstructed captures. Existing global chat launcher remains.
-
-Four PNGs in evidence/: pricing-1440, pricing-390, calculator-1440, calculator-390; browser-checks.json records positive/negative/zero/equal/invalid/max calculations, comparison confirmation, CTA destinations and no horizontal overflow at both widths. Partner promotion/link verified. Screenshots reviewed; mobile top spacing reduced after review. Nine new automated tests and eleven existing pricing/signup regression tests passed; website TypeScript passed on laptop branch, 98 knowledge-source fingerprints verified. New fee tests added to existing Web Listing CI. Signed-in CTA retains existing useAuth routing; actual authenticated onboarding is not claimed verified here.
-
-Reproduce: start Next locally on 127.0.0.1:4320 with isolated API/auth settings, use dedicated Chrome debugging profile at 127.0.0.1:9223, run node scripts/qa/dealer-promotion-browser.mjs. Never point this QA process at production accounts.
-
-The feature branch was reconciled with verified main commit 246c91676 (the laptop remote-tracking ref was older). Only the knowledge fingerprint manifest required a merge resolution; current main fingerprints were retained and the two changed page hashes regenerated. Calculation and pricing/signup tests and desktop/mobile browser checks passed again after reconciliation. A stale generated Next dev route-types file from switching base revisions caused a TypeScript parse failure; it was removed from the local build cache and types regenerated before the final check. No tracked application source was relaxed to hide this error.
-
-Targeted mailbox lookup also found no accessible official fee schedule: the Pulse Cars connector returned failedPrecondition; the authorised Gmail account search returned no matching announcement. These do not establish the competitor fee amounts.
+## Release gates and unchanged systems
+Confirm CarMazium invoice VAT classification, comparable mandatory charges and relevant service differences before publishing named comparisons; finish signed-in staging and current-head CI. Prepared outreach remains unsent. No auction bidding, price configuration, account grants, checkout, payment handling, KYC requirement, production database, feature activation or store release changed. No new page, dashboard or duplicate account architecture.

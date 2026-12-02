@@ -6,7 +6,7 @@ import { DealerCtaButton } from '@/components/features/DealerCtaButton'
 /** One presentation of the existing standard fee, reused on recruitment pages. */
 export function DealerFeePromotion({ primary = false }: { primary?: boolean }) {
     const Heading = primary ? 'h1' : 'h2'
-    return <section aria-label="Flat auction buyer fee" className="overflow-hidden rounded-3xl bg-[#202733] p-6 text-white shadow-lg sm:p-10 lg:p-12">
+    return <section aria-label="Flat auction buyer fee" className="overflow-hidden rounded-3xl bg-[#202733] p-5 text-white shadow-lg sm:p-7 lg:p-8">
         <div className="grid gap-8 lg:grid-cols-[1fr_auto] lg:items-center">
             <div>
                 <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-rose-200"><Gavel size={16} /> CarMazium / Motor trade</p>
@@ -21,6 +21,6 @@ export function DealerFeePromotion({ primary = false }: { primary?: boolean }) {
                 {primary && <Link href="/auctions/browse" className="flex min-h-11 items-center gap-2 font-semibold text-rose-200 underline underline-offset-4">Browse dealer auctions <ArrowRight size={16} /></Link>}
             </div>
         </div>
-        <p className="mt-7 border-t border-white/20 pt-5 text-xs leading-5 text-slate-300">Standard fee; applicable account grants and terms still apply. Savings depend on the comparable fees you pay. Current pricing is not a permanent price guarantee.</p>
+        <p className="mt-5 border-t border-white/20 pt-3 text-xs leading-5 text-slate-300">Standard fee; applicable account grants and terms still apply. Savings depend on the comparable fees you pay. Current pricing is not a permanent price guarantee.</p>
     </section>
 }

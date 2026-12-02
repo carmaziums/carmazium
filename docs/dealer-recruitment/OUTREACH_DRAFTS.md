@@ -2,7 +2,7 @@
 
 Prepared for #1058. Not sent, posted or scheduled. No advertising budget changes.
 
-All copy uses the current standard auction buyer fee from `src/lib/pricingConfig.ts` (£125 at preparation), for winning verified dealers. Refresh before use. Confirm invoice VAT wording before distribution; do not add “+ VAT”, “VAT included” or a reclaimable VAT amount without evidence. No named Motorway comparison is authorised by the available evidence. No permanent price freeze or guaranteed profit claim.
+All copy uses the current standard auction buyer fee from `src/lib/pricingConfig.ts` (£125 at preparation), for winning verified dealers. Refresh before use. Confirm invoice VAT wording before distribution; do not add “+ VAT”, “VAT included” or a reclaimable VAT amount without evidence. The official Motorway January 2027 schedule is verified, but named promotional comparisons remain withheld pending CarMazium invoice VAT and equivalent-charge validation. No permanent price freeze or guaranteed profit claim.
 
 ## Email
 
@@ -45,7 +45,7 @@ Our standard auction buyer fee is £125 for a winning verified dealer, regardles
 
 If yes: use the dealer's requested contact channel and record their preference through the existing process. Explain that dealer verification is required. Existing businesses reuse their CarMazium account.
 
-If asked about Motorway: “We are not quoting their January fee table until we have verified the official schedule and comparable charges. You can enter your own total payable fee instead.”
+If asked about Motorway: “We have checked their published January 2027 fee schedule. Our named comparison is still being checked for equivalent VAT and mandatory charges. You can compare your own total payable fee in the meantime.”
 
 If asked about VAT: “Please check the VAT treatment on the platform or invoice before comparing. I won't assume a VAT reclaim.” Escalate unresolved invoice questions through existing support.
 

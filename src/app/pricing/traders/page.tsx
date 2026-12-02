@@ -1,9 +1,9 @@
+import { MotorwayFeeComparison } from '@/components/pricing/MotorwayFeeComparison'
 import { BlogTopicGuides } from "@/components/blog/BlogTopicGuides"
 import type { Metadata } from "next"
 import Link from "next/link"
 import {
     ArrowLeft,
-    CheckCircle,
     Gavel,
     Lock,
     ShoppingBag,
@@ -29,7 +29,6 @@ export const metadata: Metadata = {
     },
 }
 
-const featureItemClass = "flex items-start gap-2.5 text-sm leading-5 text-[var(--text-secondary)]"
 
 export default function TraderPricingPage() {
     const auction = PRICING.marketplace.auction
@@ -59,58 +58,19 @@ export default function TraderPricingPage() {
             />
             <div className="container mx-auto max-w-6xl px-5 pt-8"><DealerFeePromotion primary /></div>
 
-            <section className="container mx-auto px-5 py-10 md:py-12">
-                <p className="mx-auto mb-6 max-w-5xl"><Link href="/become-a-partner" className="font-semibold text-primary underline">See how to join and what to prepare</Link></p>
-                <div className="mx-auto grid max-w-5xl gap-5 md:grid-cols-2">
-                    <article className="flex h-full flex-col rounded-2xl border border-primary/35 bg-gradient-to-b from-primary/[0.08] to-[var(--bg-card)] p-7 shadow-[var(--shadow-card)]">
-                        <div className="min-h-[150px] border-b border-[var(--border-default)] pb-6">
-                            <div className="mb-3 flex items-center gap-2 text-primary">
-                                <Gavel size={16} />
-                                <p className="text-xs font-black uppercase tracking-[0.14em]">Auction purchase</p>
-                            </div>
-                            <div className="flex items-end gap-2">
-                                <span className="text-4xl font-black tracking-tight">£{auction.buyerFee}</span>
-                                <span className="mb-1 text-xs text-[var(--text-muted)]">per auction win</span>
-                            </div>
-                            <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">Paid only by the winning verified Trader, within 72 hours of the win</p>
-                        </div>
-                        <ul className="my-6 flex-1 space-y-3">
-                            <li className={featureItemClass}><CheckCircle size={15} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" /> No auction buyer fee if you do not win</li>
-                            <li className={featureItemClass}><CheckCircle size={15} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" /> Seller contact and deal details unlock after the fee is paid</li>
-                            <li className={featureItemClass}><CheckCircle size={15} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" /> Vehicle purchase price is paid directly to the seller</li>
-                            <li className={featureItemClass}><CheckCircle size={15} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" /> CarMazium does not hold the vehicle purchase funds</li>
-                        </ul>
-                        <Button asChild className="mt-auto w-full">
-                            <Link href="/auctions/browse">Browse Auctions</Link>
-                        </Button>
-                    </article>
-
-                    <article className="flex h-full flex-col rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-7 shadow-[var(--shadow-card)]">
-                        <div className="min-h-[150px] border-b border-[var(--border-default)] pb-6">
-                            <div className="mb-3 flex items-center gap-2 text-[var(--text-muted)]">
-                                <ShoppingBag size={16} />
-                                <p className="text-xs font-black uppercase tracking-[0.14em]">Retail marketplace purchase</p>
-                            </div>
-                            <div className="text-4xl font-black tracking-tight">Free</div>
-                            <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">£0 CarMazium retail buyer fee</p>
-                        </div>
-                        <ul className="my-6 flex-1 space-y-3">
-                            <li className={featureItemClass}><CheckCircle size={15} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" /> Browse retail vehicle listings</li>
-                            <li className={featureItemClass}><CheckCircle size={15} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" /> Make offers and negotiate with sellers</li>
-                            <li className={featureItemClass}><CheckCircle size={15} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" /> Pay the seller directly for the vehicle</li>
-                            <li className={featureItemClass}><CheckCircle size={15} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" /> No CarMazium retail buyer fee</li>
-                        </ul>
-                        <Button asChild variant="outline" className="mt-auto w-full">
-                            <Link href="/search">Browse Retail Cars</Link>
-                        </Button>
-                    </article>
-                </div>
+            <section aria-label="Three dealer benefits" className="container mx-auto grid max-w-6xl grid-cols-1 gap-3 px-5 py-5 sm:grid-cols-3">
+                {[
+                    {price:`£${auction.buyerFee}`,title:'Flat auction buyer fee',detail:'Winning verified dealer · every vehicle value',colour:'bg-rose-50 text-rose-950',Icon:Gavel},
+                    {price:`£${PRICING.marketplace.retail.buyerFee}`,title:'Retail buyer fee',detail:'Buy directly from the seller',colour:'bg-emerald-50 text-emerald-950',Icon:ShoppingBag},
+                    {price:`From £${PRICING.listing.basic.price}`,title:'Retail vehicle listings',detail:'One-off · advertised until sold',colour:'bg-blue-50 text-blue-950',Icon:Sparkles},
+                ].map(({price,title,detail,colour,Icon})=><article key={title} className={`flex items-start gap-3 rounded-2xl p-4 ${colour}`}><Icon size={22} aria-hidden="true" className="mt-1 shrink-0"/><div><p className="text-2xl font-black">{price}</p><h2 className="mt-1 font-bold">{title}</h2><p className="mt-1 text-xs leading-5">{detail}</p></div></article>)}
             </section>
 
-            <div className="container mx-auto max-w-6xl px-5 pb-12"><DealerSavingsCalculator /></div>
+            <div className="container mx-auto max-w-6xl px-5 pb-7"><DealerSavingsCalculator /></div>
+            <div className="container mx-auto max-w-6xl px-5 pb-7"><MotorwayFeeComparison /></div>
 
-            <section className="container mx-auto px-5 pb-16 md:pb-20">
-                <div className="mx-auto max-w-5xl rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-8 shadow-[var(--shadow-card)] md:p-10">
+            <section className="container mx-auto px-5 pb-7">
+                <div className="mx-auto max-w-5xl rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)] md:p-6">
                     <div className="grid gap-8 md:grid-cols-[1fr_auto] md:items-center">
                         <div>
                             <div className="mb-3 flex items-center gap-2 text-primary">
@@ -133,7 +93,7 @@ export default function TraderPricingPage() {
                         <Lock size={18} className="mt-0.5 shrink-0 text-primary" />
                         <div className="text-sm leading-6 text-[var(--text-muted)]">
                             <p>
-                                <strong className="text-[var(--text-primary)]">Vehicle money does not pass through CarMazium.</strong> The auction fee above is CarMazium&apos;s platform fee; the agreed vehicle purchase price is paid directly to the seller.
+                                <strong className="text-[var(--text-primary)]">Vehicle money does not pass through CarMazium.</strong> The winning verified dealer pays the standard auction fee within 72 hours; seller contact and deal details unlock after payment. The auction fee above is CarMazium&apos;s platform fee; the agreed vehicle purchase price is paid directly to the seller.
                             </p>
                         </div>
                     </div>

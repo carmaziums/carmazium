@@ -1,6 +1,6 @@
 [
   {
-    "width": 1440,
+    "width": 320,
     "title": "£125. Flat.",
     "overflow": false,
     "cta": [
@@ -14,7 +14,26 @@
     "invalid": true,
     "zero": true,
     "maximumNoOverflow": true,
-    "basisGate": true
+    "illustrativeLabel": true,
+    "editableImmediately": true
+  },
+  {
+    "width": 360,
+    "title": "£125. Flat.",
+    "overflow": false,
+    "cta": [
+      "/auth/signup?role=dealer",
+      "/auth/signup?role=dealer"
+    ],
+    "auction": true,
+    "positive": true,
+    "negative": true,
+    "equal": true,
+    "invalid": true,
+    "zero": true,
+    "maximumNoOverflow": true,
+    "illustrativeLabel": true,
+    "editableImmediately": true
   },
   {
     "width": 390,
@@ -31,7 +50,80 @@
     "invalid": true,
     "zero": true,
     "maximumNoOverflow": true,
-    "basisGate": true
+    "illustrativeLabel": true,
+    "editableImmediately": true
+  },
+  {
+    "width": 430,
+    "title": "£125. Flat.",
+    "overflow": false,
+    "cta": [
+      "/auth/signup?role=dealer",
+      "/auth/signup?role=dealer"
+    ],
+    "auction": true,
+    "positive": true,
+    "negative": true,
+    "equal": true,
+    "invalid": true,
+    "zero": true,
+    "maximumNoOverflow": true,
+    "illustrativeLabel": true,
+    "editableImmediately": true
+  },
+  {
+    "width": 768,
+    "title": "£125. Flat.",
+    "overflow": false,
+    "cta": [
+      "/auth/signup?role=dealer",
+      "/auth/signup?role=dealer"
+    ],
+    "auction": true,
+    "positive": true,
+    "negative": true,
+    "equal": true,
+    "invalid": true,
+    "zero": true,
+    "maximumNoOverflow": true,
+    "illustrativeLabel": true,
+    "editableImmediately": true
+  },
+  {
+    "width": 1024,
+    "title": "£125. Flat.",
+    "overflow": false,
+    "cta": [
+      "/auth/signup?role=dealer",
+      "/auth/signup?role=dealer"
+    ],
+    "auction": true,
+    "positive": true,
+    "negative": true,
+    "equal": true,
+    "invalid": true,
+    "zero": true,
+    "maximumNoOverflow": true,
+    "illustrativeLabel": true,
+    "editableImmediately": true
+  },
+  {
+    "width": 1440,
+    "title": "£125. Flat.",
+    "overflow": false,
+    "cta": [
+      "/auth/signup?role=dealer",
+      "/auth/signup?role=dealer"
+    ],
+    "auction": true,
+    "positive": true,
+    "negative": true,
+    "equal": true,
+    "invalid": true,
+    "zero": true,
+    "maximumNoOverflow": true,
+    "illustrativeLabel": true,
+    "editableImmediately": true
   },
   {
     "partnerPromotion": true,
