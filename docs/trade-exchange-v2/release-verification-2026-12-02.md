@@ -49,3 +49,17 @@ Pricing web deployment dpl_HbnH576VVodw6acWBqVwDFrGaMe8 is READY and aliased to 
 PR #1057 changes backend/src/ai/mazium-platform-knowledge.ts. The existing change classifier returns required=true against pricing main, so the paid model gate applies to this candidate. The director forbids additional expenditure. No approval variable was changed, no paid evaluation was run, and no alternate deployment path was used to bypass the gate. PR #1057 must remain unmerged until this release requirement is legitimately satisfied.
 
 This is an existing repository spending/release gate, not an additional design-approval request. All independent no-cost verification continues.
+
+## Follow-up: atomic quotation and publication eligibility
+
+A review found a check/save race after the road-routing response: a service could be paused or lose eligibility between the final eligibility read and quotation insertion. Publication could also read KYC while a concurrent KYC change was uncommitted.
+
+The final check and snapshot insert now share a database transaction. Capability, account, shared business and provider rows remain locked through commit; the nullable KYC row is locked separately. Eligibility and publication are re-read after acquiring locks, so waiting on another transaction cannot retain its obsolete status. Routing completes before these locks are acquired. A quote that expires while waiting is rejected. Publication uses the same eligibility locking, retaining its exclusive capability lock and latest-revision check.
+
+Local verification on the isolated PostgreSQL 17 database:
+- 27 quotation unit tests passed.
+- 17 provider/publication/quotation integration tests passed, including four new real row-lock contention cases: pause, insurance reverification, KYC change during quotation, and KYC change during publication.
+- Backend TypeScript check passed.
+- No schema change, production mutation, live route request, payment or expenditure was needed.
+
+Release separation was reviewed but not applied. Removing the dashboard AI paragraph alone would not satisfy the existing conservative classifier for this candidate's shared backend changes. The paid evaluation gate and its spending authorisation remain unchanged. This correction does not establish booking, payment or commercial activation readiness.

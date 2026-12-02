@@ -10,6 +10,7 @@ function row(): CatalogueRow {
 }
 function setup(record = row(), flags: Record<string, string> = { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true' }) {
     const db = { $queryRaw: jest.fn().mockResolvedValue([record]), $executeRaw: jest.fn(), $transaction: jest.fn() };
+    db.$transaction.mockImplementation(async callback => callback(db));
     const service = new MarketplaceCatalogueService(db as any, { get: (key: string) => flags[key] } as any);
     return { db, service, record };
 }

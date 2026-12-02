@@ -150,6 +150,63 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await market.publish(owner, second.id, 'PAUSE');
         await expect(db.$executeRaw(Prisma.sql`DELETE FROM service_offering_publications WHERE "revisionId" = ${second.id}`)).rejects.toThrow('append-only');
     });
+
+    it.each(['pause', 'insurance', 'kyc', 'publication-kyc'])('serializes %s against the final quotation/publication eligibility check', async change => {
+        await eligibleBusiness();
+        const configuration = draftFixture(); configuration.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] };
+        const revision = await save(0, configuration);
+        const market = new MarketplaceCatalogueService(db, { get: (key: string) =>
+            ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any);
+        if (change !== 'publication-kyc') await market.publish(owner, revision.id, 'PUBLISH');
+        const route = jest.spyOn((market as any).routing, 'postcodeRoute').mockResolvedValue({
+            distanceMillimetres: 80_467_200, attribution: 'Synthetic route, no network request',
+        });
+        let release!: () => void, acquired!: () => void;
+        const hold = new Promise<void>(resolve => { release = resolve; });
+        const ready = new Promise<void>(resolve => { acquired = resolve; });
+        // Commit an eligibility change only after the competing request is waiting
+        // on a real PostgreSQL row lock. No timing-only assertion or mocked DB.
+        const blocker = db.$transaction(async tx => {
+            if (change === 'kyc' || change === 'publication-kyc') {
+                const business = await tx.dealerProfile.findUniqueOrThrow({ where: { userId: owner } });
+                await tx.dealerKyc.update({ where: { dealerProfileId: business.id }, data: { status: 'PENDING' } });
+            } else {
+                await tx.$queryRaw(Prisma.sql`SELECT id FROM contractor_capabilities WHERE id = ${cap} FOR UPDATE`);
+                if (change === 'insurance') await tx.contractorCapability.update({ where: { id: cap }, data: { verificationStatus: 'REVERIFICATION_REQUIRED' } });
+                else await tx.$executeRaw(Prisma.sql`INSERT INTO service_offering_publications ("revisionId", "actorUserId", action) VALUES (${revision.id}, ${owner}, 'PAUSE')`);
+            }
+            acquired(); await hold;
+        }, { timeout: 10_000 });
+        await ready;
+        let finished = false;
+        const operation = (change === 'publication-kyc'
+            ? market.publish(owner, revision.id, 'PUBLISH')
+            : market.quote(outsider, revision.id, { collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'RUNNING' }))
+            .then(value => ({ ok: true, value }), error => ({ ok: false, error }))
+            .finally(() => { finished = true; });
+        let observedLock = false;
+        try {
+            for (let attempt = 0; attempt < 80 && !finished; attempt++) {
+                const [state] = await db.$queryRaw<{ waiting: boolean }[]>(Prisma.sql`SELECT EXISTS (
+                    SELECT 1 FROM pg_stat_activity
+                    WHERE datname = current_database() AND pid <> pg_backend_pid()
+                      AND wait_event_type = 'Lock' AND query LIKE '%FOR SHARE%'
+                ) AS waiting`);
+                if (state.waiting) { observedLock = true; break; }
+                await new Promise(resolve => setTimeout(resolve, 25));
+            }
+        } finally { release(); await blocker; }
+        const result = await operation;
+        expect(observedLock).toBe(true);
+        expect(result.ok).toBe(false);
+        const [saved] = await db.$queryRaw<{ count: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS count FROM marketplace_quotation_snapshots WHERE "revisionId" = ${revision.id}`);
+        expect(saved.count).toBe(0);
+        if (change === 'publication-kyc') {
+            expect(route).not.toHaveBeenCalled();
+            expect((await market.list({ businessUserId: owner })).items).toEqual([]);
+        } else expect(route).toHaveBeenCalledTimes(1);
+    });
+
     it('persists a private immutable inspection estimate without a routing call or payment', async () => {
         await eligibleBusiness();
         const inspectionCap = await db.contractorCapability.create({ data: { contractorId: (await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } })).contractorId, serviceType: 'INSPECTION', status: 'APPROVED', verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86_400_000) } });

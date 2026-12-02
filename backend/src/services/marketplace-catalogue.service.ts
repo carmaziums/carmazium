@@ -58,10 +58,24 @@ export class MarketplaceCatalogueService {
         this.routing = new MarketplaceRoadRouting(axios, { enabled: config.get('TRADEXCHANGE_ROAD_ROUTING_ENABLED') === 'true', googleMapsApiKey: config.get('GOOGLE_MAPS_API_KEY') });
     }
     private enabled() { if (this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') !== 'true') throw new NotFoundException('Service marketplace is not available.'); }
-    private async row(id: string, userId?: string): Promise<CatalogueRow> {
-        const rows = await this.prisma.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} WHERE r.id = ${id} AND ${undeleted} AND ${userId ? Prisma.sql`u.id = ${userId}` : published}`);
+    private async row(id: string, userId?: string, db: Pick<Prisma.TransactionClient, '$queryRaw'> = this.prisma): Promise<CatalogueRow> {
+        const rows = await db.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} WHERE r.id = ${id} AND ${undeleted} AND ${userId ? Prisma.sql`u.id = ${userId}` : published}`);
         if (!rows[0]) throw new NotFoundException('Service not found.');
         return rows[0];
+    }
+    /** Lock eligibility through commit. Re-read after waiting: publication/KYC may
+     * have changed while a concurrent transaction owned these rows. Never hold
+     * database locks during the external routing request.
+     */
+    private async lockedRow(tx: Prisma.TransactionClient, id: string, ownerId?: string): Promise<CatalogueRow> {
+        const rows = await tx.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} WHERE r.id = ${id} AND ${undeleted}
+            ${ownerId ? Prisma.sql`AND u.id = ${ownerId}` : Prisma.empty}
+            ${ownerId ? Prisma.sql`FOR UPDATE OF c` : Prisma.sql`FOR SHARE OF c`} FOR SHARE OF p, u, b`);
+        if (!rows[0]) throw new NotFoundException('Service not found.');
+        // The KYC join is nullable, so PostgreSQL cannot lock it in the outer
+        // SELECT. Lock its actual row separately, then refresh all eligibility.
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM dealer_kycs WHERE "dealerProfileId" = ${rows[0].businessId} FOR SHARE`);
+        return this.row(id, ownerId, tx);
     }
     private card(row: CatalogueRow) {
         const c = row.configuration;
@@ -83,8 +97,7 @@ export class MarketplaceCatalogueService {
         if (action !== 'PUBLISH' && action !== 'PAUSE') throw new BadRequestException('Choose publish or pause.');
         return this.prisma.$transaction(async tx => {
             // Lock the capability to serialize with draft saves; require the latest revision for publication.
-            const rows = await tx.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} WHERE r.id = ${id} AND u.id = ${userId} AND ${undeleted} FOR UPDATE OF c FOR SHARE OF p, u, b`);
-            const row = rows[0]; if (!row) throw new NotFoundException('Service not found.');
+            const row = await this.lockedRow(tx, id, userId);
             if (action === 'PUBLISH') {
                 const newer = await tx.$queryRaw<any[]>(Prisma.sql`SELECT id FROM service_offering_revisions WHERE "capabilityId" = ${row.capabilityId} AND category = ${row.category} AND revision > ${row.revision} LIMIT 1`);
                 if (newer.length) throw new ConflictException('Reload the latest settings before publishing.');
@@ -150,11 +163,13 @@ export class MarketplaceCatalogueService {
         const snapshot = createQuotationSnapshot({ id: randomUUID(), businessUserId: row.businessUserId, capabilityId: row.capabilityId,
             serviceCategory: row.category, createdAt: now, expiresAt: new Date(now.getTime() + 15 * 60_000), rule,
             context: { routeLegs: route ? [{ leg: 'COLLECTION_TO_DESTINATION', distanceMillimetres: route.distanceMillimetres }] : [], chargeIds: [], discountIds: [] } });
-        // Recheck publication and eligibility after routing; a concurrent pause/expiry must prevent quoting.
-        const current = await this.row(id);
-        if (marketplaceEligibility(current).length) throw new ConflictException('The provider’s eligibility changed. Please search again.');
         const details = { collectionPostcode: collection, destinationPostcode: destination, vehicleType: body.vehicleType, vehicleCondition: body.vehicleCondition ?? null, packageId: pkg?.id ?? null, preferredDate: body.preferredDate ?? null };
-        await this.prisma.$executeRaw(Prisma.sql`INSERT INTO marketplace_quotation_snapshots (id, "customerId", "revisionId", snapshot, details, "expiresAt") VALUES (${snapshot.id}, ${customerId}, ${id}, ${JSON.stringify(snapshot)}::jsonb, ${JSON.stringify(details)}::jsonb, ${new Date(snapshot.expiresAt)})`);
+        await this.prisma.$transaction(async tx => {
+            const current = await this.lockedRow(tx, id);
+            if (marketplaceEligibility(current).length) throw new ConflictException('The provider’s eligibility changed. Please search again.');
+            if (Date.now() >= new Date(snapshot.expiresAt).getTime()) throw new ConflictException('This quotation expired. Please calculate the price again.');
+            await tx.$executeRaw(Prisma.sql`INSERT INTO marketplace_quotation_snapshots (id, "customerId", "revisionId", snapshot, details, "expiresAt") VALUES (${snapshot.id}, ${customerId}, ${id}, ${JSON.stringify(snapshot)}::jsonb, ${JSON.stringify(details)}::jsonb, ${new Date(snapshot.expiresAt)})`);
+        });
         return { ...snapshot, details, routeMiles: route ? route.distanceMillimetres / MILLIMETRES_PER_MILE : null,
             attribution: route?.attribution ?? null, bookingAvailable: false, availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
             message: 'Price estimate saved for 15 minutes. Full addresses, capacity and final price must be confirmed before booking. Checkout is not active.' };
