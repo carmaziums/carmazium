@@ -1,0 +1,62 @@
+# Production dashboard and progress — 2 December 2026
+
+## Released
+PR #1059 pricing previously merged at 99d82a6491570bd8594fdb3a2d9178c74c12c08b. Named competitor figures still require equivalent VAT/mandatory-fee confirmation.
+
+PR #1057 merged at 297f3851f27d2b6be4a126093c4d40831a86b1ff, preserving SEO parent 022e39b4b1cdb6203967bf4113616f944814b504.
+[Main workflow 46975029456](https://github.com/carmaziums/carmazium/actions/runs/46975029456) succeeded. Fly image registry.fly.io/carmazium-hjoh9w:deployment-01M8WB14H21X5T7TD0PWH1TVZB, digest sha256:2f06ecd4b28e92de688d0c6115d787931f788734e98bee86c2476253075453e4.
+
+Dashboard-enabled Vercel deployment dpl_9KMDRgQ2cv7FRLknXWTcTb2i8d2G is READY on carmazium.com and www.carmazium.com, at the exact merge above. BUSINESS_DASHBOARD_ENABLED and NEXT_PUBLIC_BUSINESS_DASHBOARD_ENABLED are enabled. Marketplace/provider/routing/booking/payment activation remains separate and disabled. No production migration, account merge, deletion or store submission occurred.
+
+## Evidence
+Main: 2,528 backend tests passed (123 skipped); 119 real PostgreSQL tests in 16 suites passed; runtime-image security/compatibility and synthetic backup/restore passed.
+Paid pre-merge evaluation initially failed without its summary; retry passed 155/155 unique synthetic cases. Main independently passed 155/155. Key permissions, fees, private-data and payment-state answers were manually reviewed. Legacy service guidance remains while the replacement is disabled.
+Release-only paid approval variables were cleared/reset after successful deployment. Necessary expense authorisation persists. Paid usage occurred; actual billed total remains unreconciled, so this is not described as zero-cost.
+
+The live authenticated API returned 200, 11 cards, no metric errors and the genuine insurance alert. Marketplace catalogue/private offering endpoints still return 404. Retention verification was dry-run with zero deletions. Terms notices remained 1,941 before/after, pending zero.
+
+Actual production Chrome at 320/360/390/430/768/1024/1440px: 2/2/2/2/3/3/4 columns within the existing shell, no horizontal overflow, 11 cards and essential alert present. A colour change saved through the real API and survived reload; original ocean colour restored. The initial automation clicked during a refresh while Customise was temporarily disabled; the corrected check waited for enabled controls. No application fix was necessary.
+
+[Live checks](evidence/dashboard-production-checks.json) · [390px](evidence/dashboard-production-390.png) · [1440px](evidence/dashboard-production-1440.png) · [Disabled marketplace](evidence/dashboard-production-marketplace-gates.json)
+
+Viewport testing does not establish physical Android/iPhone acceptance.
+
+## Weighted component assessment
+This reconciles demonstrated component acceptance using existing issue checklists and the director's weights. It is not a percentage of live customer journeys or commercial readiness. Earlier 0% complete-journey reports used a different measure: the new Find → Compare → Calculate → Book → Pay → Complete journey still has not passed final acceptance.
+
+Partial compound criteria earn no credit. Evidence includes explicitly scoped staging and integration tests. Procedural constraints (no unauthorised paid activation; do not equate compilation with acceptance) are not scored deliverables. P2 remains tracked separately in #1056 with no separate weight in the existing register.
+
+| Area | Weight | Verified component items | Weighted points |
+|---|---:|---:|---:|
+| Audit/navigation #1047 | 5 | 3/5 | 3.00 |
+| Marketplace/storefront #1048 | 15 | 5/6 | 12.50 |
+| Geography/routing #1049 | 10 | 2/6 | 3.33 |
+| Pricing/quotations #1050 | 15 | 3/5 | 9.00 |
+| Dashboard/service management #1051 | 10 | 6/7 | 8.57 |
+| Booking/completion #1052 | 10 | 1/7 | 1.43 |
+| Payments/payouts #1053 | 15 | 0/2 | 0.00 |
+| Web/native integration #1054 | 10 | 1/4 | 2.50 |
+| Security/release #1055 | 10 | 2/6 | 3.33 |
+| Total | 100 | | **43.67** |
+
+Director update: approximately **44% component implementation accepted; 56% remains**. This is a conservative assessment, not certification that 44% of the marketplace is live. Dealer pricing is outside these Trade Exchange weights; its named comparison remains pending.
+
+### Credited items and boundaries
+- #1047: source/navigation inventory, shared profile/KYC authority, historical preservation. Full role/device audit and complete click measurement remain open.
+- #1048: reused routes/logos/profile, eligible unique catalogue, grid/list/search, service anchors, privacy restrictions. Genuine review/statistics acceptance remains open. Catalogue evidence uses isolated eligible fixtures, not published production providers.
+- #1049: separate collection/destination coverage; fail-closed routing. Spatial filters/indexes, actual road-routing acceptance and retention/cost terms remain open.
+- #1050: authoritative expiring immutable snapshots, inspection packages, tampering rejection. Full advanced-price integration and universal comparison remain open.
+- #1051: existing workspace, independent eligibility, shared identity/logo/KYC, routine draft controls, advanced grouping, incomplete providers unpublished. Complete new capability activation remains open. Extra customization gates still include staff, financial and native-device acceptance.
+- #1052: legacy obligation/self-collection preservation only. New booking/capacity/idempotency, final address-price booking acceptance, completion and dispute workflows remain open.
+- #1053: neither compound commercial/sandbox gate passed. Connector currently exposes only existing live Mazium account. No live payment was made or activated.
+- #1054: legacy entry-point inventory only. Complete cross-market/native handoff, device compatibility and current store release checks remain open.
+- #1055: ownership/staff/eligibility/privacy tests; additive migration/backup/restore rehearsal. Complete new payment/concurrency/routing integration, signed-device journeys, accessibility/performance/SEO and marketplace cutover monitoring remain open.
+
+Supporting evidence: [release verification](release-verification-2026-12-02.md), [compact correction](COMPACT_DASHBOARD_CORRECTION.md), [navigation inventory](navigation-plan.csv), [pricing implementation](UPDATED_DESIGN_PRICING_IMPLEMENTATION.md), CI and live checks above.
+
+## Rollback / remaining work
+Pre-merge Vercel rollback: dpl_75bhvN7RME6Ma87iQCmcrNY8cEFt. Merged code with dashboard off: dpl_4Kjhv2P2E68XFM7VXdNgv2A5UCJF. Disable/rebuild the web flag or restore that deployment; disable backend dashboard flag if necessary. Preserve preferences and all history/financial records.
+
+Remaining: geographical matching, universal comparison, eligible provider publication, reservations/bookings/capacity, completion, approved tax/payment/refund/payout arrangements, sandbox reconciliation, controlled marketplace migration, device verification and legacy cutover. Advanced return journeys/multi-vehicle optimisation/new categories remain outstanding. **Trade Exchange 2.0 is not commercially operational.**
+
+Post-activation signed-in checks passed: dealer and provider routes display the shared dashboard; auction and retail routes remain available with successful APIs and no 404/sign-in loop. See [post-activation smoke](evidence/dashboard-postactivation-smoke.json).
