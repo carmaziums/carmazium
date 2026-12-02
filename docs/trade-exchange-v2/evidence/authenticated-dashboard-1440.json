@@ -1,0 +1,227 @@
+{
+  "result": {
+    "path": "/dashboard/dealer",
+    "headings": [
+      "PULSE CARS LIMITED",
+      "Manage your dealership services in Settings",
+      "Dealer Command Centre",
+      "Needs your attention",
+      "Your business at a glance",
+      "Needs your attention",
+      "Get theCarMazium App",
+      "Marketplace",
+      "Contact",
+      "MaziuM AI"
+    ],
+    "alerts": [],
+    "text": "We have clarified vehicle photograph permissions and our Terms update process. Review the Terms and accept once. You can object at info@carmazium.com. A notice alone does not grant new rights.\nPC\nPULSE CARS LIMITED\n\nPARTNER ACCOUNT\n\nDASHBOARD\n\nHome\n\nSELL\n\nStock\nCustomers\nMy Auctions\n\nBUY\n\nLive Auctions\nSaved\nBids & Offers\nPurchases\n\nBUSINESS\n\nMessages\nTeam\nAccount Settings\n\nSERVICES\n\nMy Service Requests\nProvider Dashboard\nContact Support\nAdd Vehicle\nSign Out\nManage your dealership services in Settings\n\nSet your listing badges and complete collection, delivery or inspection setup in Account Settings → Business.\n\nOpen Settings\nDismiss\nDEALER COMMAND CENTRE\n\nRUN YOUR DEALERSHIP FROM ONE PLACE, PULSE CARS LIMITED\n\nVERIFIED DEALER\nNEEDS YOUR ATTENTION\n\nYour to-do list, most urgent first.\n\nYou're all caught up. Nothing needs your attention right now.\n\nPulse cars limited\n\nYour business at a glance\nRefresh\nCustomise dashboard\nAsk MaziuM\nNeeds your attention\n\nThese important checks always stay visible.\n\nComplete your payment account checks\nReview service eligibility and insurance\n\nMy vehicles\n\n0\n\nCurrently active vehicles\n\nAuctions\n\n0\n\nCurrently active vehicle auctions\n\nMy services\n\n2\n\nCurrent approved service capabilities\n\nBookings\n\n0\n\nAssigned work in progress\n\nMessages\n\nOpen\n\nGo directly to this section\n\nService earnings\n\n£0.00\n\nReleased · not bank payouts\n\nTransfers released · all time · not bank payouts; excludes refunded, reversed or disputed payments\n\nCustomers\n\nOpen\n\nGo directly to this section\n\nAnalytics\n\nOpen\n\nGo directly to this section\n\nPurchases\n\nOpen\n\nGo directly to this section\n\nVerification\n\nOpen\n\nGo directly to this section\n\nAccount settings\n\nOpen\n\nGo directly to this section",
+    "buttons": [
+      "Buy Cars",
+      "Sell Cars",
+      "TradeXchange",
+      "1",
+      "P",
+      "Contact Support",
+      "Add Vehicle",
+      "Sign Out",
+      "Dismiss",
+      "Refresh",
+      "Customise dashboard",
+      "Ask MaziuM",
+      "Cookie Preferences",
+      "Family Cars",
+      "First Cars",
+      "Low CO2",
+      "Executive",
+      "AI privacy",
+      "Pause AI"
+    ],
+    "overflow": false
+  },
+  "net": [
+    {
+      "path": "/dashboard/business",
+      "status": 200
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/legal/partner-agreement/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/chat/unread",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/legal/partner-agreement/status",
+      "status": 200
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 200
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 200
+    },
+    {
+      "path": "/dealers/access",
+      "status": 204
+    },
+    {
+      "path": "/dealers/access",
+      "status": 204
+    },
+    {
+      "path": "/dealers/access",
+      "status": 200
+    },
+    {
+      "path": "/dealers/access",
+      "status": 200
+    },
+    {
+      "path": "/dashboard/business",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/auctions/my/won",
+      "status": 204
+    },
+    {
+      "path": "/auctions/my/list",
+      "status": 204
+    },
+    {
+      "path": "/dashboard/dealer",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/auctions/my/won",
+      "status": 200
+    },
+    {
+      "path": "/auctions/my/list",
+      "status": 200
+    },
+    {
+      "path": "/dashboard/dealer",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    }
+  ]
+}

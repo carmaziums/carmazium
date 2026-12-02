@@ -1,0 +1,544 @@
+{
+  "scope": "Authenticated existing dealer/provider test account; hosted staging UI and live backend read-only; no booking, role or payment mutations",
+  "results": [
+    {
+      "path": "/pricing/traders",
+      "title": "Flat Auction Buyer Fee | Trader Pricing",
+      "headings": [
+        "£125. Flat.",
+        "Flat auction buyer fee",
+        "Retail buyer fee",
+        "Retail vehicle listings",
+        "How much could you save in buyer fees?",
+        "One business account for your CarMazium services.",
+        "See customer pricing instead.",
+        "Practical guides for motor traders",
+        "Get theCarMazium App"
+      ],
+      "dealerCta": [
+        "/dashboard/dealer",
+        "/dashboard/dealer"
+      ],
+      "loading": false,
+      "error": false,
+      "notFound": false
+    },
+    {
+      "path": "/dashboard/dealer",
+      "title": "CarMazium | Sell Your Car or Buy Used Cars in the UK",
+      "headings": [
+        "Business agreement verification unavailable",
+        "Get theCarMazium App"
+      ],
+      "dealerCta": [],
+      "loading": false,
+      "error": false,
+      "notFound": false
+    },
+    {
+      "path": "/dashboard/service",
+      "title": "CarMazium | Sell Your Car or Buy Used Cars in the UK",
+      "headings": [
+        "Business agreement verification unavailable",
+        "Get theCarMazium App"
+      ],
+      "dealerCta": [],
+      "loading": false,
+      "error": false,
+      "notFound": false
+    },
+    {
+      "path": "/auctions/browse",
+      "title": "TradeXchange Car Auctions & Vehicle Services UK | CarMazium",
+      "headings": [
+        "Business agreement verification unavailable",
+        "Get theCarMazium App"
+      ],
+      "dealerCta": [],
+      "loading": false,
+      "error": false,
+      "notFound": false
+    },
+    {
+      "path": "/search",
+      "title": "Used Cars for Sale Across the UK | CarMazium",
+      "headings": [
+        "Find Your Perfect Car",
+        "Still not sure what to Buy?",
+        "Recently added used cars",
+        "Get theCarMazium App",
+        "Recently added used cars"
+      ],
+      "dealerCta": [],
+      "loading": false,
+      "error": false,
+      "notFound": false
+    }
+  ],
+  "network": [
+    {
+      "path": "/auth/supabase-session",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/legal/partner-agreement/status",
+      "status": 204
+    },
+    {
+      "path": "/legal/partner-agreement/status",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/legal/partner-agreement/status",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/partner-agreement/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/legal/partner-agreement/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/legal/partner-agreement/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/legal/partner-agreement/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/legal/partner-agreement/status",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/legal/partner-agreement/status",
+      "status": 204
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/listings/facets/search-options",
+      "status": 204
+    },
+    {
+      "path": "/listings/facets/makes",
+      "status": 204
+    },
+    {
+      "path": "/listings",
+      "status": 204
+    },
+    {
+      "path": "/listings/featured",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/listings/featured",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/listings/facets/makes",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/listings/facets/search-options",
+      "status": 204
+    },
+    {
+      "path": "/listings",
+      "status": 204
+    },
+    {
+      "path": "/listings/facets/search-options",
+      "status": 204
+    },
+    {
+      "path": "/listings",
+      "status": 204
+    },
+    {
+      "path": "/listings/facets/makes",
+      "status": 204
+    },
+    {
+      "path": "/listings/featured",
+      "status": 204
+    }
+  ]
+}

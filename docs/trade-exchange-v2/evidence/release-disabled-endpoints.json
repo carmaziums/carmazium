@@ -1,0 +1,15 @@
+{
+  "scope": "Real isolated staging API, Trade Exchange flags disabled",
+  "disabledEndpoints": [
+    {
+      "path": "/services/marketplace/providers?category=DELIVERY",
+      "status": 404
+    },
+    {
+      "path": "/services/offerings/my",
+      "status": 404
+    }
+  ],
+  "livePaymentsConfigured": false,
+  "productionFlagsChanged": false
+}

@@ -371,7 +371,7 @@ function ProfileContent() {
             await apiClient("/users/elevate", { method: "POST", body: JSON.stringify({ newRole }) })
             await refreshProfile()
             if (newRole === "DEALER") {
-                router.push("/dashboard/partner")
+                router.push("/dashboard/dealer")
                 return
             }
             setSuccess("Your account is now set up as a Personal Account.")
@@ -684,7 +684,7 @@ function ProfileContent() {
                     {!isPersonal && <AccountCard icon={User} label="Personal Account" sub="Buy and sell vehicles as an individual" button="Switch to Personal Account" loading={loading} onClick={() => handleRoleElevation("BUYER")} />}
                     {!isPartner && <FinancePreference />}
                     <FinanceProviderContact />
-                    {!isPartner && <AccountCard icon={Building2} label="Partner Account" sub="One business login for vehicle sales, delivery, recovery and inspection; contact us about finance and warranty partnerships" button="Create Partner Account" loading={loading} onClick={() => handleRoleElevation("DEALER")} />}
+                    {(currentRole === "CONTRACTOR" || !isPartner) && <AccountCard icon={Building2} label="Dealer access" sub="Activate dealer tools on this account. Existing business details and service records stay linked; dealer verification is still required before bidding." button="Activate Dealer Access" loading={loading} onClick={() => handleRoleElevation("DEALER")} />}
                 </div>
             </section>}
         </div>

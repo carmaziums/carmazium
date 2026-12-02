@@ -1,0 +1,205 @@
+{
+  "result": {
+    "path": "/dashboard/dealer",
+    "headings": [
+      "Dealer KYC Portal",
+      "Step 1: Business Type & Representative Details",
+      "Get theCarMazium App",
+      "Marketplace",
+      "Contact",
+      "MaziuM AI"
+    ],
+    "alerts": [],
+    "text": "We have clarified vehicle photograph permissions and our Terms update process. Review the Terms and accept once. You can object at info@carmazium.com. A notice alone does not grant new rights.\nDEALER KYC PORTAL\n\nVERIFICATION REQUIRED FOR DASHBOARD ACCESS\n\nSkip for now\nBuyer / Seller\nSign Out\n\nSTEP 01\n\nCorporate Info\n\nSTEP 02\n\nRegistrations\n\nSTEP 03\n\nPayment Verification\n\nSTEP 1: BUSINESS TYPE & REPRESENTATIVE DETAILS\nBUSINESS TYPE\nRegistered Company\nA company registered at Companies House\nSole Trader\nTrading in your own name or under a trading name\n\nRegistered companies continue through the existing company verification route.\n\nCOMPANY HOUSE REGISTERED NAME\nLEAD DIRECTOR FULL NAME\nACCOUNT REPRESENTATIVE FULL NAME\nREPRESENTATIVE JOB TITLE\nPERSON OF SIGNIFICANT CONTROL (PSC)\n\nSUPPORTING DOCUMENT UPLOAD\n\nDIRECTOR ID / PASSPORT PHOTO\n\nClick or drag to upload\n\nPassport, driving licence, or national ID · JPG, PNG, PDF · Max 10MB\n\nCONTINUE",
+    "buttons": [
+      "Buy Cars",
+      "Sell Cars",
+      "TradeXchange",
+      "2",
+      "a",
+      "Skip for now",
+      "Buyer / Seller",
+      "Sign Out",
+      "CONTINUE",
+      "Cookie Preferences",
+      "Family Cars",
+      "First Cars",
+      "Low CO2",
+      "Executive",
+      "AI privacy",
+      "Pause AI",
+      "Got it"
+    ],
+    "overflow": false
+  },
+  "net": [
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 200
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/legal/partner-agreement/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/legal/partner-agreement/status",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/chat/unread",
+      "status": 200
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/dealers/access",
+      "status": 204
+    },
+    {
+      "path": "/dealers/access",
+      "status": 204
+    },
+    {
+      "path": "/dealers/access",
+      "status": 200
+    },
+    {
+      "path": "/dealers/access",
+      "status": 200
+    },
+    {
+      "path": "/dealers/kyc",
+      "status": 204
+    },
+    {
+      "path": "/dealers/kyc",
+      "status": 204
+    },
+    {
+      "path": "/dealers/kyc",
+      "status": 200
+    },
+    {
+      "path": "/dealers/kyc",
+      "status": 200
+    },
+    {
+      "path": "/users/me/introduction",
+      "status": 204
+    },
+    {
+      "path": "/users/me/introduction",
+      "status": 200
+    }
+  ]
+}

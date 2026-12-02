@@ -1,0 +1,189 @@
+{
+  "result": {
+    "path": "/search",
+    "headings": [
+      "Find Your Perfect Car",
+      "No Listings Found",
+      "Still not sure what to Buy?",
+      "Recently added used cars",
+      "Get theCarMazium App",
+      "Marketplace",
+      "Contact",
+      "MaziuM AI"
+    ],
+    "alerts": [],
+    "text": "We have clarified vehicle photograph permissions and our Terms update process. Review the Terms and accept once. You can object at info@carmazium.com. A notice alone does not grant new rights.\nFind Your Perfect Car\nSearch\nFilters\n\nShowing 0 vehicles\n\nNewest First\nPrice: Low → High\nPrice: High → Low\nMileage: Low → High\nMileage: High → Low\nYear: Newest\nYear: Oldest\nNo Listings Found\n\nBe the first to list your car!\n\nSell Your Car\nStill not sure what to Buy?\n\nCompare your options side-by-side and find the exact vehicle that suits your needs.\n\nCompare Cars\nRecently added used cars\n\nExplore recently published retail adverts. To compare the full selection, prices and vehicle specifications, use the search filters above.\n\nBrowse all active retail cars · Looking for a different style of car? Compare used-car body types.",
+    "buttons": [
+      "Buy Cars",
+      "Sell Cars",
+      "TradeXchange",
+      "2",
+      "a",
+      "Search",
+      "Filters",
+      "Sell Your Car",
+      "Cookie Preferences",
+      "Family Cars",
+      "First Cars",
+      "Low CO2",
+      "Executive",
+      "AI privacy",
+      "Pause AI"
+    ],
+    "overflow": false
+  },
+  "net": [
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/listings/facets/search-options",
+      "status": 204
+    },
+    {
+      "path": "/listings/featured",
+      "status": 204
+    },
+    {
+      "path": "/listings/facets/makes",
+      "status": 204
+    },
+    {
+      "path": "/listings",
+      "status": 204
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 204
+    },
+    {
+      "path": "/listings/facets/search-options",
+      "status": 200
+    },
+    {
+      "path": "/listings/featured",
+      "status": 200
+    },
+    {
+      "path": "/listings",
+      "status": 200
+    },
+    {
+      "path": "/listings/facets/makes",
+      "status": 200
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 200
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 200
+    },
+    {
+      "path": "/chat/unread",
+      "status": 200
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    }
+  ]
+}

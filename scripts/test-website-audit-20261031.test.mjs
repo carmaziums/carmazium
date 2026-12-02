@@ -37,7 +37,8 @@ test("large artwork is served as WebP, not the multi-hundred-KB originals", () =
 test("SEO: trader pricing has its own canonical; cookie policy has its own metadata", () => {
     const traders = read("src/app/pricing/traders/page.tsx")
     assert.match(traders, /canonical: "\/pricing\/traders"/)
-    assert.match(traders, /within 72 hours of the win/)
+    assert.match(traders, /<DealerFeePromotion primary/);
+    assert.match(read('src/components/pricing/DealerFeePromotion.tsx'), /within 72 hours of winning/);
     assert.match(read("src/app/cookie-policy/layout.tsx"), /canonical: "\/cookie-policy"/)
     for (const [file, path] of [["terms/page.tsx", "/terms"], ["privacy-policy/page.tsx", "/privacy-policy"], ["delete-account/page.tsx", "/delete-account"], ["app-support/page.tsx", "/app-support"]]) {
         assert.ok(read(`src/app/${file}`).includes(`canonical: ${file.startsWith("terms") ? "'" : '"'}${path}`), file)
