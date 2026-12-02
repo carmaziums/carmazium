@@ -35,3 +35,6 @@ The named table is implemented for INTERNAL REVIEW ONLY. It adds 20% VAT to the 
 
 ## Release gates and unchanged systems
 Confirm CarMazium invoice VAT classification, comparable mandatory charges and relevant service differences before publishing named comparisons; finish signed-in staging and current-head CI. Prepared outreach remains unsent. No auction bidding, price configuration, account grants, checkout, payment handling, KYC requirement, production database, feature activation or store release changed. No new page, dashboard or duplicate account architecture.
+
+## Final visual refinement
+The mobile banner spacing and secondary links were compacted after screenshot review. The seven-width browser suite and all 24 JavaScript tests passed again. A malformed generated .next/dev/types/validator.ts caused a TypeScript parse error after development hot reload; the local development server was stopped and that generated file was regenerated with Next typegen. No tracked source or compiler rule was weakened. Final TypeScript exit status is recorded in the PR verification comment.
