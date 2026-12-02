@@ -177,7 +177,7 @@ export function needsModelEvaluation(files, diffFor, reviewed = new Set()) {
     if (reviewed.has(file)) continue;
     // The reviewed source fingerprints are test metadata, not model knowledge.
     if (file === 'backend/evaluations/mazium-knowledge-sources.json') {
-      if (diffFor(file).every(line => /^[+-]\s+"(?:backend\/prisma\/schema\.prisma|backend\/src\/listings\/listings\.service\.ts|src\/components\/listing\/ListingWizard\.tsx|backend\/src\/admin\/admin\.controller\.ts|src\/components\/dashboard\/DashboardSidebar\.tsx)": "[a-f0-9]{64}",?$/.test(line) || /^[+-]\s+"reviewedAt": "\d{4}-\d{2}-\d{2}",$/.test(line))) continue;
+      if (diffFor(file).every(line => /^[+-]\s+"(?:backend\/prisma\/schema\.prisma|backend\/src\/listings\/listings\.service\.ts|src\/components\/listing\/ListingWizard\.tsx|backend\/src\/admin\/admin\.controller\.ts|src\/components\/dashboard\/DashboardSidebar\.tsx|src\/app\/auctions\/page\.tsx)": "[a-f0-9]{64}",?$/.test(line) || /^[+-]\s+"reviewedAt": "\d{4}-\d{2}-\d{2}",$/.test(line))) continue;
       return true;
     }
     if (file.startsWith('backend/src/') && file.endsWith('.spec.ts')) continue;
