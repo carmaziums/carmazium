@@ -217,7 +217,7 @@ export default function PartnerDashboardPage() {
                         Continue using your existing service-provider account. Your applications, approvals and documents remain unchanged; no dealer registration is needed.
                     </p>
                     <div className="flex flex-wrap gap-3">
-                        <Link href="/dashboard/service" className={buttonVariants()}>Provider Dashboard</Link>
+                        <Link href="/dashboard" className={buttonVariants()}>Back to dashboard</Link>
                         <Link href="#provider-services" className={buttonVariants()}>My services</Link>
                         <Link href="/dashboard/service/jobs" className={buttonVariants({ variant: "outline" })}>Find jobs</Link>
                         <Link href="/dashboard/service/jobs?tab=mine" className={buttonVariants({ variant: "outline" })}>My work</Link>
@@ -252,7 +252,7 @@ export default function PartnerDashboardPage() {
                     </p>
                     <Link href="/business-partner-agreement" className="mt-3 inline-flex text-sm font-bold text-primary underline">View signed Business Partner Agreement and legal record</Link>
                 </div>
-                <Link href="/dashboard/service" className={buttonVariants({ variant: "outline" })}>Provider Dashboard</Link>
+                <Link href="/dashboard" className={buttonVariants({ variant: "outline" })}>Back to dashboard</Link>
             </header>
 
             {error && <div className="rounded-xl border border-red-500/30 bg-red-500/10 text-red-500 p-4 text-sm">{error}</div>}
