@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-11-26",
+  "reviewedAt": "2026-12-02",
   "sources": {
     "backend/prisma/schema.prisma": "3db29bc3ed259489fbf85c9e9b418ec50b4b7bd57ef7879c7adfeeac6a1b57b2",
     "backend/src/admin/admin-user-filters.ts": "0f7afcf5f18e79666b69f346dda04add2024e42fbf71cca4aefb4bd5221118c4",
@@ -45,7 +45,7 @@
     "src/app/auctions/won/[id]/page.tsx": "e424fb28e7788ed18dd73cd2694d8e2839a8b548257270771735d74fc0ca94a8",
     "src/app/auth/forgot-password/page.tsx": "e31d2c8ec55d997152239fb073a48aa4ebeefda8c46229e3b5b3a3dc93d69a9f",
     "src/app/auth/login/page.tsx": "cbb780d0482668d587085e85526fc818e09daa8ff382107836fd8957ccf2b3b6",
-    "src/app/become-a-partner/page.tsx": "9e770418ecaffbf64747922222185a71182dbd97f17893b83e8662665b8bd860",
+    "src/app/become-a-partner/page.tsx": "673af4a6ad60d41980c743b5ecf93cb29847ab88da44c3b801f4e71c90c2c4c5",
     "src/app/checkout/page.tsx": "c01b2ddd36abaf9cf200c3d26e9e4fa286565e1455219fca3855cdfa70cc49e7",
     "src/app/dashboard/admin/auctions/page.tsx": "11666178597849c4279e0e7e69e0f81ba689b88c3ee1a0e64ba621f1858ec38b",
     "src/app/dashboard/admin/services/page.tsx": "7fbebe50e6a224772dacddf169207ad95dad02da177b8a01d6bd6b1a6e151fa6",
@@ -66,7 +66,7 @@
     "src/app/how-it-works/page.tsx": "eaa0b36bd4a8ffac22cf960d04e6e47d1f94783d63a68db2d32fe7bc8a1e708c",
     "src/app/notifications/page.tsx": "081d0c0f966b27b9ad0a44ec07c40cfe57c7fe6a7e03cbd80c16035791ffca54",
     "src/app/pricing/page.tsx": "602b3cdb5b18bafe4da07743a38397a8b1d9b3462e8dcf0b0b738d3d4d489523",
-    "src/app/pricing/traders/page.tsx": "1650fe6fa06cd8d580fa096efb2cf9a4af7e01885a807e5e5ebb6d6719ae4e7a",
+    "src/app/pricing/traders/page.tsx": "8e9eb6857e255df8e451d76d7f6f2954197e8bf0df6098790fc3af0664a7f373",
     "src/app/privacy-policy/page.tsx": "815a27d829e51db5d758d47b69c223d85b20227188c852c5e55a9cf253d99390",
     "src/app/profile/page.tsx": "90e631985a6aee00fd025c5ce60d1933f3a8bd312a151f00fe1a1bb897bfeb3a",
     "src/app/search/page.tsx": "ba0c602c445c9eed090518156573b4c5fc81b91cb0736a35c58b850a4c4d99ee",

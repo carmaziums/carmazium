@@ -3,7 +3,6 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import {
     ArrowLeft,
-    BadgeCheck,
     CheckCircle,
     Gavel,
     Lock,
@@ -14,16 +13,17 @@ import { PRICING } from "@/lib/pricingConfig"
 import { PageJsonLd, SEO_SITE } from "@/components/seo/PageJsonLd"
 import { DealerCtaButton } from "@/components/features/DealerCtaButton"
 import { Button } from "@/components/ui/Button"
-import { PageHero } from "@/components/layout/PageHero"
+import { DealerFeePromotion } from "@/components/pricing/DealerFeePromotion"
+import { DealerSavingsCalculator } from "@/components/pricing/DealerSavingsCalculator"
 
 export const metadata: Metadata = {
-    title: "Trader & Partner Pricing",
-    description: "CarMazium pricing for verified motor traders and Partner Accounts, including the auction fee paid by the winning Trader.",
+    title: "Flat Auction Buyer Fee | Trader Pricing",
+    description: "One standard flat auction buyer fee at every vehicle value. Compare your buyer fees and join CarMazium with one verified Partner Account.",
     // Without these the page inherits /pricing's canonical and is dropped from search as a duplicate.
     alternates: { canonical: "/pricing/traders" },
     openGraph: {
         title: "Trader & Partner Pricing | CarMazium",
-        description: "CarMazium pricing for verified motor traders and Partner Accounts, including the auction fee paid by the winning Trader.",
+        description: "One standard flat auction buyer fee at every vehicle value. Compare your buyer fees and join CarMazium with one verified Partner Account.",
         url: "/pricing/traders",
         type: "website",
     },
@@ -57,18 +57,9 @@ export default function TraderPricingPage() {
                     },
                 }}
             />
-            <PageHero
-                eyebrow={<><BadgeCheck size={14} /> Motor Trade & Partner Accounts</>}
-                title="Trader pricing, kept separate from customer pricing."
-                description={
-                    <p>
-                        This page covers the fees and rules relevant to verified motor traders using CarMazium auctions and retail marketplace features.
-                    </p>
-                }
-                compact
-            />
+            <div className="container mx-auto max-w-6xl px-5 pt-8"><DealerFeePromotion primary /></div>
 
-            <section className="container mx-auto px-5 py-16 md:py-20">
+            <section className="container mx-auto px-5 py-10 md:py-12">
                 <p className="mx-auto mb-6 max-w-5xl"><Link href="/become-a-partner" className="font-semibold text-primary underline">See how to join and what to prepare</Link></p>
                 <div className="mx-auto grid max-w-5xl gap-5 md:grid-cols-2">
                     <article className="flex h-full flex-col rounded-2xl border border-primary/35 bg-gradient-to-b from-primary/[0.08] to-[var(--bg-card)] p-7 shadow-[var(--shadow-card)]">
@@ -79,7 +70,7 @@ export default function TraderPricingPage() {
                             </div>
                             <div className="flex items-end gap-2">
                                 <span className="text-4xl font-black tracking-tight">£{auction.buyerFee}</span>
-                                <span className="mb-1 text-xs text-[var(--text-muted)]">one-off</span>
+                                <span className="mb-1 text-xs text-[var(--text-muted)]">per auction win</span>
                             </div>
                             <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">Paid only by the winning verified Trader, within 72 hours of the win</p>
                         </div>
@@ -115,6 +106,8 @@ export default function TraderPricingPage() {
                     </article>
                 </div>
             </section>
+
+            <div className="container mx-auto max-w-6xl px-5 pb-12"><DealerSavingsCalculator /></div>
 
             <section className="container mx-auto px-5 pb-16 md:pb-20">
                 <div className="mx-auto max-w-5xl rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-8 shadow-[var(--shadow-card)] md:p-10">

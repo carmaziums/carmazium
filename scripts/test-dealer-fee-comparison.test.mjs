@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
+const exports = {};
+runInNewContext(ts.transpileModule(readFileSync('src/lib/dealerFeeComparison.ts','utf8'), { compilerOptions: {module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022} }).outputText,{exports,Intl});
+const {parseFeePence,parsePurchaseCount,compareDealerFees} = exports;
+test('exact pounds and pennies without float rounding',()=>{assert.equal(parseFeePence('450.00'),45000);assert.equal(parseFeePence('1.01'),101);assert.equal(parseFeePence('0.29'),29);assert.equal(parseFeePence('12.5'),1250)});
+test('reject ambiguous, negative, exponential, nonfinite and excessive amounts',()=>{for(const s of ['', '-1','1,250','£125','1e3','Infinity','NaN','1.001','100000.01','0001'])assert.equal(parseFeePence(s),null,s)});
+test('whole monthly purchases only with safe upper limit',()=>{for(const s of ['', '-1','1.5','1e2','10001','NaN'])assert.equal(parsePurchaseCount(s),null,s);assert.equal(parsePurchaseCount('0'),0);assert.equal(parsePurchaseCount('10000'),10000)});
+test('reference example: £450 and 20 purchases',()=>{const r=compareDealerFees(45000,20,12500);assert.equal(r.currentMonthly,900000);assert.equal(r.carmaziumMonthly,250000);assert.equal(r.monthlyDifference,650000);assert.equal(r.annualDifference,7800000)});
+test('lower fee is an additional cost, never clamped',()=>{const r=compareDealerFees(10000,20,12500);assert.equal(r.monthlyDifference,-50000);assert.equal(r.annualDifference,-600000)});
+test('zero fee, zero purchases and equal fee',()=>{assert.equal(compareDealerFees(0,1,12500).monthlyDifference,-12500);assert.equal(compareDealerFees(45000,0,12500).annualDifference,0);assert.equal(compareDealerFees(12500,20,12500).monthlyDifference,0)});
+test('maximum accepted inputs retain safe integer totals',()=>{const r=compareDealerFees(10000000,10000,12500);assert.equal(r.annualDifference,1198500000000);assert.ok(Number.isSafeInteger(r.annualDifference))});
+test('invalid direct function calls fail closed',()=>{for(const args of [[-1,1,12500],[1,1.5,12500],[Infinity,1,12500],[1,10001,12500],[1,1,NaN]])assert.equal(compareDealerFees(...args),null)});
+test('source follows canonical existing frontend and payment fee',()=>{const config={};runInNewContext(ts.transpileModule(readFileSync('src/lib/pricingConfig.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports:config});const fee=config.PRICING.marketplace.auction.buyerFee;const backend=readFileSync('backend/src/payments/payments.service.ts','utf8');assert.match(backend,new RegExp('AUCTION_BUYER_FEE = '+fee+';'));for(const path of ['src/components/pricing/DealerFeePromotion.tsx','src/components/pricing/DealerSavingsCalculator.tsx'])assert.match(readFileSync(path,'utf8'),/PRICING.marketplace.auction.buyerFee/)});

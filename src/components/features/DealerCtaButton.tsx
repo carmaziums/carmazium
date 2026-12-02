@@ -11,8 +11,8 @@ export function DealerCtaButton() {
 
     return (
         <Button asChild size="lg">
-            <Link href={href} className="whitespace-nowrap">
-                {user ? "Open Partner Account" : "Create Partner Account"} <ArrowRight size={16} />
+            <Link href={href} className="whitespace-normal text-center">
+                {user ? "Open Partner Account" : "Join as a Dealer"} <ArrowRight size={16} />
             </Link>
         </Button>
     )
