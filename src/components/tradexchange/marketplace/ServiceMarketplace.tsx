@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Building2, Grid2X2, List, SlidersHorizontal, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
@@ -33,12 +33,22 @@ export function ServiceMarketplace({ initialCategory = 'delivery' }: { initialCa
     const [result, setResult] = useState<{ items: ProviderOffering[]; total: number; page: number; pageSize: number } | null>(null)
     const [loading, setLoading] = useState(true), [error, setError] = useState(''), [filters, setFilters] = useState(false), [view, setView] = useState<'grid' | 'list'>('grid')
     const [restored, setRestored] = useState(false)
+    const restoreTarget = useRef<{ query: string; scroll: number } | null>(null), scrollReady = useRef(false)
     useEffect(() => {
-        try { const saved = JSON.parse(sessionStorage.getItem(`trade-marketplace:${initialCategory}`) || 'null'); if (saved && typeof saved.query === 'string') { const p = new URLSearchParams(saved.query); if (serviceCategories.includes(p.get('category') as ServiceCategory)) { setCategory(p.get('category') as ServiceCategory); setName(p.get('name') || ''); setCollection(p.get('collectionPostcode') || ''); setDestination(p.get('destinationPostcode') || ''); setVehicle(p.get('vehicleType') || ''); setQuery(p); setView(saved.view === 'list' ? 'list' : 'grid') } } } catch { /* Storage can be unavailable in private browsing. */ }
+        try { const saved = JSON.parse(sessionStorage.getItem(`trade-marketplace:${initialCategory}`) || 'null'); if (saved && typeof saved.query === 'string') { restoreTarget.current = saved; const p = new URLSearchParams(saved.query); if (serviceCategories.includes(p.get('category') as ServiceCategory)) { setCategory(p.get('category') as ServiceCategory); setName(p.get('name') || ''); setCollection(p.get('collectionPostcode') || ''); setDestination(p.get('destinationPostcode') || ''); setVehicle(p.get('vehicleType') || ''); setQuery(p); setView(saved.view === 'list' ? 'list' : 'grid') } } } catch { /* Storage can be unavailable in private browsing. */ }
         setRestored(true)
     }, [initialCategory])
-    useEffect(() => { if (!restored) return; const persist = () => { try { sessionStorage.setItem(`trade-marketplace:${initialCategory}`, JSON.stringify({ query: query.toString(), view, scroll: window.scrollY })) } catch {} }; window.addEventListener('scroll', persist, { passive: true }); window.addEventListener('pagehide', persist); document.addEventListener('click', persist, true); return () => { window.removeEventListener('scroll', persist); window.removeEventListener('pagehide', persist); document.removeEventListener('click', persist, true) } }, [query, view, restored, initialCategory])
-    useEffect(() => { if (!restored || loading || !result) return; try { const saved = JSON.parse(sessionStorage.getItem(`trade-marketplace:${initialCategory}`) || 'null'); if (saved?.query === query.toString() && Number.isFinite(saved.scroll)) window.scrollTo(0, saved.scroll) } catch {} }, [restored, loading, result, initialCategory, query])
+    useEffect(() => { if (!restored) return; const persist = () => { if (!scrollReady.current) return; try { sessionStorage.setItem(`trade-marketplace:${initialCategory}`, JSON.stringify({ query: query.toString(), view, scroll: window.scrollY })) } catch {} }; window.addEventListener('scroll', persist, { passive: true }); window.addEventListener('pagehide', persist); document.addEventListener('click', persist, true); return () => { window.removeEventListener('scroll', persist); window.removeEventListener('pagehide', persist); document.removeEventListener('click', persist, true) } }, [query, view, restored, initialCategory])
+    useEffect(() => {
+        if (!restored || loading || !result || scrollReady.current) return
+        const saved = restoreTarget.current
+        let second = 0
+        const first = requestAnimationFrame(() => { second = requestAnimationFrame(() => {
+            if (saved?.query === query.toString() && Number.isFinite(saved.scroll)) window.scrollTo({ top: saved.scroll, behavior: 'instant' })
+            scrollReady.current = true
+        }) })
+        return () => { cancelAnimationFrame(first); cancelAnimationFrame(second) }
+    }, [restored, loading, result, query])
     useEffect(() => { let stopped = false; setLoading(true); setError(''); findProviders(query).then(data => { if (!stopped) setResult(data) }).catch(e => { if (!stopped) { setError(e.message || 'Unable to load providers.'); setResult(null) } }).finally(() => { if (!stopped) setLoading(false) }); return () => { stopped = true } }, [query])
     function search(event: React.FormEvent) { event.preventDefault(); const p = new URLSearchParams({ category, page: '1' }); if (name.trim()) p.set('name', name.trim()); if (collection.trim()) p.set('collectionPostcode', collection.trim()); if (destination.trim() && category !== 'inspection') p.set('destinationPostcode', destination.trim()); if (vehicle) p.set('vehicleType', vehicle); setQuery(p); setFilters(false) }
     function page(next: number) { const p = new URLSearchParams(query); p.set('page', String(next)); setQuery(p) }
