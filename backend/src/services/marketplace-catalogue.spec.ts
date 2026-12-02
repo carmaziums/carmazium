@@ -75,6 +75,19 @@ describe('Marketplace publication and customer quotation boundaries', () => {
         expect(db.$executeRaw).toHaveBeenCalledTimes(1);
         expect(Object.isFrozen(result.price)).toBe(true);
     });
+    it('calculates an initial transport estimate without a date and never promises capacity', async () => {
+        const { service, db } = setup(row(), { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
+        jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 80_467_200, attribution: 'Mock route' });
+        const { preferredDate, ...withoutDate } = request();
+        const result = await service.quote('customer', 'revision', withoutDate);
+        expect(result).toMatchObject({ availability: 'DATE_REQUIRED', bookingAvailable: false, details: { preferredDate: null }, price: { grossPence: 6250 } });
+        expect(db.$executeRaw).toHaveBeenCalledTimes(1);
+    });
+    it.each(['', '2099-02-30', '2000-01-01', 'tomorrow'])('rejects a supplied invalid or past date %s', async preferredDate => {
+        const { service, db } = setup();
+        await expect(service.quote('customer', 'revision', { ...request(), preferredDate })).rejects.toBeInstanceOf(BadRequestException);
+        expect(db.$executeRaw).not.toHaveBeenCalled();
+    });
     it('does not persist a price when routing fails or the provider becomes ineligible', async () => {
         const { service, db, record } = setup(row(), { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
         const route = jest.spyOn((service as any).routing, 'postcodeRoute').mockRejectedValue(new ServiceUnavailableException('No route'));
@@ -88,7 +101,7 @@ describe('Marketplace publication and customer quotation boundaries', () => {
         r.configuration.pricing = null; r.configuration.destinationCoverage = null;
         r.configuration.inspectionPackages = [{ id: 'full', name: 'Full', description: 'Synthetic', includedChecks: ['Brakes'], durationMinutes: 60, vehicleTypes: ['CAR'], pricing }];
         const { service, db } = setup(r); const route = jest.spyOn((service as any).routing, 'postcodeRoute');
-        const result = await service.quote('customer', 'revision', { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', packageId: 'full', preferredDate: request().preferredDate });
+        const result = await service.quote('customer', 'revision', { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', packageId: 'full' });
         expect(result.price).toMatchObject({ grossPence: 20000, platformFeePence: 1800, contractorPence: 18200 });
         expect(route).not.toHaveBeenCalled(); expect(db.$executeRaw).toHaveBeenCalledTimes(1);
     });

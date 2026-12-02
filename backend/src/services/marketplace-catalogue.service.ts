@@ -134,9 +134,12 @@ export class MarketplaceCatalogueService {
         if (!this.covered(c.collectionCoverage, collection) || (destination && !this.covered(c.destinationCoverage, destination))) throw new BadRequestException('This journey is outside the provider’s configured coverage.');
         if (!c.vehicleTypes.includes(body.vehicleType)) throw new BadRequestException('This provider does not support the selected vehicle type.');
         if (row.category !== 'inspection' && body.vehicleCondition !== 'RUNNING') throw new BadRequestException('Automatic pricing for non-running or damaged vehicles is not ready. No payment has been requested.');
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(body.preferredDate ?? '') || !Number.isFinite(Date.parse(body.preferredDate)) || new Date(body.preferredDate).toISOString().slice(0, 10) !== body.preferredDate) throw new BadRequestException('Choose a valid service date.');
-        const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-        if (body.preferredDate < today || c.availability!.unavailableDates.includes(body.preferredDate) || !c.availability!.weekly.some(w => w.day === new Date(`${body.preferredDate}T12:00:00Z`).getUTCDay())) throw new BadRequestException('The provider does not work on the selected date.');
+        // A date is optional for price comparison. This does not reserve capacity.
+        if (body.preferredDate !== undefined) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(body.preferredDate) || !Number.isFinite(Date.parse(body.preferredDate)) || new Date(body.preferredDate).toISOString().slice(0, 10) !== body.preferredDate) throw new BadRequestException('Choose a valid service date.');
+            const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+            if (body.preferredDate < today || c.availability!.unavailableDates.includes(body.preferredDate) || !c.availability!.weekly.some(w => w.day === new Date(`${body.preferredDate}T12:00:00Z`).getUTCDay())) throw new BadRequestException('The provider does not work on the selected date.');
+        }
         const pkg = row.category === 'inspection' ? c.inspectionPackages.find(p => p.id === body.packageId && p.vehicleTypes.includes(body.vehicleType)) : null;
         const rule = row.category === 'inspection' ? pkg?.pricing : c.pricing;
         if (!rule) throw new BadRequestException('Choose an available inspection package.');
@@ -150,10 +153,10 @@ export class MarketplaceCatalogueService {
         // Recheck publication and eligibility after routing; a concurrent pause/expiry must prevent quoting.
         const current = await this.row(id);
         if (marketplaceEligibility(current).length) throw new ConflictException('The provider’s eligibility changed. Please search again.');
-        const details = { collectionPostcode: collection, destinationPostcode: destination, vehicleType: body.vehicleType, vehicleCondition: body.vehicleCondition ?? null, packageId: pkg?.id ?? null, preferredDate: body.preferredDate };
+        const details = { collectionPostcode: collection, destinationPostcode: destination, vehicleType: body.vehicleType, vehicleCondition: body.vehicleCondition ?? null, packageId: pkg?.id ?? null, preferredDate: body.preferredDate ?? null };
         await this.prisma.$executeRaw(Prisma.sql`INSERT INTO marketplace_quotation_snapshots (id, "customerId", "revisionId", snapshot, details, "expiresAt") VALUES (${snapshot.id}, ${customerId}, ${id}, ${JSON.stringify(snapshot)}::jsonb, ${JSON.stringify(details)}::jsonb, ${new Date(snapshot.expiresAt)})`);
         return { ...snapshot, details, routeMiles: route ? route.distanceMillimetres / MILLIMETRES_PER_MILE : null,
-            attribution: route?.attribution ?? null, bookingAvailable: false, availability: 'WORKING_DAY_ONLY',
+            attribution: route?.attribution ?? null, bookingAvailable: false, availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
             message: 'Price estimate saved for 15 minutes. Full addresses, capacity and final price must be confirmed before booking. Checkout is not active.' };
     }
 }
