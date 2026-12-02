@@ -1290,6 +1290,7 @@ export class ServicesService {
 
             if (existing.status === 'complete') {
                 if (existing.payment_status === 'paid') {
+                    await this.payments.validateServiceCheckoutReceipt(existing, jobId, paymentId);
                     await this.markPaid(
                         jobId,
                         paymentId,
@@ -1529,6 +1530,7 @@ export class ServicesService {
         if (!job.payment.stripeCheckoutSessionId) throw new ConflictException('Checkout creation is in progress. Try again shortly.');
         const session = await stripe.checkout.sessions.retrieve(job.payment.stripeCheckoutSessionId);
         if (session.payment_status === 'paid') {
+            await this.payments.validateServiceCheckoutReceipt(session, job.id, job.payment.id);
             await this.markPaid(job.id, job.payment.id, typeof session.payment_intent === 'string' ? session.payment_intent : null);
             throw new ConflictException('Payment was received. Reload and report the problem so the funds can be held for review.');
         }

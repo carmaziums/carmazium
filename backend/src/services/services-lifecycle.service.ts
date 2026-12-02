@@ -212,6 +212,7 @@ export class ServicesLifecycleService {
                 try {
                     const session = await stripe.checkout.sessions.retrieve(sessionId);
                     if (session.status === 'complete' && session.payment_status === 'paid') {
+                        await this.payments.validateServiceCheckoutReceipt(session, payment.jobId, payment.id);
                         await this.services.markPaid(
                             payment.jobId,
                             payment.id,

@@ -24,6 +24,7 @@ describe('TradeXchange payment hardening', () => {
             refunds: { create: jest.fn() },
         };
         payments = {
+            validateServiceCheckoutReceipt: jest.fn().mockResolvedValue(undefined),
             getStripeClient: jest.fn().mockResolvedValue(stripe),
             refreshConnectAccountReadiness: jest.fn().mockResolvedValue({ ready: true, accountId: 'acct_1' }),
         };
@@ -134,6 +135,26 @@ describe('TradeXchange payment hardening', () => {
         expect(markPaid).toHaveBeenCalledWith('job-1', 'pay-1', 'pi_paid');
         expect(url).toBe('https://www.carmazium.com/services/jobs/job-1?paid=1');
         expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+    });
+
+    it('does not accept a paid checkout retry whose receipt fails binding', async () => {
+        prisma.servicePayment.findUnique.mockResolvedValue({ stripeCheckoutSessionId: 'cs_paid' });
+        stripe.checkout.sessions.retrieve.mockResolvedValue({ id: 'cs_paid', status: 'complete', payment_status: 'paid', payment_intent: 'pi_paid' });
+        payments.validateServiceCheckoutReceipt.mockRejectedValue(new ConflictException('receipt mismatch'));
+        const markPaid = jest.spyOn(service, 'markPaid').mockResolvedValue(undefined);
+        await expect((service as any).freshCheckout('job-1', 'pay-1', 17000, 'Move BMW', 'customer-1')).rejects.toThrow();
+        expect(payments.validateServiceCheckoutReceipt).toHaveBeenCalledWith(expect.any(Object), 'job-1', 'pay-1');
+        expect(markPaid).not.toHaveBeenCalled();
+        expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+    });
+
+    it('does not cancel or settle an accepted job on a mismatched paid receipt', async () => {
+        stripe.checkout.sessions.retrieve.mockResolvedValue({ id: 'cs_paid', payment_status: 'paid', payment_intent: 'pi_paid' });
+        payments.validateServiceCheckoutReceipt.mockRejectedValue(new ConflictException('receipt mismatch'));
+        const markPaid = jest.spyOn(service, 'markPaid').mockResolvedValue(undefined);
+        await expect((service as any).cancelUnpaidAcceptance({ id: 'job-1', payment: { id: 'pay-1', status: ServicePaymentStatus.PENDING, stripeCheckoutSessionId: 'cs_paid' } }, true, 'Cancel')).rejects.toThrow('receipt mismatch');
+        expect(markPaid).not.toHaveBeenCalled();
+        expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
     it('ignores a repeated paid webhook transition', async () => {

@@ -326,6 +326,7 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
             'CarMazium checkout processes its platform charges (such as the winning auction buyer fee, paid retail listing tier and eligible add-ons), not the car purchase price or a vehicle deposit.',
             'For an auction purchase, the winning dealer pays the £125 platform fee where applicable, then agrees and settles the vehicle purchase price directly with the seller.',
             'A successful payment screen or payment-processing message must not be mistaken for proof of vehicle collection, seller settlement, listing publication, warranty issuance or payout approval.',
+            'Service payment confirmation requires a paid Stripe receipt matched to the stored booking, checkout, customer, exact amount, currency and live or test environment. A receipt mismatch remains pending for reconciliation; do not tell the customer to pay again or promise that the booking is paid.',
             'When checkout fails or is charged twice, do not create a second payment blindly or promise a refund; direct the customer to the relevant payment details and support with evidence.'
         ].join(' '),
         sources: ['src/app/checkout/page.tsx','backend/src/payments/payments.service.ts','src/app/pricing/page.tsx']

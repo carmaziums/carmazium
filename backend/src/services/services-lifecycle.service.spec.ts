@@ -40,7 +40,7 @@ describe('ServicesLifecycleService TradeXchange unpaid acceptance timeout', () =
             expireOpenJobs: jest.fn().mockResolvedValue(0),
             autoConfirmCompleted: jest.fn().mockResolvedValue(0),
         };
-        payments = { getStripeClient: jest.fn().mockResolvedValue(stripe) };
+        payments = { validateServiceCheckoutReceipt: jest.fn().mockResolvedValue(undefined), getStripeClient: jest.fn().mockResolvedValue(stripe) };
         notifications = { create: jest.fn().mockResolvedValue({}) };
         prisma = {
             servicePayment: {
@@ -105,6 +105,17 @@ describe('ServicesLifecycleService TradeXchange unpaid acceptance timeout', () =
         expect(stripe.checkout.sessions.expire).not.toHaveBeenCalled();
         expect(prisma.$transaction).not.toHaveBeenCalled();
         expect(prisma.servicePayment.delete).not.toHaveBeenCalled();
+    });
+
+    it('retains the booking and payment when a paid receipt fails validation', async () => {
+        prisma.servicePayment.findMany.mockResolvedValue([candidate()]);
+        stripe.checkout.sessions.retrieve.mockResolvedValue({ id: 'cs_1', status: 'complete', payment_status: 'paid', payment_intent: 'pi_1' });
+        payments.validateServiceCheckoutReceipt.mockRejectedValue(new Error('receipt mismatch'));
+        expect(await lifecycle.expireUnpaidAcceptedJobs()).toBe(0);
+        expect(payments.validateServiceCheckoutReceipt).toHaveBeenCalledWith(expect.any(Object), 'job-1', 'payment-1');
+        expect(services.markPaid).not.toHaveBeenCalled();
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(stripe.checkout.sessions.expire).not.toHaveBeenCalled();
     });
 
     it('leaves the job locked when Stripe state cannot be confirmed', async () => {

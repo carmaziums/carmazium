@@ -1,3 +1,4 @@
+import { assertServiceCheckoutReceipt } from './service-checkout-receipt';
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException, ConflictException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
@@ -211,6 +212,15 @@ export class PaymentsService {
             this.logger.error(`SERVICE_JOB webhook for job ${jobId} failed: ${e?.message}`);
             throw e; // let Stripe retry
         }
+    }
+
+    /** Shared by webhook, checkout retries, cancellation and expiry reconciliation. */
+    async validateServiceCheckoutReceipt(session: any, jobId: string, paymentId: string) {
+        const payment = await this.prisma.servicePayment.findUnique({
+            where: { id: paymentId }, include: { job: { select: { customerId: true } } },
+        });
+        if (payment?.jobId !== jobId) throw new ConflictException('Service payment receipt requires reconciliation.');
+        assertServiceCheckoutReceipt(session, payment, this.isStripeInTestMode());
     }
 
     /**
@@ -1314,6 +1324,7 @@ export class PaymentsService {
                         this.logger.warn('Keeping unverified service payment pending: ' + session.id);
                         break;
                     }
+                    await this.validateServiceCheckoutReceipt(session, session.metadata.jobId, session.metadata.paymentId);
                     await this.markServiceJobPaid(
                         session.metadata.jobId,
                         session.metadata.paymentId,

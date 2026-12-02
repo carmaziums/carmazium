@@ -1,0 +1,31 @@
+{
+  "testedAt": "2026-12-02T23:16:09.873Z",
+  "sandboxAccount": "acct_1RbThB2ffgrHICc5",
+  "providerAccount": "acct_1UiMeIGUkXaDdHT0",
+  "livemode": false,
+  "scope": "Stripe sandbox protocol only; not an authenticated booking, webhook delivery or bank payout test",
+  "grossPence": 20000,
+  "platformFeePence": 1800,
+  "contractorPence": 18200,
+  "paymentId": "pi_3UiMkW2ffgrHICc51CbFf1HV",
+  "chargeId": "ch_3UiMkW2ffgrHICc51yP37UCW",
+  "transferId": "tr_3UiMkW2ffgrHICc5146aTKAm",
+  "refundId": "re_3UiMkW2ffgrHICc51RJzhwq6",
+  "reversalId": "trr_1UiMkY2ffgrHICc5cXTTrqBh",
+  "duplicatePaymentPrevented": true,
+  "duplicateTransferPrevented": true,
+  "duplicateReversalPrevented": true,
+  "duplicateRefundPrevented": true,
+  "fullRefundConfirmed": true,
+  "transferFullyReversed": true,
+  "decline": {
+    "code": "card_declined",
+    "status": "requires_payment_method"
+  },
+  "unconfirmedPaymentCancelled": true,
+  "simulatedProcessingFeePence": 650,
+  "simulatedPlatformContributionBeforeTaxAndConnectCostsPence": 1150,
+  "liveFeeScheduleVerified": false,
+  "applicationCheckoutEnabled": false,
+  "livePaymentsActivated": false
+}
