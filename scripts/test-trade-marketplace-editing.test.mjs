@@ -19,6 +19,7 @@ test('copied transport settings are independent and do not copy a pricing versio
 test('applying copied hours replaces selected days without doubling capacity and preserves other days', () => {
     const weekly = [{ day: 1, startMinute: 540, endMinute: 600, capacity: 1 }, { day: 1, startMinute: 660, endMinute: 900, capacity: 1 }, { day: 6, startMinute: 600, endMinute: 900, capacity: 1 }]
     assert.deepEqual(applyWorkingHours(weekly, [1, 2, 2], 540, 1020, 2), [{ day: 1, startMinute: 540, endMinute: 1020, capacity: 2 }, { day: 2, startMinute: 540, endMinute: 1020, capacity: 2 }, weekly[2]])
+    assert.equal(applyWorkingHours(weekly, [1], 540, 1440, 1)[0].endMinute,1440)
     for (const args of [[[],540,1020,1],[[1],1020,540,1],[[1],540,1020,0],[[7],540,1020,1]]) assert.throws(() => applyWorkingHours(weekly,...args))
 })
 test('preview matches minimum, base and 9% half-up rounding with no lost pennies', () => {

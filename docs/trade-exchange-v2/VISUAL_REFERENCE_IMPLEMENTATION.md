@@ -34,7 +34,7 @@ Four free commercial-use photographs were downloaded, visually inspected and sel
 
 Implementation on PR branch: `33e88165`; Node 20 CI test-harness correction: `74717803`. The initial CI failure was `node: bad option: --experimental-strip-types`, corrected by using the repository's existing TypeScript transpilation pattern. CI runtime was not changed.
 
-At `74717803`, all eight workflows passed, including Web Listing CI run 46914265289 and Backend CI run 46914265703. Local focused backend suite: **110 passed, 10 database-dependent cases skipped locally**. Web editing/legacy compatibility regression selection: **38 passed**. Frontend and backend TypeScript checks passed. The new editing tests are included in existing Web Listing CI.
+At `74717803`, all eight workflows passed, including Web Listing CI run 46914265289 and Backend CI run 46914265703. The latter passed 2,485 backend unit tests (109 skipped) and 105 real PostgreSQL integration tests in 15 suites; full synthetic backup/restore matched all three marketplace tables and RLS. Production deploy and paid model evaluation were skipped. Local focused backend suite: **110 passed, 10 database-dependent cases skipped locally**. Web editing/legacy compatibility regression selection: **38 passed**. Frontend and backend TypeScript checks passed. The new editing tests are included in existing Web Listing CI.
 
 Browser evidence is actual laptop Chrome with 1440px desktop / 390px mobile emulation against the isolated local API. Synthetic identity, eligibility, rates and route response are explicitly test data. These checks are not authenticated real-account, actual road mileage, production publishing, capacity reservation or payment acceptance.
 
