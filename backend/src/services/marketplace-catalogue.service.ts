@@ -12,6 +12,7 @@ import { requireUkPostcode } from './service-validation';
 import { requireMarketplaceAddress } from './marketplace-address';
 
 export type CatalogueRow = {
+    accountRating?: number | null; accountReviewCount?: number;
     id: string; capabilityId: string; category: OfferingCategory; revision: number; configuration: OfferingConfiguration;
     businessUserId: string; businessId: string; companyName: string; logo: string | null; businessAddress: string | null;
     capabilityStatus: string; verificationStatus: string; verificationExpiresAt: Date | null;
@@ -35,6 +36,8 @@ export function publicOperatingArea(address: string | null): string | null {
     return address?.toUpperCase().match(/\b([A-Z]{1,2}\d[A-Z\d]?)\s*\d[A-Z]{2}\b/)?.[1] ?? null;
 }
 const selection = Prisma.sql`SELECT r.id, r."capabilityId", r.category, r.revision, r.configuration,
+    (SELECT round(avg(sr.rating)::numeric, 1)::double precision FROM seller_reviews sr JOIN seller_profiles sp ON sp.id = sr."sellerId" WHERE sp."userId" = u.id) AS "accountRating",
+    (SELECT count(*)::integer FROM seller_reviews sr JOIN seller_profiles sp ON sp.id = sr."sellerId" WHERE sp."userId" = u.id) AS "accountReviewCount",
     u.id AS "businessUserId", b.id AS "businessId", b."companyName", b.logo, b."businessAddress",
     c.status::text AS "capabilityStatus", c."verificationStatus", c."verificationExpiresAt",
     b."isVerified" AS "businessVerified", k.status::text AS "kycStatus", u."isEmailVerified" AS "emailVerified",
@@ -93,6 +96,7 @@ export class MarketplaceCatalogueService {
     private card(row: CatalogueRow) {
         const c = row.configuration;
         return { id: row.id, category: row.category, businessUserId: row.businessUserId, businessId: row.businessId,
+            rating: { average: row.accountReviewCount ? row.accountRating : null, count: row.accountReviewCount ?? 0 },
             businessName: row.companyName, logo: row.logo, operatingArea: publicOperatingArea(row.businessAddress),
             profileHref: `/profile/${row.businessUserId}#service-${row.category}`,
             title: c.title, description: c.description, vehicleTypes: c.vehicleTypes,

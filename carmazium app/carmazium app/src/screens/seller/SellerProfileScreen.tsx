@@ -276,8 +276,8 @@ export const SellerProfileScreen: React.FC<{ navigation?: any; route?: any }> = 
             <Text style={styles.statLabel}>RESPONSE RATE</Text>
           </View>
           <View style={styles.statCard}>
-            <Text style={styles.statValue}>{(stats.reliabilityScore ?? 0).toFixed(1)}/5</Text>
-            <Text style={styles.statLabel}>RELIABILITY</Text>
+            <Text style={styles.statValue}>{reviewCount ? `${averageRating.toFixed(1)}/5` : 'No reviews'}</Text>
+            <Text style={styles.statLabel}>OVERALL RATING</Text>
           </View>
         </View>
 

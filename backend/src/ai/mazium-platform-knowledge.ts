@@ -188,6 +188,7 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
         id: 'tradexchange-jobs',
         triggers: /\b(?:tradexchange|trade exchange|collection service|transport|delivery|recovery|inspection|provider|quote for job|post a job|service job)\b/i,
         facts: [
+            'Each account has one overall customer rating across selling, buying, dealership and service capabilities. Genuine completed-interaction reviews feed the shared account average; service job reviews must not be counted twice. Operational response statistics do not create a second star rating. Never invent reviews or infer service-specific approval from the overall rating.',
             'TradeXchange is the CarMazium marketplace for delivery, recovery and independent inspection jobs.',
             'The fixed-price marketplace replacement is feature-gated. In its authorised staging preview, customers can calculate an immutable price, hold capacity and create a direct booking in the existing service job pages. A provider may confirm or decline; a direct booking never reopens for bidding. Checkout and live marketplace payments remain disabled. Do not tell customers this preview is commercially available or that a capacity hold proves a booking or payment.',
             'Any signed-in customer can request transport at /services/delivery/new or inspection at /services/inspection/new, subject to availability. See My Service Requests at /services/jobs.',

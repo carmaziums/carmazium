@@ -198,13 +198,16 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             : market.quote(outsider, revision.id, { collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'RUNNING' }))
             .then(value => ({ ok: true, value }), error => ({ ok: false, error }))
             .finally(() => { finished = true; });
+        // pg_stat_activity truncates long SELECT text; the rating subqueries can
+        // move FOR SHARE beyond its limit. Recognise the eligibility query prefix
+        // as well as the short, separate KYC lock query.
         let observedLock = false;
         try {
             for (let attempt = 0; attempt < 80 && !finished; attempt++) {
                 const [state] = await db.$queryRaw<{ waiting: boolean }[]>(Prisma.sql`SELECT EXISTS (
                     SELECT 1 FROM pg_stat_activity
                     WHERE datname = current_database() AND pid <> pg_backend_pid()
-                      AND wait_event_type = 'Lock' AND query LIKE '%FOR SHARE%'
+                      AND wait_event_type = 'Lock' AND (query LIKE 'SELECT r.id,%' OR query LIKE '%FOR SHARE%')
                 ) AS waiting`);
                 if (state.waiting) { observedLock = true; break; }
                 await new Promise(resolve => setTimeout(resolve, 25));
@@ -462,7 +465,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         let waited = false;
         try {
             for (let n = 0; n < 80 && !finished; n++) {
-                const [state] = await db.$queryRaw<{ waiting: boolean }[]>(Prisma.sql`SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND wait_event_type='Lock' AND query LIKE '%FOR UPDATE%') AS waiting`);
+                const [state] = await db.$queryRaw<{ waiting: boolean }[]>(Prisma.sql`SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND wait_event_type='Lock' AND query LIKE 'SELECT r.id,%') AS waiting`);
                 if (state.waiting) { waited = true; break; }
                 await new Promise(resolve => setTimeout(resolve, 25));
             }

@@ -1731,7 +1731,7 @@ function StatsTab() {
                     icon={Clock} color="text-blue-400" bg="bg-blue-500/10" border="border-blue-500/20" loading={loading}
                 />
                 <MetricCard
-                    label={`Seller Rating${performance?.totalReviews ? ` (${performance.totalReviews})` : ''}`}
+                    label={`Overall Rating${performance?.totalReviews ? ` (${performance.totalReviews})` : ''}`}
                     value={performance?.sellerRating != null
                         ? `${performance.sellerRating}/5`
                         : performance?.totalReviews === 0 ? 'No reviews' : '—'}

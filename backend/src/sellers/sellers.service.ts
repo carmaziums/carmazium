@@ -4,6 +4,7 @@ import {
     BadRequestException,
     ForbiddenException,
 } from '@nestjs/common';
+import { ProfilesService } from '../profiles/profiles.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateSellerReviewDto } from './dto/create-seller-review.dto';
 import { canRevealListingContact } from '../core/listing-contact-visibility';
@@ -63,7 +64,7 @@ export interface ReviewsResponse {
 
 @Injectable()
 export class SellersService {
-    constructor(private readonly prisma: PrismaService) { }
+    constructor(private readonly prisma: PrismaService, private readonly profiles: ProfilesService) { }
 
     private async ensureVerifiedPublicUser(userId: string) {
         const user = await this.prisma.user.findFirst({
@@ -426,34 +427,18 @@ export class SellersService {
             throw new BadRequestException('You have already reviewed this seller for this listing');
         }
 
-        // 4. Create review
-        const review = await this.prisma.sellerReview.create({
-            data: {
-                sellerId: dto.sellerId,
-                reviewerId,
-                listingId: dto.listingId ?? null,
-                rating: dto.rating,
-                comment: dto.comment ?? null,
-            },
+        // Compatibility route: share eligibility, deduplication and persistence
+        // with the canonical account endpoint. Never allow arbitrary ratings.
+        return this.profiles.submitReview(reviewerId, sellerProfile.userId, {
+            rating: dto.rating, comment: dto.comment, listingId: dto.listingId,
         });
-
-        // 5. Recalculate and persist the reliability score
-        await this.recalculateReliabilityScore(dto.sellerId);
-
-        return review;
     }
 
     // ── Internal: Recalculate reliability score ────────────────────────────
 
     /**
-     * Reliability Score formula (0–5.0 scale):
-     *   score = (avgRating * 0.5) + (responseRate/100 * 0.3 * 5) + (salesRatio * 0.2 * 5)
-     *
-     *   - avgRating    = average of all review ratings (already on 1–5 scale)
-     *   - responseRate = stored as 0–100, normalized to 0–1, then weighted
-     *   - salesRatio   = totalSales / max(totalListings, 1), normalized to 0–1
-     *
-     * Result is clamped to [0, 5.0].
+     * Synchronise the legacy score field with the single account review average.
+     * Response statistics remain independent operational metrics.
      */
     private async recalculateReliabilityScore(sellerProfileId: string) {
         const profile = await this.prisma.sellerProfile.findUnique({

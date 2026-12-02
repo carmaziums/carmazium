@@ -44,8 +44,16 @@ describe('Marketplace publication and customer quotation boundaries', () => {
         const result = await service.list({ collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA' });
         expect(result.items[0]).toMatchObject({ operatingArea: 'B19', profileHref: '/profile/owner#service-delivery', businessId: 'shared-business' });
         expect(JSON.stringify(result)).not.toContain('Private street');
-        expect(result.items[0]).not.toHaveProperty('rating');
+        expect(result.items[0].rating).toEqual({ average: null, count: 0 });
         expect(result.items[0].instantBookingAvailable).toBe(false);
+    });
+    it.each(['delivery', 'collection', 'recovery', 'inspection'] as const)('uses the same account rating for %s, never a category average', async category => {
+        const r = row(); r.accountRating = 4.3; r.accountReviewCount = 7;
+        const { service } = setup(r);
+        // Cards share one canonical identity; category does not change reputation.
+        const card = (service as any).card({ ...r, category });
+        expect(card.rating).toEqual({ average: 4.3, count: 7 });
+        expect(card.businessUserId).toBe('owner');
     });
     it('rejects malformed filters and price/mileage tampering before querying', async () => {
         const { service, db } = setup();

@@ -56,7 +56,7 @@ type GivenReview = {
 
 async function getProfile(id: string): Promise<PublicProfile | null> {
     try {
-        const response = await serverBackendFetch(`/profiles/${id}`, { next: { revalidate: 60 } })
+        const response = await serverBackendFetch(`/profiles/${id}`, { cache: 'no-store' })
         if (response.status === 404) return null
         if (!response.ok) return null
         const json = await response.json()
@@ -68,7 +68,7 @@ async function getProfile(id: string): Promise<PublicProfile | null> {
 
 async function getReceivedReviews(id: string): Promise<{ data: ReceivedReview[]; total: number }> {
     try {
-        const response = await serverBackendFetch(`/profiles/${id}/reviews?limit=20`, { next: { revalidate: 60 } })
+        const response = await serverBackendFetch(`/profiles/${id}/reviews?limit=20`, { cache: 'no-store' })
         if (!response.ok) return { data: [], total: 0 }
         const json = await response.json()
         return json.data ?? { data: [], total: 0 }
@@ -79,7 +79,7 @@ async function getReceivedReviews(id: string): Promise<{ data: ReceivedReview[];
 
 async function getGivenReviews(id: string): Promise<{ data: GivenReview[]; total: number }> {
     try {
-        const response = await serverBackendFetch(`/profiles/${id}/reviews/given?limit=20`, { next: { revalidate: 60 } })
+        const response = await serverBackendFetch(`/profiles/${id}/reviews/given?limit=20`, { cache: 'no-store' })
         if (!response.ok) return { data: [], total: 0 }
         const json = await response.json()
         return json.data ?? { data: [], total: 0 }
@@ -144,7 +144,7 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
                                 <div className="mt-5 flex flex-wrap items-center gap-3">
                                     <div className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-4 py-2 shadow-sm">
                                         <Stars rating={profile.rating.average} />
-                                        <span className="font-bold">{profile.rating.average.toFixed(1)}</span>
+                                        <span className="font-bold">{profile.rating.count ? profile.rating.average.toFixed(1) + '/5 overall' : 'No reviews yet'}</span>
                                         <span className="text-sm text-slate-400">({profile.rating.count} reviews)</span>
                                     </div>
                                     {profile.badges.map((badge) => <ServiceBadgePill key={badge.key} badge={badge} />)}

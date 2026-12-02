@@ -2,7 +2,7 @@
   "reviewedAt": "2026-12-02",
   "sources": {
     "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
-    "backend/prisma/schema.prisma": "e659ddcc2f3efadde2f035c846825a139fec4ce24278c0302f1a1ad3e70d1dae",
+    "backend/prisma/schema.prisma": "287b368081275f890f217a54569a03f11a2d80a7959ed7d793603048d18abcc5",
     "backend/src/admin/admin-user-filters.ts": "0f7afcf5f18e79666b69f346dda04add2024e42fbf71cca4aefb4bd5221118c4",
     "backend/src/admin/admin.controller.ts": "1c34c38223e4e15220117c116e2b8f9a1a1db083dab3849a5d9cfc6f8c5e55cf",
     "backend/src/ai/ai.controller.ts": "9ff65932480e9a99085249bed84354ac513965877b380b25f54f1c6293ad4011",
@@ -66,7 +66,7 @@
     "src/app/dashboard/seller/auctions/page.tsx": "1588e03506cecabd028700d1ebb89e3a7860da94af05c05c289de83b0f204166",
     "src/app/dashboard/seller/offers/page.tsx": "70a8275e1c62b4edda2580a8bca325ed034d074aa0ad481f93149ac4c6b18ac2",
     "src/app/dashboard/service/page.tsx": "1c3e8c1284c18b11b8c483cefec58b09d33571a2d7140153dbab39de3b0f5ac1",
-    "src/app/dashboard/user/page.tsx": "4a6c533d65bb53873cb13185b315b174c9ecf120b5e40dafa7a8b9f21b8c0462",
+    "src/app/dashboard/user/page.tsx": "e9cb48a190bd8b980cac6992bc48c2e724da17ca5209fe11a8d5ff7677c3c646",
     "src/app/download-app/page.tsx": "d1624d3d5b10273ac28dece174514f5e807bcb9f06493d099557551efd75448e",
     "src/app/how-it-works/page.tsx": "eaa0b36bd4a8ffac22cf960d04e6e47d1f94783d63a68db2d32fe7bc8a1e708c",
     "src/app/notifications/page.tsx": "9839f8e6a2ae77e36dd40b981061dea038f6585b38ae0d687202d887347bdf1f",

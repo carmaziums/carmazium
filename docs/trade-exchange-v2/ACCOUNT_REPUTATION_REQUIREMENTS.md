@@ -26,4 +26,4 @@ An aggregate-only query of the existing production database on 2 December 2026 r
 7. Verify a multi-capability account across all surfaces, new and historical reviews, updates/moderation, duplicate submissions and supported application compatibility.
 8. Keep operational reliability metrics distinct from customer star ratings; do not label an algorithmic reliability score as a second account rating.
 
-Status: source audit complete; consolidation, migration rehearsal and cross-surface acceptance remain outstanding. Tracked in parent #1046, comment 7361548012. This document does not claim the discrepancy has been fixed or deployed.
+Status: consolidation implemented on the existing development branch; migration, API and signed-in browser rehearsals passed in isolated staging. Production deployment and native runtime acceptance remain outstanding. See [implementation evidence](ACCOUNT_REPUTATION_VERIFICATION.md). The audit findings above describe the pre-change state.

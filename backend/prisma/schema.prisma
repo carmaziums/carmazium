@@ -482,7 +482,7 @@ model User {
 model SellerProfile {
   id               String   @id @default(uuid())
   userId           String   @unique
-  /// Weighted 0–5.0 score: (avgRating * 0.5) + (responseRate * 0.3) + (salesRatio * 0.2)
+  /// Compatibility cache of the one overall account review average (0 when unrated).
   reliabilityScore Float    @default(0)
   totalSales       Int      @default(0)
   totalListings    Int      @default(0)
