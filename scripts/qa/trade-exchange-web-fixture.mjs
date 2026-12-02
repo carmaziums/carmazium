@@ -29,6 +29,8 @@ const server = http.createServer(async (req, res) => {
     const send = (data, status=200) => { res.writeHead(status); res.end(JSON.stringify({ success: status === 200, data })); };
     let text = ''; for await (const chunk of req) { text += chunk; if (text.length > 100_000) { return send(null, 413); } }
     let body = {}; try { body = text ? JSON.parse(text) : {}; } catch { return send(null, 400); }
+    if (url.pathname === '/profiles/qa-business') return send({ id: 'qa-business', displayName: 'Synthetic QA Motors', avatar: null, accountLabel: 'Synthetic QA business', role: 'DEALER', firstName: null, lastName: null, profileImage: null, location: 'B19', memberSince: '2026-12-02T00:00:00Z', verification: { email: true, address: false, business: true }, business: { id: 'qa-shared-business', companyName: 'Synthetic QA Motors', registrationNumber: null, businessAddress: null, logo: null, description: 'Isolated local fixture. No real business, account, road route, booking or payment.', phone: null, website: null, openingHours: null, isVerified: true }, provider: null, badges: [], rating: { average: 0, count: 0, distribution: [] } });
+    if (url.pathname.startsWith('/profiles/qa-business/reviews')) return send({ data: [], total: 0 });
     if (url.pathname === '/services/offerings/my') return send([row()]);
     if (url.pathname.endsWith('/offerings/delivery') && req.method === 'PUT') {
         if (body.expectedRevision !== revision) { res.writeHead(409); return res.end(JSON.stringify({ message: 'These settings changed. Reload before saving.' })); }

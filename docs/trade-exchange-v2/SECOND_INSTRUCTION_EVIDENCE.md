@@ -59,3 +59,5 @@ Existing routes are improved in place; no new production public page or business
 Outstanding activation dependencies: routing budget/licence/retention decision; actual approved service evidence/configuration; Stripe sandbox and payment economics/VAT approval; staging and physical application access/evidence. Remaining ordinary engineering (booking/capacity, spatial search, comparison, native parity and full cutover) is still required independently of these dependencies.
 
 Additional expenditure initiated: **£0**. No production deployment, production migration, live-payment activation, account merge, history deletion or app-store change.
+
+The canonical profile URL initially returned 404 in the local fixture because that fixture did not implement the existing profile-read API. This was a test-harness limitation, not a production API observation. The fixture was extended to serve an explicitly synthetic public profile and empty reviews so the actual canonical page can be exercised; real signed-in acceptance remains unverified.
