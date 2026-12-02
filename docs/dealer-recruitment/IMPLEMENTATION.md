@@ -37,3 +37,11 @@ User-entered total payable fee, explicitly including any VAT and equivalent mand
 ## Release conditions
 
 Draft development only. Confirm invoice VAT treatment and public disclosures; complete branch CI and browser checks before release. Named Motorway comparisons remain separately blocked on the official schedule. Outreach materials are prepared only. Additional expenditure £0; no emails, social posts, ads, production deployment, database writes or payment activation.
+
+## Rendered browser evidence
+
+Laptop Chrome, actual development routes /pricing/traders and /become-a-partner, localhost port 4320; backend/auth pointed only at isolated local QA. No real account sign-in, payments or production writes. Desktop 1440×1100 and mobile 390×844. User-entered illustrative £450/20 example, not competitor data. Cookie rejection and existing greeting dismissal used for unobstructed captures. Existing global chat launcher remains.
+
+Four PNGs in evidence/: pricing-1440, pricing-390, calculator-1440, calculator-390; browser-checks.json records positive/negative/zero/equal/invalid/max calculations, comparison confirmation, CTA destinations and no horizontal overflow at both widths. Partner promotion/link verified. Screenshots reviewed; mobile top spacing reduced after review. Nine new automated tests and eleven existing pricing/signup regression tests passed; website TypeScript passed on laptop branch, 95 knowledge-source fingerprints verified. New fee tests added to existing Web Listing CI. Signed-in CTA retains existing useAuth routing; actual authenticated onboarding is not claimed verified here.
+
+Reproduce: start Next locally on 127.0.0.1:4320 with isolated API/auth settings, use dedicated Chrome debugging profile at 127.0.0.1:9223, run node scripts/qa/dealer-promotion-browser.mjs. Never point this QA process at production accounts.

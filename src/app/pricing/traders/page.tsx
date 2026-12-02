@@ -35,7 +35,7 @@ export default function TraderPricingPage() {
     const auction = PRICING.marketplace.auction
 
     return (
-        <div className="min-h-screen pb-24 pt-20">
+        <div className="min-h-screen pb-24 pt-6">
             <PageJsonLd
                 path="/pricing/traders"
                 title="CarMazium Trader & Partner Pricing"

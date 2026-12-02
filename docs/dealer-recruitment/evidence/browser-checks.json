@@ -1,0 +1,41 @@
+[
+  {
+    "width": 1440,
+    "title": "£125. Flat.",
+    "overflow": false,
+    "cta": [
+      "/auth/signup?role=dealer",
+      "/auth/signup?role=dealer"
+    ],
+    "auction": true,
+    "positive": true,
+    "negative": true,
+    "equal": true,
+    "invalid": true,
+    "zero": true,
+    "maximumNoOverflow": true,
+    "basisGate": true
+  },
+  {
+    "width": 390,
+    "title": "£125. Flat.",
+    "overflow": false,
+    "cta": [
+      "/auth/signup?role=dealer",
+      "/auth/signup?role=dealer"
+    ],
+    "auction": true,
+    "positive": true,
+    "negative": true,
+    "equal": true,
+    "invalid": true,
+    "zero": true,
+    "maximumNoOverflow": true,
+    "basisGate": true
+  },
+  {
+    "partnerPromotion": true,
+    "partnerCompare": true,
+    "overflow": false
+  }
+]
