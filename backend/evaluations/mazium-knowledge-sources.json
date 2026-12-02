@@ -82,7 +82,7 @@
     "src/app/services/jobs/[id]/page.tsx": "d5c63bc82a59f3e5a2ee8878efca1b109c3be9ab93e54e93ff6aefd930fd9fd4",
     "src/app/services/warranty/page.tsx": "408aea18fff8040c6e5605a5e48c3b27df8236c53c6d72a30b0802fb7df991b0",
     "src/app/terms/page.tsx": "122da352f0ac302b3e14e1ec874c02b88ba04ce774d833fb01c4d267e47ac93a",
-    "src/components/auctions/AuctionManagementActions.tsx": "81ffdb182d62a71d5567fd2526548d503d52e72dda757fcba272b5ab024fcadb",
+    "src/components/auctions/AuctionManagementActions.tsx": "70ad11902ef95095edb67ea2825848d6d087e71c67106b6f8a3756440903cf78",
     "src/components/auctions/AuctionResultsModal.tsx": "0643900661c07ecb8614bea0b610aab20c36cd1c91ea8ab1b37b606bb08866a7",
     "src/components/auctions/HowAuctionsWork.tsx": "61722c6643a6b3727f6c0892b6221508fe3c4a3bb96110f95efdf66a481c4c59",
     "src/components/chat/ChatWindow.tsx": "6098423294caf18c45c02e5dd02b80976b15f5c53864b67a42c8960d93f6e4b4",

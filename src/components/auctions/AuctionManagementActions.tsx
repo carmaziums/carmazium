@@ -68,8 +68,8 @@ export function AuctionManagementActions({ auction, workspace, canManage = true,
         {["ENDED", "CANCELLED"].includes(auction.status) && !policy.canRelist && policy.relistReason && !auction.winnerId
             && <p className="max-w-md text-xs text-[var(--text-muted)]">{policy.relistReason}</p>}
         {error && !editing && <p role="alert" className="text-xs text-red-600">{error}</p>}
-        {editing && <AccessibleModal label="Edit scheduled auction" onClose={() => !pending && setEditing(false)}
-            className="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 text-[var(--text-primary)]">
+        {editing && <AccessibleModal label="Edit scheduled auction" canClose={!pending} onClose={() => !pending && setEditing(false)}
+            className="m-auto max-h-[95dvh] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 text-[var(--text-primary)] backdrop:bg-black/70 backdrop:backdrop-blur-sm">
             <form onSubmit={save} className="space-y-4">
                 <h2 className="text-lg font-bold">Edit scheduled auction</h2>
                 <p className="text-sm text-[var(--text-muted)]">{auction.listing.title}</p>
