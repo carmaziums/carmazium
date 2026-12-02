@@ -43,7 +43,7 @@
     "carmazium app/carmazium app/src/screens/main/ProviderOverviewScreen.tsx": "1e80058368c865091c055b178212005995b834f31f5eabca12a8e1cad7713bad",
     "docs/privacy/ACCOUNT_DELETION_RETENTION.md": "fc5e72b46344a699116df3575b657d888d8b2dfd5751ec3defd4a2b2bf752077",
     "src/app/auctions/live/[id]/page.tsx": "49664710cb7c48f5c4866622c68c3ccca1142c813f9d3230b19d8cc68f55968b",
-    "src/app/auctions/page.tsx": "b8f0c9c6ed5b99fcf744fd543f12c62384b45629e0794764636578b25bcd4c06",
+    "src/app/auctions/page.tsx": "6dbdae9f9c175b07dbc90d71a6ef21e43de2680c555465f4b58afc0bda098dff",
     "src/app/auctions/won/[id]/page.tsx": "e424fb28e7788ed18dd73cd2694d8e2839a8b548257270771735d74fc0ca94a8",
     "src/app/auth/forgot-password/page.tsx": "e31d2c8ec55d997152239fb073a48aa4ebeefda8c46229e3b5b3a3dc93d69a9f",
     "src/app/auth/login/page.tsx": "f73c0713834651ab1891a19f7dd94abe5e150e38474349a7ae6e20b88f79542a",
