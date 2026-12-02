@@ -9,7 +9,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 function compile(path, modules = {}) {
   const source = readFileSync(new URL('../src/' + path, import.meta.url), 'utf8');
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const exports = {}; runInNewContext(code, { exports, require: name => { assert.ok(name in modules, name); return modules[name]; }, URL, setTimeout, clearTimeout }); return exports;
+  const exports = {}; runInNewContext(code, { exports, require: name => { assert.ok(name in modules, name); return modules[name]; }, URL, setTimeout, clearTimeout, process: {env:{EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED:'false'}} }); return exports;
 }
 const preferences = compile('lib/dashboardPreferences.ts');
 const menu = compile('lib/dashboardNavigation.ts');
@@ -29,6 +29,7 @@ async function harness(mode = 'personal', permissions = [], dimensions = { width
     react: React, 'react-native': { ActivityIndicator: 'Loading', Text: 'Text', View: 'View', TouchableOpacity: 'Press', Platform: { OS: platform }, StyleSheet: { create: x => x }, useWindowDimensions: () => dimensions },
     '@react-native-async-storage/async-storage': { getItem: async key => saved.get(key) || null, setItem: async (key, value) => { writes.push(key); if (failSave) throw Error('disk'); saved.set(key, value); } },
     '@react-navigation/native': { useNavigation: () => ({ navigate: (...args) => nav.push(args) }) },
+    './BusinessDashboardCards': { BusinessDashboardCards: () => { throw Error('Disabled unified dashboard must not render in legacy compatibility tests'); } },
     './BrandIcon': { Ionicons: 'Icon', MaterialCommunityIcons: 'Icon' }, './Button': { Button: 'Button' },
     '../constants/colors': { Colors: {} }, '../constants/typography': { FontFamily: {}, FontSize: { '2xl': 24, lg: 18, base: 15, sm: 13, xs: 11 } },
     '../store/authStore': { useAuthStore: select => select({ user: { id: userId } }) },
