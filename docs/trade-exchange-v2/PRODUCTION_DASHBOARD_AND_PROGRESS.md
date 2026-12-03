@@ -91,3 +91,12 @@ Inspection address-specific quotations now verify the property before reservatio
 Inspection-address head bd6773e34f91b12ae666d82f94325a209707e85a passed all ten GitHub workflows. The next opt-in expiry test passed with actual Stripe sandbox Checkout, canonical API retrieval and CLI-forwarded signed HTTP delivery. Capacity released once; duplicate delivery was unchanged; altered payload was rejected; immutable money and quotation were preserved. [Scoped evidence](DIRECT_BOOKING_FAILURE_RECONCILIATION.md).
 
 No additional acceptance criterion is credited: 47.95% verified weighted component acceptance remains. Secure completion still needs authenticated private-storage and physical-device journeys; routing, broader payment/commercial and release gates remain open. No production deployment or live-payment activation.
+
+
+### 3 December — refund settlement and main-branch preservation
+
+The existing development branch now includes main commit 22bbf6ec (#1065), preserving the Personal dashboard and menu corrections. The single knowledge-fingerprint conflict retained both the completion evidence source and updated dashboard catalogue; 45 dashboard/navigation regressions passed.
+
+Three additional actual Stripe sandbox application-service refund cases passed: full held refund, partial held refund, and partial refund after a source-linked provider transfer with proportional reversal. Original quotations/agreements remain unchanged, duplicate resolutions do not create further refunds, and canonical Stripe objects confirm the amounts. Paid-state setup and local eligibility are synthetic; browser/admin authorization, chargebacks, refund-webhook recovery, bank payouts and commercial terms remain unverified. [Scoped evidence](DIRECT_BOOKING_FAILURE_RECONCILIATION.md).
+
+Weighted acceptance remains **47.95% credited / 52.05% remaining**. The next authenticated completion/storage test requires the existing Supabase account sign-in; physical-device testing requires an attached authorised device. No production migration, marketplace activation or store release was performed.

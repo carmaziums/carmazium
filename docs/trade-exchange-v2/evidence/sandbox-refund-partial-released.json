@@ -1,0 +1,23 @@
+{
+  "verifiedAt": "2026-12-03T03:14:46.941Z",
+  "mode": "partial-released",
+  "sandboxAccount": "acct_1RbThB2ffgrHICc5",
+  "scope": "Actual Stripe test charge and application dispute/refund settlement services with disposable PostgreSQL; paid-state setup is synthetic; no browser/admin HTTP or bank-payout acceptance",
+  "jobId": "767aff80-55ce-4d3b-998b-0b7a5f775671",
+  "paymentId": "ba34f7ed-08ed-416d-b547-9bcecef73355",
+  "paymentIntentId": "pi_3UiQTl2ffgrHICc509gNw5Zr",
+  "chargeId": "ch_3UiQTl2ffgrHICc50Fcbx7FG",
+  "refundId": "re_3UiQTl2ffgrHICc50tnU3rr6",
+  "refundPence": 2000,
+  "transferId": "tr_3UiQTl2ffgrHICc508Bp2WqH",
+  "reversalId": "trr_1UiQTo2ffgrHICc5uWlqHQ8z",
+  "originalGrossPence": 5000,
+  "remainingPlatformFeePence": 270,
+  "remainingProviderPence": 2730,
+  "refundCount": 1,
+  "duplicateResolutionRejectedUnchanged": true,
+  "originalQuoteAndAgreedPriceUnchanged": true,
+  "sourceLinkedTransfer": true,
+  "productionWrites": 0,
+  "commerciallyOperational": false
+}

@@ -634,6 +634,18 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     }
 
 
+    async function bindExistingSandboxProvider(provider: string) {
+        // Repeated network fixtures share ONE existing Stripe sandbox account.
+        // Only disposable synthetic rows may relinquish that unique local binding.
+        const previous = await db.user.findUnique({ where: { stripeConnectAccountId: provider } });
+        if (previous && previous.id !== owner) {
+            if (!previous.email.startsWith('draft-owner-') || !previous.email.endsWith('@invalid.example'))
+                throw new Error('Refusing to rebind a non-synthetic identity');
+            await db.user.update({ where: { id: previous.id }, data: { stripeConnectAccountId: null } });
+        }
+        await db.user.update({ where: { id: owner }, data: { stripeConnectAccountId: provider } });
+    }
+
     // Explicit opt-in: real Stripe sandbox traffic, never run by ordinary CI.
     (process.env.TRADE_STRIPE_NETWORK_TEST === '1' ? it : it.skip)('reconciles real sandbox Checkout expiry over signed HTTP exactly once', async () => {
         const key = process.env.TRADE_STRIPE_TEST_KEY || '';
@@ -645,7 +657,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         if ((await stripe.balance.retrieve()).livemode !== false || (await stripe.accounts.retrieve()).id !== account)
             throw new Error('Sandbox identity mismatch');
         const f = await checkoutFixture();
-        await db.user.update({ where: { id: owner }, data: { stripeConnectAccountId: provider } });
+        await bindExistingSandboxProvider(provider);
         const { createServer } = await import('node:http');
         const { spawn } = await import('node:child_process');
         const { writeFileSync } = await import('node:fs');
@@ -739,6 +751,90 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
                 const session = await stripe.checkout.sessions.retrieve(sessionId);
                 if (session.status === 'open') await stripe.checkout.sessions.expire(sessionId);
             }
+        }
+    }, 120000);
+
+
+    (process.env.TRADE_STRIPE_NETWORK_TEST === '1' ? it.each(['full-held', 'partial-held', 'partial-released']) : it.skip.each(['full-held', 'partial-held', 'partial-released']))
+    ('settles real sandbox refund %s through the application service', async mode => {
+        const key = process.env.TRADE_STRIPE_TEST_KEY || '', account = process.env.TRADE_STRIPE_TEST_ACCOUNT;
+        const provider = process.env.TRADE_STRIPE_TEST_PROVIDER;
+        if (!key.startsWith('sk_test_') || !account || !provider) throw new Error('Explicit sandbox configuration required');
+        const stripe = new Stripe(key);
+        if ((await stripe.balance.retrieve()).livemode !== false || (await stripe.accounts.retrieve()).id !== account)
+            throw new Error('Sandbox identity mismatch');
+        const destination = await stripe.accounts.retrieve(provider);
+        if (!destination.payouts_enabled || destination.capabilities?.transfers !== 'active') throw new Error('Existing sandbox provider not ready');
+        const f = await checkoutFixture();
+        await bindExistingSandboxProvider(provider);
+        // Deliberately scoped paid-state setup: a real test PaymentIntent, not a
+        // hosted Checkout/browser/webhook acceptance claim.
+        const job = await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } });
+        const payment = await db.servicePayment.create({ data: { jobId: job.id, customerId: outsider,
+            contractorId: job.contractorId!, grossPence: 5000, platformFeeRate: new Prisma.Decimal('0.09'),
+            platformFeePence: 450, contractorPence: 4550, status: 'PENDING' } });
+        const intent = await stripe.paymentIntents.create({ amount: 5000, currency: 'gbp',
+            payment_method: 'pm_card_visa', payment_method_types: ['card'], confirm: true,
+            description: 'CarMazium isolated sandbox refund verification; no real service',
+            metadata: { serviceJobId: job.id, servicePaymentId: payment.id } },
+            { idempotencyKey: 'sandbox-refund-fixture-' + payment.id });
+        expect(intent).toMatchObject({ status: 'succeeded', livemode: false, amount_received: 5000 });
+        const payments = { getStripeClient: async () => stripe };
+        const services = new ServicesService(db, { create: async () => ({}) } as any,
+            { sendBrandedEmail: async () => ({}) } as any, payments as any, { get: () => 'false' } as any);
+        await services.markPaid(job.id, payment.id, intent.id);
+        const quoteBefore = await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: f.q.id } });
+        await services.openDispute(outsider, job.id, 'Synthetic sandbox dispute');
+        let originalTransfer: string | undefined;
+        if (mode === 'partial-released') {
+            const released = await services.adminResolveDispute('synthetic-admin-service-test', job.id, { outcome: 'RELEASE' });
+            originalTransfer = released.transferId ?? undefined;
+            await services.openDispute(outsider, job.id, 'Synthetic post-transfer dispute');
+        }
+        const full = mode === 'full-held', amount = full ? 5000 : 2000;
+        const dto = { outcome: full ? 'REFUND' : 'PARTIAL_REFUND', refundAmountPence: amount, note: 'Sandbox refund verification' } as any;
+        const result = await services.adminResolveDispute('synthetic-admin-service-test', job.id, dto);
+        expect(result.success).toBe(true);
+        const after = await db.servicePayment.findUniqueOrThrow({ where: { id: payment.id } });
+        expect(after).toMatchObject({ status: full ? 'REFUNDED' : 'RELEASED', grossPence: 5000,
+            refundAmountPence: amount, platformFeePence: full ? 0 : 270, contractorPence: full ? 0 : 2730,
+            stripeRefundStatus: 'succeeded' });
+        const refund = await stripe.refunds.retrieve(after.stripeRefundId!);
+        expect(refund).toMatchObject({ amount, status: 'succeeded', payment_intent: intent.id });
+        expect((await stripe.refunds.list({ payment_intent: intent.id, limit: 10 })).data).toHaveLength(1);
+        const charge = await stripe.charges.retrieve(typeof intent.latest_charge === 'string' ? intent.latest_charge : intent.latest_charge!.id);
+        expect(charge.amount_refunded).toBe(amount);
+        let transferId: string | null = null, reversalId: string | null = null;
+        if (!full) {
+            transferId = after.stripeTransferId!;
+            const transfer = await stripe.transfers.retrieve(transferId);
+            expect(transfer.source_transaction).toBe(charge.id);
+            expect(transfer.amount - transfer.amount_reversed).toBe(2730);
+            expect(transfer.destination).toBe(provider);
+            if (originalTransfer) {
+                expect(transferId).toBe(originalTransfer);
+                expect(transfer.amount_reversed).toBe(1820);
+                expect(transfer.reversals.data).toHaveLength(1);
+                reversalId = after.stripeReversalId;
+                expect(transfer.reversals.data[0].id).toBe(reversalId);
+            }
+        }
+        await expect(services.adminResolveDispute('synthetic-admin-service-test', job.id, dto)).rejects.toThrow();
+        expect(await db.servicePayment.findUniqueOrThrow({ where: { id: payment.id } })).toEqual(after);
+        expect((await stripe.refunds.list({ payment_intent: intent.id, limit: 10 })).data).toHaveLength(1);
+        expect(await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: f.q.id } })).toEqual(quoteBefore);
+        expect(await db.serviceJob.findUniqueOrThrow({ where: { id: job.id } })).toMatchObject({
+            status: full ? 'CANCELLED' : 'RELEASED', agreedAmountPence: 5000, platformFeePence: 450, contractorAmountPence: 4550 });
+        const evidence = { verifiedAt: new Date().toISOString(), mode, sandboxAccount: account,
+            scope: 'Actual Stripe test charge and application dispute/refund settlement services with disposable PostgreSQL; paid-state setup is synthetic; no browser/admin HTTP or bank-payout acceptance',
+            jobId: job.id, paymentId: payment.id, paymentIntentId: intent.id, chargeId: charge.id,
+            refundId: refund.id, refundPence: amount, transferId, reversalId,
+            originalGrossPence: 5000, remainingPlatformFeePence: full ? 0 : 270, remainingProviderPence: full ? 0 : 2730,
+            refundCount: 1, duplicateResolutionRejectedUnchanged: true, originalQuoteAndAgreedPriceUnchanged: true,
+            sourceLinkedTransfer: !full, productionWrites: 0, commerciallyOperational: false };
+        if (process.env.TRADE_STRIPE_EVIDENCE_PATH) {
+            const { writeFileSync } = await import('node:fs');
+            writeFileSync(process.env.TRADE_STRIPE_EVIDENCE_PATH.replace(/[^/\\]+$/, 'sandbox-refund-' + mode + '.json'), JSON.stringify(evidence, null, 2) + '\n');
         }
     }, 120000);
 

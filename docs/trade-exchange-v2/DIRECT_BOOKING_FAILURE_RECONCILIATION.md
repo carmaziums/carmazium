@@ -63,3 +63,20 @@ Evidence: [sandbox-checkout-expiry.json](evidence/sandbox-checkout-expiry.json).
 This is an application-service/network expiry test with synthetic local identities, eligibility, route, address and price. It is not an authenticated customer browser failure journey, an asynchronous bank-payment failure, a refund/chargeback journey or a verified bank payout. Issue #1053 remains open and uncredited; weighted acceptance remains 47.95%.
 
 To rerun, explicitly set TRADE_POSTGRES_TEST=1 and TRADE_STRIPE_NETWORK_TEST=1 on the disposable carmazium_damage_qa database, with securely supplied TRADE_STRIPE_TEST_KEY (test only), TRADE_STRIPE_TEST_ACCOUNT, TRADE_STRIPE_TEST_PROVIDER, and TRADE_STRIPE_CLI. Optional TRADE_STRIPE_EVIDENCE_PATH writes only the sanitized result. The test verifies account identity and livemode=false before external mutation. Ordinary CI skips this network case. Existing synthetic signature/failure/concurrency cases remain enabled in PostgreSQL CI.
+
+
+## Actual sandbox refund matrix — 3 December 2026
+
+Three opt-in application-service tests passed against actual Stripe test charges, refunds, transfers and reversal with disposable PostgreSQL:
+
+| Case | Original charge | Refund | Provider remaining | Commission remaining | External result |
+|---|---:|---:|---:|---:|---|
+| Full refund before transfer | £50.00 | £50.00 | £0.00 | £0.00 | One successful refund; job cancelled |
+| Partial refund before transfer | £50.00 | £20.00 | £27.30 | £2.70 | One successful refund and one source-linked transfer |
+| Partial refund after transfer | £50.00 | £20.00 | £27.30 | £2.70 | £18.20 reversed from the original £45.50 source-linked transfer; one successful refund |
+
+All three retrieve canonical Stripe refund/charge/transfer objects, confirm exactly one refund, reject duplicate application resolution without changing local settlement, and preserve the immutable quotation and original job agreement. Evidence files: [full-held](evidence/sandbox-refund-full-held.json), [partial-held](evidence/sandbox-refund-partial-held.json), [partial-released](evidence/sandbox-refund-partial-released.json).
+
+The charge is made with Stripe's test payment method and bound to a synthetic local paid state before calling the actual dispute/admin-resolution services. Notifications are mocked. This does **not** test authenticated admin HTTP permissions, hosted Checkout-to-refund browser flow, chargeback handling, refund-webhook delivery, actual processing fees/VAT, or bank payout. No production identity, account or historical production record was changed. Repeated disposable fixtures reuse the same existing sandbox provider; only recognisably synthetic local bindings can be reassigned. No new Stripe account is created.
+
+Secrets stayed in process memory; no new credential file was created. The tests are opt-in and skipped by ordinary CI. No additional weighted acceptance is credited; #1053 remains open.
