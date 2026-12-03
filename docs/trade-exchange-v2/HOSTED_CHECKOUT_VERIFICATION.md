@@ -10,7 +10,7 @@ The provider started and completed the simulated service through its existing da
 
 No production accounts, eligibility, bookings or financial records were changed. Local business eligibility, availability, prices, addresses, reviews and road distances were explicit synthetic test fixtures. This verifies an integrated payment happy path with real authentication and Stripe sandbox; it does not establish real-road routing, real service completion evidence or production readiness.
 
-## Recorded financial result
+## Recorded delivery financial result
 
 | Item | Minor GBP units | Display |
 |---|---:|---:|
@@ -65,6 +65,23 @@ Frontend TypeScript passed. All seven existing service-lifecycle web/native regr
 
 ## Remaining acceptance gates
 
-The real Stripe sign-in blocker is resolved for this run. Still outstanding: all-category hosted payment acceptance, failed/delayed payments, uncertain checkout recovery, collection/delivery codes and evidence, complete refund/chargeback/dispute workflows, bank payout verification, actual routing/geographical eligibility, public-address privacy, native runtime acceptance and approved commercial/tax terms.
+The real Stripe sign-in blocker is resolved for this run. Still outstanding: failed/delayed payments, uncertain checkout recovery, collection/delivery codes and evidence, complete refund/chargeback/dispute workflows, bank payout verification, actual routing/geographical eligibility, public-address privacy, native runtime acceptance and approved commercial/tax terms.
 
-No production deployment, production migration, live payment activation or store release occurred. The weighted acceptance tracker remains 43.67% credited / 56.33% remaining because its compound completion/payment criteria have not all passed.
+No production deployment, production migration, live payment activation or store release occurred. The updated weighted acceptance tracker is 47.95% credited / 52.05% remaining. Three booking criteria now earn verified development-component credit: instant/provider-confirmed booking, transactional capacity and idempotency. Full address-routing acceptance, completion evidence and cancellations/disputes remain open. The two compound commercial/payment criteria remain uncredited.
+
+## All four service categories
+
+The same authenticated browser workflow also completed collection, recovery and inspection. Inspection used its provider-defined fixed package, one vehicle location, and a synthetic inspection outcome/summary before completion. Each case received a real Stripe network webhook, rejected tampering, tolerated duplicate delivery unchanged, and created one source-linked transfer. Duplicate customer confirmation created no second transfer.
+
+| Category | Customer | Commission | Provider transfer | Result |
+|---|---:|---:|---:|---|
+| delivery | £62.50 | £5.63 | £56.87 | RELEASED, sandbox |
+| collection | £62.50 | £5.63 | £56.87 | RELEASED, sandbox |
+| recovery | £62.50 | £5.63 | £56.87 | RELEASED, sandbox |
+| inspection | £200.00 | £18.00 | £182.00 | RELEASED, sandbox |
+
+[All-category transaction references](evidence/hosted-checkout-all-categories.json). Collection/recovery/inspection each have separate settlement JSON and 1440px/390px released screenshots in the evidence directory. All six additional viewport checks passed without horizontal overflow.
+
+The initial inspection automation reached Checkout before its payment iframe had loaded. The runner was corrected to wait for that frame and resumed the same session, without creating another booking or checkout. No application change was needed for this timing issue.
+
+An additional display issue was observed: stored full transport addresses include the postcode, and the provider page appends it again. This duplication remains a presentation follow-up; it did not alter the immutable accepted price.

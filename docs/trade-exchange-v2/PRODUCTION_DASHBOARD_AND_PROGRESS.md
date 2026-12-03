@@ -33,13 +33,13 @@ Partial compound criteria earn no credit. Evidence includes explicitly scoped st
 | Geography/routing #1049 | 10 | 2/6 | 3.33 |
 | Pricing/quotations #1050 | 15 | 3/5 | 9.00 |
 | Dashboard/service management #1051 | 10 | 6/7 | 8.57 |
-| Booking/completion #1052 | 10 | 1/7 | 1.43 |
+| Booking/completion #1052 | 10 | 4/7 | 5.71 |
 | Payments/payouts #1053 | 15 | 0/2 | 0.00 |
 | Web/native integration #1054 | 10 | 1/4 | 2.50 |
 | Security/release #1055 | 10 | 2/6 | 3.33 |
-| Total | 100 | | **43.67** |
+| Total | 100 | | **47.95** |
 
-Director update: approximately **44% component implementation accepted; 56% remains**. This is a conservative assessment, not certification that 44% of the marketplace is live. Dealer pricing is outside these Trade Exchange weights; its named comparison remains pending.
+Director update: approximately **48% component implementation accepted; 52% remains**. This is a conservative assessment, not certification that 48% of the marketplace is live. Dealer pricing is outside these Trade Exchange weights; its named comparison remains pending.
 
 ### Credited items and boundaries
 - #1047: source/navigation inventory, shared profile/KYC authority, historical preservation. Full role/device audit and complete click measurement remain open.
@@ -47,8 +47,8 @@ Director update: approximately **44% component implementation accepted; 56% rema
 - #1049: separate collection/destination coverage; fail-closed routing. Spatial filters/indexes, actual road-routing acceptance and retention/cost terms remain open.
 - #1050: authoritative expiring immutable snapshots, inspection packages, tampering rejection. Full advanced-price integration and universal comparison remain open.
 - #1051: existing workspace, independent eligibility, shared identity/logo/KYC, routine draft controls, advanced grouping, incomplete providers unpublished. Complete new capability activation remains open. Extra customization gates still include staff, financial and native-device acceptance.
-- #1052: legacy obligation/self-collection preservation only. New booking/capacity/idempotency, final address-price booking acceptance, completion and dispute workflows remain open.
-- #1053: neither compound commercial/sandbox gate passed. Connector currently exposes only existing live Mazium account. No live payment was made or activated.
+- #1052 (updated 3 December): legacy obligation/self-collection preservation, instant/provider-confirmed booking, transactional capacity and idempotency are verified in development. Real PostgreSQL lock/concurrency/duplicate tests and the signed-in four-category sandbox checkout/completion/transfer journeys support this credit. Instant mode has PostgreSQL acceptance; provider-confirmed mode has browser acceptance. Full real-address routing/repricing acceptance, completion codes/evidence and complete cancellation/dispute requirements remain open.
+- #1053: neither compound commercial/payment gate has fully passed. The existing Mazium sandbox is accessible and all four hosted checkout-to-transfer happy paths are verified. Actual live fees, VAT/liability/net contribution and the complete failure/refund/chargeback/payout/reconciliation matrix remain open. No live payment was made or activated.
 - #1054: legacy entry-point inventory only. Complete cross-market/native handoff, device compatibility and current store release checks remain open.
 - #1055: ownership/staff/eligibility/privacy tests; additive migration/backup/restore rehearsal. Complete new payment/concurrency/routing integration, signed-device journeys, accessibility/performance/SEO and marketplace cutover monitoring remain open.
 
@@ -60,3 +60,7 @@ Pre-merge Vercel rollback: dpl_75bhvN7RME6Ma87iQCmcrNY8cEFt. Merged code with da
 Remaining: geographical matching, universal comparison, eligible provider publication, reservations/bookings/capacity, completion, approved tax/payment/refund/payout arrangements, sandbox reconciliation, controlled marketplace migration, device verification and legacy cutover. Advanced return journeys/multi-vehicle optimisation/new categories remain outstanding. **Trade Exchange 2.0 is not commercially operational.**
 
 Post-activation signed-in checks passed: dealer and provider routes display the shared dashboard; auction and retail routes remain available with successful APIs and no 404/sign-in loop. See [post-activation smoke](evidence/dashboard-postactivation-smoke.json).
+
+## 3 December acceptance reconciliation
+
+[Hosted checkout verification](HOSTED_CHECKOUT_VERIFICATION.md) adds three fully evidenced development booking criteria to #1052, increasing its count from 1/7 to 4/7. Calculation uses the existing weights and unrounded fractions: 43.6666667 + 3 × (10/7) = **47.95% credited**, **52.05% remaining**. No payment/commercial weight was added. This is verified component acceptance, not production or commercial availability. Browser evidence still uses synthetic local eligibility/road routes; native physical-device acceptance remains open.

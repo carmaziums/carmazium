@@ -1,0 +1,23 @@
+{
+  "at": "2026-12-03T01:39:14.192Z",
+  "jobId": "9a436174-0289-4837-a73a-8c65a2c8f664",
+  "category": "inspection",
+  "estimate": "Estimated total £200.00",
+  "confirmed": "Address-specific total £200.00",
+  "scope": "Real authorised accounts; synthetic local eligibility and road route; real Stripe sandbox",
+  "providerStarted": true,
+  "providerCompleted": true,
+  "customerConfirmed": true,
+  "screens": [
+    {
+      "width": 1440,
+      "overflow": false,
+      "status": "RELEASED"
+    },
+    {
+      "width": 390,
+      "overflow": false,
+      "status": "RELEASED"
+    }
+  ]
+}

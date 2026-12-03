@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-03T01:27:36.293Z",
+  "capturedAt": "2026-12-03T01:39:02.170Z",
   "events": [
     {
       "eventId": "evt_1UiOo72ffgrHICc5avNbSet1",
@@ -14,6 +14,57 @@
         "paidAt": "2026-12-03T01:27:36.157Z",
         "updatedAt": "2026-12-03T01:27:36.158Z",
         "stripePaymentIntentId": "pi_3UiOo62ffgrHICc50IAASMAt"
+      },
+      "duplicateUnchanged": true,
+      "deliveredBy": "Stripe CLI over network; original signature forwarded to actual HTTP handler"
+    },
+    {
+      "eventId": "evt_1UiOwy2ffgrHICc5VIzHouas",
+      "eventType": "checkout.session.completed",
+      "livemode": false,
+      "jobId": "ab3022e0-9cf4-4285-a57b-0c8cd2ca31b4",
+      "firstStatus": 201,
+      "duplicateStatus": 201,
+      "tamperedStatus": 400,
+      "payment": {
+        "status": "PAID",
+        "paidAt": "2026-12-03T01:36:44.523Z",
+        "updatedAt": "2026-12-03T01:36:44.523Z",
+        "stripePaymentIntentId": "pi_3UiOww2ffgrHICc50JUfCcWD"
+      },
+      "duplicateUnchanged": true,
+      "deliveredBy": "Stripe CLI over network; original signature forwarded to actual HTTP handler"
+    },
+    {
+      "eventId": "evt_1UiOxo2ffgrHICc5Qxgitdbi",
+      "eventType": "checkout.session.completed",
+      "livemode": false,
+      "jobId": "d0c1c22c-f91e-4348-9283-ed497b290789",
+      "firstStatus": 201,
+      "duplicateStatus": 201,
+      "tamperedStatus": 400,
+      "payment": {
+        "status": "PAID",
+        "paidAt": "2026-12-03T01:37:36.671Z",
+        "updatedAt": "2026-12-03T01:37:36.672Z",
+        "stripePaymentIntentId": "pi_3UiOxn2ffgrHICc50tlEDTmZ"
+      },
+      "duplicateUnchanged": true,
+      "deliveredBy": "Stripe CLI over network; original signature forwarded to actual HTTP handler"
+    },
+    {
+      "eventId": "evt_1UiOzB2ffgrHICc5AwalLJ0s",
+      "eventType": "checkout.session.completed",
+      "livemode": false,
+      "jobId": "9a436174-0289-4837-a73a-8c65a2c8f664",
+      "firstStatus": 201,
+      "duplicateStatus": 201,
+      "tamperedStatus": 400,
+      "payment": {
+        "status": "PAID",
+        "paidAt": "2026-12-03T01:39:02.114Z",
+        "updatedAt": "2026-12-03T01:39:02.115Z",
+        "stripePaymentIntentId": "pi_3UiOzA2ffgrHICc51obsdOY1"
       },
       "duplicateUnchanged": true,
       "deliveredBy": "Stripe CLI over network; original signature forwarded to actual HTTP handler"
