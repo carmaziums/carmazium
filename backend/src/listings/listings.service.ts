@@ -1,4 +1,4 @@
-import { accountPartnerPermission, validListingPartnerReceipt, withdrawnPartnerPermission, PARTNER_PERMISSION_WITHDRAWN } from './account-partner-permission';
+import { relistingAccountNoticePermission, accountPartnerPermission, validListingPartnerReceipt, withdrawnPartnerPermission, PARTNER_PERMISSION_WITHDRAWN } from './account-partner-permission';
 import { capturePurchaseSnapshot } from '../dealers/purchase-listing-record';
 import { applyHistoryFilters } from './history-search';
 import { modelSearchWhere, makeSearchWhere } from './model-search';
@@ -3216,7 +3216,7 @@ export class ListingsService {
                     ? await this.prisma.$transaction(async tx => {
                         const claimed = await tx.listing.updateMany({
                             where: { id, status: 'WITHDRAWN', deletedAt: null },
-                            data: { status: 'ACTIVE', ...await accountPartnerPermission(tx, listing.sellerId, userId, {}, listing, new Date(), true) },
+                            data: { status: 'ACTIVE', ...await relistingAccountNoticePermission(tx, listing.sellerId, userId, {}, listing, new Date(), true) },
                         });
                         if (claimed.count !== 1) {
                             throw new ConflictException('This listing changed. Refresh and try again.');

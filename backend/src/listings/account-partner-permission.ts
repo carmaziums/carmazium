@@ -128,3 +128,11 @@ export function partnerPermissionWhere(_accountTermsApproved = false, accountNot
       channel:{in:['WEB','ANDROID','IOS']},withdrawnAt:null}},
   }]};
 }
+
+// Added lifecycle hooks must be inert for pre-existing receipt types. In
+// particular, rollout with the account route OFF must not invalidate an
+// already valid listing receipt merely because its advert is relisted.
+export async function relistingAccountNoticePermission(...args: Parameters<typeof accountPartnerPermission>): Promise<Partial<Receipt>> {
+  const receipt = await accountPartnerPermission(...args);
+  return receipt.partnerDisclosureVersion === ACCOUNT_NOTICE_RECEIPT_VERSION ? receipt : {};
+}

@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {ConfigService} from '@nestjs/config';
 import {TermsService, TERMS_VERSION, TERMS_SHA256} from './terms.service';
 import {ACCOUNT_PARTNER_NOTICE as notice, ACCOUNT_PARTNER_NOTICE_SHA256 as sha, ACCOUNT_NOTICE_RECEIPT_VERSION, validAccountNotice} from './account-partner-notice';
-import {accountPartnerPermission, partnerPermissionWhere, withdrawnPartnerPermission} from '../listings/account-partner-permission';
+import {relistingAccountNoticePermission, accountPartnerPermission, partnerPermissionWhere, withdrawnPartnerPermission} from '../listings/account-partner-permission';
 const now=new Date('2026-12-03T18:00:00Z');
 const original=new Date('2026-12-01T17:00:00Z');
 const terms={userId:'seller',version:TERMS_VERSION,documentSha256:TERMS_SHA256,channel:'WEB',acceptedAt:original};
@@ -12,6 +12,7 @@ function store(row:any=receipt){return {user:{findFirst:jest.fn().mockResolvedVa
 function service(db:any,on=true){return new TermsService(db,{get:()=>on?'true':'false'} as unknown as ConfigService)}
 describe('account BuySmart notice and listing derivation',()=>{
  it('pins the actual account-scoped document and linked notices',()=>{expect(createHash('sha256').update(JSON.stringify(notice)).digest('hex')).toBe(sha)});
+ it.each(['seller','admin'])('preserves existing listing evidence when %s relists without an account notice',async actor=>{expect(await relistingAccountNoticePermission(store(null),'seller',actor,{}, {sellerId:'seller'},now,true)).toEqual({});});
  it('is disabled by default even with the rejected legacy Terms approval flag',async()=>{
   const db=store();await expect(service(db,false).accept('seller',body)).rejects.toThrow();
   expect(db.termsAcceptance.upsert).not.toHaveBeenCalled();
