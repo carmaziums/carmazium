@@ -84,3 +84,7 @@ Provider pickup, delivery and inspection addresses and the customer inspection a
 ## Completed light-mode recheck
 
 Resumed on 3 December at source dfa4a663 after the director instructed continuation. The final light status bar, provider panel and customer disabled state were visually inspected on the Android emulator at 390 dp constrained width and 130% text. All were readable; Generate completion code remained disabled without evidence and its explanation was visible. [Provider and status bar](evidence/completion-android-light-statusbar-final.png); [customer disabled state](evidence/completion-android-light-customer-final.png). This completes the previously interrupted fixture-only check. The original 100% Android font scale was restored; the owned Metro process and adb reverse connection were stopped/removed. No real storage, payment or physical-device acceptance is implied.
+
+## Authenticated policy-1 continuation — 3 December
+
+Later verification now covers four actual authenticated browser policy-1 Checkout/private-evidence/code/customer-confirmation/settlement journeys, plus a fifth mixed browser/Android journey with real native provider uploads/completion and native customer confirmation. These supersede the earlier narrower pending statements above only within their documented scope. Ten owned private objects were removed and exact absence verified. [Current evidence, synthetic setup, test counts and remaining native/staff/physical/commercial limits](POLICY1_AUTHENTICATED_JOURNEYS.md). No production release or additional compound-gate credit.

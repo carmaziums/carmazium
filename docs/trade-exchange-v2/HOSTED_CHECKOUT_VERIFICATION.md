@@ -85,3 +85,7 @@ The same authenticated browser workflow also completed collection, recovery and 
 The initial inspection automation reached Checkout before its payment iframe had loaded. The runner was corrected to wait for that frame and resumed the same session, without creating another booking or checkout. No application change was needed for this timing issue.
 
 An additional display issue was observed: stored full transport addresses include the postcode, and the provider page appends it again. This duplication remains a presentation follow-up; it did not alter the immutable accepted price.
+
+## Authenticated policy-1 continuation — 3 December
+
+Later verification now covers four actual authenticated browser policy-1 Checkout/private-evidence/code/customer-confirmation/settlement journeys, plus a fifth mixed browser/Android journey with real native provider uploads/completion and native customer confirmation. These supersede the earlier narrower pending statements above only within their documented scope. Ten owned private objects were removed and exact absence verified. [Current evidence, synthetic setup, test counts and remaining native/staff/physical/commercial limits](POLICY1_AUTHENTICATED_JOURNEYS.md). No production release or additional compound-gate credit.

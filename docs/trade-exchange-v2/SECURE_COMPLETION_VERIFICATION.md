@@ -41,3 +41,7 @@ Completion API/storage responses in the native fixture are synthetic. This does 
 ## Real private storage continuation — 3 December
 
 [Private storage verification](PRIVATE_STORAGE_VERIFICATION.md) now records four passing local HTTP network cases with actual provider/customer Supabase logins, real private PNG/PDF uploads, signed downloads, expired/tampered/public access rejection, staff permission checks, customer codes and immutable completion proof. Eight final-run test objects were removed and cleanup verified. Synthetic staff sessions, eligibility, routes, prices and paid state are explicitly recorded. This supersedes the earlier missing server-configuration blocker, but does not establish browser/native UI, physical-device or combined policy-1 payment lifecycle acceptance. No production deployment/migration or weighted credit.
+
+## Authenticated policy-1 continuation — 3 December
+
+Later verification now covers four actual authenticated browser policy-1 Checkout/private-evidence/code/customer-confirmation/settlement journeys, plus a fifth mixed browser/Android journey with real native provider uploads/completion and native customer confirmation. These supersede the earlier narrower pending statements above only within their documented scope. Ten owned private objects were removed and exact absence verified. [Current evidence, synthetic setup, test counts and remaining native/staff/physical/commercial limits](POLICY1_AUTHENTICATED_JOURNEYS.md). No production release or additional compound-gate credit.

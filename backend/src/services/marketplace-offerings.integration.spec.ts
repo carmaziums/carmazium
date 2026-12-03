@@ -839,6 +839,14 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         }
     }, 120000);
 
+    (process.env.TRADE_STRIPE_NETWORK_TEST === '1' ? it.each(['full', 'partial'] as const) : it.skip.each(['full', 'partial'] as const))
+    ('recovers a real sandbox refund %s from its signed HTTP webhook after response loss', async mode => {
+        const f = await checkoutFixture();
+        await bindExistingSandboxProvider(process.env.TRADE_STRIPE_TEST_PROVIDER!);
+        const { verifyRefundWebhookRecovery } = await import('./marketplace-refund-webhook.network-fixture');
+        await verifyRefundWebhookRecovery(db, f, outsider, mode);
+    }, 120000);
+
     (process.env.TRADE_STRIPE_NETWORK_TEST === '1' ? it : it.skip)('recovers a real sandbox Checkout after a deliberately lost creation response', async () => {
         const key = process.env.TRADE_STRIPE_TEST_KEY || '';
         const account = process.env.TRADE_STRIPE_TEST_ACCOUNT, provider = process.env.TRADE_STRIPE_TEST_PROVIDER;

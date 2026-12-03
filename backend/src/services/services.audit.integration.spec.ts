@@ -22,15 +22,16 @@ integration('TradeXchange: real PostgreSQL transactions, synthetic Stripe only',
     db = new PrismaService();
     const baseline = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260919_tradexchange_admin_disputes_reviews_ops.sql'), 'utf8');
     await db.$executeRawUnsafe(baseline.slice(0, baseline.indexOf('create index')));
+    await db.$executeRawUnsafe('ALTER TABLE service_jobs DROP CONSTRAINT IF EXISTS service_jobs_purchase_source_service_type');
     const migration = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20261107_tradexchange_audit_settlement_and_job_changes.sql'), 'utf8');
     for (const statement of migration.split(';').filter(s => s.trim())) await db.$executeRawUnsafe(statement);
     const id = randomUUID();
     customer = await db.user.create({ data: { email: `trade-c-${id}@invalid.example`, passwordHash: 'synthetic', role: 'BUYER' } });
-    providerUser = await db.user.create({ data: { email: `trade-p-${id}@invalid.example`, passwordHash: 'synthetic', role: 'DEALER', stripeConnectAccountId: 'acct_synthetic', stripeConnectOnboardingComplete: true } });
-    const dealer = await db.dealerProfile.create({ data: { userId: providerUser.id, companyName: 'Synthetic service test', vatNumber: 'SYNTHETIC', isVerified: true } });
+    providerUser = await db.user.create({ data: { email: `trade-p-${id}@invalid.example`, passwordHash: 'synthetic', role: 'DEALER', stripeConnectAccountId: 'acct_synthetic_' + id, stripeConnectOnboardingComplete: true } });
+    const dealer = await db.dealerProfile.create({ data: { userId: providerUser.id, companyName: 'Synthetic service test', vatNumber: 'SYNTHETIC-' + id, isVerified: true } });
     const kyc = await db.dealerKyc.create({ data: {
         dealerProfileId: dealer.id, companyHouseName: 'Synthetic service test', representativeName: 'Synthetic owner', representativePosition: 'Owner',
-        vatNumber: 'SYNTHETIC', companyRegistrationNumber: 'SYNTHETIC', personOfSignificantControl: 'Synthetic owner', directorName: 'Synthetic owner',
+        vatNumber: 'SYNTHETIC-' + id, companyRegistrationNumber: 'SYNTHETIC', personOfSignificantControl: 'Synthetic owner', directorName: 'Synthetic owner',
         businessWebsite: 'https://synthetic.invalid', businessRegisteredAddress: 'Synthetic CI only', status: 'APPROVED', stripeChargedAt: new Date(),
       } });
     outsider = await db.user.create({ data: { email: `trade-o-${id}@invalid.example`, passwordHash: 'synthetic', role: 'BUYER' } });
@@ -47,7 +48,7 @@ integration('TradeXchange: real PostgreSQL transactions, synthetic Stripe only',
       refunds: { create: jest.fn().mockImplementation(async (args: any) => ({ id: `re_${randomUUID()}`, status: 'succeeded', ...args })), retrieve: jest.fn() },
       disputes: { retrieve: jest.fn() },
     };
-    payments = { getStripeClient: async () => stripe, refreshConnectAccountReadiness: jest.fn().mockResolvedValue({ ready: true, accountId: 'acct_synthetic' }) };
+    payments = { getStripeClient: async () => stripe, refreshConnectAccountReadiness: jest.fn().mockResolvedValue({ ready: true, accountId: providerUser.stripeConnectAccountId }) };
     service = new ServicesService(db, notify as any, email as any, payments as any, config as any);
   });
   it('gates dealer work on KYC, confirmed £1 payment and the relevant opt-out in real PostgreSQL', async () => {
@@ -83,7 +84,7 @@ integration('TradeXchange: real PostgreSQL transactions, synthetic Stripe only',
   });
 
   it('posts a job, receives competing quotes, accepts one and completes synthetic payment and payout', async () => {
-    const secondUser = await db.user.create({data:{email:`trade-second-${randomUUID()}@invalid.example`,passwordHash:'synthetic',role:'CONTRACTOR',stripeConnectAccountId:'acct_synthetic_second',stripeConnectOnboardingComplete:true}});
+    const secondUser = await db.user.create({data:{email:`trade-second-${randomUUID()}@invalid.example`,passwordHash:'synthetic',role:'CONTRACTOR',stripeConnectAccountId:'acct_synthetic_second_' + randomUUID(),stripeConnectOnboardingComplete:true}});
     const second = await db.contractorProfile.create({data:{userId:secondUser.id,businessName:'Synthetic competitor',serviceTypes:['DELIVERY'],certifications:[]}});
     await db.contractorCapability.create({data:{contractorId:second.id,serviceType:'DELIVERY',status:'APPROVED',verificationStatus:'VERIFIED',verificationExpiresAt:new Date(Date.now()+86400000),jobNationwide:true}});
     const posted = await service.createJob(customer.id,{serviceType:'DELIVERY',title:'Synthetic CI lifecycle only',pickupPostcode:'B1 1AA',deliveryPostcode:'B2 2BB',vehicles:[{notes:'Synthetic disposable test, no real vehicle'}]});
@@ -238,7 +239,7 @@ integration('TradeXchange: real PostgreSQL transactions, synthetic Stripe only',
   it('quote price change during acceptance rolls back the reservation', async () => {
     const { j } = await job('OPEN'); await db.servicePayment.deleteMany({ where: { jobId: j.id } });
     const quote = await db.serviceQuote.create({ data: { jobId: j.id, contractorId: provider.id, submittedById: providerUser.id, amountPence: 10000 } });
-    payments.refreshConnectAccountReadiness.mockImplementationOnce(async () => { await service.upsertQuote(provider.id, ['DELIVERY'], providerUser.id, j.id, { amountPence: 12000 }); return { ready: true, accountId: 'acct_synthetic' }; });
+    payments.refreshConnectAccountReadiness.mockImplementationOnce(async () => { await service.upsertQuote(provider.id, ['DELIVERY'], providerUser.id, j.id, { amountPence: 12000 }); return { ready: true, accountId: providerUser.stripeConnectAccountId }; });
     await expect(service.acceptQuote(customer.id, j.id, quote.id)).rejects.toThrow('quote changed'); expect((await current(j.id)).status).toBe('OPEN'); expect((await current(j.id)).payment).toBeNull();
   });
   it('inspection and delivery coexist for one auction; a duplicate inspection is rejected', async () => {
@@ -257,6 +258,33 @@ integration('TradeXchange: real PostgreSQL transactions, synthetic Stripe only',
     await service.reconcileSettlementEvent('refund.updated', event); await service.reconcileSettlementEvent('refund.updated', event);
     expect((await current(j.id)).payment?.status).toBe('REFUNDED'); expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
   });
+  it('a late refund webhook cannot rewrite a finalized payment', async () => {
+    const { j, p } = await job('DISPUTED'); const id = 're_' + randomUUID();
+    stripe.refunds.create.mockRejectedValueOnce(new Error('lost response'));
+    await expect(service.adminResolveDispute(customer.id, j.id, { outcome: 'REFUND' })).rejects.toThrow('lost response');
+    const entered = gate(), proceed = gate();
+    stripe.refunds.retrieve.mockImplementation(async () => { entered.resolve(); await proceed.promise; return { id, status: 'succeeded', amount: 10000, payment_intent: p.stripePaymentIntentId }; });
+    const pending = service.reconcileSettlementEvent('refund.updated', { id, metadata: { serviceJobId: j.id, servicePaymentId: p.id } });
+    await entered.promise;
+    await service.adminResolveDispute(customer.id, j.id, { outcome: 'REFUND' });
+    const settled = await current(j.id);
+    proceed.resolve(); await pending;
+    expect(await current(j.id)).toEqual(settled);
+  });
+  it('a late refund creation response cannot rewrite webhook-finalized payment', async () => {
+    const { j, p } = await job('DISPUTED'); const id = 're_' + randomUUID();
+    const entered = gate(), proceed = gate();
+    stripe.refunds.create.mockImplementation(async (args: any) => { entered.resolve(); await proceed.promise; return { id, status: 'succeeded', ...args }; });
+    const pending = service.adminResolveDispute(customer.id, j.id, { outcome: 'REFUND' });
+    const rejected = expect(pending).rejects.toThrow();
+    await entered.promise;
+    stripe.refunds.retrieve.mockResolvedValue({ id, status: 'succeeded', amount: 10000, payment_intent: p.stripePaymentIntentId });
+    await service.reconcileSettlementEvent('refund.updated', { id, metadata: { serviceJobId: j.id, servicePaymentId: p.id } });
+    const settled = await current(j.id);
+    proceed.resolve(); await rejected;
+    expect(await current(j.id)).toEqual(settled);
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+  });
   it('canonical bank disputes freeze settlement and repeated notifications cannot release funds', async () => {
     const { j, p } = await job(); stripe.disputes.retrieve.mockResolvedValue({ id: 'dp_synthetic', payment_intent: p.stripePaymentIntentId, status: 'needs_response' });
     await service.reconcileSettlementEvent('charge.dispute.created', { id: 'dp_synthetic' });
@@ -274,7 +302,7 @@ integration('TradeXchange: real PostgreSQL transactions, synthetic Stripe only',
   it('withdrawal during acceptance cannot leave an accepted withdrawn quote', async () => {
     const { j } = await job('OPEN'); await db.servicePayment.deleteMany({ where: { jobId: j.id } });
     const quote = await db.serviceQuote.create({ data: { jobId: j.id, contractorId: provider.id, submittedById: providerUser.id, amountPence: 10000 } });
-    payments.refreshConnectAccountReadiness.mockImplementationOnce(async () => { await service.withdrawQuote(provider.id, j.id); return { ready: true, accountId: 'acct_synthetic' }; });
+    payments.refreshConnectAccountReadiness.mockImplementationOnce(async () => { await service.withdrawQuote(provider.id, j.id); return { ready: true, accountId: providerUser.stripeConnectAccountId }; });
     await expect(service.acceptQuote(customer.id, j.id, quote.id)).rejects.toThrow('quote changed'); expect((await current(j.id)).status).toBe('OPEN'); expect((await current(j.id)).payment).toBeNull();
   });
 
