@@ -173,6 +173,11 @@ export function reviewedEmailDeliveryFiles(contentFor) {
 // listing tool selects an explicit unchanged field set. All offline build,
 // security and PostgreSQL gates remain mandatory; any byte change loses this exemption.
 const reviewedAccountNotice = {
+  // Bilaterally approved account-notice switch only; all AI settings are unchanged.
+  "backend/fly.toml": {
+    "before": "abe8c9231fdfd75c3ee5453763cadffd8f6e9417a363a590dbdbf1590f61c2cd",
+    "after": "96cc239ebc468eda0507caf2127bc4a5079f7b0131ae9a7303fa627ed94d59c7"
+  },
   "backend/.env.example": {
     "before": "f85a2965f71f426649a88732656ce28251d277f320a505c8deb7d2340458f615",
     "after": "945ed7b07a8c0585416ae88d7ba17cfad2e3a244057781c13bc7bdc403b298e4"

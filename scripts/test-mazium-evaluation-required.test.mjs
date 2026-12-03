@@ -116,3 +116,16 @@ test('account notice cost classification is limited to exact reviewed non-AI byt
  for(const file of ['backend/src/ai/ai.service.ts','backend/src/ai/mazium-platform-knowledge.ts','backend/src/ai/mazium-assistant-tools.ts','backend/package-lock.json'])
   assert.equal(needsModelEvaluation([file],()=>[],reviewed),true);
 });
+
+test('approved account notice deployment leaves every other runtime change subject to evaluation',()=>{
+ const file='backend/fly.toml';
+ const before=execFileSync('git',['show','70abc92764eb8be1ccdff9cc83ccc88d725f14a5:'+file],{encoding:'utf8'});
+ const after=before.replace('[env]\n','[env]\n  # SD-ACCOUNT-20261203-1 has both companies\' written approval (issue #564).\n  # This enables the one-time account notice only; partner access stays separately gated.\n  PARTNER_API_SIMPLEDMS_ACCOUNT_NOTICE_APPROVED = "true"\n');
+ const content=(side,path)=>path===file?(side==='before'?before:after):null;
+ const reviewed=reviewedAccountNoticeFiles(content);
+ assert.equal(reviewed.has(file),true);
+ assert.equal(needsModelEvaluation([file],()=>[],reviewed),false);
+ const changed=reviewedAccountNoticeFiles((side,path)=>side==='after'&&path===file?after.replace('MAZIUM_SUPPORT_MAX_DAILY_REPLIES = "200"','MAZIUM_SUPPORT_MAX_DAILY_REPLIES = "201"'):content(side,path));
+ assert.equal(changed.has(file),false);
+ assert.equal(needsModelEvaluation([file],()=>[],changed),true);
+});
