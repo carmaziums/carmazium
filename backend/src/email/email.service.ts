@@ -596,7 +596,7 @@ export class EmailService {
             </div>
             <p style="margin: 0 0 24px; font-size: 14px; color: #94a3b8; line-height: 1.6;">
                 Click the button below to accept this invitation. The link expires in 7 days.
-                If you don't have an account yet, you'll be prompted to create one first.
+                If you don't have an account yet, create and verify your account first, then return to this email and accept the invitation. Joining the team keeps your Personal account available.
             </p>
             <div style="text-align: center; margin: 36px 0 24px;">
                 <a href="${inviteUrl}" target="_blank"
@@ -639,12 +639,12 @@ export class EmailService {
                 <p style="margin: 6px 0 0; font-size: 12px; color: #64748b;">at ${dealerName}</p>
             </div>
             <p style="margin: 0 0 24px; font-size: 14px; color: #94a3b8; line-height: 1.6;">
-                You now have access to the dealer dashboard. Log in to get started.
+                Log in, open Dashboard and choose your employer under Work. Your Personal workspace and account type stay unchanged.
             </p>
             <div style="text-align: center; margin: 36px 0 24px;">
-                <a href="${this.frontendUrl}/dashboard/dealer" target="_blank"
+                <a href="${this.frontendUrl}/dashboard" target="_blank"
                    style="display: inline-block; padding: 16px 48px; background: linear-gradient(135deg, #ed1c24, #c41920); color: #ffffff; text-decoration: none; font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; border-radius: 12px; box-shadow: 0 8px 25px rgba(237,28,36,0.35);">
-                    Go to Dealer Dashboard →
+                    Open Dashboard →
                 </a>
             </div>
             <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05); border-radius: 12px; padding: 16px; text-align: center; margin-top: 20px;">

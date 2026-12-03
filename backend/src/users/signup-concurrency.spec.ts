@@ -30,6 +30,8 @@ function setup() {
             update: jest.fn(async ({ data }: any) => { row = { ...row, ...data }; return { ...row }; }),
         },
         notification: { create: jest.fn().mockResolvedValue({}) },
+        dealerStaff: { create: jest.fn() },
+        dealerInvite: { deleteMany: jest.fn() },
     };
     const email = { sendWelcomeEmail: jest.fn().mockResolvedValue({ id: 'mock-mail' }) };
     const users = new UsersService(prisma, email as any, { get: () => undefined } as any);
@@ -38,8 +40,7 @@ function setup() {
         data: { user: { id: input.id, email: input.email.trim(), email_confirmed_at: '2026-11-15T00:00:00Z', user_metadata: { role: 'BUYER' } } }, error: null,
     }) } };
     jest.spyOn(auth as any, 'verifyTokenLocally').mockResolvedValue(null);
-    const invitations = jest.spyOn(auth as any, 'processPendingInvitations').mockResolvedValue(undefined);
-    return { prisma, email, users, auth, invitations };
+    return { prisma, email, users, auth };
 }
 
 describe('signup onboarding concurrency', () => {
@@ -66,13 +67,14 @@ describe('signup onboarding concurrency', () => {
         for (const [args] of prisma.user.update.mock.calls) expect(args.data).not.toHaveProperty('role');
     });
 
-    it('sends one welcome and processes invitations once for concurrent auth requests', async () => {
-        const { prisma, email, auth, invitations } = setup();
+    it('sends one welcome without joining workplaces for concurrent auth requests', async () => {
+        const { prisma, email, auth } = setup();
         const results = await Promise.all([auth.verifySupabaseToken('one'), auth.verifySupabaseToken('two')]);
         expect(results.map(result => result?.id)).toEqual([input.id, input.id]);
+        expect(prisma.dealerStaff.create).not.toHaveBeenCalled();
+        expect(prisma.dealerInvite.deleteMany).not.toHaveBeenCalled();
         expect(email.sendWelcomeEmail).toHaveBeenCalledTimes(1);
         expect(prisma.notification.create).toHaveBeenCalledTimes(1);
-        expect(invitations).toHaveBeenCalledTimes(1);
     });
 
     it('does not turn a database failure into a successful registration', async () => {
