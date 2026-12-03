@@ -9,6 +9,7 @@ import { MarketplaceCatalogueService } from './marketplace-catalogue.service';
 import { MarketplaceReservationsService } from './marketplace-reservations.service';
 import { londonMinuteToUtc, reservationWindows } from './marketplace-reservation-calendar';
 import { postcodeArea } from './service-validation';
+import { splitMarketplaceGross } from './marketplace-money';
 
 const include = {
     job: { include: { payment: true, contractor: true } },
@@ -25,6 +26,68 @@ export class MarketplaceBookingsService {
         if (this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') !== 'true' || this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') !== 'true')
             throw new NotFoundException('Direct bookings are not available.');
     }
+
+    private sandboxCheckoutEnabled() {
+        return this.config.get('TRADEXCHANGE_SANDBOX_CHECKOUT_ENABLED') === 'true'
+            && this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') === 'true'
+            && this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') === 'true'
+            && this.payments.isStripeInTestMode();
+    }
+
+    async checkout(customerId: string, id: string) {
+        this.enabled();
+        if (!this.sandboxCheckoutEnabled()) throw new NotFoundException('Sandbox checkout is not available.');
+        const before = await this.record(this.db, id, customerId);
+        if (before.job.customerId !== customerId) throw new NotFoundException('Booking not found.');
+        if (before.job.status !== 'ACCEPTED' || !before.job.acceptedAt || before.events[0]?.action !== 'CONFIRMED')
+            throw new ConflictException('The selected provider must confirm this booking before checkout.');
+        const provider = await this.db.user.findUnique({ where: { id: before.job.contractor!.userId }, select: { stripeConnectAccountId: true } });
+        if (!provider?.stripeConnectAccountId) throw new ConflictException('The provider must complete payment onboarding.');
+        // Independent API proof of test mode before creating any payment record.
+        const stripe = await this.payments.getStripeClient();
+        if ((await stripe.balance.retrieve()).livemode !== false) throw new ConflictException('Live marketplace checkout is not enabled.');
+        if (!(await this.payments.refreshConnectAccountReadiness(provider.stripeConnectAccountId)).ready)
+            throw new ConflictException('The provider is not ready to receive service payments.');
+        await this.db.$transaction(async tx => {
+            await tx.$queryRaw(Prisma.sql`SELECT id FROM contractor_capabilities WHERE id = ${before.hold.quotation.revision.capabilityId} FOR UPDATE`);
+            await tx.$queryRaw(Prisma.sql`SELECT id FROM service_jobs WHERE id = ${id} FOR UPDATE`);
+            const b = await this.record(tx, id, customerId), now = new Date();
+            if (b.job.status !== 'ACCEPTED' || !b.job.acceptedAt || b.events[0]?.action !== 'CONFIRMED' || b.job.expiresAt <= now)
+                throw new ConflictException('This booking is no longer awaiting payment.');
+            const row = await this.catalogue.lockExistingBookingRevision(tx, b.hold.quotation.revisionId, b.job.contractor!.userId);
+            const date = b.hold.serviceDate.toISOString().slice(0, 10);
+            if (!reservationWindows(row.configuration, date, row.verificationExpiresAt!, now).some(w => w.startMinute === b.hold.startMinute && w.endMinute === b.hold.endMinute))
+                throw new ConflictException('Provider eligibility for this service date has changed.');
+            const currentProvider = await tx.user.findUniqueOrThrow({ where: { id: b.job.contractor!.userId }, select: { stripeConnectAccountId: true } });
+            if (currentProvider.stripeConnectAccountId !== provider.stripeConnectAccountId)
+                throw new ConflictException('Provider payment details changed. Refresh before checkout.');
+            const price = (b.hold.quotation.snapshot as any)?.price;
+            const gross = b.job.agreedAmountPence;
+            if (!price || gross === null || !Number.isSafeInteger(gross) || gross < 30 ||
+                price.grossPence !== gross || price.platformFeePence !== b.job.platformFeePence || price.contractorPence !== b.job.contractorAmountPence)
+                throw new ConflictException('The stored booking price requires review.');
+            const split = splitMarketplaceGross(gross);
+            if (!b.job.platformFeeRate?.equals('0.09') || split.platformFeePence !== b.job.platformFeePence || split.contractorPence !== b.job.contractorAmountPence)
+                throw new ConflictException('The stored booking allocation requires review.');
+            if (b.job.payment) {
+                const p = b.job.payment;
+                if (!p.platformFeeRate.equals('0.09') || p.status !== 'PENDING' || p.customerId !== customerId || p.contractorId !== b.job.contractorId ||
+                    p.grossPence !== gross || p.platformFeePence !== split.platformFeePence || p.contractorPence !== split.contractorPence)
+                    throw new ConflictException('This payment requires reconciliation before checkout.');
+                return;
+            }
+            // Stripe requires a new session to last at least 30 minutes.
+            // Leave a minute for the network call without extending agreed capacity.
+            if (b.job.expiresAt.getTime() - now.getTime() < 31 * 60000)
+                throw new ConflictException('Too little time remains for a new checkout. Cancel and check availability again.');
+            await tx.servicePayment.create({ data: {
+                jobId: id, customerId, contractorId: b.job.contractorId!, grossPence: gross,
+                platformFeeRate: new Prisma.Decimal('0.09'), platformFeePence: split.platformFeePence, contractorPence: split.contractorPence,
+            } });
+        });
+        return { checkoutUrl: await this.services.startDirectBookingCheckout(customerId, id), testMode: true };
+    }
+
     private async record(tx: Prisma.TransactionClient, id: string, userId?: string) {
         const b = await tx.marketplaceBooking.findUnique({ where: { jobId: id }, include });
         if (!b || (userId && b.job.customerId !== userId && b.job.contractor?.userId !== userId)) throw new NotFoundException('Booking not found.');
@@ -33,15 +96,16 @@ export class MarketplaceBookingsService {
     private response(b: Awaited<ReturnType<MarketplaceBookingsService['record']>>, userId: string) {
         const action = b.events[0]?.action;
         const status = b.job.status !== 'ACCEPTED' ? b.job.status : action === 'REQUESTED' ? 'AWAITING_PROVIDER' : 'AWAITING_PAYMENT';
+        const paymentAvailable = this.sandboxCheckoutEnabled() && b.job.customerId === userId && status === 'AWAITING_PAYMENT' && b.job.expiresAt > new Date();
         return { jobId: b.jobId, status, mode: b.mode, grossPence: b.job.agreedAmountPence,
             platformFeePence: b.job.platformFeePence, providerPence: b.job.contractorAmountPence,
             date: b.hold.serviceDate.toISOString().slice(0, 10), startMinute: b.hold.startMinute, endMinute: b.hold.endMinute,
             deadline: b.job.expiresAt.toISOString(), viewer: b.job.customerId === userId ? 'customer' : 'provider',
             canConfirm: this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') === 'true' && this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') === 'true' && b.job.contractor?.userId === userId && status === 'AWAITING_PROVIDER' && b.job.expiresAt > new Date(),
             canCancel: b.job.status === 'ACCEPTED' && (!b.job.payment || b.job.payment.status === 'PENDING'),
-            paymentAvailable: false, href: b.job.customerId === userId ? '/services/jobs/' + b.jobId : '/dashboard/service/jobs/' + b.jobId,
+            paymentAvailable, testMode: this.sandboxCheckoutEnabled(), href: b.job.customerId === userId ? '/services/jobs/' + b.jobId : '/dashboard/service/jobs/' + b.jobId,
             message: status === 'AWAITING_PROVIDER' ? 'Your selected provider must confirm this direct booking. No bidding or payment has occurred.' :
-                status === 'AWAITING_PAYMENT' ? 'The provider and price are confirmed. Checkout is not active; do not begin work or pay outside this test flow.' :
+                status === 'AWAITING_PAYMENT' ? (paymentAvailable ? 'Sandbox test booking. Use test payment details only. No live payment or real service is authorised.' : 'The provider and price are confirmed. Checkout is not active; do not begin work or pay outside this test flow.') :
                 'View the booking status and history. No competitive quotes are requested.' };
     }
     async get(userId: string, id: string) {

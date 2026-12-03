@@ -1,3 +1,4 @@
+import { assertServiceCheckoutBinding } from '../payments/service-checkout-receipt';
 import { lockLegacyServiceCapacity } from './marketplace-legacy-capacity';
 import { splitMarketplaceGross } from './marketplace-money';
 import { ServiceJobAlertsService } from './service-job-alerts.service';
@@ -1261,7 +1262,25 @@ export class ServicesService {
      * A replacement session is created only after Stripe positively confirms
      * that the previous one is expired. If Stripe cannot verify it, fail closed.
      */
-    private async freshCheckout(jobId: string, paymentId: string, grossPence: number, title: string, userId: string) {
+
+    /** Internal entry for the authorised, confirmed sandbox marketplace booking.
+     * Reuses the existing Checkout/receipt/webhook implementation and payment row. */
+    async startDirectBookingCheckout(customerId: string, jobId: string) {
+        if (this.config.get('TRADEXCHANGE_SANDBOX_CHECKOUT_ENABLED') !== 'true'
+            || this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') !== 'true'
+            || this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') !== 'true' || !this.payments.isStripeInTestMode())
+            throw new NotFoundException('Sandbox checkout is not available.');
+        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: { payment: true, marketplaceBooking: true } });
+        if (!job?.marketplaceBooking || job.customerId !== customerId) throw new NotFoundException('Booking not found.');
+        const p = job.payment;
+        if (job.status !== ServiceJobStatus.ACCEPTED || !job.acceptedAt || job.expiresAt <= new Date() ||
+            !p || p.status !== ServicePaymentStatus.PENDING || p.customerId !== customerId || p.contractorId !== job.contractorId ||
+            p.grossPence !== job.agreedAmountPence || p.platformFeePence !== job.platformFeePence || p.contractorPence !== job.contractorAmountPence)
+            throw new ConflictException('This booking is no longer ready for checkout.');
+        return this.freshCheckout(jobId, p.id, p.grossPence, job.title, customerId, job.expiresAt);
+    }
+
+    private async freshCheckout(jobId: string, paymentId: string, grossPence: number, title: string, userId: string, checkoutDeadline?: Date) {
         const stripe = await this.payments.getStripeClient();
         const base = this.frontendUrl();
         const payment = await this.prisma.servicePayment.findUnique({
@@ -1283,6 +1302,7 @@ export class ServicesService {
                 throw new BadRequestException('Unable to verify the existing checkout session. Please try again shortly.');
             }
 
+            if (checkoutDeadline) assertServiceCheckoutBinding(existing, { id: paymentId, jobId, grossPence, stripeCheckoutSessionId: existingSessionId, job: { customerId: userId } }, true);
             if (existing.status === 'open') {
                 if (existing.url) return existing.url;
                 throw new BadRequestException('The existing checkout session is still open but Stripe returned no checkout URL.');
@@ -1307,13 +1327,16 @@ export class ServicesService {
             }
         }
 
+        if (checkoutDeadline && checkoutDeadline.getTime() - Date.now() < 30 * 60000)
+            throw new ConflictException('The booking deadline is too close for a new checkout. Existing payment attempts require reconciliation.');
         const session = await stripe.checkout.sessions.create({
+            ...(checkoutDeadline ? { expires_at: Math.floor(checkoutDeadline.getTime() / 1000), adaptive_pricing: { enabled: false } } : {}),
             // Stripe settings select eligible cards and bank payment methods.
             mode: 'payment',
             line_items: [{
                 price_data: {
                     currency: 'gbp',
-                    product_data: { name: title, description: 'TradeXchange service — held by CarMazium until the job is confirmed complete.' },
+                    product_data: { name: title, description: checkoutDeadline ? 'Sandbox automotive service booking. Test payment only.' : 'TradeXchange service — held by CarMazium until the job is confirmed complete.' },
                     unit_amount: grossPence,
                 },
                 quantity: 1,
@@ -1324,10 +1347,28 @@ export class ServicesService {
         }, {
             idempotencyKey: `service-job-checkout-${paymentId}-${existingSessionId ?? 'initial'}`,
         });
-        await this.prisma.servicePayment.update({
-            where: { id: paymentId },
-            data: { stripeCheckoutSessionId: session.id, status: ServicePaymentStatus.PENDING },
-        });
+
+        if (checkoutDeadline) {
+            assertServiceCheckoutBinding(session, { id: paymentId, jobId, grossPence, stripeCheckoutSessionId: session.id, job: { customerId: userId } }, true);
+            const saved = await this.prisma.servicePayment.updateMany({
+                where: { id: paymentId, status: ServicePaymentStatus.PENDING, stripeCheckoutSessionId: existingSessionId,
+                    job: { is: { status: ServiceJobStatus.ACCEPTED } } },
+                data: { stripeCheckoutSessionId: session.id },
+            });
+            if (!saved.count) {
+                const current = await this.prisma.servicePayment.findUnique({ where: { id: paymentId } });
+                if (current?.stripeCheckoutSessionId !== session.id ||
+                    ![ServicePaymentStatus.PENDING, ServicePaymentStatus.PAID, ServicePaymentStatus.RELEASED].includes(current.status as any))
+                    throw new ConflictException('Payment state changed. Refresh the booking.');
+                if (current.status !== ServicePaymentStatus.PENDING) return `${base}/services/jobs/${jobId}?paid=1`;
+            }
+        } else {
+            await this.prisma.servicePayment.update({
+                where: { id: paymentId },
+                data: { stripeCheckoutSessionId: session.id, status: ServicePaymentStatus.PENDING },
+            });
+        }
+
         if (!session.url) throw new BadRequestException('Stripe did not return a checkout URL');
         return session.url;
     }
@@ -1385,7 +1426,7 @@ export class ServicesService {
         if (!job?.contractor) return;
 
         const c = job.contractor.user;
-        await this.notify(c.id, 'SERVICE_JOB_PAID', 'You won the job',
+        await this.notify(c.id, 'SERVICE_JOB_PAID', 'Service booking paid',
             `"${job.title}" is paid and ready. Contact details are now unlocked.`, `/dashboard/service/jobs/${jobId}`);
         await this.tradeTeam?.notifyOperationalStaff(
             job.contractor.id,
@@ -1395,8 +1436,8 @@ export class ServicesService {
             `"${job.title}" is paid and ready for your authorised team.`,
             `/dashboard/service/jobs/${jobId}`,
         );
-        this.sendEmail(c.email, c.firstName, `You won: ${job.title}`,
-            `<p>The customer accepted your quote of <strong>${gbp(payment.grossPence)}</strong> and has paid. You will receive <strong>${gbp(payment.contractorPence)}</strong> once the job is confirmed complete.</p><p>Their contact details are now visible on the job.</p>`,
+        this.sendEmail(c.email, c.firstName, `Booking paid: ${job.title}`,
+            `<p>The customer has paid the agreed service price of <strong>${gbp(payment.grossPence)}</strong>. You will receive <strong>${gbp(payment.contractorPence)}</strong> once the job is confirmed complete.</p><p>Their contact details are now visible on the job.</p>`,
             'Open the job', `/dashboard/service/jobs/${jobId}`);
 
         await this.notify(job.customerId, 'SERVICE_JOB_PAID', 'Payment received',

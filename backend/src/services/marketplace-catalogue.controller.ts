@@ -67,6 +67,13 @@ export class MarketplaceCatalogueController {
     async booking(@CurrentUser() user: { id: string }, @Param('id') id: string) {
         return new StandardResponse(await this.bookings.get(user.id, id));
     }
+    @Post('bookings/:id/checkout')
+    @UseGuards(SessionAuthGuard, PartnerAgreementGuard)
+    @Header('Cache-Control', 'private, no-store')
+    @Throttle({ default: { limit: 5, ttl: 60_000 } })
+    async checkout(@CurrentUser() user: { id: string }, @Param('id') id: string) {
+        return new StandardResponse(await this.bookings.checkout(user.id, id));
+    }
     @Post('bookings/:id/action')
     @UseGuards(SessionAuthGuard)
     @Header('Cache-Control', 'private, no-store')

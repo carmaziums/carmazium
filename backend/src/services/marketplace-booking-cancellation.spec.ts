@@ -23,7 +23,7 @@ describe('Direct booking cancellation payment safety', () => {
             retrieve: jest.fn().mockResolvedValue({ id: 'cs_test', status: 'open', payment_status: 'unpaid' }),
             expire: jest.fn().mockResolvedValue({ id: 'cs_test', status: 'expired' }),
         };
-        const payments = { getStripeClient: jest.fn(async () => ({ checkout: { sessions } })), validateServiceCheckoutReceipt: jest.fn().mockResolvedValue(undefined) };
+        const payments = { isStripeInTestMode: () => false, getStripeClient: jest.fn(async () => ({ checkout: { sessions } })), validateServiceCheckoutReceipt: jest.fn().mockResolvedValue(undefined) };
         const services = { markPaid: jest.fn().mockResolvedValue(undefined) };
         const service = new MarketplaceBookingsService(db, { get: () => enabled ? 'true' : 'false' } as any, {} as any, {} as any, payments as any, services as any);
         return { state, db, sessions, payments, services, service };

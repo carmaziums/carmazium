@@ -1,3 +1,7 @@
+import Stripe from 'stripe';
+import { PaymentsService } from '../payments/payments.service';
+import { ServicesService } from './services.service';
+import { assertServiceCheckoutReceipt } from '../payments/service-checkout-receipt';
 import { ServicesLifecycleService } from './services-lifecycle.service';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -384,7 +388,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
 
 
     function bookingService(f: Awaited<ReturnType<typeof reservationFixture>>) {
-        return new MarketplaceBookingsService(db, { get: () => 'true' } as any, f.market, f.holds, {} as any, {} as any);
+        return new MarketplaceBookingsService(db, { get: () => 'true' } as any, f.market, f.holds, { isStripeInTestMode: () => false } as any, {} as any);
     }
     const vehicleBooking = { acceptedGrossPence: 5000, vehicleRegistration: 'TEST 123', vehicleDetails: 'Synthetic passenger car' };
     it('converts a hold into one existing job, confirms the provider, retains its snapshot and never creates a bid/payment', async () => {
@@ -514,7 +518,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const sessions = { retrieve: jest.fn().mockResolvedValue({ id: sessionId, status: 'open', payment_status: 'unpaid' }),
             expire: jest.fn().mockResolvedValue({ id: sessionId, status: 'expired' }) };
         const paused = new MarketplaceBookingsService(db, { get: () => 'false' } as any, f.market, f.holds,
-            { getStripeClient: async () => ({ checkout: { sessions } }) } as any, {} as any);
+            { isStripeInTestMode: () => false, getStripeClient: async () => ({ checkout: { sessions } }) } as any, {} as any);
         expect((await paused.get(owner, job.id)).canConfirm).toBe(false);
         await expect(paused.act(owner, job.id, 'CONFIRM')).rejects.toBeInstanceOf(NotFoundException);
         await expect(paused.create(outsider, h.id, vehicleBooking)).rejects.toBeInstanceOf(NotFoundException);
@@ -551,11 +555,133 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             },
         };
         const service = new MarketplaceBookingsService(db, { get: () => 'true' } as any, f.market, f.holds,
-            { getStripeClient: async () => ({ checkout: { sessions } }) } as any, {} as any);
+            { isStripeInTestMode: () => false, getStripeClient: async () => ({ checkout: { sessions } }) } as any, {} as any);
         await expect(service.act(outsider, job.id, 'CANCEL')).rejects.toBeInstanceOf(ConflictException);
         expect((await db.servicePayment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('PAID');
         expect((await db.serviceJob.findUniqueOrThrow({ where: { id: job.id } })).status).toBe('PAID');
         expect(await db.marketplaceBookingEvent.count({ where: { jobId: job.id, action: 'CANCELLED' } })).toBe(0);
         expect((await f.holds.availability(outsider, q.id, f.date)).windows[0].remaining).toBe(0);
+    });
+
+    async function checkoutFixture(mode: 'INSTANT' | 'PROVIDER_CONFIRMED' = 'INSTANT') {
+        const f = await reservationFixture(1, mode), q = await f.quote(), h = await f.holds.reserve(outsider, q.id, f.request);
+        const b = await bookingService(f).create(outsider, h.id, vehicleBooking);
+        await db.user.update({ where: { id: owner }, data: { stripeConnectAccountId: 'acct_synthetic_' + randomUUID() } });
+        const created = new Map<string, any>(), sessionsById = new Map<string, any>();
+        const sessions = {
+            create: jest.fn(async (args: any, options: any) => {
+                if (!created.has(options.idempotencyKey)) {
+                    const session = { id: 'cs_test_' + randomUUID(), livemode: false, mode: 'payment', status: 'open', payment_status: 'unpaid',
+                        currency: 'gbp', amount_total: args.line_items[0].price_data.unit_amount, metadata: args.metadata,
+                        expires_at: args.expires_at, url: 'https://checkout.stripe.com/synthetic-test' };
+                    created.set(options.idempotencyKey, session); sessionsById.set(session.id, session);
+                }
+                return created.get(options.idempotencyKey);
+            }),
+            retrieve: jest.fn(async (id: string) => sessionsById.get(id)),
+            expire: jest.fn(async (id: string) => { const session = sessionsById.get(id); session.status = 'expired'; return session; }),
+        };
+        const stripe = { balance: { retrieve: jest.fn().mockResolvedValue({ livemode: false }) }, checkout: { sessions } };
+        const payments = {
+            isStripeInTestMode: jest.fn(() => true),
+            getStripeClient: async () => stripe,
+            refreshConnectAccountReadiness: jest.fn().mockResolvedValue({ ready: true }),
+            validateServiceCheckoutReceipt: jest.fn(async (session: any, jobId: string, paymentId: string) => {
+                const payment = await db.servicePayment.findUnique({ where: { id: paymentId }, include: { job: true } });
+                assertServiceCheckoutReceipt(session, payment, true);
+            }),
+        };
+        const flags = { get: (key: string) => key === 'FRONTEND_URL' ? 'https://stage.invalid' : 'true' } as any;
+        const services = new ServicesService(db, { create: async () => ({}) } as any, { sendBrandedEmail: async () => ({}) } as any, payments as any, flags);
+        const bookings = new MarketplaceBookingsService(db, flags, f.market, f.holds, payments as any, services);
+        return { ...f, b, q, bookings, services, payments, stripe, created, sessionsById };
+    }
+
+    it('reuses one existing payment and one idempotent sandbox session across concurrent checkout clicks', async () => {
+        const f = await checkoutFixture();
+        const result = await Promise.all([f.bookings.checkout(outsider, f.b.jobId), f.bookings.checkout(outsider, f.b.jobId)]);
+        expect(result[0]).toEqual(result[1]); expect(result[0].testMode).toBe(true);
+        expect(await db.servicePayment.count({ where: { jobId: f.b.jobId } })).toBe(1);
+        expect(f.created.size).toBe(1);
+        const p = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+        expect(p).toMatchObject({ grossPence: 5000, platformFeePence: 450, contractorPence: 4550, status: 'PENDING' });
+        const job = await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } });
+        expect(f.sessionsById.get(p.stripeCheckoutSessionId!).expires_at).toBe(Math.floor(job.expiresAt.getTime() / 1000));
+        expect((await f.bookings.get(outsider, f.b.jobId)).paymentAvailable).toBe(true);
+        expect((await f.bookings.get(owner, f.b.jobId)).paymentAvailable).toBe(false);
+        expect((await f.holds.availability(outsider, f.q.id, f.date)).windows[0].remaining).toBe(0);
+    });
+
+    it('blocks foreign/provider checkout and waits for provider confirmation before allowing payment', async () => {
+        const f = await checkoutFixture('PROVIDER_CONFIRMED');
+        await expect(f.bookings.checkout(owner, f.b.jobId)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(f.bookings.checkout('unknown', f.b.jobId)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(f.bookings.checkout(outsider, f.b.jobId)).rejects.toThrow('must confirm');
+        expect(f.stripe.balance.retrieve).not.toHaveBeenCalled();
+        await f.bookings.act(owner, f.b.jobId, 'CONFIRM');
+        expect((await f.bookings.checkout(outsider, f.b.jobId)).testMode).toBe(true);
+    });
+
+    it.each(['live-key', 'live-balance', 'not-ready', 'disabled', 'deadline', 'tampered-price', 'expired-insurance'])('refuses unsafe checkout: %s', async reason => {
+        const f = await checkoutFixture();
+        let bookings = f.bookings;
+        if (reason === 'live-key') f.payments.isStripeInTestMode.mockReturnValue(false);
+        if (reason === 'live-balance') f.stripe.balance.retrieve.mockResolvedValue({ livemode: true });
+        if (reason === 'not-ready') f.payments.refreshConnectAccountReadiness.mockResolvedValue({ ready: false });
+        if (reason === 'disabled') bookings = new MarketplaceBookingsService(db, { get: (key: string) => key === 'TRADEXCHANGE_SANDBOX_CHECKOUT_ENABLED' ? 'false' : 'true' } as any, f.market, f.holds, f.payments as any, f.services);
+        if (reason === 'deadline') await db.serviceJob.update({ where: { id: f.b.jobId }, data: { expiresAt: new Date(Date.now() + 5 * 60000) } });
+        if (reason === 'tampered-price') await db.serviceJob.update({ where: { id: f.b.jobId }, data: { agreedAmountPence: 1 } });
+        if (reason === 'expired-insurance') await db.contractorCapability.update({ where: { id: cap }, data: { verificationExpiresAt: new Date(Date.now() - 1000) } });
+        await expect(bookings.checkout(outsider, f.b.jobId)).rejects.toThrow();
+        expect(await db.servicePayment.count({ where: { jobId: f.b.jobId } })).toBe(0);
+        expect(f.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+    });
+
+    it('reconciles a valid paid checkout with the existing payment transition and never creates a second charge', async () => {
+        const f = await checkoutFixture();
+        await f.bookings.checkout(outsider, f.b.jobId);
+        const p = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+        const session = f.sessionsById.get(p.stripeCheckoutSessionId!);
+        Object.assign(session, { status: 'complete', payment_status: 'paid', payment_intent: 'pi_test_' + randomUUID() });
+        const result = await f.bookings.checkout(outsider, f.b.jobId);
+        expect(result.checkoutUrl).toContain('?paid=1');
+        expect(f.created.size).toBe(1);
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { id: p.id } })).status).toBe('PAID');
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } })).status).toBe('PAID');
+        expect((await f.holds.availability(outsider, f.q.id, f.date)).windows[0].remaining).toBe(0);
+        await expect(f.bookings.checkout(outsider, f.b.jobId)).rejects.toThrow();
+        expect(f.created.size).toBe(1);
+    });
+
+    it('rejects an open session with incorrect money before returning its checkout URL', async () => {
+        const f = await checkoutFixture();
+        await f.bookings.checkout(outsider, f.b.jobId);
+        const p = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+        f.sessionsById.get(p.stripeCheckoutSessionId!).amount_total = 1;
+        await expect(f.bookings.checkout(outsider, f.b.jobId)).rejects.toThrow('requires reconciliation');
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { id: p.id } })).status).toBe('PENDING');
+        expect(f.created.size).toBe(1);
+    });
+
+    it('verifies a locally signed checkout webhook, rejects tampering and applies duplicate delivery only once', async () => {
+        const f = await checkoutFixture();
+        await f.bookings.checkout(outsider, f.b.jobId);
+        const p = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+        const session = { ...f.sessionsById.get(p.stripeCheckoutSessionId!), status: 'complete', payment_status: 'paid', payment_intent: 'pi_signed_' + randomUUID() };
+        const secret = randomUUID(), key = ['sk', 'test', 'synthetic_local_signature_only'].join('_');
+        const stripe = new Stripe(key);
+        const paymentService = new PaymentsService(db, { get: (name: string) => name === 'STRIPE_SECRET_KEY' ? key : name === 'STRIPE_WEBHOOK_SECRET' ? secret : undefined } as any,
+            {} as any, {} as any, {} as any, { get: () => f.services } as any);
+        const payload = JSON.stringify({ id: 'evt_synthetic_' + randomUUID(), object: 'event', type: 'checkout.session.completed', livemode: false, data: { object: session } });
+        const signature = stripe.webhooks.generateTestHeaderString({ payload, secret });
+        await expect(paymentService.handleWebhook(Buffer.from(payload.replace('"amount_total":5000', '"amount_total":1')), signature)).rejects.toThrow('signature');
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { id: p.id } })).status).toBe('PENDING');
+        await paymentService.handleWebhook(Buffer.from(payload), signature);
+        const first = await db.servicePayment.findUniqueOrThrow({ where: { id: p.id } });
+        await paymentService.handleWebhook(Buffer.from(payload), signature);
+        const second = await db.servicePayment.findUniqueOrThrow({ where: { id: p.id } });
+        expect(second).toMatchObject({ status: 'PAID', stripePaymentIntentId: session.payment_intent, paidAt: first.paidAt, updatedAt: first.updatedAt });
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } })).status).toBe('PAID');
+        expect(await db.servicePayment.count({ where: { jobId: f.b.jobId } })).toBe(1);
     });
 });

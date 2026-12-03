@@ -81,6 +81,41 @@ describe('TradeXchange payment hardening', () => {
         expect(prisma.servicePayment.update).not.toHaveBeenCalled();
     });
 
+
+    it.each([ServicePaymentStatus.PAID, ServicePaymentStatus.RELEASED])('does not demote a %s payment when a concurrent checkout response arrives', async status => {
+        prisma.servicePayment.findUnique
+            .mockResolvedValueOnce({ stripeCheckoutSessionId: null })
+            .mockResolvedValueOnce({ stripeCheckoutSessionId: 'cs_direct', status });
+        prisma.servicePayment.updateMany.mockResolvedValue({ count: 0 });
+        stripe.checkout.sessions.create.mockResolvedValue({
+            id: 'cs_direct', mode: 'payment', currency: 'gbp', amount_total: 17000, livemode: false,
+            status: 'open', payment_status: 'unpaid', url: 'https://checkout.stripe.com/test',
+            metadata: { type: 'SERVICE_JOB', paymentId: 'pay-1', jobId: 'job-1', userId: 'customer-1' },
+        });
+        await expect((service as any).freshCheckout('job-1', 'pay-1', 17000, 'Move BMW', 'customer-1', new Date(Date.now() + 3600000)))
+            .resolves.toBe('https://www.carmazium.com/services/jobs/job-1?paid=1');
+        expect(prisma.servicePayment.update).not.toHaveBeenCalled();
+        expect(prisma.servicePayment.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+            where: expect.objectContaining({ status: ServicePaymentStatus.PENDING, stripeCheckoutSessionId: null }),
+            data: { stripeCheckoutSessionId: 'cs_direct' },
+        }));
+    });
+
+    it('does not return a new checkout URL after cancellation wins the payment update', async () => {
+        prisma.servicePayment.findUnique
+            .mockResolvedValueOnce({ stripeCheckoutSessionId: null })
+            .mockResolvedValueOnce({ stripeCheckoutSessionId: null, status: ServicePaymentStatus.FAILED });
+        prisma.servicePayment.updateMany.mockResolvedValue({ count: 0 });
+        stripe.checkout.sessions.create.mockResolvedValue({
+            id: 'cs_direct', mode: 'payment', currency: 'gbp', amount_total: 17000, livemode: false,
+            status: 'open', payment_status: 'unpaid', url: 'https://checkout.stripe.com/test',
+            metadata: { type: 'SERVICE_JOB', paymentId: 'pay-1', jobId: 'job-1', userId: 'customer-1' },
+        });
+        await expect((service as any).freshCheckout('job-1', 'pay-1', 17000, 'Move BMW', 'customer-1', new Date(Date.now() + 3600000)))
+            .rejects.toThrow(ConflictException);
+        expect(prisma.servicePayment.update).not.toHaveBeenCalled();
+    });
+
     it('fails closed when Stripe cannot verify an existing Checkout session', async () => {
         prisma.servicePayment.findUnique.mockResolvedValue({ stripeCheckoutSessionId: 'cs_unknown' });
         stripe.checkout.sessions.retrieve.mockRejectedValue(new Error('temporary Stripe timeout'));
