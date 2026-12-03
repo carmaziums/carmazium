@@ -15,6 +15,16 @@ export function WorkspaceBoundary({ children }: { children: React.ReactNode }) {
         }
     }, [profile, path])
     const workRoute = /^\/dashboard\/(dealer|service|partner)(\/|$)/.test(path)
+    const workspace = profile ? selectedWorkspace(profile) : null
+    const employeeWork = workspace?.id.startsWith('dealer:') && workspace.id !== 'dealer:' + profile?.dealerProfile?.id
+    if (profile && employeeWork && /^\/dashboard\/partner(\/|$)/.test(path)) return (
+        <section className="mx-auto min-h-[60vh] max-w-lg px-5 pb-12 pt-28 space-y-5">
+            <h1 className="text-2xl font-bold">Business owner settings</h1>
+            <p className="text-sm text-[var(--text-muted)]">Service setup, insurance and business payouts are managed by the owner of this workplace. Your personal account does not need separate dealer verification to work for them.</p>
+            <WorkspaceSwitcher />
+            <Link className="inline-flex min-h-11 items-center rounded-xl bg-primary px-5 font-semibold text-white" href="/dashboard/dealer">Back to Work dashboard</Link>
+        </section>
+    )
     if (!profile || profile.role === 'ADMIN' || !workRoute || selectedWorkspace(profile).id !== 'personal') return <>{children}</>
     return (
         <section className="mx-auto min-h-[60vh] max-w-lg px-5 pb-12 pt-28 space-y-5">

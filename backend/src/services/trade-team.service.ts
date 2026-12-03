@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common';
 import { CapabilityStatus, Prisma, ServiceType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
+import { resolveDealerActor } from '../dealers/dealer-access';
 import { NotificationsService } from '../notifications/notifications.service';
 import { TradeTeamPermissionInput, UpdateTradeTeamPermissionsDto } from './trade-team.dto';
 
@@ -147,6 +149,9 @@ export class TradeTeamService {
      * their personal payout account while they are working for the dealership.
      */
     async tryResolveActor(userId: string): Promise<TradeActorContext | null> {
+        const workspace = requestedDealerWorkspace(userId);
+        if (workspace === 'personal') return null;
+        const selected = workspace ? await resolveDealerActor(this.prisma, userId) : null;
         const user = await this.prisma.user.findUnique({
             where: { id: userId },
             select: { email: true },
@@ -154,8 +159,8 @@ export class TradeTeamService {
         if (!user?.email) return null;
         const email = this.normaliseEmail(user.email);
 
-        const memberships = await this.prisma.dealerStaff.findMany({
-            where: { userId, isActive: true },
+        const memberships = selected?.isOwner ? [] : await this.prisma.dealerStaff.findMany({
+            where: { userId, isActive: true, ...(selected ? { dealerProfileId: selected.dealerProfileId } : {}) },
             include: {
                 dealerProfile: {
                     include: {
@@ -214,6 +219,8 @@ export class TradeTeamService {
             );
         }
         if (staffContexts.length === 1) return staffContexts[0];
+        // Explicit employer scope never falls back to the employee's independent provider.
+        if (selected && !selected.isOwner) return null;
 
         // No active dealership TradeXchange assignment: fall back to the user's
         // own independently approved provider profile, preserving the existing
@@ -352,6 +359,10 @@ export class TradeTeamService {
     }
 
     private async ownerDealer(userId: string) {
+        if (requestedDealerWorkspace(userId) !== undefined) {
+            const actor = await resolveDealerActor(this.prisma, userId);
+            if (!actor?.isOwner) throw new ForbiddenException('Only the selected business owner can manage service setup.');
+        }
         const dealer = await this.prisma.dealerProfile.findUnique({
             where: { userId },
             include: {

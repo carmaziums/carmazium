@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import * as jsxRuntime from 'react/jsx-runtime';
 const source = fs.readFileSync(new URL('../src/lib/dashboardWorkspace.ts', import.meta.url), 'utf8');
 function load(saved = null, path = '/dashboard') {
     let stored = saved && JSON.stringify(saved);
@@ -101,4 +104,18 @@ test('Finance Manager and stale business responses cannot acquire bidding permis
  assert.equal(permissions(mixed,{...access,role:'FINANCE_MANAGER',permissions:['PAY_AUCTION_FEE']}).canPayAuctionFee,true);
  assert.equal(permissions(mixed,{...access,dealerProfileId:'own'}).canPlaceBid,false);
  assert.equal(permissions(mixed,{...access,isVerified:false}).canPlaceBid,false);
+});
+
+function renderWorkspaceBoundary(profile, saved, path) {
+ const m=load(saved,path), module={exports:{}};
+ const code=fs.readFileSync(new URL('../src/components/dashboard/WorkspaceBoundary.tsx',import.meta.url),'utf8');
+ const mocks={'react':React,'react/jsx-runtime':jsxRuntime,'next/navigation':{usePathname:()=>path},'next/link':{default:({children,...props})=>React.createElement('a',props,children)},'@/context/AuthContext':{useAuth:()=>({profile})},'@/lib/dashboardWorkspace':m,'./WorkspaceSwitcher':{WorkspaceSwitcher:()=>React.createElement('span',null,'Workspace choice')}};
+ vm.runInNewContext(ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{module,exports:module.exports,require:name=>{if(!(name in mocks))throw Error(name);return mocks[name];}});
+ return renderToStaticMarkup(React.createElement(module.exports.WorkspaceBoundary,null,'PRIVATE BUSINESS FORM'));
+}
+test('employee Work never mounts independent service setup, while owned Work retains it',()=>{
+ const staff=renderWorkspaceBoundary(mixed,{userId:'a',id:'dealer:employer'},'/dashboard/partner');
+ assert.match(staff,/Business owner settings/);assert.doesNotMatch(staff,/PRIVATE BUSINESS FORM/);
+ assert.match(renderWorkspaceBoundary(mixed,{userId:'a',id:'dealer:own'},'/dashboard/partner'),/PRIVATE BUSINESS FORM/);
+ assert.doesNotMatch(renderWorkspaceBoundary(mixed,{userId:'a',id:'personal'},'/dashboard/partner'),/PRIVATE BUSINESS FORM/);
 });
