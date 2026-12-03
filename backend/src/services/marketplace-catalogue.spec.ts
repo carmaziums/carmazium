@@ -165,3 +165,62 @@ describe('Marketplace publication and customer quotation boundaries', () => {
         expect(route).not.toHaveBeenCalled(); expect(db.$executeRaw).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('Inspection property verification before an address-specific quotation', () => {
+    const inspection = () => {
+        const r = row(); r.category = 'inspection';
+        const pricing = { ...r.configuration.pricing!, model: { kind: 'FIXED' as const, pricePence: 20000 }, billableLegs: [] };
+        r.configuration.pricing = null; r.configuration.destinationCoverage = null;
+        r.configuration.inspectionPackages = [{ id: 'full', name: 'Full', description: 'Synthetic', includedChecks: ['Brakes'], durationMinutes: 60, vehicleTypes: ['CAR'], pricing }];
+        return r;
+    };
+    const input = { collectionPostcode: 'B19 1ES', collectionAddress: '10 Synthetic Road B19 1ES', vehicleType: 'CAR', packageId: 'full' };
+    const flags = { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROAD_ROUTING_ENABLED: 'true', GOOGLE_MAPS_API_KEY: 'synthetic-only', TRADEXCHANGE_CAPACITY_HOLDS_ENABLED: 'true' };
+    const property = () => ({ data: { status: 'OK', results: [{ place_id: 'private-fixture-place',
+        types: ['street_address'], geometry: { location_type: 'ROOFTOP', location: { lat: 52.5, lng: -1.9 } },
+        address_components: [{ long_name: 'B19 1ES', types: ['postal_code'] }, { short_name: 'GB', types: ['country'] }],
+    }] } });
+    it('verifies one property without pricing a road leg, preserves fixed money and keeps geocoder content out of storage', async () => {
+        const { service, db } = setup(inspection(), flags);
+        const http = jest.spyOn(axios, 'get').mockResolvedValue(property());
+        try {
+            const initial = await service.quote('customer', 'revision', { collectionPostcode: input.collectionPostcode, vehicleType: input.vehicleType, packageId: input.packageId });
+            expect(http).not.toHaveBeenCalled(); expect(initial.reservationAvailable).toBe(false);
+            const result = await service.quote('customer', 'revision', input);
+            expect(http).toHaveBeenCalledTimes(1); expect(http.mock.calls[0][0]).toContain('/geocode/json');
+            expect(result).toMatchObject({ precision: 'ADDRESS_ESTIMATE', routeMiles: null, reservationAvailable: true, attribution: 'Address verification by Google Maps',
+                price: { grossPence: 20000, platformFeePence: 1800, contractorPence: 18200, billableMillimetres: 0 } });
+            expect(initial.price.grossPence).toBe(20000); expect(result.id).not.toBe(initial.id);
+            expect(JSON.stringify(db.$executeRaw.mock.calls)).not.toMatch(/private-fixture-place|address_components|location_type|synthetic-only/);
+        } finally { http.mockRestore(); }
+    });
+    it.each(['centroid', 'partial', 'wrong-postcode', 'non-UK', 'outage'])('refuses %s before saving an inspection address quote', async reason => {
+        const { service, db } = setup(inspection(), flags), response = property();
+        if (reason === 'centroid') response.data.results[0].types = ['postal_code'];
+        if (reason === 'partial') (response.data.results[0] as any).partial_match = true;
+        if (reason === 'wrong-postcode') response.data.results[0].address_components[0].long_name = 'B18 1AA';
+        if (reason === 'non-UK') response.data.results[0].address_components[1].short_name = 'JE';
+        if (reason === 'outage') response.data.status = 'REQUEST_DENIED';
+        const http = jest.spyOn(axios, 'get').mockResolvedValue(response);
+        try {
+            await expect(service.quote('customer', 'revision', input)).rejects.toThrow();
+            expect(db.$executeRaw).not.toHaveBeenCalled(); expect(http).toHaveBeenCalledTimes(1);
+        } finally { http.mockRestore(); }
+    });
+    it('does not claim a verified address when Google configuration is unavailable', async () => {
+        const { service, db } = setup(inspection());
+        const http = jest.spyOn(axios, 'get');
+        try {
+            await expect(service.quote('customer', 'revision', input)).rejects.toBeInstanceOf(ServiceUnavailableException);
+            expect(http).not.toHaveBeenCalled(); expect(db.$executeRaw).not.toHaveBeenCalled();
+        } finally { http.mockRestore(); }
+    });
+    it('rechecks capability eligibility after property verification and does not persist a stale quotation', async () => {
+        const { service, db, record } = setup(inspection(), flags);
+        const http = jest.spyOn(axios, 'get').mockImplementation(async () => { record.verificationStatus = 'REVERIFICATION_REQUIRED'; return property(); });
+        try {
+            await expect(service.quote('customer', 'revision', input)).rejects.toBeInstanceOf(ConflictException);
+            expect(db.$executeRaw).not.toHaveBeenCalled();
+        } finally { http.mockRestore(); }
+    });
+});

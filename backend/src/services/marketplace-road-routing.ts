@@ -61,6 +61,14 @@ export class MarketplaceRoadRouting {
         return result.place_id;
     }
 
+    /** Inspection has one property and no road leg. Do not retain geocoder content. */
+    async verifyAddress(postcode: string, address: string) {
+        const normalized = requireUkPostcode(postcode, 'Vehicle location postcode');
+        const fullAddress = requireMarketplaceAddress(address, normalized, 'Vehicle location address');
+        await this.propertyPlace(fullAddress, normalized);
+        return { attribution: 'Address verification by Google Maps' };
+    }
+
     async postcodeRoute(collectionPostcode: string, destinationPostcode: string) {
         return this.route(collectionPostcode, destinationPostcode);
     }

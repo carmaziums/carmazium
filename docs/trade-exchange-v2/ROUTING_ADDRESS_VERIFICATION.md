@@ -45,3 +45,17 @@ The existing adapter remains on Distance Matrix. API availability on the existin
 Weighted accepted component progress remains 47.95% / 52.05% remaining. No additional criterion is checked by this hardening tranche. Geography still needs actual routing/full-address journeys, spatial indexes and radius/region filtering, verified operating locations and retention/cost acceptance. Inspection fixed-package address validation is unchanged and still requires separate real-location acceptance. Completion evidence, payments/refunds/disputes/reconciliation, native devices and controlled release remain open.
 
 One account, one shared business profile, one core KYC and one overall account rating remain unchanged. All unfinished marketplace creation/payment flags remain disabled in production. No migration, merge, live payment or store release.
+
+## 3 December inspection-address continuation
+
+Inspection's fixed package price previously bypassed property verification when a full address was submitted. The quotation orchestrator now verifies that single UK property through the existing geocoder before saving an ADDRESS_ESTIMATE or permitting a capacity hold. Postcode-only package comparisons remain available without a geocoding request. A centroid, partial result, wrong postcode/country, missing configuration or provider failure cannot produce an address-specific quotation.
+
+No road leg is invented for inspection; fixed gross/commission/provider pence remain unchanged. Provider eligibility is rechecked after the external call. Geocoder place IDs, coordinates and response content stay in request memory; the saved address is the customer's input. Returned attribution identifies Google Maps.
+
+Verification: 99 targeted catalogue/routing/address tests passed, including eight new inspection cases. All 70 PostgreSQL marketplace cases and backend TypeScript passed with explicit synthetic property-verification adapters in database fixtures. No genuine Google request or real-road acceptance is claimed. Historical snapshots remain immutable.
+
+Official request/response and retention guidance reviewed on 3 December 2026:
+- https://developers.google.com/maps/documentation/geocoding/guides-v3/requests-geocoding
+- https://developers.google.com/maps/documentation/geocoding/policies
+
+Routing activation and route-snapshot retention remain separate release gates. No production flag, migration or payment change. Weighted acceptance remains 47.95% / 52.05% remaining.

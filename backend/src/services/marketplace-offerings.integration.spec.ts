@@ -266,7 +266,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(first.bookingAvailable).toBe(false); expect(second.bookingAvailable).toBe(false);
     });
 
-    it('persists a private immutable inspection estimate without a routing call or payment', async () => {
+    it('persists a private immutable inspection estimate after property verification without a road leg or payment', async () => {
         await eligibleBusiness();
         const inspectionCap = await db.contractorCapability.create({ data: { contractorId: (await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } })).contractorId, serviceType: 'INSPECTION', status: 'APPROVED', verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86_400_000) } });
         const config = draftFixture(); const pricing = { ...config.pricing!, model: { kind: 'FIXED' as const, pricePence: 20000 }, billableLegs: [] };
@@ -274,6 +274,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         config.inspectionPackages = [{ id: 'basic', name: 'Synthetic package', description: 'Synthetic', includedChecks: ['Brakes'], durationMinutes: 60, vehicleTypes: ['CAR'], pricing }];
         const saved = await service.save(owner, inspectionCap.id, 'inspection', { expectedRevision: 0, configuration: config });
         const market = catalogue(); await market.publish(owner, saved.id, 'PUBLISH');
+        const verify = jest.spyOn((market as any).routing, 'verifyAddress').mockResolvedValue({ attribution: 'Synthetic address verification' });
         const quote = await market.quote(outsider, saved.id, { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', packageId: 'basic', preferredDate: '2099-01-05', collectionAddress: '10 Example Road B19 1ES' });
         expect(quote.price).toMatchObject({ grossPence: 20000, platformFeePence: 1800, contractorPence: 18200 });
         const [stored] = await db.$queryRaw<any[]>(Prisma.sql`SELECT snapshot, "customerId" FROM marketplace_quotation_snapshots WHERE id = ${quote.id}`);
@@ -383,6 +384,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         ];
         const revision = await service.save(owner, inspection.id, 'inspection', { expectedRevision: 0, configuration: config });
         await f.market.publish(owner, revision.id, 'PUBLISH');
+        jest.spyOn((f.market as any).routing, 'verifyAddress').mockResolvedValue({ attribution: 'Synthetic address verification' });
         const quote = (packageId: string) => f.market.quote(outsider, revision.id, { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', packageId, collectionAddress: '10 Synthetic Road B19 1ES' });
         const extended = await quote('extended');
         expect((await f.holds.availability(outsider, extended.id, f.date)).windows).toEqual([]);

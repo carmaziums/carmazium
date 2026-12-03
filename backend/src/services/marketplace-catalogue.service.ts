@@ -182,6 +182,10 @@ export class MarketplaceCatalogueService {
         const route = destination ? (collectionAddress && destinationAddress
             ? await this.routing.addressRoute(collection, destination, collectionAddress, destinationAddress)
             : await this.routing.postcodeRoute(collection, destination)) : null;
+        // Fixed inspection prices still need a verified property before capacity can be held.
+        // Postcode-only package comparisons remain available without a geocoding call.
+        const inspectionAddress = row.category === 'inspection' && collectionAddress
+            ? await this.routing.verifyAddress(collection, collectionAddress) : null;
         const now = new Date();
         const snapshot = createQuotationSnapshot({ id: randomUUID(), businessUserId: row.businessUserId, capabilityId: row.capabilityId,
             serviceCategory: row.category, createdAt: now, expiresAt: new Date(now.getTime() + 15 * 60_000), rule,
@@ -194,7 +198,7 @@ export class MarketplaceCatalogueService {
             await tx.$executeRaw(Prisma.sql`INSERT INTO marketplace_quotation_snapshots (id, "customerId", "revisionId", snapshot, details, "expiresAt") VALUES (${snapshot.id}, ${customerId}, ${id}, ${JSON.stringify(snapshot)}::jsonb, ${JSON.stringify(details)}::jsonb, ${new Date(snapshot.expiresAt)})`);
         });
         return { ...snapshot, details, precision: details.precision, routeMiles: route ? route.distanceMillimetres / MILLIMETRES_PER_MILE : null,
-            attribution: route?.attribution ?? null, bookingAvailable: false,
+            attribution: route?.attribution ?? inspectionAddress?.attribution ?? null, bookingAvailable: false,
             reservationAvailable: addressRequested && this.config.get('TRADEXCHANGE_CAPACITY_HOLDS_ENABLED') === 'true', availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
             message: addressRequested ? 'Address-specific estimate saved for 15 minutes. Review this price. Availability and booking acceptance are still required; checkout is not active.' : 'Price estimate saved for 15 minutes. Full addresses, capacity and final price must be confirmed before booking. Checkout is not active.' };
     }
