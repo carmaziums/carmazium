@@ -2242,8 +2242,11 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
       const DAMAGE_SAVE_FAILED_MSG =
         'Listing published, but damage details couldn\'t be saved — edit the listing to retry.';
 
+      // Seller PATCH must not mutate protected commercial or lifecycle fields.
+      const { badgeTier: _badgeTier, listingType: _listingType, ...editablePayload } = payload;
+
       if (editMode && editListingId) {
-        await apiClient(`/listings/${editListingId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+        await apiClient(`/listings/${editListingId}`, { method: 'PATCH', body: JSON.stringify(editablePayload) });
         const damageSaved = await saveDamageRecords(editListingId);
         haptics.success();
         Alert.alert(
@@ -2265,7 +2268,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
         let newListingId: string | null | undefined;
         let initialAuctionCreatedAtomically = savedAuctionCreatedRef.current;
         if (hpiDraftListingId) {
-          await apiClient(`/listings/${hpiDraftListingId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+          await apiClient(`/listings/${hpiDraftListingId}`, { method: 'PATCH', body: JSON.stringify(editablePayload) });
           newListingId = hpiDraftListingId;
         } else if (!isAuction) {
           // Match web's ListingWizard: before creating a new Retail row, ask the
