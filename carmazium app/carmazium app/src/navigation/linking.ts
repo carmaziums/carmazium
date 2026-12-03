@@ -65,7 +65,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
 
   getStateFromPath: (path, options) => {
     const pathname = ('/' + path.replace(/^\/+/, '')).split(/[?#]/)[0].replace(/\/$/, '');
-    if (serviceEntryPaths.has(pathname)) {
+    if (serviceEntryPaths.has(pathname) || /^\/profile\/[a-zA-Z0-9_-]+$/.test(pathname)) {
       const target = nativeContentTarget('/' + path.replace(/^\/+/, ''));
       if (target) {
         const routes = target.name === 'Tabs' ? [{ ...target, path }] : [{ name: 'Tabs' }, { ...target, path }];

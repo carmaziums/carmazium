@@ -146,3 +146,14 @@ The existing web marketplace now compares server-calculated totals for the same 
 ## Native direct-booking controls — 3 December continuation
 
 Existing draft #1061 now includes native provider confirmation/decline, unpaid customer cancellation and explicitly sandbox-only Checkout on the existing job screens. Historical quote jobs remain supported, while direct jobs hide legacy quote/reopening/change-request instructions. Read/confirmation/Checkout lifetime guards and same-job refresh recovery are tested. Actual Android light/dark and 130% text screenshots passed scoped fixture checks. See [implementation, tests and acceptance limits](NATIVE_DIRECT_BOOKING_VERIFICATION.md). This does not complete authenticated native comparison/calculation/booking/Checkout acceptance or the staff/physical-device gates. **47.95% complete / 52.05% remaining; #1052 4/7; #1053 uncredited.** No production/store activation.
+
+
+## 3 December: authenticated native discovery-to-booking
+
+The existing native Services screen now supports all four categories through discovery, shared-journey price comparison, canonical business profile, postcode/full-address quotation, availability, capacity hold and direct booking. One shared account rating and profile are reused. The separate native marketplace flag defaults off; legacy routes remain preserved until coordinated cutover.
+
+Four actual authenticated Android component journeys passed real Supabase sign-in, application bearer authorization, Nest HTTP controllers and local PostgreSQL transactions. Each saved an address-specific policy-1 booking at the exact quoted price, awaiting provider confirmation with no payment record. Shared capacity correctly blocked a third transport booking on the occupied date; recovery succeeded on a different date. Routes, eligibility and addresses were synthetic. The separate Expo Go host used actual components with a small login/HTTP adapter; full application navigation, Checkout/completion continuity, physical devices and store binaries are not claimed.
+
+Final local validation: 182 related rendered/navigation tests, five host isolation guards, native TypeScript, backend build, shared-contract parity and 118 knowledge fingerprints passed. Light/dark emulator checks at 130% text passed, with a 390 dp content column and controls at least 48 dp in the measured picker/review surfaces. [Detailed scope, evidence and reproduction](NATIVE_MARKETPLACE_BOOKING_VERIFICATION.md).
+
+This supersedes statements that native comparison/calculation/booking had no authenticated category evidence. The broader compound gates remain open: **47.95% verified weighted acceptance / 52.05% remaining; #1052 4/7; #1053 uncredited.** No production deployment, migration, live-payment activation or store release.

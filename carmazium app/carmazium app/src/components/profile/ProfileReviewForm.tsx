@@ -37,6 +37,8 @@ export const ProfileReviewForm: React.FC<{ profileUserId: string; onSaved?: () =
         </Text>
         <Button
           label="Sign in to review"
+          style={styles.action}
+          textStyle={styles.actionText}
           size="sm"
           onPress={() => openSignIn(navigation, 'Login', { name: 'SellerProfile', params: { sellerId: profileUserId } })}
         />
@@ -74,7 +76,7 @@ export const ProfileReviewForm: React.FC<{ profileUserId: string; onSaved?: () =
           <TouchableOpacity
             key={star}
             onPress={() => setRating(star)}
-            hitSlop={6}
+            style={styles.starButton}
             accessibilityRole="button"
             accessibilityLabel={`${star} star${star === 1 ? '' : 's'}`}
             accessibilityState={{ selected: star <= rating }}
@@ -93,27 +95,30 @@ export const ProfileReviewForm: React.FC<{ profileUserId: string; onSaved?: () =
         placeholderTextColor={Colors.inputPlaceholder}
         textAlignVertical="top"
       />
-      <Button label={busy ? 'Saving…' : 'Save review'} size="sm" onPress={submit} disabled={busy} loading={busy} />
+      <Button style={styles.action} textStyle={styles.actionText} label={busy ? 'Saving…' : 'Save review'} size="sm" onPress={submit} disabled={busy} loading={busy} />
       {message ? <Text style={styles.ok}>{message}</Text> : null}
-      {error ? <Text style={styles.err}>{error}</Text> : null}
+      {error ? <Text accessibilityRole="alert" style={styles.err}>{error}</Text> : null}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
+  action: { minHeight: 48, opacity: 1, backgroundColor: Colors.accentDeep },
+  actionText: { fontSize: 16, lineHeight: 24 },
   card: {
     marginHorizontal: 20, marginTop: 16, padding: 18, gap: 12,
     backgroundColor: Colors.bgCard, borderRadius: Radius.card,
     borderWidth: 1, borderColor: Colors.border, ...Elevation.card,
   },
   title: { fontFamily: FontFamily.bold, fontSize: FontSize.base, color: Colors.textPrimary },
-  note: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.textMuted, lineHeight: 19 },
-  stars: { flexDirection: 'row', gap: 6 },
+  note: { fontFamily: FontFamily.regular, fontSize: 16, color: Colors.textPrimary, lineHeight: 24 },
+  stars: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  starButton: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   input: {
     minHeight: 84, borderRadius: Radius.inline, borderWidth: 1, borderColor: Colors.border,
     backgroundColor: Colors.inputBg, color: Colors.textPrimary, padding: 12,
     fontFamily: FontFamily.regular, fontSize: FontSize.base,
   },
-  ok: { fontFamily: FontFamily.semiBold, fontSize: FontSize.sm, color: Colors.success },
-  err: { fontFamily: FontFamily.semiBold, fontSize: FontSize.sm, color: Colors.error },
+  ok: { fontFamily: FontFamily.semiBold, fontSize: 16, lineHeight: 24, color: Colors.textPrimary },
+  err: { fontFamily: FontFamily.semiBold, fontSize: 16, lineHeight: 24, color: Colors.textPrimary },
 });

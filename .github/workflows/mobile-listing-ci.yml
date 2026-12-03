@@ -51,6 +51,16 @@ on:
       - "carmazium app/carmazium app/src/screens/main/ProviderOverviewScreen.tsx"
       - "carmazium app/carmazium app/src/screens/main/ServicesScreen.tsx"
       - "carmazium app/carmazium app/src/lib/nativeContentLinks.ts"
+      - "carmazium app/carmazium app/src/components/marketplace/**"
+      - "carmazium app/carmazium app/src/components/filters/ListPickerSheet.tsx"
+      - "carmazium app/carmazium app/src/components/profile/ProfileReviewForm.tsx"
+      - "carmazium app/carmazium app/src/lib/tradeMarketplace.ts"
+      - "src/lib/tradeMarketplace.ts"
+      - "scripts/sync-native-trade-marketplace.mjs"
+      - "backend/scripts/native-marketplace-qa-host.cjs"
+      - "backend/scripts/test-native-marketplace-qa-host.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-native-marketplace-journey.test.mjs"
+      - "carmazium app/carmazium app/scripts/marketplace-emulator-fixture.mjs"
       - "carmazium app/carmazium app/assets/images/live-auction-hero.webp"
       - "carmazium app/carmazium app/scripts/test-tradexchange-directory-parity.test.mjs"
       - "carmazium app/carmazium app/src/screens/main/CustomerServiceJobDetailScreen.tsx"
@@ -119,7 +129,10 @@ jobs:
         run: npm run test:seller-specs
 
       - name: Dashboard customisation and native service flows
-        run: node --test scripts/test-quotation-lifecycle.test.mjs scripts/test-native-direct-booking.test.mjs scripts/test-marketplace-comparison.test.mjs scripts/test-dashboard-solid-colours.test.mjs scripts/test-dashboard-cards.test.mjs scripts/test-web-dashboard-cards.test.mjs scripts/test-native-service-completion.test.mjs scripts/test-partner-service-parity.test.mjs scripts/test-customer-service-lifecycle.test.mjs scripts/test-completion-readability.test.mjs scripts/test-completion-request-lifecycle.test.mjs scripts/test-tradexchange-directory-parity.test.mjs scripts/test-tradexchange-entry-links.test.mjs
+        run: node --test scripts/test-native-marketplace-journey.test.mjs scripts/test-quotation-lifecycle.test.mjs scripts/test-native-direct-booking.test.mjs scripts/test-marketplace-comparison.test.mjs scripts/test-dashboard-solid-colours.test.mjs scripts/test-dashboard-cards.test.mjs scripts/test-web-dashboard-cards.test.mjs scripts/test-native-service-completion.test.mjs scripts/test-partner-service-parity.test.mjs scripts/test-customer-service-lifecycle.test.mjs scripts/test-completion-readability.test.mjs scripts/test-completion-request-lifecycle.test.mjs scripts/test-tradexchange-directory-parity.test.mjs scripts/test-tradexchange-entry-links.test.mjs
+
+      - name: Shared marketplace contract parity
+        run: node ../../scripts/sync-native-trade-marketplace.mjs --check
 
       - name: Full native typecheck for Trade Exchange
         run: npx tsc --noEmit
@@ -128,6 +141,9 @@ jobs:
         run: |
           node --check scripts/completion-emulator-fixture.mjs
           node --check scripts/direct-booking-emulator-fixture.mjs
+          node --check scripts/marketplace-emulator-fixture.mjs
+          node --check ../../backend/scripts/native-marketplace-qa-host.cjs
+          node --test ../../backend/scripts/test-native-marketplace-qa-host.test.mjs
 
       - name: Original Android update and TradeXchange menu navigation
         run: node --test scripts/test-app-updater.test.mjs scripts/test-app-update-prompt.test.mjs scripts/test-play-updater.test.mjs scripts/test-site-menu-auction.test.mjs

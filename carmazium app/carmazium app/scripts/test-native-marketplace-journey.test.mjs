@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {resolve,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import React from 'react';
+import {act,create} from 'react-test-renderer';
+import ts from 'typescript';
+globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+const src=resolve(dirname(fileURLToPath(import.meta.url)),'../src');
+const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
+const plain=x=>JSON.parse(JSON.stringify(x));
+const price=(gross=6250)=>({currency:'GBP',pricingVersion:'v1',servicePence:gross,basePence:0,minimumAdjustmentPence:0,subtotalPence:gross,tax:{mode:'NONE'},taxPence:0,grossPence:gross,platformFeePence:Math.round(gross*.09),contractorPence:gross-Math.round(gross*.09),billableMillimetres:80467200});
+const rule={model:{kind:'MILEAGE',pencePerMile:125},minimumPence:5000,basePence:0,tax:{mode:'NONE'}};
+const provider=category=>({id:'revision-'+category,businessUserId:'business-owner',businessId:'business-1',businessName:'Existing business',logo:null,operatingArea:'B19',category,title:category,description:'Published service',vehicleTypes:['CAR'],collectionCoverage:{kind:'UK_NATIONWIDE'},destinationCoverage:{kind:'UK_NATIONWIDE'},pricing:category==='inspection'?null:rule,inspectionPackages:category==='inspection'?[{id:'package-full',name:'Full inspection',description:'Mechanical checks',includedChecks:['Brakes','Engine'],durationMinutes:90,vehicleTypes:['CAR'],pricing:{...rule,model:{kind:'FIXED',pricePence:20000}}}]:[],rating:{average:4.7,count:3},verified:true});
+const categories=['delivery','collection','recovery','inspection'];
+async function harness(t,{category='delivery',signedIn=true,override,component='NativeMarketplace',props={},entry={}}={}){
+ let clock=Date.now(),renderer,owner='customer',q,held;const calls=[],bookings=[],signins=[],shares=[],timers=[],cache=new Map();
+ class Clock extends Date{static now(){return clock;}}
+ const api=async(path,options={})=>{
+  const body=options.body?JSON.parse(options.body):undefined;calls.push({path,method:options.method||'GET',body});
+  if(override){const value=override(path,body,calls);if(value!==undefined)return await value;}
+  const url=new URL(path,'http://fixture');
+  if(url.pathname==='/services/marketplace/providers'){const cat=url.searchParams.get('category');const items=cat?[provider(cat)]:categories.map(provider);return {data:{items,total:items.length,page:1,pageSize:20}};}
+  if(path==='/services/marketplace/comparison'){
+   const p=provider(body.category);return {data:{items:[{provider:p,package:p.inspectionPackages[0]||null,price:price(body.category==='inspection'?20000:6250)}],total:1,page:Number(body.page),pageSize:20,expiresAt:new Date(clock+600000).toISOString(),routeMiles:body.category==='inspection'?null:50,attribution:'Synthetic route',message:'Comparison totals',details:body}};
+  }
+  if(path==='/profiles/business-owner')return {data:{id:'business-owner',displayName:'Existing business',accountLabel:'Partner Account',business:{id:'business-1',companyName:'Existing business'},rating:{average:4.7,count:3},badges:[{key:'business',label:'Verified business',verified:true}]}};
+  if(path.endsWith('/quotations')){q={id:'quote-'+category,precision:body.collectionAddress?'ADDRESS_ESTIMATE':'POSTCODE_ESTIMATE',reservationAvailable:!!body.collectionAddress,expiresAt:new Date(clock+600000).toISOString(),routeMiles:category==='inspection'?null:50,attribution:'Synthetic route',message:'Stored quote',price:price(category==='inspection'?20000:6250)};return {data:q};}
+  if(path.includes('/availability?'))return {data:{date:url.searchParams.get('date'),timeZone:'Europe/London',windows:[{startMinute:540,endMinute:1020,remaining:1}]}};
+  if(path.endsWith('/holds')){held={id:'hold-'+category,quotationId:q.id,status:'HELD',...body,expiresAt:q.expiresAt,message:'Temporary capacity only',bookingAvailable:true};return {data:held};}
+  if(path.endsWith('/booking'))return {data:{jobId:'job-'+category,href:'/services/jobs/job-'+category,viewer:'customer',grossPence:q.price.grossPence}};
+  if(path.endsWith('/cancel'))return {data:{id:held.id,status:'CANCELLED'}};
+  throw Error('Unexpected fixture request: '+path);
+ };
+ const natives=Object.fromEntries(['View','Text','TextInput','ScrollView'].map(n=>[n,n]));
+ function load(file){
+  file=resolve(src,file);if(cache.has(file))return cache.get(file);
+  const exports={};cache.set(file,exports);
+  const modules={react:React,'react-native':{...natives,StyleSheet:{create:x=>x},useWindowDimensions:()=>({width:390,fontScale:1}),Share:{share:async x=>shares.push(x)}}};
+  const code=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
+  runInNewContext(code,{exports,React,Error,Date:Clock,URL,URLSearchParams,process:{env:{}},setInterval:fn=>(timers.push(fn),timers.length),clearInterval(){},require:name=>{
+   if(name in modules)return modules[name];
+   if(name.endsWith('/apiClient'))return {apiClient:api};
+   if(name.endsWith('/colors'))return {Colors:{}};
+   if(name.endsWith('/Button'))return {Button:p=>React.createElement('Button',p)};
+   if(name.endsWith('/ListPickerSheet'))return {ListPickerSheet:p=>React.createElement('Picker',p)};
+   if(name.endsWith('/ProfileImagePresentation'))return {PresentedProfileImage:p=>React.createElement('Logo',p)};
+   if(name.endsWith('/ProfileReviewForm'))return {ProfileReviewForm:p=>React.createElement('Review',p)};
+   if(name.startsWith('.'))return load(resolve(dirname(file),name+'.tsx').replace(/tradeMarketplace.tsx$/,'tradeMarketplace.ts'));
+   throw Error('Unexpected import '+name);
+  }});
+  return exports;
+ }
+ const exports=load('components/marketplace/'+(component==='NativeCapacity'?'NativeQuotation':component)+'.tsx'),Component=exports[component];
+ const baseProps={initial:{category,collectionPostcode:'B19 1ES',destinationPostcode:'B1 1AA',vehicleType:'CAR',vehicleCondition:'RUNNING',...entry},signedIn,onSignIn:x=>signins.push(x),onClose(){},onBooked:id=>bookings.push(id),...props};
+ const render=()=>React.createElement(Component,{...baseProps,key:owner});
+ await act(async()=>{renderer=create(render())});t.after(async()=>act(async()=>renderer.unmount()));
+ const button=label=>renderer.root.findAllByType('Button').find(n=>n.props.label===label);
+ const press=async label=>{const b=button(label);assert.ok(b,'Missing '+label);assert.ok(!b.props.disabled,'Disabled '+label);await act(async()=>{b.props.onPress();});};
+ const field=label=>renderer.root.findAllByType('TextInput').find(n=>n.props.accessibilityLabel===label);
+ const set=async(label,value)=>{const f=field(label);assert.ok(f,'Missing field '+label);await act(async()=>f.props.onChangeText(value));};
+ const choose=async(label,value)=>{const p=renderer.root.findAllByType('Picker').find(n=>n.props.title===label);assert.ok(p,'Missing picker '+label);const selected=p.props.options.find(x=>x.includes(value));assert.ok(selected,'Option '+value);await act(async()=>p.props.onChange([selected]));};
+ return {renderer,calls,bookings,signins,shares,api,button,press,field,set,choose,text:()=>JSON.stringify(renderer.toJSON()),
+  advance:async ms=>{clock+=ms;await act(async()=>timers.forEach(fn=>fn()));},
+  account:async id=>{owner=id;await act(async()=>renderer.update(render()));},
+  unmount:async()=>act(async()=>renderer.unmount())};
+}
+async function openQuote(h){await h.press('Compare journey prices');await h.press('View provider and get quote');await h.press('Calculate price');await h.set(h.field('Full vehicle location address')?'Full vehicle location address':'Full collection address','10 Example Road');if(h.field('Full destination address'))await h.set('Full destination address','20 Example Road');await h.press('Recalculate for these addresses');}
+async function hold(h){await h.set('Service date (YYYY-MM-DD)','2026-12-10');await h.press('Check availability');await h.choose('Service window (UK time)','09:00');await h.press('Accept quoted price');await h.press('Hold capacity temporarily');}
+for(const category of categories)test(category+' uses native comparison → shared profile → address quote → hold → direct job',async t=>{
+ const h=await harness(t,{category});await openQuote(h);await hold(h);await h.set('Vehicle registration','TEST123');await h.press('Create direct booking');
+ assert.deepEqual(h.bookings,['job-'+category]);assert.equal(h.calls.filter(c=>c.path.endsWith('/booking')).length,1);
+ const quoteCalls=h.calls.filter(c=>c.path.endsWith('/quotations'));assert.equal(quoteCalls.length,2);
+ assert.equal(quoteCalls[0].body.collectionAddress,undefined);assert.equal(quoteCalls[1].body.collectionAddress,'10 Example Road, B19 1ES');
+ assert.equal('grossPence' in quoteCalls[0].body,false);assert.equal('routeMiles' in quoteCalls[0].body,false);
+ assert.equal(h.calls.some(c=>c.path==='/services/jobs'&&c.method==='POST'),false);
+ assert.equal(h.calls.find(c=>c.path.endsWith('/booking')).body.acceptedGrossPence,category==='inspection'?20000:6250);
+ if(category==='inspection'){assert.equal(quoteCalls[1].body.packageId,'package-full');assert.equal(quoteCalls[1].body.destinationAddress,undefined);assert.match(h.text(),/Brakes/);}
+});
+test('guest can browse and see shared profile but cannot quote, compare or book',async t=>{
+ const h=await harness(t,{signedIn:false});assert.ok(h.button('Sign in to compare prices'));assert.equal(h.button('Compare journey prices'),undefined);
+ await h.press('View provider and get quote');assert.ok(h.button('Sign in to calculate and book'));assert.equal(h.button('Calculate price'),undefined);assert.equal(h.calls.some(c=>c.method==='POST'),false);
+});
+test('profile uses the existing account rating and sharing omits private addresses',async t=>{
+ const h=await harness(t);await h.press('View provider and get quote');assert.ok(h.text().includes('Overall account rating 4.7/5'));
+ await h.press('Share business profile');assert.equal(h.shares[0].message,'https://www.carmazium.com/profile/business-owner#service-delivery');assert.equal(h.renderer.root.findByType('Review').props.profileUserId,'business-owner');
+});
+test('comparison package and journey handoff do not carry a price into the quote request',async t=>{
+ const h=await harness(t,{category:'inspection'});await openQuote(h);
+ const b=h.calls.find(c=>c.path.endsWith('/quotations')).body;assert.equal(b.packageId,'package-full');assert.equal(b.vehicleType,'CAR');assert.equal(Object.keys(b).some(k=>/price|gross|miles|reservation/i.test(k)),false);
+});
+test('failed comparison removes previous selectable prices',async t=>{
+ let count=0;const h=await harness(t,{override:path=>path==='/services/marketplace/comparison'&&++count>1?Promise.reject(Error('Route unavailable')):undefined});
+ await h.press('Compare journey prices');await h.press('Compare journey prices');assert.match(h.text(),/Route unavailable/);assert.equal(h.button('View provider and get quote'),undefined);
+});
+test('editing journey invalidates late comparison success and errors',async t=>{
+ for(const fail of [false,true]){const p=deferred(),h=await harness(t,{override:path=>path==='/services/marketplace/comparison'?p.promise:undefined});
+ await h.press('Compare journey prices');await h.set('Collection postcode','B2 2AA');await act(async()=>fail?p.reject(Error('Old failure')):p.resolve({data:{items:[],message:'Old result',expiresAt:new Date(Date.now()+600000).toISOString()}}));
+ assert.doesNotMatch(h.text(),/Old result|Old failure/);}
+});
+test('duplicate comparison and booking taps issue one request each',async t=>{
+ const p=deferred();let stage='compare';const h=await harness(t,{override:path=>path==='/services/marketplace/comparison'&&stage==='compare'?p.promise:undefined});
+ const press=h.button('Compare journey prices').props.onPress;await act(async()=>{press();press();});assert.equal(h.calls.filter(c=>c.path==='/services/marketplace/comparison').length,1);
+ stage='normal';await act(async()=>p.reject(Error('Retry')));await openQuote(h);await hold(h);await h.set('Vehicle registration','TEST123');
+ const book=h.button('Create direct booking').props.onPress;await act(async()=>{book();book();});assert.equal(h.calls.filter(c=>c.path.endsWith('/booking')).length,1);
+});
+test('expired comparison hides provider-price actions',async t=>{
+ const h=await harness(t);await h.press('Compare journey prices');await h.advance(700000);assert.match(h.text(),/Comparison expired/);assert.equal(h.button('View provider and get quote'),undefined);
+});
+test('back from shared profile retains journey inputs',async t=>{
+ const h=await harness(t);await h.set('Collection postcode','B2 2AA');await h.press('Compare journey prices');await h.press('View provider and get quote');await h.press('Back to providers');assert.equal(h.field('Collection postcode').props.value,'B2 2AA');
+});
+test('unpublished service cannot use a stale comparison revision',async t=>{
+ const h=await harness(t,{override:path=>path.includes('businessUserId=')?{data:{items:[],total:0,page:1,pageSize:20}}:undefined});
+ await h.press('View provider and get quote');assert.match(h.text(),/not currently published or eligible/);assert.equal(h.button('Calculate price'),undefined);
+});
+test('account change invalidates a pending booking response',async t=>{
+ const p=deferred(),h=await harness(t,{override:path=>path.endsWith('/booking')?p.promise:undefined});
+ await openQuote(h);await hold(h);await h.set('Vehicle registration','TEST123');await h.press('Create direct booking');await h.account('other');
+ await act(async()=>p.resolve({data:{jobId:'job-delivery',href:'/services/jobs/job-delivery',viewer:'customer',grossPence:6250}}));assert.equal(h.bookings.length,0);
+});
+test('mismatched booking target never opens another job or external URL',async t=>{
+ for(const href of ['https://example.com','/services/jobs/../admin','/services/jobs/other']){
+ const h=await harness(t,{override:path=>path.endsWith('/booking')?{data:{jobId:'job-delivery',href,viewer:'customer',grossPence:6250}}:undefined});
+ await openQuote(h);await hold(h);await h.set('Vehicle registration','TEST123');await h.press('Create direct booking');assert.equal(h.bookings.length,0);assert.match(h.text(),/could not be verified/);}
+});
+test('interrupted booking recovers same vehicle inputs even after quote expiry',async t=>{
+ let attempts=0;const h=await harness(t,{override:path=>path.endsWith('/booking')&&++attempts===1?Promise.reject(Error('Response lost')):undefined});
+ await openQuote(h);await hold(h);await h.set('Vehicle registration','TEST123');await h.press('Create direct booking');await h.advance(700000);await h.press('Recover direct booking');
+ assert.deepEqual(h.bookings,['job-delivery']);const calls=h.calls.filter(c=>c.path.endsWith('/booking'));assert.deepEqual(calls[0].body,calls[1].body);
+});
+test('invalid registration leaves fields editable and creates no booking',async t=>{
+ const h=await harness(t);await openQuote(h);await hold(h);await h.set('Vehicle registration','!');await h.press('Create direct booking');
+ assert.equal(h.calls.filter(c=>c.path.endsWith('/booking')).length,0);assert.equal(h.field('Vehicle registration').props.editable,true);assert.match(h.text(),/valid registration/);
+});
+test('editing an address removes previous capacity controls and discards late repricing',async t=>{
+ const h=await harness(t);await openQuote(h);assert.ok(h.button('Check availability'));await h.set('Full collection address','Changed street');assert.equal(h.button('Check availability'),undefined);
+});
+test('failed hold release retains the hold for retry',async t=>{
+ const h=await harness(t,{override:path=>path.endsWith('/cancel')?Promise.reject(Error('Release unavailable')):undefined});
+ await openQuote(h);await hold(h);await h.press('Release hold');assert.match(h.text(),/Release unavailable/);assert.ok(h.button('Release hold'));assert.doesNotMatch(h.text(),/Your hold has been released/);
+});
+
+test('guest sign-in keeps the edited journey without retaining private addresses',async t=>{
+ const h=await harness(t,{signedIn:false});await h.set('Collection postcode','B20 1AA');await h.choose('Service','recovery');await h.press('Sign in to compare prices');
+ assert.equal(h.signins[0].category,'recovery');assert.equal(h.signins[0].collectionPostcode,'B20 1AA');assert.equal(h.signins[0].collectionAddress,undefined);
+});

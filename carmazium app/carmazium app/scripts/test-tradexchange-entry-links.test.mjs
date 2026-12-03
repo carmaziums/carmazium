@@ -15,6 +15,7 @@ const { extractPathFromURL } = require(join(native, 'extractPathFromURL.js'));
 const read = p => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
 const plain = value => JSON.parse(JSON.stringify(value));
 function compile(path, modules) {
+  modules={'./tradeMarketplace':{marketplaceExperienceEnabled:false,serviceCategories:['delivery','collection','recovery','inspection']},...modules};
   const exports = {};
   const code = ts.transpileModule(read(path), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true, target: ts.ScriptTarget.ES2022 },
@@ -181,4 +182,20 @@ test('every advertised exact app-link entry resolves natively while unsupported 
       assert.equal(fromURL(href), undefined, 'unknown URL is not a valid native route');
     }
   }
+});
+
+test('enabled marketplace cold and warm links retain category and bounded inputs without trusting money or private addresses',()=>{
+ const content=compile('lib/nativeContentLinks.ts',{'../data/dashboardCards.json':JSON.parse(read('data/dashboardCards.json')),'./tradeMarketplace':{marketplaceExperienceEnabled:true,serviceCategories:['delivery','collection','recovery','inspection']}});
+ const {linking:enabled}=compile('navigation/linking.ts',{'@react-navigation/native':{getStateFromPath},'expo-linking':{createURL:()=> 'exp://127.0.0.1:8081/--/'},'../lib/nativeContentLinks':content});
+ for(const [path,category,businessUserId] of [
+  ['/services/delivery/new?kind=collection&collectionPostcode=B19%201ES&grossPence=1&collectionAddress=Private&paymentStatus=PAID','collection',undefined],
+  ['/services/inspection/new?collectionPostcode=B19%201ES&packageId=full','inspection',undefined],
+  ['/profile/business-owner?collectionPostcode=B19%201ES#service-recovery','recovery','business-owner'],
+ ]){
+  const state=enabled.getStateFromPath(path,enabled.config),route=focused(state);
+  assert.equal(route.name,'Services');assert.equal(route.params.marketplace.category,category);assert.equal(route.params.marketplace.businessUserId,businessUserId);
+  assert.equal(route.params.marketplace.collectionPostcode,'B19 1ES');assert.equal(route.params.marketplace.grossPence,undefined);assert.equal(route.params.marketplace.collectionAddress,undefined);assert.equal(route.params.marketplace.paymentStatus,undefined);
+  const action=getActionFromState(state,enabled.config);assert.equal(action.payload.params.screen,'Services');assert.deepEqual(plain(action.payload.params.params),plain(route.params));
+ }
+ assert.equal(content.nativeContentTarget('/profile/business-owner#service-unknown'),null);
 });

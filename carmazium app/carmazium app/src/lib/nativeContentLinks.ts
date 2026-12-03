@@ -1,3 +1,4 @@
+import { marketplaceExperienceEnabled, serviceCategories, type ServiceCategory } from './tradeMarketplace';
 import dashboardCards from '../data/dashboardCards.json';
 
 export function nativeContentTarget(href: string): { name: string; params?: object } | null {
@@ -6,6 +7,16 @@ export function nativeContentTarget(href: string): { name: string; params?: obje
   if (url.protocol !== 'https:' || url.username || url.password || !['carmazium.com', 'www.carmazium.com'].includes(url.hostname)) return null;
   const path = url.pathname.replace(/\/$/, '') || '/';
   if (path === '/search' || path === '/used-cars') return { name: 'Tabs', params: { screen: 'Search', params: { ...Object.fromEntries(url.searchParams), _t: Date.now() } } };
+  const marketplaceInput = () => Object.fromEntries(['collectionPostcode','destinationPostcode','vehicleType','vehicleCondition','preferredDate','packageId'].flatMap(key=>{const value=url.searchParams.get(key)?.trim();return value&&value.length<=80?[[key,value]]:[];}));
+  if (marketplaceExperienceEnabled) {
+    const business = path.match(/^\/profile\/([a-zA-Z0-9_-]+)$/);
+    const category = url.hash.replace('#service-','') as ServiceCategory;
+    if (business && serviceCategories.includes(category)) return {name:'Services',params:{marketplace:{businessUserId:business[1],category,...marketplaceInput()}}};
+    if (['/services/delivery','/services/delivery/new','/services/inspection','/services/inspection/new'].includes(path)) {
+      const kind=url.searchParams.get('kind');
+      return {name:'Services',params:{marketplace:{category:path.includes('inspection')?'inspection':['delivery','collection','recovery'].includes(kind||'')?kind:'delivery',...marketplaceInput()}}};
+    }
+  }
   const cards = [...dashboardCards.personal, ...dashboardCards.dealer].sort((a, b) => Number(b.href.includes('?')) - Number(a.href.includes('?')));
   for (const card of cards) {
     const destination = new URL(card.href, 'https://www.carmazium.com');

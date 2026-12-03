@@ -164,7 +164,7 @@ export type MainStackParamList = {
   DealerEarnings: undefined;
   DealerFinance: undefined;
   FinancePreferences: undefined;
-  Services: undefined;
+  Services: { marketplace?: import('../components/marketplace/NativeMarketplace').NativeMarketplaceEntry } | undefined;
   CreateServiceJob: { serviceType: 'DELIVERY' | 'INSPECTION'; kind?: 'delivery' | 'collection' | 'recovery' | 'prepurchase' | 'mechanical' | 'cosmetic' | 'stock'; purchase?: {
     listingId: string; title: string; registration?: string | null;
     make?: string | null; model?: string | null; year?: number | null;
