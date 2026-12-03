@@ -128,6 +128,11 @@ async function mount(transport) {
       )),
     },
   };
+  modules['../../components/CompletionEvidencePanel'] = compile('components/CompletionEvidencePanel.tsx', {
+    react: React, 'react-native': modules['react-native'],
+    'expo-document-picker': { getDocumentAsync: unexpectedWrite },
+    '../lib/apiClient': { apiClient }, '../constants/colors': { Colors: {} },
+  });
   const { CustomerServiceJobDetailScreen } = compile('screens/main/CustomerServiceJobDetailScreen.tsx', modules);
   const navigation = {
     navigate: (...args) => navigations.push(args),
@@ -263,4 +268,31 @@ test('native account remount clears old request and review draft and ignores a l
   assert.equal(h.input('Service review comment').props.value, '');
   assert.equal(h.button('SUBMIT VERIFIED REVIEW').props.disabled, true, 'previous account session rating must not be retained');
   assert.equal(h.requests.filter(request => request.options.method).length, 0);
+});
+
+test('new native customer completion code is private to its account and cannot upload provider evidence', async t => {
+  const code = '12345678';
+  const h = await mount(async ({ path, options, accountId }) => {
+    if (path === '/services/jobs/job-1') return { data: { ...jobFixture('IN_PROGRESS'), customerId: accountId, requiresCompletionProof: true } };
+    if (path.endsWith('/completion-evidence')) { assert.equal(options.method, undefined); return { data: { entries: [{ id: 'file-1', kind: 'PHOTO', label: 'Synthetic handover', url: null }], proof: null } }; }
+    assert.equal(path, '/services/jobs/job-1/completion-code'); assert.equal(accountId, 'customer-a'); assert.equal(options.method, 'POST');
+    return { data: { code, expiresAt: new Date(Date.now() + 900000).toISOString() } };
+  });
+  t.after(h.close);
+  assert.equal(h.button('Upload completion photo or report'), undefined);
+  await act(async () => h.button('Generate completion code').props.onPress());
+  assert.match(h.text(), /12345678/);
+  await act(async () => h.switchAccount('customer-b'));
+  assert.doesNotMatch(h.text(), /12345678/);
+  assert.ok(h.button('Generate completion code'));
+  assert.equal(h.requests.filter(r => r.path.endsWith('/completion-code')).length, 1);
+});
+test('legacy native jobs do not request completion-code evidence or add a new completion requirement', async t => {
+  const h = await mount(async ({ path, options }) => {
+    assert.equal(path, '/services/jobs/job-1'); assert.equal(options.method, undefined);
+    return { data: jobFixture('IN_PROGRESS') };
+  });
+  t.after(h.close);
+  assert.equal(h.button('Generate completion code'), undefined);
+  assert.equal(h.requests.some(r => r.path.includes('/completion-')), false);
 });
