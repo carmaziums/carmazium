@@ -1,3 +1,4 @@
+import { acceptDealerInvitation } from './dealer-invitations';
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
@@ -592,10 +593,10 @@ export class DealersService {
             .create({
                 userId: user.id,
                 title: 'You\'ve been added to a dealership',
-                message: `${dealerName} has added you to their team. You now have access to the dealer dashboard.`,
+                message: `${dealerName} has added you to their team. Open Dashboard and choose their Work workspace. Your Personal account stays available.`,
                 type: 'TEAM_INVITE',
                 data: { dealerName },
-                link: '/dashboard/dealer',
+                link: '/dashboard',
             })
             .catch(() => {});
     }
@@ -1699,30 +1700,20 @@ export class DealersService {
             });
             if (existing) {
                 if (existing.isActive) throw new BadRequestException('User is already a staff member of this dealership');
-                // Reactivate previously deactivated staff + re-elevate role
-                const [reactivated] = await this.prisma.$transaction([
-                    this.prisma.dealerStaff.update({
-                        where: { id: existing.id },
-                        data: { isActive: true, role: dto.role as any },
-                        include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } },
-                    }),
-                    this.prisma.user.update({ where: { id: targetUser.id }, data: { role: 'DEALER' } }),
-                ]);
+                // Restore membership without changing personal, provider or owner identity.
+                const reactivated = await this.prisma.dealerStaff.update({
+                    where: { id: existing.id },
+                    data: { isActive: true, role: dto.role as any },
+                    include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } },
+                });
                 this.sendStaffAddedNotifications(targetUser, profile.companyName, dto.role);
                 return reactivated;
             }
 
-            const [staff] = await this.prisma.$transaction([
-                this.prisma.dealerStaff.create({
-                    data: {
-                        userId: targetUser.id,
-                        dealerProfileId: profile.id,
-                        role: dto.role as any,
-                    },
-                    include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } },
-                }),
-                this.prisma.user.update({ where: { id: targetUser.id }, data: { role: 'DEALER' } }),
-            ]);
+            const staff = await this.prisma.dealerStaff.create({
+                data: { userId: targetUser.id, dealerProfileId: profile.id, role: dto.role as any },
+                include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } },
+            });
 
             this.sendStaffAddedNotifications(targetUser, profile.companyName, dto.role);
             return staff;
@@ -1732,19 +1723,17 @@ export class DealersService {
         const existingInvite = await this.prisma.dealerInvite.findUnique({
             where: { email_dealerProfileId: { email, dealerProfileId: profile.id } },
         });
-        if (existingInvite) throw new BadRequestException('An invitation has already been sent to this email');
+        if (existingInvite && existingInvite.expiresAt > new Date()) throw new BadRequestException('An invitation has already been sent to this email');
 
         const token = randomBytes(32).toString('hex');
 
-        const invite = await this.prisma.dealerInvite.create({
-            data: {
-                email,
-                dealerProfileId: profile.id,
-                role: dto.role as any,
-                token,
-                expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
-            },
-        });
+        const inviteData = {
+            email, dealerProfileId: profile.id, role: dto.role as any, token,
+            expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        };
+        const invite = existingInvite
+            ? await this.prisma.dealerInvite.update({ where: { id: existingInvite.id }, data: inviteData })
+            : await this.prisma.dealerInvite.create({ data: inviteData });
 
         // Send the invitation email
         await this.emailService.sendStaffInviteEmail(
@@ -1758,59 +1747,7 @@ export class DealersService {
     }
 
     async acceptInvite(token: string, userId: string) {
-        const invite = await this.prisma.dealerInvite.findUnique({ where: { token } });
-
-        if (!invite) throw new NotFoundException('Invitation not found or already used.');
-        if (invite.expiresAt < new Date()) throw new BadRequestException('This invitation has expired.');
-
-        const user = await this.prisma.user.findUnique({ where: { id: userId } });
-        if (!user) throw new NotFoundException('User not found.');
-
-        // Check the email matches (prevent token theft by logged-in users with different emails)
-        if (user.email.toLowerCase() !== invite.email.toLowerCase()) {
-            throw new ForbiddenException(
-                'This invitation was sent to a different email address. Please log in with the invited email.',
-            );
-        }
-
-        // Prevent duplicate staff membership
-        const existing = await this.prisma.dealerStaff.findUnique({
-            where: { userId_dealerProfileId: { userId, dealerProfileId: invite.dealerProfileId } },
-        });
-
-        if (existing) {
-            if (existing.isActive) {
-                // Already a member — clean up stale invite and return success
-                await this.prisma.dealerInvite.delete({ where: { token } });
-                return { message: 'You are already a staff member of this dealership.' };
-            }
-            // Reactivate
-            await this.prisma.dealerStaff.update({
-                where: { id: existing.id },
-                data: { isActive: true, role: invite.role },
-            });
-        } else {
-            await this.prisma.dealerStaff.create({
-                data: {
-                    userId,
-                    dealerProfileId: invite.dealerProfileId,
-                    role: invite.role,
-                },
-            });
-        }
-
-        // Elevate user role to DEALER so they can access the dealer dashboard
-        await this.prisma.user.update({ where: { id: userId }, data: { role: 'DEALER' } });
-
-        // Delete the invite so it can't be reused
-        await this.prisma.dealerInvite.delete({ where: { token } });
-
-        const dealerProfile = await this.prisma.dealerProfile.findUnique({
-            where: { id: invite.dealerProfileId },
-            select: { companyName: true },
-        });
-
-        return { message: `You have successfully joined ${dealerProfile?.companyName ?? 'the dealership'}.` };
+        return acceptDealerInvitation(this.prisma, token, userId);
     }
 
     async removeStaff(userId: string, staffId: string) {
@@ -1836,13 +1773,7 @@ export class DealersService {
             data: { isActive: false },
         });
 
-        // Demote role back to SELLER if this was their last active position
-        const otherActive = await this.prisma.dealerStaff.count({
-            where: { userId: staff.userId, isActive: true },
-        });
-        if (otherActive === 0) {
-            await this.prisma.user.update({ where: { id: staff.userId }, data: { role: 'SELLER' } });
-        }
+        // Removing a workplace must preserve the person's independent account and business roles.
 
         return { success: true };
     }
