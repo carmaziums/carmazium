@@ -599,9 +599,9 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect((await f.holds.availability(outsider, q.id, f.date)).windows[0].remaining).toBe(0);
     });
 
-    async function checkoutFixture(mode: 'INSTANT' | 'PROVIDER_CONFIRMED' = 'INSTANT') {
-        const f = await reservationFixture(1, mode), q = await f.quote(), h = await f.holds.reserve(outsider, q.id, f.request);
-        const b = await bookingService(f).create(outsider, h.id, vehicleBooking);
+    async function checkoutFixture(mode: 'INSTANT' | 'PROVIDER_CONFIRMED' = 'INSTANT', prepared?: any) {
+        const f = prepared ?? await reservationFixture(1, mode), q = await f.quote(), h = await f.holds.reserve(outsider, q.id, f.request);
+        const b = await bookingService(f).create(outsider, h.id, { ...vehicleBooking, acceptedGrossPence: f.request.acceptedGrossPence });
         await db.user.update({ where: { id: owner }, data: { stripeConnectAccountId: 'acct_synthetic_' + randomUUID() } });
         const created = new Map<string, any>(), sessionsById = new Map<string, any>();
         const sessions = {
@@ -1169,6 +1169,40 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } })).status).toBe('PAID');
         expect(await db.servicePayment.count({ where: { jobId: f.b.jobId } })).toBe(1);
     });
+
+    (process.env.TRADE_STORAGE_NETWORK_TEST === '1' ? it : it.skip).each(['delivery', 'collection', 'recovery', 'inspection'] as const)(
+        'uploads real private completion evidence through authenticated local HTTP for %s', async category => {
+        const prepared = await reservationFixture(1, 'INSTANT');
+        if (category === 'collection' || category === 'recovery') {
+            const revision = await service.save(owner, cap, category, { expectedRevision: 0, configuration: prepared.config });
+            await prepared.market.publish(owner, revision.id, 'PUBLISH');
+            const quote = prepared.quote;
+            prepared.quote = () => quote(outsider, revision.id);
+        } else if (category === 'inspection') {
+            const transport = await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } });
+            const inspection = await db.contractorCapability.create({ data: { contractorId: transport.contractorId,
+                serviceType: 'INSPECTION', status: 'APPROVED', verificationStatus: 'VERIFIED', verificationExpiresAt: transport.verificationExpiresAt } });
+            const config = structuredClone(prepared.config);
+            const pricing = { ...config.pricing!, model: { kind: 'FIXED' as const, pricePence: 20000 }, billableLegs: [] };
+            config.pricing = null; config.destinationCoverage = null;
+            config.inspectionPackages = [{ id: 'basic', name: 'Synthetic inspection', description: 'QA only',
+                includedChecks: ['Brakes'], durationMinutes: 60, vehicleTypes: ['CAR'], pricing }];
+            const revision = await service.save(owner, inspection.id, 'inspection', { expectedRevision: 0, configuration: config });
+            await prepared.market.publish(owner, revision.id, 'PUBLISH');
+            jest.spyOn((prepared.market as any).routing, 'verifyAddress').mockResolvedValue({ attribution: 'Synthetic address verification' });
+            prepared.quote = () => prepared.market.quote(outsider, revision.id, {
+                collectionPostcode: 'B19 1ES', vehicleType: 'CAR', packageId: 'basic', collectionAddress: '10 Synthetic Road B19 1ES' });
+            prepared.request.acceptedGrossPence = 20000;
+        }
+        const f = await checkoutFixture('INSTANT', prepared);
+        await f.bookings.checkout(outsider, f.b.jobId);
+        const payment = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+        await f.services.markPaid(f.b.jobId, payment.id, 'pi_synthetic_storage_' + randomUUID());
+        const job = await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } });
+        await f.services.startJob(job.contractorId!, job.id);
+        const { verifyPrivateCompletionStorage } = await import('./marketplace-private-storage.network-fixture');
+        await verifyPrivateCompletionStorage(db, { ...f, category }, owner, outsider);
+    }, 120000);
 
     async function completionFixture() {
         const f = await checkoutFixture();

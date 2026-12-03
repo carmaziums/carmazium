@@ -1,0 +1,52 @@
+{
+  "verifiedAt": "2026-12-03T12:06:14.591Z",
+  "cases": [
+    {
+      "category": "delivery",
+      "file": "private-completion-storage-delivery.json",
+      "verifiedAt": "2026-12-03T12:03:16.016Z",
+      "jobId": "40d1d0a9-c0f3-42ff-83fd-287895fba4d5",
+      "sha256": "7b5b003120c65ad4e04c62be2390fb4b4b2f4c092789bc777a39cb1e1bc716eb"
+    },
+    {
+      "category": "collection",
+      "file": "private-completion-storage-collection.json",
+      "verifiedAt": "2026-12-03T12:03:24.629Z",
+      "jobId": "d7576615-1765-42bd-bd93-508c82c803ee",
+      "sha256": "52cf0bea7cc9df6acd9f7bbdd3e8610e50940bf66670f2a92254b31b931bdf76"
+    },
+    {
+      "category": "recovery",
+      "file": "private-completion-storage-recovery.json",
+      "verifiedAt": "2026-12-03T12:03:34.787Z",
+      "jobId": "af7afc40-5c5b-4aeb-9a32-4879176d31cb",
+      "sha256": "520e2f6b41eadb34fdc7841ad66abca9230b0f02589c944eda0c387320f810c1"
+    },
+    {
+      "category": "inspection",
+      "file": "private-completion-storage-inspection.json",
+      "verifiedAt": "2026-12-03T12:03:46.412Z",
+      "jobId": "958fd444-30dc-460b-8b86-f14dc8b83429",
+      "sha256": "cfc370f03e5da24872aa7efbd109aca137bf08614e167e6bc2530a68cea7667d"
+    }
+  ],
+  "sourceFiles": [
+    {
+      "file": "backend/src/services/marketplace-offerings.integration.spec.ts",
+      "sha256": "b0ab8197b5beafffb08d024a15c01b0f02d5d989cbbac228769e2685ef8c90ca"
+    },
+    {
+      "file": "backend/src/services/marketplace-private-storage.network-fixture.ts",
+      "sha256": "97ef3a9a3c86283e81ecb65bd34bdfefcb067d57ae40f740050483d2c7adef14"
+    }
+  ],
+  "result": "4 opt-in network cases passed; 86 other cases skipped",
+  "providerCustomerAuthentication": "Actual existing Supabase test-account password logins and application bearer verification",
+  "staffAuthentication": "Synthetic signed-cookie sessions against local PostgreSQL",
+  "externalStorage": "Real private bucket; 8 owned final-run objects uploaded, downloaded, removed and cleanup verified",
+  "productionDatabaseWrites": false,
+  "productionConfigurationChanged": false,
+  "stripeTraffic": false,
+  "liveMoneyMovement": false,
+  "commercialAcceptance": false
+}
