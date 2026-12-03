@@ -141,7 +141,7 @@ jobs:
           docker exec "$PG_CONTAINER" pg_dump -U qa -d carmazium_damage_qa -Fc > "$RUNNER_TEMP/trade-synthetic.dump"
           docker exec "$PG_CONTAINER" createdb -U qa carmazium_trade_restore
           docker exec -i "$PG_CONTAINER" pg_restore -U qa -d carmazium_trade_restore --exit-on-error < "$RUNNER_TEMP/trade-synthetic.dump"
-          for table in service_offering_revisions service_offering_publications marketplace_quotation_snapshots marketplace_capacity_holds marketplace_capacity_cancellations marketplace_bookings marketplace_booking_events; do
+          for table in service_offering_revisions service_offering_publications marketplace_quotation_snapshots marketplace_capacity_holds marketplace_capacity_cancellations marketplace_bookings marketplace_booking_events marketplace_completion_challenges marketplace_completion_proofs; do
             query="SELECT count(*)::text || ':' || md5(COALESCE(string_agg(row_to_json(t)::text, ',' ORDER BY row_to_json(t)::text), '')) FROM $table t"
             original=$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_damage_qa -Atc "$query")
             restored=$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "$query")
@@ -149,7 +149,7 @@ jobs:
             test "$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "SELECT relrowsecurity FROM pg_class WHERE oid = '$table'::regclass")" = 't'
             echo "$table: restored rows/checksum and RLS match"
           done
-          test "$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "SELECT count(*) FROM pg_trigger WHERE tgname IN ('service_offering_revision_immutable','service_offering_publication_immutable','marketplace_quotation_snapshot_immutable','marketplace_capacity_hold_immutable','marketplace_capacity_cancellation_immutable','marketplace_booking_immutable','marketplace_booking_event_immutable')")" = '7'
+          test "$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "SELECT count(*) FROM pg_trigger WHERE tgname IN ('service_offering_revision_immutable','service_offering_publication_immutable','marketplace_quotation_snapshot_immutable','marketplace_capacity_hold_immutable','marketplace_capacity_cancellation_immutable','marketplace_booking_immutable','marketplace_booking_event_immutable','marketplace_completion_proof_immutable','service_completion_evidence_immutable','service_completion_evidence_insert_guard')")" = '10'
 
   runtime-security:
     name: Verify actual runtime image security and compatibility

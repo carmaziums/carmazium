@@ -2673,6 +2673,7 @@ model MarketplaceCapacityCancellation {
 }
 
 model MarketplaceBooking {
+  completionPolicyVersion Int @default(0)
   jobId String @id
   holdId String @unique
   mode String

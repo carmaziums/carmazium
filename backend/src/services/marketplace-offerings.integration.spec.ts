@@ -1,4 +1,5 @@
 import Stripe from 'stripe';
+import { issueCompletionCode } from './marketplace-completion';
 import { PaymentsService } from '../payments/payments.service';
 import { ServicesService } from './services.service';
 import { assertServiceCheckoutReceipt } from '../payments/service-checkout-receipt';
@@ -27,6 +28,8 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS service_job_direct_no_reopen ON service_jobs');
         await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS service_quote_direct_no_bidding ON service_quotes');
         await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS prevent_direct_booking_bidding()');
+        await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_completion_proofs');
+        await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_completion_challenges');
         await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_booking_events');
         await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_bookings');
         await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_capacity_cancellations');
@@ -44,6 +47,19 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         for (const statement of holdSql.split('-- statement-break')) await db.$executeRawUnsafe(statement);
         const bookingSql = readFileSync(resolve(__dirname, '../../prisma/migrations/20261202223000_marketplace_direct_bookings/migration.sql'), 'utf8');
         for (const statement of bookingSql.split('-- statement-break')) await db.$executeRawUnsafe(statement);
+        // Existing private document storage is prepared independently of Jest suite order.
+        const caseSql = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260913_trade_exchange_admin_operations.sql'), 'utf8');
+        for (let statement of caseSql.split(';')) {
+            statement = statement.replace(/--[^\n]*/g, '').trim();
+            if (statement && !/^(BEGIN|COMMIT|REVOKE)\b/i.test(statement)) await db.$executeRawUnsafe(statement);
+        }
+        await db.$executeRawUnsafe('ALTER TABLE service_case_entries ADD COLUMN IF NOT EXISTS "storagePath" TEXT');
+        await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS service_completion_evidence_immutable ON service_case_entries');
+        await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS retain_completion_evidence()');
+        await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS service_completion_evidence_insert_guard ON service_case_entries');
+        await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS guard_completion_evidence_insert()');
+        const completionSql = readFileSync(resolve(__dirname, '../../prisma/migrations/20261203024500_marketplace_completion_proofs/migration.sql'), 'utf8');
+        for (const statement of completionSql.split('-- statement-break')) await db.$executeRawUnsafe(statement);
         service = new MarketplaceOfferingsService(db, { get: () => 'true' } as any);
     });
     beforeEach(async () => {
@@ -770,5 +786,120 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(second).toMatchObject({ status: 'PAID', stripePaymentIntentId: session.payment_intent, paidAt: first.paidAt, updatedAt: first.updatedAt });
         expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } })).status).toBe('PAID');
         expect(await db.servicePayment.count({ where: { jobId: f.b.jobId } })).toBe(1);
+    });
+
+    async function completionFixture() {
+        const f = await checkoutFixture();
+        await f.bookings.checkout(outsider, f.b.jobId);
+        const payment = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+        await f.services.markPaid(f.b.jobId, payment.id, 'pi_completion_' + randomUUID());
+        const job = await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } });
+        await f.services.startJob(job.contractorId!, job.id);
+        const evidenceId = randomUUID();
+        await db.$executeRaw(Prisma.sql`INSERT INTO service_case_entries (id, scope, "entityId", "submittedById", kind, note, "storagePath")
+            VALUES (${evidenceId}, 'COMPLETION', ${job.id}, ${owner}, 'PHOTO', 'Synthetic handover fixture', ${'completion/' + job.id + '/synthetic.jpg'})`);
+        const code = await issueCompletionCode(db, outsider, job.id);
+        const input = { completionCode: code.code, completionSummary: 'Synthetic vehicle handover completed for QA only.', completionEvidenceIds: [evidenceId] };
+        return { ...f, job, payment, input, evidenceId, code, complete: (value = input) => f.services.completeJob(job.contractorId!, job.id, value, owner) };
+    }
+    it('consumes one hashed customer code with immutable evidence atomically under simultaneous completion', async () => {
+        const f = await completionFixture();
+        const rows = await db.$queryRaw<any[]>(Prisma.sql`SELECT * FROM marketplace_completion_challenges WHERE "jobId" = ${f.job.id}`);
+        expect(rows).toHaveLength(1); expect(rows[0].hash).not.toContain(f.code.code); expect(rows[0].hash).toHaveLength(64);
+        expect(new Date(f.code.expiresAt).getTime() - Date.now()).toBeGreaterThan(14 * 60000);
+        const results = await Promise.allSettled([f.complete(), f.complete()]);
+        expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+        const job = await db.serviceJob.findUniqueOrThrow({ where: { id: f.job.id } });
+        expect(job.status).toBe('COMPLETED'); expect(job.confirmedAt).toBeNull();
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { id: f.payment.id } })).status).toBe('PAID');
+        const proofs = await db.$queryRaw<any[]>(Prisma.sql`SELECT * FROM marketplace_completion_proofs WHERE "jobId" = ${f.job.id}`);
+        expect(proofs).toHaveLength(1); expect(proofs[0]).toMatchObject({ actorUserId: owner, evidenceIds: [f.evidenceId] });
+        await expect(f.complete()).rejects.toThrow();
+        await expect(db.$executeRaw(Prisma.sql`DELETE FROM marketplace_completion_proofs WHERE "jobId" = ${f.job.id}`)).rejects.toThrow('append-only');
+        await expect(db.$executeRaw(Prisma.sql`UPDATE service_case_entries SET note = 'changed' WHERE id = ${f.evidenceId}`)).rejects.toThrow('immutable');
+        await expect(db.$executeRaw(Prisma.sql`DELETE FROM service_case_entries WHERE id = ${f.evidenceId}`)).rejects.toThrow('immutable');
+    });
+    it('commits wrong-code attempts and locks the challenge after five concurrent guesses', async () => {
+        const f = await completionFixture();
+        const wrong = f.code.code === '11111111' ? '22222222' : '11111111';
+        const results = await Promise.allSettled(Array.from({ length: 8 }, () => f.complete({ ...f.input, completionCode: wrong })));
+        expect(results.every(r => r.status === 'rejected')).toBe(true);
+        const [row] = await db.$queryRaw<any[]>(Prisma.sql`SELECT attempts, "consumedAt" FROM marketplace_completion_challenges WHERE "jobId" = ${f.job.id}`);
+        expect(row).toMatchObject({ attempts: 5, consumedAt: null });
+        await expect(f.complete()).rejects.toThrow('attempt limit');
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.job.id } })).status).toBe('IN_PROGRESS');
+    });
+    it('allows only the customer to generate a code, enforces cooldown and revokes a replaced code', async () => {
+        const f = await completionFixture();
+        await expect(issueCompletionCode(db, owner, f.job.id)).rejects.toThrow('not found');
+        await expect(issueCompletionCode(db, randomUUID(), f.job.id)).rejects.toThrow('not found');
+        await expect(issueCompletionCode(db, outsider, f.job.id)).rejects.toThrow('one minute');
+        await db.$executeRaw(Prisma.sql`UPDATE marketplace_completion_challenges SET "createdAt" = "createdAt" - INTERVAL '61 seconds' WHERE "jobId" = ${f.job.id}`);
+        const fresh = await issueCompletionCode(db, outsider, f.job.id);
+        if (fresh.code !== f.code.code) await expect(f.complete()).rejects.toThrow('incorrect');
+        await f.complete({ ...f.input, completionCode: fresh.code });
+        const rows = await db.$queryRaw<any[]>(Prisma.sql`SELECT "revokedAt", "consumedAt" FROM marketplace_completion_challenges WHERE "jobId" = ${f.job.id}`);
+        expect(rows.filter(r => r.revokedAt)).toHaveLength(1); expect(rows.filter(r => r.consumedAt)).toHaveLength(1);
+    });
+    it.each(['expired', 'foreign-evidence', 'missing-evidence', 'no-code', 'no-summary', 'duplicate-evidence', 'wrong-provider', 'disputed', 'refunded'])('preserves pending completion for %s', async reason => {
+        const f = await completionFixture(); let input = { ...f.input };
+        if (reason === 'expired') await db.$executeRaw(Prisma.sql`UPDATE marketplace_completion_challenges SET "createdAt" = "createdAt" - INTERVAL '30 minutes', "expiresAt" = "expiresAt" - INTERVAL '30 minutes' WHERE "jobId" = ${f.job.id}`);
+        if (reason === 'foreign-evidence') input.completionEvidenceIds = [randomUUID()];
+        if (reason === 'missing-evidence') input.completionEvidenceIds = [];
+        if (reason === 'duplicate-evidence') input.completionEvidenceIds = [f.evidenceId, f.evidenceId];
+        if (reason === 'no-code') input.completionCode = '';
+        if (reason === 'no-summary') input.completionSummary = '';
+        if (reason === 'disputed') await db.serviceJob.update({ where: { id: f.job.id }, data: { status: 'DISPUTED' } });
+        if (reason === 'refunded') await db.servicePayment.update({ where: { id: f.payment.id }, data: { status: 'REFUNDED' } });
+        await expect(reason === 'wrong-provider' ? f.services.completeJob(randomUUID(), f.job.id, input) : f.complete(input)).rejects.toThrow();
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.job.id } })).completedAt).toBeNull();
+        expect(await db.$queryRaw(Prisma.sql`SELECT * FROM marketplace_completion_proofs WHERE "jobId" = ${f.job.id}`)).toEqual([]);
+    });
+    it('does not let a PDF replace a transport handover photo', async () => {
+        const f = await completionFixture(), id = randomUUID();
+        await db.$executeRaw(Prisma.sql`INSERT INTO service_case_entries (id, scope, "entityId", kind, note, "storagePath") VALUES
+            (${id}, 'COMPLETION', ${f.job.id}, 'DOCUMENT', 'Synthetic report fixture', 'completion/synthetic.pdf')`);
+        await expect(f.complete({ ...f.input, completionEvidenceIds: [id] })).rejects.toThrow('handover photo');
+        await f.complete();
+    });
+    it('retains dispute protection when a dispute wins the job lock before completion', async () => {
+        const f = await completionFixture();
+        await f.services.openDispute(outsider, f.job.id, 'Synthetic disagreement before completion');
+        await expect(f.complete()).rejects.toThrow();
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.job.id } })).status).toBe('DISPUTED');
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { id: f.payment.id } })).status).toBe('PAID');
+    });
+
+    it('enforces the file limit under concurrent uploads and rejects files after completion', async () => {
+        const f = await completionFixture();
+        const insert = () => db.$executeRaw(Prisma.sql`INSERT INTO service_case_entries (id, scope, "entityId", kind, note, "storagePath")
+            VALUES (${randomUUID()}, 'COMPLETION', ${f.job.id}, 'PHOTO', 'Synthetic concurrency fixture', 'completion/synthetic.jpg')`);
+        const results = await Promise.allSettled(Array.from({ length: 23 }, insert));
+        expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(19);
+        expect(results.filter(r => r.status === 'rejected')).toHaveLength(4);
+        await f.complete();
+        await expect(insert()).rejects.toThrow('paid work in progress');
+    });
+    it.each(['attempts', 'issuances'])('cannot bypass the job-wide %s limit by replacing codes', async limit => {
+        const f = await completionFixture();
+        await db.$executeRaw(Prisma.sql`UPDATE marketplace_completion_challenges SET "revokedAt" = NOW(), "createdAt" = "createdAt" - INTERVAL '61 seconds', attempts = ${limit === 'attempts' ? 5 : 0} WHERE "jobId" = ${f.job.id}`);
+        for (let i = 0; i < (limit === 'attempts' ? 3 : 19); i++) {
+            await db.$executeRaw(Prisma.sql`INSERT INTO marketplace_completion_challenges
+              (id, "jobId", "customerId", salt, hash, attempts, "createdAt", "expiresAt", "revokedAt")
+              VALUES (${randomUUID()}, ${f.job.id}, ${outsider}, ${'0'.repeat(32)}, ${'0'.repeat(64)}, ${limit === 'attempts' ? 5 : 0},
+                NOW() - INTERVAL '2 minutes', NOW() + INTERVAL '13 minutes', NOW())`);
+        }
+        await expect(issueCompletionCode(db, outsider, f.job.id)).rejects.toThrow('limit reached');
+        await expect(f.complete()).rejects.toThrow('attempt limit');
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.job.id } })).completedAt).toBeNull();
+    });
+
+    it('protects new completion tables with private RLS and no public grants', async () => {
+        for (const table of ['marketplace_completion_challenges', 'marketplace_completion_proofs']) {
+            const [row] = await db.$queryRaw<any[]>(Prisma.sql`SELECT relrowsecurity, (SELECT COUNT(*)::int FROM pg_policy WHERE polrelid = c.oid) AS policies,
+                (SELECT COUNT(*)::int FROM aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) WHERE grantee = 0) AS publicgrants
+                FROM pg_class c WHERE c.oid = ${table}::regclass`);
+            expect(row).toMatchObject({ relrowsecurity: true, policies: 0, publicgrants: 0 });
+        }
     });
 });

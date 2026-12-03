@@ -1,4 +1,5 @@
 "use client"
+import { CompletionEvidencePanel, type CompletionInput } from '@/components/tradexchange/marketplace/CompletionEvidencePanel'
 
 import * as React from "react"
 import { DirectBookingPanel } from "@/components/tradexchange/marketplace/DirectBookingPanel"
@@ -36,6 +37,7 @@ export default function ContractorJobPage() {
     const [busy, setBusy] = React.useState<string | null>(null)
     const [amount, setAmount] = React.useState("")
     const [message, setMessage] = React.useState("")
+    const [completionInput, setCompletionInput] = React.useState<CompletionInput>({ completionCode: '', completionSummary: '', completionEvidenceIds: [] })
     const [inspectionOutcome, setInspectionOutcome] = React.useState<"" | "PASS" | "FAULTS_FOUND">("")
     const [inspectionSummary, setInspectionSummary] = React.useState("")
 
@@ -94,6 +96,7 @@ export default function ContractorJobPage() {
                 <DashboardSidebar role="provider" userName={userName} userType="Service Provider" />
                 <div className="flex-1 max-w-4xl">
             {job && isMine && !job.directBooking && <ServiceJobChanges job={job} role="provider" onChange={load} />}
+                    {job?.requiresCompletionProof && isMine && <CompletionEvidencePanel key={job.id} jobId={job.id} status={job.status} role="provider" onInput={setCompletionInput} />}
                     {job?.directBooking && <DirectBookingPanel key={job.status + `:` + (job.payment?.status ?? `none`)} jobId={job.id} onChange={load} />}
                     <Link href="/dashboard/service/jobs" className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-muted)] hover:text-primary mb-6"><ArrowLeft size={14} /> Jobs</Link>
 
@@ -290,10 +293,10 @@ export default function ContractorJobPage() {
                                                         if (!confirm("Mark this job complete? The customer will be asked to confirm, and your payout releases on confirmation or after 48 hours.")) return
                                                         run(
                                                             "complete",
-                                                            () => completeJob(job.id, job.serviceType === "INSPECTION" ? {
+                                                            () => completeJob(job.id, { ...(job.requiresCompletionProof ? completionInput : {}), ...(job.serviceType === "INSPECTION" ? {
                                                                 inspectionOutcome: inspectionOutcome || undefined,
                                                                 inspectionSummary: inspectionSummary.trim() || undefined,
-                                                            } : undefined),
+                                                            } : {}) }),
                                                             "Marked complete. Payout releases when the customer confirms, or in 48 hours.",
                                                         )
                                                     }}

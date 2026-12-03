@@ -273,6 +273,7 @@ export interface ServiceJobChange {
 }
 
 export interface ServiceJob {
+  requiresCompletionProof?: boolean;
   changeRequest?: ServiceJobChange | null;
   id: string;
   customerId?: string | null;
@@ -661,7 +662,7 @@ export async function startProviderJob(id: string): Promise<void> {
 
 export async function completeProviderJob(
   id: string,
-  input?: { inspectionOutcome?: 'PASS' | 'FAULTS_FOUND'; inspectionSummary?: string },
+  input?: { inspectionOutcome?: 'PASS' | 'FAULTS_FOUND'; inspectionSummary?: string; completionCode?: string; completionSummary?: string; completionEvidenceIds?: string[] },
 ): Promise<void> {
   await apiClient(`/services/jobs/${id}/complete`, {
     method: 'POST',

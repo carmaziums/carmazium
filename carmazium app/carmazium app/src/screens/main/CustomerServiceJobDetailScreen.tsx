@@ -1,3 +1,4 @@
+import { CompletionEvidencePanel, type CompletionInput } from '../../components/CompletionEvidencePanel';
 import { ServiceJobChanges } from '../../components/ServiceJobChanges';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -701,6 +702,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
             </>}
           </View>
         ) : null}
+        <>{job.requiresCompletionProof && <CompletionEvidencePanel key={job.id} jobId={job.id} status={job.status} role="customer" />}</>
         <ServiceJobChanges job={job} role="customer" onChange={load} disabled={busy !== null}
           onBusyChange={value => { actionPending.current = value; setBusy(value ? 'support' : null); }} />
       </ScrollView>

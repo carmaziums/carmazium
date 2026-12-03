@@ -91,6 +91,7 @@ export interface ServiceJobChange {
 }
 
 export interface ServiceJob {
+  requiresCompletionProof?: boolean;
     directBookingStatus?: "AWAITING_PROVIDER" | "AWAITING_PAYMENT"
     directBooking?: boolean
   changeRequest?: ServiceJobChange | null;
@@ -509,7 +510,7 @@ export async function withdrawQuote(jobId: string): Promise<void> { await apiCli
 export async function startJob(id: string): Promise<void> { await apiClient(`/services/jobs/${id}/start`, { method: 'POST' }); }
 export async function completeJob(
   id: string,
-  input?: { inspectionOutcome?: 'PASS' | 'FAULTS_FOUND'; inspectionSummary?: string },
+  input?: { inspectionOutcome?: 'PASS' | 'FAULTS_FOUND'; inspectionSummary?: string; completionCode?: string; completionSummary?: string; completionEvidenceIds?: string[] },
 ): Promise<void> {
   await apiClient(`/services/jobs/${id}/complete`, {
     method: 'POST',

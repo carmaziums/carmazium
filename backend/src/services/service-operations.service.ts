@@ -21,7 +21,7 @@ import {
     pendingVerificationStatus,
 } from './capability-verification';
 
-export type ServiceCaseScope = 'CAPABILITY' | 'DISPUTE';
+export type ServiceCaseScope = 'CAPABILITY' | 'DISPUTE' | 'COMPLETION';
 export type ServiceCaseEntryKind = 'DOCUMENT' | 'PHOTO' | 'NOTE' | 'RESOLUTION';
 
 export interface ServiceCaseEntryInput {
@@ -314,7 +314,7 @@ export class ServiceOperationsService {
     ) {
         const mime = this.validateDocumentFile(file);
         const kind: ServiceCaseEntryKind = mime === 'application/pdf' ? 'DOCUMENT' : 'PHOTO';
-        const scopeFolder = scope === 'CAPABILITY' ? 'capabilities' : 'disputes';
+        const scopeFolder = scope === 'CAPABILITY' ? 'capabilities' : scope === 'COMPLETION' ? 'completion' : 'disputes';
         const path = `${scopeFolder}/${entityId}/${submittedById}/${randomUUID()}.${this.extensionForMime(mime)}`;
         const bucket = this.storageClient().storage.from(TRADEXCHANGE_DOCUMENT_BUCKET);
 
@@ -1057,6 +1057,25 @@ export class ServiceOperationsService {
                 representativeApr: r.representativeApr == null ? null : Number(r.representativeApr),
             })),
         };
+    }
+
+    async completionEvidence(jobId: string) {
+        const entries = await this.listEntries('COMPLETION', jobId);
+        const proofs = await this.prisma.$queryRaw<any[]>(Prisma.sql`SELECT summary, "evidenceIds", "createdAt"
+            FROM marketplace_completion_proofs WHERE "jobId" = ${jobId}`);
+        return { entries: entries.map(e => ({ id: e.id, kind: e.kind, label: e.label, url: e.url, createdAt: e.createdAt })), proof: proofs[0] ?? null };
+    }
+
+    async uploadCompletionEvidence(userId: string, contractorId: string, jobId: string, file: any, label?: string) {
+        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: { marketplaceBooking: true, payment: true } });
+        if (!job || job.contractorId !== contractorId || job.marketplaceBooking?.completionPolicyVersion !== 1) throw new NotFoundException('Booking not found.');
+        if (job.status !== ServiceJobStatus.IN_PROGRESS || job.payment?.status !== ServicePaymentStatus.PAID)
+            throw new BadRequestException('Upload completion evidence while paid work is in progress.');
+        const [count] = await this.prisma.$queryRaw<any[]>(Prisma.sql`SELECT COUNT(*)::int AS count FROM service_case_entries
+            WHERE scope = 'COMPLETION' AND "entityId" = ${jobId}`);
+        if (count.count >= 20) throw new BadRequestException('This booking already has twenty completion files. Contact support if more are required.');
+        if (!file) throw new BadRequestException('Choose a completion photo or report.');
+        return this.uploadDocument('COMPLETION', jobId, userId, file, label);
     }
 
     async adminAddDisputeEntry(adminId: string, jobId: string, input: ServiceCaseEntryInput) {

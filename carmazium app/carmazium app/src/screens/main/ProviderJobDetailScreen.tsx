@@ -1,3 +1,4 @@
+import { CompletionEvidencePanel, type CompletionInput } from '../../components/CompletionEvidencePanel';
 import { ServiceJobChanges } from '../../components/ServiceJobChanges';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
@@ -72,6 +73,7 @@ export const ProviderJobDetailScreen: React.FC<Props> = ({ navigation, route }) 
   const [quoteMessage, setQuoteMessage] = useState('');
   const [inspectionOutcome, setInspectionOutcome] = useState<'' | 'PASS' | 'FAULTS_FOUND'>('');
   const [inspectionSummary, setInspectionSummary] = useState('');
+  const [completionInput, setCompletionInput] = useState<CompletionInput>({ completionCode: '', completionSummary: '', completionEvidenceIds: [] });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -245,12 +247,12 @@ export const ProviderJobDetailScreen: React.FC<Props> = ({ navigation, route }) 
             'complete',
             () => completeProviderJob(
               job.id,
-              job.serviceType === 'INSPECTION'
+              { ...(job.requiresCompletionProof ? completionInput : {}), ...(job.serviceType === 'INSPECTION'
                 ? {
                     inspectionOutcome: inspectionOutcome || undefined,
                     inspectionSummary: inspectionSummary.trim() || undefined,
                   }
-                : undefined,
+                : {}) },
             ),
             'Job marked complete.',
           ),
@@ -687,7 +689,8 @@ export const ProviderJobDetailScreen: React.FC<Props> = ({ navigation, route }) 
         ) : null}
 
         <View style={{ height: 36 }} />
-        {isMine && <ServiceJobChanges job={job} role="provider" onChange={load} />}
+        {isMine && <>{job.requiresCompletionProof && <CompletionEvidencePanel key={job.id} jobId={job.id} status={job.status} role="provider" onInput={setCompletionInput} />}
+        <ServiceJobChanges job={job} role="provider" onChange={load} /></>}
       </ScrollView>
     </View>
   );

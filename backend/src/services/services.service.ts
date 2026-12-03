@@ -1,3 +1,4 @@
+import { completeWithProof, issueCompletionCode } from './marketplace-completion';
 import { assertServiceCheckoutBinding } from '../payments/service-checkout-receipt';
 import { lockLegacyServiceCapacity } from './marketplace-legacy-capacity';
 import { splitMarketplaceGross } from './marketplace-money';
@@ -1447,6 +1448,8 @@ export class ServicesService {
             'View the job', `/services/jobs/${jobId}`);
     }
 
+    issueCompletionCode(customerId: string, jobId: string) { return issueCompletionCode(this.prisma, customerId, jobId); }
+
     async confirmCompletion(customerId: string, jobId: string) {
         const job = await this.ownJob(customerId, jobId);
         if (
@@ -1878,7 +1881,7 @@ export class ServicesService {
         return { success: true };
     }
 
-    async completeJob(contractorProfileId: string, jobId: string, dto: CompleteJobDto = {}) {
+    async completeJob(contractorProfileId: string, jobId: string, dto: CompleteJobDto = {}, actorId?: string) {
         const job = await this.assignedJob(contractorProfileId, jobId);
         if (
             job.status !== ServiceJobStatus.IN_PROGRESS ||
@@ -1908,7 +1911,7 @@ export class ServicesService {
             throw new ConflictException('The job completion time cannot be before its start time.');
         }
 
-        const completed = await this.prisma.serviceJob.updateMany({
+        const writeCompletion = (db: Pick<Prisma.TransactionClient, 'serviceJob'>) => db.serviceJob.updateMany({
             where: {
                 id: jobId,
                 contractorId: contractorProfileId,
@@ -1926,6 +1929,9 @@ export class ServicesService {
                 } : {}),
             },
         });
+        const completed = job.marketplaceBooking?.completionPolicyVersion === 1
+            ? await completeWithProof(this.prisma, contractorProfileId, jobId, actorId, dto, writeCompletion)
+            : await writeCompletion(this.prisma);
         if (completed.count !== 1) {
             throw new ConflictException('The job state changed before it could be marked complete.');
         }
@@ -2030,10 +2036,12 @@ export class ServicesService {
             && job.quotes.some(q => q.contractorId === viewer.contractorProfileId
                 && q.status === ServiceQuoteStatus.ACTIVE);
 
-        const directBooking = !!await this.prisma.marketplaceBooking.findUnique({ where: { jobId }, select: { jobId: true } });
+        const bookingPolicy = await this.prisma.marketplaceBooking.findUnique({ where: { jobId }, select: { jobId: true, completionPolicyVersion: true } });
+        const directBooking = !!bookingPolicy;
         return {
             ...shaped,
             directBooking,
+            requiresCompletionProof: bookingPolicy?.completionPolicyVersion === 1,
             canQuote,
             canWithdrawQuote,
             review,
@@ -2575,7 +2583,7 @@ export class ServicesService {
     }
 
     private async assignedJob(contractorProfileId: string, jobId: string) {
-        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: { customer: true } });
+        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: { customer: true, marketplaceBooking: true } });
         if (!job) throw new NotFoundException('Job not found');
         if (job.contractorId !== contractorProfileId) throw new ForbiddenException('This job is not assigned to you.');
         return job;

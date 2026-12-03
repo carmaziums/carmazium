@@ -76,3 +76,9 @@ These changes have mocked-HTTP regression coverage; no real Maps credential was 
 The existing signed webhook now reconciles direct-booking Checkout expiry and delayed failure, checks fresh Stripe state, preserves uncertain/paid reservations, and atomically expires verified unpaid bookings without erasing financial history. [Implementation and evidence](DIRECT_BOOKING_FAILURE_RECONCILIATION.md).
 
 Targeted payment checks and 52 real PostgreSQL cases passed, including signed duplicate/tamper and capacity races. New failure scenarios use mocked Stripe API responses; they do not establish network-delivered sandbox failure acceptance. #1053 remains uncredited. Weighted acceptance remains **47.95% / 52.05% remaining**. Production and store release states are unchanged.
+
+## 3 December secure completion continuation
+
+New direct bookings now require a customer-generated expiring code, private completion files and provider summary. Code consumption, provider completion and retained proof share one database transaction; concurrent guesses/uploads are bounded. Existing bookings, confirmation/dispute/release rules, shared account identity and overall rating remain intact. Web and native screens reuse the existing job pages.
+
+[Implementation, 70 PostgreSQL cases and Chrome component evidence](SECURE_COMPLETION_VERIFICATION.md). Actual authenticated private-storage and physical-device acceptance remains open, so #1052 stays 4/7 and weighted acceptance stays **47.95% / 52.05% remaining**. No production deployment, migration, live payment activation or store release.

@@ -1,0 +1,20 @@
+{
+  "checkedAt": "2026-12-03T02:49:19.434Z",
+  "fixture": "Isolated UI with mocked HTTP; not authenticated service/storage/network acceptance",
+  "widths": [
+    320,
+    390,
+    768,
+    1440
+  ],
+  "checks": [
+    "empty evidence prevents code action",
+    "provider upload and selected evidence",
+    "summary/code propagated to existing completion payload",
+    "no horizontal overflow",
+    "customer cannot upload",
+    "customer code visibility",
+    "replacement expiry clears code",
+    "immutable proof rendered after completion"
+  ]
+}

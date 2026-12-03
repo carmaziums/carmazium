@@ -236,7 +236,7 @@ export class MarketplaceBookingsService {
                     { pickupPostcode: details.collectionPostcode, pickupAddress: details.collectionAddress, deliveryPostcode: details.destinationPostcode, deliveryAddress: details.destinationAddress }),
                 vehicles: { create: { registration: registration || null, notes: [details.vehicleType, details.vehicleCondition, vehicleDetails].filter(Boolean).join(' · ') } },
             } });
-            await tx.marketplaceBooking.create({ data: { jobId: job.id, holdId, mode, createdAt: now } });
+            await tx.marketplaceBooking.create({ data: { jobId: job.id, holdId, mode, createdAt: now, completionPolicyVersion: 1 } });
             await tx.marketplaceBookingEvent.create({ data: { jobId: job.id, actorUserId: customerId, action: mode === 'INSTANT' ? 'CONFIRMED' : 'REQUESTED' } });
             return this.response(await this.record(tx, job.id, customerId), customerId);
         });

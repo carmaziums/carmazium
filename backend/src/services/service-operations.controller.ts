@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, Patch, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
@@ -34,6 +34,30 @@ export class ServiceOperationsController {
         if (job.customerId === user.id) return;
         if (!actor || job.contractorId !== actor.contractorProfileId) throw new ForbiddenException('Only the customer or assigned provider can add case evidence.');
         await this.tradeTeam.assertJobPermission(actor, id, 'manage');
+    }
+
+    @Get('jobs/:id/completion-evidence')
+    @Header('Cache-Control', 'private, no-store')
+    async completionEvidence(@CurrentUser() user: any, @Param('id') id: string) {
+        const actor = await this.tradeTeam.tryResolveActor(user.id);
+        const job = await this.services.getJob({ userId: user.id, role: user.role, contractorProfileId: actor?.contractorProfileId }, id);
+        if (job.customerId !== user.id && user.role !== 'ADMIN') {
+            if (!actor || job.contractorId !== actor.contractorProfileId) throw new ForbiddenException('Not a booking participant.');
+            await this.tradeTeam.assertJobPermission(actor, id, 'view');
+        }
+        return new StandardResponse(await this.operations.completionEvidence(id));
+    }
+
+    @Post('jobs/:id/completion-evidence')
+    @Header('Cache-Control', 'private, no-store')
+    @UseGuards(ThrottlerGuard)
+    @Throttle({ default: { limit: 10, ttl: 60_000 } })
+    @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
+    async uploadCompletionEvidence(@CurrentUser() user: any, @Param('id') id: string, @UploadedFile() file: any, @Body() body: { label?: string }) {
+        const actor = await this.tradeTeam.tryResolveActor(user.id);
+        if (!actor) throw new ForbiddenException('Only the assigned provider can upload completion evidence.');
+        await this.tradeTeam.assertJobPermission(actor, id, 'complete');
+        return new StandardResponse(await this.operations.uploadCompletionEvidence(user.id, actor.contractorProfileId, id, file, body?.label));
     }
 
     @Post('jobs/:id/case-note')
