@@ -1,8 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TERMS_DOCUMENT } from './terms-document';
+import { ConfigService } from '@nestjs/config';
+import { ACCOUNT_NOTICE_APPROVAL_FLAG, ACCOUNT_PARTNER_NOTICE, ACCOUNT_PARTNER_NOTICE_SHA256, validAccountNotice } from './account-partner-notice';
 
 export const TERMS_VERSION = '2026-11-29';
 export const TERMS_SHA256 = createHash('sha256').update(TERMS_DOCUMENT).digest('hex');
@@ -11,7 +13,7 @@ const NOTICE_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class TermsService {
- constructor(private readonly prisma: PrismaService) {}
+ constructor(private readonly prisma: PrismaService, @Optional() private readonly config?: ConfigService) {}
  document() { return { version: TERMS_VERSION, sha256: TERMS_SHA256, text: TERMS_DOCUMENT, summary: TERMS_NOTICE }; }
  private noticeId(userId: string) { return createHash('sha256').update(`terms-notice:${TERMS_VERSION}:${userId}`).digest('hex'); }
  private async activeUser(userId: string) {
@@ -48,20 +50,43 @@ export class TermsService {
   await this.activeUser(userId);
   const notice = await this.notify(userId);
   const acceptance = await this.prisma.termsAcceptance.findUnique({where:{userId_version:{userId,version:TERMS_VERSION}}});
+  const accountNotice = this.config?.get<string>(ACCOUNT_NOTICE_APPROVAL_FLAG) === 'true'
+   ? await this.prisma.accountPartnerNotice.findUnique({where:{userId_version:{userId,version:ACCOUNT_PARTNER_NOTICE.version}}}) : undefined;
   return { ...this.document(), accepted: !!acceptance, acceptance,
+   accountNotice: accountNotice === undefined ? null : {...ACCOUNT_PARTNER_NOTICE, sha256:ACCOUNT_PARTNER_NOTICE_SHA256,
+    accepted:validAccountNotice(accountNotice,userId), withdrawn:!!accountNotice?.withdrawnAt},
    notifiedAt: notice.createdAt, earliestEffectiveAt: new Date(notice.createdAt.getTime()+NOTICE_PERIOD_MS),
    // A notice/elapsed time alone never writes acceptance or partner eligibility.
   };
  }
- async accept(userId: string, body: {version?: unknown; sha256?: unknown; explicitAcceptance?: unknown; channel?: unknown}) {
+ async accept(userId: string, body: {version?: unknown; sha256?: unknown; explicitAcceptance?: unknown; channel?: unknown; accountNotice?: {version?:unknown;sha256?:unknown;acknowledged?:unknown}}) {
   if (body?.explicitAcceptance !== true || body.version !== TERMS_VERSION || body.sha256 !== TERMS_SHA256 ||
       !['WEB','ANDROID','IOS'].includes(body.channel as string)) throw new BadRequestException('Review the current Terms and explicitly accept them.');
+  if(body.accountNotice && (this.config?.get<string>(ACCOUNT_NOTICE_APPROVAL_FLAG) !== 'true' ||
+    body.accountNotice.acknowledged !== true || body.accountNotice.version !== ACCOUNT_PARTNER_NOTICE.version ||
+    body.accountNotice.sha256 !== ACCOUNT_PARTNER_NOTICE_SHA256)) throw new BadRequestException('Review the current account BuySmart notice.');
   await this.activeUser(userId);
   const acceptance = await this.immutableUpsert(()=>this.prisma.termsAcceptance.upsert({
    where: {userId_version:{userId,version:TERMS_VERSION}}, update: {},
    create: {userId,version:TERMS_VERSION,documentSha256:TERMS_SHA256,channel:body.channel as string},
   }),()=>this.prisma.termsAcceptance.findUnique({where:{userId_version:{userId,version:TERMS_VERSION}}}));
-  return {accepted:true,acceptance};
+  let accountNoticeAccepted = false;
+  if(body.accountNotice) {
+   const receipt = await this.immutableUpsert(()=>this.prisma.accountPartnerNotice.upsert({
+    where:{userId_version:{userId,version:ACCOUNT_PARTNER_NOTICE.version}},update:{},
+    create:{userId,version:ACCOUNT_PARTNER_NOTICE.version,documentSha256:ACCOUNT_PARTNER_NOTICE_SHA256,channel:body.channel as string},
+   }),()=>this.prisma.accountPartnerNotice.findUnique({where:{userId_version:{userId,version:ACCOUNT_PARTNER_NOTICE.version}}}));
+   // A retry or old app cannot lift an objection or reset the original timestamp.
+   accountNoticeAccepted = validAccountNotice(receipt,userId);
+  }
+  return {accepted:true,acceptance,...(body.accountNotice ? {accountNoticeAccepted} : {})};
+ }
+ async withdrawAccountNotice(userId:string) {
+  await this.activeUser(userId);
+  const receipt=await this.prisma.accountPartnerNotice.findUnique({where:{userId_version:{userId,version:ACCOUNT_PARTNER_NOTICE.version}}});
+  if(!receipt) throw new NotFoundException('No account notice acknowledgement exists. Contact info@carmazium.com to record another objection.');
+  await this.prisma.accountPartnerNotice.updateMany({where:{userId,withdrawnAt:null},data:{withdrawnAt:new Date()}});
+  return {withdrawn:true};
  }
  async notificationPreview() {
   const [eligible,notified] = await Promise.all([

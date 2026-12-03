@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { ACCOUNT_PARTNER_NOTICE, ACCOUNT_PARTNER_NOTICE_SHA256, ACCOUNT_NOTICE_RECEIPT_VERSION, validAccountNotice } from '../terms/account-partner-notice';
 import { TERMS_SHA256, TERMS_VERSION } from '../terms/terms.service';
 import { PARTNER_DISCLOSURE, PARTNER_DISCLOSURE_SHA256 } from './partner-disclosure';
 import { partnerDisclosureReceipt } from './partner-disclosure-receipt';
@@ -21,8 +22,11 @@ type Receipt = {
   partnerDisclosureVersion: string | null;
   partnerDisclosureSha256: string | null;
   partnerDisclosureChannel: string | null;
+  partnerAccountNoticeId?: string | null;
+  partnerPermissionDerivedAt?: Date | null;
+  partnerPermissionDerivedBy?: string | null;
 };
-type Evidence = Partial<Receipt>;
+type Evidence = Partial<Receipt> & {sellerId?:string|null};
 
 export function validListingPartnerReceipt(source: Evidence): boolean {
   return source.partnerDistributionAcceptedAt instanceof Date &&
@@ -36,12 +40,12 @@ export function withdrawnPartnerPermission(): Receipt {
   return { ...partnerDisclosureReceipt({}), partnerDisclosureVersion: PARTNER_PERMISSION_WITHDRAWN };
 }
 
-/** Only a fresh authenticated seller submission can derive account permission.
- * Reading, accepting Terms, admin publication and elapsed notice periods never
- * call this function. No legacy row is backfilled. Account receipt remains intact.
+/** A seller submission or authorised unchanged admin relist can derive an
+ * internal link to a genuine account notice. Reading or accepting Terms never
+ * backfills listings. The original account receipt remains intact.
  */
 export async function accountPartnerPermission(
-  db: Pick<Prisma.TransactionClient, 'termsAcceptance'>,
+  db: Pick<Prisma.TransactionClient, 'termsAcceptance'> & Partial<Pick<Prisma.TransactionClient, 'accountPartnerNotice' | 'user'>>,
   sellerId: string | null | undefined,
   actorId: string | undefined,
   body: Parameters<typeof partnerDisclosureReceipt>[0],
@@ -49,6 +53,26 @@ export async function accountPartnerPermission(
   submittedAt = new Date(),
   _unchangedClone = false,
 ): Promise<Receipt> {
+  // Reuse is server-derived only. Never accept a client-supplied receipt ID.
+  // For privileged actors require an unchanged source belonging to this seller
+  // AND the persisted ADMIN role, not a request flag or channel label.
+  const admin = _unchangedClone && actorId && actorId !== sellerId && db.user ? await db.user.findUnique({where:{id:actorId},select:{role:true,deletedAt:true}}) : null;
+  const adminClone = !!(_unchangedClone && sellerId && actorId && source?.sellerId === sellerId &&
+    actorId !== sellerId && admin?.role === 'ADMIN' && !admin.deletedAt);
+  if (sellerId && actorId && (actorId === sellerId || adminClone) && db.accountPartnerNotice &&
+      body.partnerDistributionAccepted !== false && source?.partnerDisclosureVersion !== PARTNER_PERMISSION_WITHDRAWN) {
+    const [notice, terms] = await Promise.all([
+      db.accountPartnerNotice.findUnique({where:{userId_version:{userId:sellerId,version:ACCOUNT_PARTNER_NOTICE.version}}}),
+      db.termsAcceptance.findUnique({where:{userId_version:{userId:sellerId,version:TERMS_VERSION}}}),
+    ]);
+    if (validAccountNotice(notice,sellerId,submittedAt) && terms?.userId === sellerId &&
+        terms.version === TERMS_VERSION && terms.documentSha256 === TERMS_SHA256 &&
+        ['WEB','ANDROID','IOS'].includes(terms.channel) && terms.acceptedAt <= submittedAt) {
+      return {partnerDistributionAcceptedAt:notice!.acceptedAt,partnerDisclosureVersion:ACCOUNT_NOTICE_RECEIPT_VERSION,
+        partnerDisclosureSha256:ACCOUNT_PARTNER_NOTICE_SHA256,partnerDisclosureChannel:notice!.channel,
+        partnerAccountNoticeId:notice!.id,partnerPermissionDerivedAt:submittedAt,partnerPermissionDerivedBy:actorId};
+    }
+  }
   if (body.partnerDistributionAccepted === false) return withdrawnPartnerPermission();
   // An objection survives linked creation and photo edits. Only an explicit
   // current acknowledgement can lift it; a missing field cannot do so.
@@ -84,14 +108,23 @@ export async function accountPartnerPermission(
 // Stephen's 30 November confirmation accepts the account photo licence, but
 // requires a genuine acknowledgement of the source disclosure for each listing.
 // The legacy boolean is intentionally ignored: it must never bypass that rule.
-export function partnerPermissionWhere(_accountTermsApproved = false): Prisma.ListingWhereInput {
-  return {
+export function partnerPermissionWhere(_accountTermsApproved = false, accountNoticeApproved = false): Prisma.ListingWhereInput {
+  const legacy: Prisma.ListingWhereInput = {
     partnerDistributionAcceptedAt: { not: null },
     partnerDisclosureChannel: { in: ['WEB', 'ANDROID', 'IOS'] },
     partnerDisclosureVersion: PARTNER_DISCLOSURE.version,
     partnerDisclosureSha256: PARTNER_DISCLOSURE_SHA256,
-    seller: { is: { deletedAt: null, termsAcceptances: { some: {
+    seller: { is: { deletedAt: null, partnerNotices:{none:{withdrawnAt:{not:null}}}, termsAcceptances: { some: {
       version: TERMS_VERSION, documentSha256: TERMS_SHA256, channel: { in: ['WEB', 'ANDROID', 'IOS'] },
     } } } },
   };
+  if (!accountNoticeApproved) return legacy;
+  const {partnerDisclosureVersion, partnerDisclosureSha256, ...common} = legacy;
+  return {...common, OR:[{partnerDisclosureVersion,partnerDisclosureSha256}, {
+    partnerDisclosureVersion:ACCOUNT_NOTICE_RECEIPT_VERSION, partnerDisclosureSha256:ACCOUNT_PARTNER_NOTICE_SHA256,
+    partnerPermissionDerivedAt:{not:null},partnerPermissionDerivedBy:{not:null},
+    isLegalRegisteredKeeper:true, NOT:{isDepartedSale:true}, notOwnerRelationship:null,
+    partnerAccountNotice:{is:{version:ACCOUNT_PARTNER_NOTICE.version,documentSha256:ACCOUNT_PARTNER_NOTICE_SHA256,
+      channel:{in:['WEB','ANDROID','IOS']},withdrawnAt:null}},
+  }]};
 }

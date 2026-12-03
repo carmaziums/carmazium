@@ -63,3 +63,23 @@ test('pending acceptance response cannot mark another account accepted',async()=
 test('delivered Terms notice opens the registered native Terms screen',async()=>{
  expect(await resolveMobileNotificationTarget({type:'TERMS_UPDATE',data:{link:'/terms-review',screen:'Terms'}},'buyer')).toEqual({screen:'Terms',params:undefined});
 });
+
+test.each(['android','ios'])('existing %s account acknowledges only the missing notice once',async os=>{
+ Object.defineProperty(Platform,'OS',{configurable:true,value:os});
+ const accountNotice={version:'account-fixture',sha256:'notice-hash',text:'Synthetic account notice for future listings',partnerPrivacyUrl:'https://www.simpledms.co.uk/privacy#carmazium-buysmart',accepted:false,withdrawn:false};
+ request.mockResolvedValueOnce({data:{...status,accepted:true,accountNotice}});
+ const ui=render(<TermsAccountAcceptance/>);await ui.findByText('Acknowledge notice once');
+ expect(ui.getByText(accountNotice.text)).toBeTruthy();expect(ui.queryByText('Accept Terms once')).toBeNull();
+ fireEvent.press(ui.getByRole('checkbox'));request.mockResolvedValueOnce({data:{accountNoticeAccepted:true}});
+ fireEvent.press(ui.getByText('Acknowledge notice once'));
+ await ui.findByText('Acceptance saved. No separate signature is required for each photo or listing.');
+ const payload=JSON.parse(request.mock.calls.find(c=>c[1]?.method==='POST')[1].body);
+ expect(payload.accountNotice).toEqual({version:accountNotice.version,sha256:accountNotice.sha256,acknowledged:true});
+ expect(ui.queryByText('Acknowledge notice once')).toBeNull();
+});
+test('notice not saved or concurrently withdrawn cannot be displayed as accepted',async()=>{
+ request.mockResolvedValueOnce({data:{...status,accepted:true,accountNotice:{version:'account-fixture',sha256:'notice-hash',text:'Synthetic notice',partnerPrivacyUrl:'https://www.simpledms.co.uk/privacy',accepted:false,withdrawn:false}}});
+ const ui=render(<TermsAccountAcceptance/>);await ui.findByText('Acknowledge notice once');
+ fireEvent.press(ui.getByRole('checkbox'));request.mockResolvedValueOnce({data:{accountNoticeAccepted:false}});fireEvent.press(ui.getByText('Acknowledge notice once'));
+ await ui.findByText('Acceptance was not saved. Please try again.');expect(ui.queryByText(/Acceptance saved\./)).toBeNull();
+});

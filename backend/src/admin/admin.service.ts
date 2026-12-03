@@ -1,3 +1,4 @@
+import { accountPartnerPermission } from '../listings/account-partner-permission';
 import { commercialPerformance } from './commercial-performance';
 import { assertDealerRoleRetained } from '../dealers/dealer-role-integrity';
 import { AdminUserFilters, adminUserWhere } from './admin-user-filters';
@@ -719,6 +720,7 @@ export class AdminService {
                 where: { id },
                 data: {
                     ...buildListingActivationData('FREE'),
+                    ...await accountPartnerPermission(tx, listing.sellerId, adminId, {}, listing, startTime, true),
                     type: 'AUCTION',
                     badgeTier: 'FREE',
                     ...(legacyRetailSource

@@ -61,9 +61,10 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
             'To add new dealer stock on the website use /dashboard/dealer/add-listing (reachable from Stock/Inventory). In the updated Android app, Add Vehicle opens a native Auction or Retail choice first; editing an existing stock vehicle still goes directly to its editing form. Opening the choice screen does not submit or pay for a listing.',
             'Provide truthful registration, mileage and vehicle details, photos, service history, keys, damage and mechanical/electrical faults; required inputs are validated by the wizard.',
             'Auction seller listing fee is £0; Basic Retail is £1 one-off until sold. Never imply every listing is guaranteed approval or publication.',
+            'Photograph permission is accepted through account Terms, not signed again for every photo. The optional account BuySmart notice route remains disabled until written Schedule D approval. When enabled, genuine account acknowledgement supports eligible subsequent listings and authorised relistings; vehicle-specific factual declarations remain separate. Do not claim a specific account or listing is approved for sharing without checking.',
             'Do not tell an existing owner to create a duplicate listing to edit or relist an existing one.'
         ].join(' '),
-        sources: ['src/app/sell/page.tsx','src/app/dashboard/dealer/inventory/page.tsx','src/components/listing/ListingWizard.tsx','src/lib/pricingConfig.ts']
+        sources: ['src/app/sell/page.tsx','src/app/dashboard/dealer/inventory/page.tsx','src/components/listing/ListingWizard.tsx','src/lib/pricingConfig.ts','backend/src/listings/account-partner-permission.ts','backend/src/terms/account-partner-notice.ts','backend/src/terms/terms.service.ts']
     },
     {
         id: 'edit-existing-listing',
