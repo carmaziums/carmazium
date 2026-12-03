@@ -17,6 +17,8 @@ Synchronous locks prevent repeated checkout/action requests. Job/account unmount
 - New direct-booking suite: **38 passed**, using actual React Native components and existing job screens with synthetic API/Linking fixtures. Covers role/flag/state restrictions, corrupt amounts, repeat taps, malicious redirects, already-paid return, stale responses/dialogs, deadlines, offline retry, historical-job compatibility and policy-1 completion retention.
 - Final dashboard/service regression suite: **130 passed**, including the 38 new direct-booking cases above. Native TypeScript and isolated fixture syntax passed. CI results are recorded in #1061; do not add overlapping totals.
 - Actual shared Button and panel styles pass at least 4.5:1 text contrast in light/dark provider/customer states, 16sp text and at least 48dp controls.
+- Native and web TypeScript passed. Web route types were regenerated after removing stale generated types for the earlier deleted local comparison fixture; no product source fix was needed.
+- The first CI pass caught an old source-spelling assertion for the native quote guard. The guard test now executes the actual permission expressions across statuses, strict permission values and direct-booking restrictions, retaining the server permission checks.
 - Native TypeScript passed. Merged Prisma validation/generation, backend TypeScript, 96 targeted backend tests and 20 listing-edit/Counter Back/comparison regressions also passed before this native change.
 - CI runs the new suite, both isolated-fixture syntax checks and a full native TypeScript check.
 
@@ -42,3 +44,5 @@ This is implemented native booking control and fixture/device readability verifi
 No Supabase or Stripe traffic, payment, account change, production migration/deployment, live marketplace activation or store release occurred in this continuation. Main's already-approved account-notice configuration was preserved, not activated by this task.
 
 Weighted acceptance stays **47.95% complete / 52.05% remaining**; #1052 stays 4/7 and #1053 uncredited. Real routing/geography, full native and staff/physical-device journeys, disputes/chargebacks/bank payouts/commercial approval and coordinated cutover remain open.
+
+CI follow-up: the existing staging-only direct-booking and live-payment-disabled knowledge statements were reviewed against the native controls; no model-policy change was required. The customer-screen source fingerprint was refreshed. The complete provider workflow guard suite passed **81 tests**, including actual-expression permission checks; the knowledge check verified **118 source fingerprints**. The initial head's backend failure was this stale fingerprint, while its separate PostgreSQL and runtime-image checks passed. Final-head CI supersedes that initial run and is recorded on #1061.
