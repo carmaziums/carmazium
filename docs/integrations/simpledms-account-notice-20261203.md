@@ -39,7 +39,7 @@ The former 2 December provisional test slot has passed. A replacement window and
 
 ## Release and joint acceptance
 
-1. Complete normal repository CI/release gates; do not bypass paid-evaluation approval or incur new expenditure. The existing deployment workflow may classify shared backend/knowledge changes as requiring its separately authorised model evaluation. No paid evaluation was requested or run for this work.
+1. Complete normal repository CI/release gates. This non-AI receipt change uses the existing exact-before/after-hash review mechanism to avoid unnecessary paid model calls. AI prompts, knowledge and tools remain unchanged; unknown backend/AI changes still require their normal evaluation. No paid evaluation was requested or run.
 2. Apply the additive migration and deploy with the new flag off; verify protected grants/provenance and authenticated account flows in the deployed build. Preserve existing app/store identities and pending reviews.
 3. Record both companies' exact written approval, then enable only the account-notice mechanism after its deployed checks. This alone must not turn on partner access.
 4. Choose and freshly review a small real-data sample for the rescheduled test. At the read-only 3 December checkpoint, 15 active auctions matched current receipt and keeper checks; they were not automatically approved or shared. The handover auction had ended and its saved provenance still covered Terms only.

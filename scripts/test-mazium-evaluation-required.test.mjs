@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {needsModelEvaluation, reviewedSecurityFiles, reviewedAccountPermissionFiles, reviewedControlledInventoryFiles, reviewedSourceNoticeFiles, reviewedCommercialReportingFiles, reviewedEmailDeliveryFiles} from './mazium-evaluation-required.mjs';
+import {needsModelEvaluation, reviewedSecurityFiles, reviewedAccountPermissionFiles, reviewedControlledInventoryFiles, reviewedSourceNoticeFiles, reviewedCommercialReportingFiles, reviewedEmailDeliveryFiles, reviewedAccountNoticeFiles} from './mazium-evaluation-required.mjs';
 import {execFileSync} from 'node:child_process';
 
 test('reviewed security exemption is bound to exact old and new file contents', () => {
@@ -100,4 +100,19 @@ test('reviewed TradeXchange page fingerprints avoid paid calls while AI edits re
  assert.equal(needsModelEvaluation([file,'backend/src/ai/mazium-platform-knowledge.ts'],()=>diff),true);
  assert.equal(needsModelEvaluation([file],()=>['+    "backend/src/ai/ai.service.ts": "'+ 'b'.repeat(64)+'",']),true);
  assert.equal(needsModelEvaluation([file],()=>['+    "src/app/auctions/page.tsx": "unreviewed"']),true);
+});
+
+test('account notice cost classification is limited to exact reviewed non-AI bytes',()=>{
+ const base='ebe9553450318dbfc52da972d70bf3d7896b4d29',head='0943c16f40e3b151b29a3245dcce1123fedc5ab1';
+ const content=(side,file)=>{try{return execFileSync('git',['show',(side==='after'?head:base)+':'+file],{encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{return null;}};
+ const reviewed=reviewedAccountNoticeFiles(content);
+ assert.equal(reviewed.size,10);
+ assert.equal(needsModelEvaluation([...reviewed],()=>[],reviewed),false);
+ for(const file of reviewed){
+  const altered=reviewedAccountNoticeFiles((side,p)=>side==='after'&&p===file?content(side,p)+'// unreviewed change':content(side,p));
+  assert.equal(altered.has(file),false);
+  assert.equal(needsModelEvaluation([file],()=>['+unreviewed()'],altered),true);
+ }
+ for(const file of ['backend/src/ai/ai.service.ts','backend/src/ai/mazium-platform-knowledge.ts','backend/src/ai/mazium-assistant-tools.ts','backend/package-lock.json'])
+  assert.equal(needsModelEvaluation([file],()=>[],reviewed),true);
 });
