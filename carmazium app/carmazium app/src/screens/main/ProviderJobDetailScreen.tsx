@@ -27,6 +27,7 @@ import {
   ServiceMarketplaceSettings,
   completeProviderJob,
   formatPence,
+  formatServiceAddress,
   parseServiceQuotePence,
   servicePaymentEvidence,
   servicePaymentStatusText,
@@ -375,13 +376,13 @@ export const ProviderJobDetailScreen: React.FC<Props> = ({ navigation, route }) 
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Full job location</Text>
             {job.pickupAddress ? (
-              <Info label="Pickup" value={`${job.pickupAddress}, ${job.pickupPostcode || ''}`} />
+              <Info label="Pickup" value={formatServiceAddress(job.pickupAddress, job.pickupPostcode)} />
             ) : null}
             {job.deliveryAddress ? (
-              <Info label="Delivery" value={`${job.deliveryAddress}, ${job.deliveryPostcode || ''}`} />
+              <Info label="Delivery" value={formatServiceAddress(job.deliveryAddress, job.deliveryPostcode)} />
             ) : null}
             {job.serviceAddress ? (
-              <Info label="Inspection" value={`${job.serviceAddress}, ${job.servicePostcode || ''}`} />
+              <Info label="Inspection" value={formatServiceAddress(job.serviceAddress, job.servicePostcode)} />
             ) : null}
           </View>
         ) : null}

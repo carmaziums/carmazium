@@ -31,6 +31,7 @@ import {
   confirmCustomerServiceJob,
   disputeCustomerServiceJob,
   formatPence,
+  formatServiceAddress,
   classifyServiceCheckoutTarget,
   servicePaymentEvidence,
   servicePaymentStatusText,
@@ -613,7 +614,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
             label={isInspection ? 'Inspection location' : 'Route'}
             value={
               isInspection
-                ? [job.serviceAddress, job.servicePostcode].filter(Boolean).join(', ') || 'Location pending'
+                ? formatServiceAddress(job.serviceAddress, job.servicePostcode) || 'Location pending'
                 : `${job.pickupPostcode || 'Pickup'} → ${job.deliveryPostcode || 'Delivery'}`
             }
           />

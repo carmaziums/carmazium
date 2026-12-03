@@ -76,3 +76,7 @@ Weighted acceptance remains **47.95% credited / 52.05% remaining**. The compound
 Completion at 390 dp and 130% text: [light top](evidence/completion-android-light-phone-top.png), [light lower controls](evidence/completion-android-light-phone-bottom.png), [dark top](evidence/completion-android-dark-phone-top.png), [dark lower controls](evidence/completion-android-dark-phone-bottom.png).
 
 The light captures show the corrected component but precede the fixture status-bar background correction. Dark status-bar contrast was visually verified after correction. The final light status-bar recheck was interrupted when the emulator switched to Chrome; that capture is excluded. Screen control was paused to avoid interfering with another session. This remaining fixture-only recheck is not represented as passed.
+
+## Native address display follow-up
+
+Provider pickup, delivery and inspection addresses and the customer inspection address now omit an already-present matching postcode, including case/spacing variants. Missing fields no longer add a trailing comma. This is display formatting only; saved addresses, routing inputs and immutable quotation/payment amounts are unchanged. Seven offline formatter examples and all five native customer lifecycle checks passed; native TypeScript passed. This follow-up has not been rechecked visually in the emulator because screen control was paused after external interference.

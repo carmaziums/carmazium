@@ -1,5 +1,16 @@
 import { apiClient } from './apiClient';
 
+/** Display only: never rewrite the saved address or immutable quotation. */
+export function formatServiceAddress(address?: string | null, postcode?: string | null): string {
+  const text = address?.trim() || '';
+  const code = postcode?.trim() || '';
+  if (!text) return code;
+  if (!code) return text;
+  const compact = (value: string) => value.replace(/\s/g, '').toUpperCase();
+  const existing = text.match(/\b(?:[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}|GIR\s*0AA)\b/gi) || [];
+  return existing.some(value => compact(value) === compact(code)) ? text : text + ', ' + code;
+}
+
 export type ServiceType = 'DELIVERY' | 'INSPECTION' | 'FINANCE' | 'WARRANTY';
 export type CapabilityStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
 
