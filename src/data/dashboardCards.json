@@ -73,15 +73,6 @@
       "href": "/dashboard/user?tab=bids"
     },
     {
-      "id": "user-auction-bids",
-      "section": "Buying",
-      "label": "My Auction Bids",
-      "icon": "gavel",
-      "iconLib": "mci",
-      "stackScreen": "BuyerBids",
-      "href": "/dashboard/buyer/bids?legacy=1"
-    },
-    {
       "id": "user-watchlist",
       "section": "Buying",
       "label": "Saved Cars",
@@ -109,18 +100,9 @@
       "href": "/services/jobs"
     },
     {
-      "id": "user-deliveries",
-      "section": "Services",
-      "label": "Seller Delivery Requests",
-      "icon": "car-outline",
-      "iconLib": "ion",
-      "stackScreen": "BuyerDeliveryRequests",
-      "href": "/dashboard/buyer/offers?legacy=1"
-    },
-    {
       "id": "user-warranties",
       "section": "Services",
-      "label": "Warranty Orders",
+      "label": "My Warranties",
       "icon": "shield-checkmark-outline",
       "iconLib": "ion",
       "stackScreen": "WarrantyOrders",
@@ -129,7 +111,7 @@
     {
       "id": "user-cancellations",
       "section": "Account",
-      "label": "Sale Cancellations",
+      "label": "Cancellation requests",
       "icon": "shield-checkmark-outline",
       "iconLib": "ion",
       "stackScreen": "SaleCancellations",
@@ -271,6 +253,15 @@
       "href": "/dashboard/dealer/purchases"
     },
     {
+      "id": "dealer-cancellations",
+      "section": "Business",
+      "label": "Cancellation requests",
+      "icon": "shield-checkmark-outline",
+      "iconLib": "ion",
+      "stackScreen": "SaleCancellations",
+      "href": "/dashboard/cancellations"
+    },
+    {
       "id": "dealer-messages",
       "section": "Business",
       "label": "Messages",
@@ -300,15 +291,6 @@
         "section": "business"
       },
       "href": "/profile?section=business"
-    },
-    {
-      "id": "dealer-finance",
-      "section": "Business",
-      "label": "Finance Calculator",
-      "icon": "cash-outline",
-      "iconLib": "ion",
-      "stackScreen": "DealerFinance",
-      "href": "/dashboard/dealer/finance"
     },
     {
       "id": "dealer-analytics",
@@ -343,6 +325,7 @@
       "id": "dealer-partner",
       "section": "Services",
       "label": "Service Setup",
+      "requiredPermission": "MANAGE_KYC",
       "icon": "briefcase-outline",
       "iconLib": "ion",
       "stackScreen": "PartnerDashboard",
@@ -360,7 +343,7 @@
     {
       "id": "dealer-warranties",
       "section": "Services",
-      "label": "Warranty Orders",
+      "label": "My Warranties",
       "icon": "shield-checkmark-outline",
       "iconLib": "ion",
       "stackScreen": "WarrantyOrders",

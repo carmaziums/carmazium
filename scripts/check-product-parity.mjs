@@ -1049,8 +1049,8 @@ if (
   !mobileDealerDrawer.includes("label: 'Bids & Offers'") ||
   !mobileDealerDrawer.includes("label: 'Saved'") ||
   !mobileDealerDrawer.includes("label: 'Live Auctions'") ||
-  !webDealerRoutes.includes('label: "Finance Calculator"') ||
-  !mobileDealerDrawer.includes("label: 'Finance Calculator'") ||
+  !webDealerRoutes.includes('label: "Finance display settings"') ||
+  !read('carmazium app/carmazium app/src/screens/main/DealerFinanceScreen.tsx').includes('>Finance display settings</Text>') ||
   !mobileDealerCustomers.includes('>Customers</Text>') ||
   !mobileDealerOffers.includes('>Offers received</Text>') ||
   !mobilePartnerDashboard.includes('label="View jobs"') ||

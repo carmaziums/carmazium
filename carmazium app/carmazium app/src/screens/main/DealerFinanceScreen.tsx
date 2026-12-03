@@ -34,7 +34,7 @@ export const DealerFinanceScreen: React.FC = () => {
   };
   return <View style={styles.screen}><WebsiteTopBar />
     <ScrollView contentContainerStyle={styles.content}>
-      <Text accessibilityRole="header" style={styles.title}>Finance Calculator</Text>
+      <Text accessibilityRole="header" style={styles.title}>Finance display settings</Text>
       <View style={styles.card}>
         <Text style={styles.label}>Show finance calculator</Text>
         <Text style={styles.body}>Choose whether the calculator and Apply for Finance button appear on your current and future retail listings. It is on by default. You can turn it off or back on at any time. Buyers enter their name, email and phone number, then continue to the application with the finance provider selected by CarMazium admin.</Text>

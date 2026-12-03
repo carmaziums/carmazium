@@ -27,6 +27,8 @@ export interface DealerRoute {
     subHeader: string
     icon: LucideIcon
     hidden?: boolean
+    /** Legacy/detail route owned by a canonical menu destination. */
+    menuParent?: string
     section?: string
     requiredPermission?: DealerPermission
     /**
@@ -38,11 +40,12 @@ export interface DealerRoute {
 
 /**
  * Keep the persistent dealer navigation intentionally small.
- * Routes marked `hidden` are NOT removed: they are listed in the sidebar's
- * collapsible "More tools" group (desktop) and in the mobile More panel, so
- * every dealer tool stays reachable from the menu without crowding it.
+ * Secondary tools remain visible in both desktop and mobile menus.
+ * menuParent excludes legacy aliases already available inside a canonical page.
+ * The route metadata remains available for titles and old links.
  */
 export const DEALER_ROUTE_CONFIG: DealerRoute[] = [
+    { href: "/dashboard/warranties", label: "My Warranties", title: "My Warranties", subHeader: "Your warranty orders and documents", icon: ShieldCheck, section: "Services" },
     { href: "/dashboard/enquiries", label: "Guest enquiries", title: "Guest enquiries", subHeader: "Reply to email-confirmed buyer enquiries", icon: MessageSquare, section: "Sell", requiredPermission: "MANAGE_CRM", hidden: true },
     {
         href: "/dashboard/dealer",
@@ -132,6 +135,7 @@ export const DEALER_ROUTE_CONFIG: DealerRoute[] = [
     },
     {
         href: "/dashboard/dealer/purchases/retail",
+        menuParent: "/dashboard/dealer/purchases",
         requiredPermission: "VIEW_PURCHASES",
         label: "Retail Purchases",
         title: "Retail Purchases",
@@ -142,6 +146,7 @@ export const DEALER_ROUTE_CONFIG: DealerRoute[] = [
     },
     {
         href: "/dashboard/dealer/purchases/history",
+        menuParent: "/dashboard/dealer/purchases",
         requiredPermission: "VIEW_PURCHASES",
         label: "Purchase History",
         title: "Purchase History",
@@ -152,6 +157,7 @@ export const DEALER_ROUTE_CONFIG: DealerRoute[] = [
     },
     {
         href: "/dashboard/dealer/auctions/won",
+        menuParent: "/dashboard/dealer/purchases",
         requiredPermission: "VIEW_PURCHASES",
         label: "Purchases",
         title: "Auction Wins",
@@ -162,11 +168,11 @@ export const DEALER_ROUTE_CONFIG: DealerRoute[] = [
     },
     {
         href: "/dashboard/cancellations",
-        label: "Cancelled Sales",
-        title: "Sale Cancellations",
+        label: "Cancellation requests",
+        title: "Cancellation requests",
         subHeader: "Review buyer and seller cancellation requests",
         icon: ShieldCheck,
-        section: "Buy",
+        section: "Business",
         hidden: true
     },
     {
@@ -219,8 +225,9 @@ export const DEALER_ROUTE_CONFIG: DealerRoute[] = [
     },
     {
         href: "/dashboard/dealer/finance",
-        label: "Finance Calculator",
-        title: "Finance Calculator",
+        menuParent: "/profile?section=business",
+        label: "Finance display settings",
+        title: "Finance display settings",
         subHeader: "Choose whether to show finance on your listings",
         icon: DollarSign,
         hidden: true,

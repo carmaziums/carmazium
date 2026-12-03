@@ -15,7 +15,7 @@ export function nativeContentTarget(href: string): { name: string; params?: obje
   }
   if (path === '/dashboard/user' || path === '/dashboard') return { name: 'Tabs', params: { screen: 'Profile' } };
   if (path === '/dashboard/dealer') return { name: 'Tabs', params: { screen: 'DealerHome' } };
-  const simple: Record<string, string> = { '/terms': 'Terms', '/privacy-policy': 'PrivacyPolicy', '/contact': 'Contact', '/pricing': 'Pricing', '/about': 'About', '/how-it-works': 'HowItWorks', '/auctions/how-it-works': 'AuctionGuide', '/auctions': 'Services', '/services': 'Services', '/blog': 'Blog', '/business-spotlight': 'BusinessSpotlight', '/used-car-types': 'CarBodyGuide', '/services/warranty': 'Warranty', '/dashboard/warranties': 'WarrantyOrders', '/delete-account': 'Settings', '/cookie-policy': 'CookiePolicy' };
+  const simple: Record<string, string> = { '/dashboard/buyer/bids': 'BuyerBids', '/dashboard/buyer/offers': 'BuyerOffers', '/dashboard/dealer/finance': 'DealerFinance', '/terms': 'Terms', '/privacy-policy': 'PrivacyPolicy', '/contact': 'Contact', '/pricing': 'Pricing', '/about': 'About', '/how-it-works': 'HowItWorks', '/auctions/how-it-works': 'AuctionGuide', '/auctions': 'Services', '/services': 'Services', '/blog': 'Blog', '/business-spotlight': 'BusinessSpotlight', '/used-car-types': 'CarBodyGuide', '/services/warranty': 'Warranty', '/dashboard/warranties': 'WarrantyOrders', '/delete-account': 'Settings', '/cookie-policy': 'CookiePolicy' };
   if (path === '/contact') {
     const topic = url.searchParams.get('topic');
     return { name: 'Contact', params: ['finance-partnership', 'warranty-partnership', 'insurance-partnership'].includes(topic || '') ? { topic } : undefined };

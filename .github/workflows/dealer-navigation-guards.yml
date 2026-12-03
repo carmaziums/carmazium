@@ -9,6 +9,8 @@ on:
       - 'scripts/test-dashboard-workspace.test.mjs'
       - 'scripts/test-auction-listing-eligibility.test.mjs'
       - 'src/lib/dashboardWorkspace.ts'
+      - 'src/lib/dashboardMenu.ts'
+      - 'scripts/test-dashboard-menu-consistency.test.mjs'
       - 'src/lib/auctionListingEligibility.ts'
       - 'src/lib/auctionWorkspacePermissions.ts'
       - 'src/app/auctions/live/**'
@@ -38,4 +40,4 @@ jobs:
       - name: Install source-test dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify dealer links, redirects, permissions, and native route inventory
-        run: node --test scripts/test-dealer-dashboard-navigation.test.mjs scripts/test-native-visual-baseline-block1.test.mjs scripts/test-dashboard-workspace.test.mjs scripts/test-auction-listing-eligibility.test.mjs
+        run: node --test scripts/test-dashboard-menu-consistency.test.mjs scripts/test-dealer-dashboard-navigation.test.mjs scripts/test-native-visual-baseline-block1.test.mjs scripts/test-dashboard-workspace.test.mjs scripts/test-auction-listing-eligibility.test.mjs

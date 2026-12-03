@@ -74,7 +74,7 @@ test("mobile bottom bar includes Messages; Saved Cars stays reachable from All t
     assert.ok(block.includes('"/dashboard/user?tab=messages"'))
     assert.ok(!block.includes('"/dashboard/user?tab=watchlist"'))
     // All tools contains the complete permitted list, including primary shortcuts.
-    assert.match(sidebar, /const mobileOverflowLinks = role === 'dealer'/)
+    assert.match(sidebar, /const mobileOverflowLinks = currentLinks/)
     assert.match(sidebar, /: currentLinks/)
     assert.match(sidebar, />All tools</)
 })

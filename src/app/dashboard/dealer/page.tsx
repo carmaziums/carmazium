@@ -233,7 +233,7 @@ export default function DealerDashboard() {
                     </Link>}
 
                     {/* ── What needs doing today, most urgent first ── */}
-                    {isEmailVerified && <DealerAttentionPanel />}
+                    {isEmailVerified && process.env.NEXT_PUBLIC_BUSINESS_DASHBOARD_ENABLED !== 'true' && <DealerAttentionPanel />}
                     <DashboardCards mode="dealer" />
 
                 </div>
