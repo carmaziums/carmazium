@@ -93,7 +93,7 @@ export default function ContractorJobPage() {
                 <DashboardSidebar role="provider" userName={userName} userType="Service Provider" />
                 <div className="flex-1 max-w-4xl">
             {job && isMine && !job.directBooking && <ServiceJobChanges job={job} role="provider" onChange={load} />}
-                    {job?.directBooking && <DirectBookingPanel jobId={job.id} onChange={load} />}
+                    {job?.directBooking && <DirectBookingPanel key={job.status + `:` + (job.payment?.status ?? `none`)} jobId={job.id} onChange={load} />}
                     <Link href="/dashboard/service/jobs" className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-muted)] hover:text-primary mb-6"><ArrowLeft size={14} /> Jobs</Link>
 
                     {flash && <div className="mb-6 p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 text-sm flex items-start gap-3"><CheckCircle size={18} className="shrink-0 mt-0.5" /> {flash}</div>}

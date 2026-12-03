@@ -246,8 +246,8 @@ function JobDetail({ id }: { id: string }) {
                     <JobRoute job={job} className="mb-1" />
                     <div className="mb-6"><JobTiming job={job} /></div>
 
-            {job.directBooking && <DirectBookingPanel jobId={job.id} onChange={load} />}
-            {!job.directBooking && <section aria-label="Next step" className="mb-6 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4 sm:p-5">
+            {job.directBooking && <DirectBookingPanel key={job.status + `:` + (job.payment?.status ?? `none`)} jobId={job.id} onChange={load} />}
+            {(!job.directBooking || isPaidState || job.status === "DISPUTED") && <section aria-label="Next step" className="mb-6 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4 sm:p-5">
                 <p className="text-xs font-bold uppercase tracking-wide text-[var(--text-muted)]">Next step</p>
                 <h2 className="mt-1 text-xl font-bold">{nextStep.title}</h2>
                 <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{nextStep.description}</p>

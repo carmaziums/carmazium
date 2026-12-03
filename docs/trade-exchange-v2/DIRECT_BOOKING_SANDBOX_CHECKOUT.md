@@ -25,7 +25,7 @@
 
 ## Not yet verified / activation gates
 
-Actual hosted Checkout, Stripe-generated webhook delivery and the full signed-in application-to-Stripe-to-booking journey remain unverified. Chrome's Stripe tab was observed at sign-in; the director was asked to restore the existing sandbox session. No new test credential is stored in this commit.
+At the initial implementation checkpoint, hosted Checkout and network webhook delivery were unverified because Stripe was signed out. The director restored access. The subsequent integrated delivery checkout, signed HTTP webhook, completion and source-linked sandbox transfer passed; see [HOSTED_CHECKOUT_VERIFICATION.md](HOSTED_CHECKOUT_VERIFICATION.md). Broader payment acceptance remains open. No test credential is committed.
 
 The earlier sandbox protocol evidence remains separate: test charge, source-linked transfer, refund and reversal are not substitutes for integrated application acceptance.
 

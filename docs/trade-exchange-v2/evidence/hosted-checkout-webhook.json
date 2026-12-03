@@ -1,0 +1,22 @@
+{
+  "capturedAt": "2026-12-03T01:27:36.293Z",
+  "events": [
+    {
+      "eventId": "evt_1UiOo72ffgrHICc5avNbSet1",
+      "eventType": "checkout.session.completed",
+      "livemode": false,
+      "jobId": "66f32e26-5dc2-42cc-997b-4cf3c332c0b3",
+      "firstStatus": 201,
+      "duplicateStatus": 201,
+      "tamperedStatus": 400,
+      "payment": {
+        "status": "PAID",
+        "paidAt": "2026-12-03T01:27:36.157Z",
+        "updatedAt": "2026-12-03T01:27:36.158Z",
+        "stripePaymentIntentId": "pi_3UiOo62ffgrHICc50IAASMAt"
+      },
+      "duplicateUnchanged": true,
+      "deliveredBy": "Stripe CLI over network; original signature forwarded to actual HTTP handler"
+    }
+  ]
+}

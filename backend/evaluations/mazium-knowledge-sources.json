@@ -79,7 +79,7 @@
     "src/app/search/page.tsx": "ba0c602c445c9eed090518156573b4c5fc81b91cb0736a35c58b850a4c4d99ee",
     "src/app/sell/page.tsx": "bca333cb0b7c198350c436f803e88a25d22fa0f1cebb9916e65454b7e34037ff",
     "src/app/services/finance/page.tsx": "c43b4994058a5f8b6759e5229256cdb27e4d8ee707e545ada0ab884d7585d8b7",
-    "src/app/services/jobs/[id]/page.tsx": "dfb242277bb7a67bd3bc69f46712a28b56c2364a0745a50e84197e2dac55ec0b",
+    "src/app/services/jobs/[id]/page.tsx": "3d315419d61ddf146650dab04a8e6f994bb115c5cb701bc1f44e65ca9d233f02",
     "src/app/services/warranty/page.tsx": "408aea18fff8040c6e5605a5e48c3b27df8236c53c6d72a30b0802fb7df991b0",
     "src/app/terms/page.tsx": "122da352f0ac302b3e14e1ec874c02b88ba04ce774d833fb01c4d267e47ac93a",
     "src/components/auctions/AuctionManagementActions.tsx": "70ad11902ef95095edb67ea2825848d6d087e71c67106b6f8a3756440903cf78",

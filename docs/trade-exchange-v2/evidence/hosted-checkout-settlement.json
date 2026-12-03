@@ -1,0 +1,43 @@
+{
+  "at": "2026-12-03T01:32:44.636Z",
+  "scope": "Real hosted Stripe sandbox checkout and source-linked transfer; normal authorised test account logins; isolated PostgreSQL; synthetic eligibility, addresses, availability and mocked road route. No production writes or real money.",
+  "jobId": "66f32e26-5dc2-42cc-997b-4cf3c332c0b3",
+  "account": "acct_1RbThB2ffgrHICc5",
+  "sessionId": "cs_test_a0y0szOWGNSm9kYT1ssngV0LqPEVSdu9sRvn7tDAX9ODP0Nq2wZgeWQWpO",
+  "paymentIntentId": "pi_3UiOo62ffgrHICc50IAASMAt",
+  "chargeId": "ch_3UiOo62ffgrHICc50otCPuE4",
+  "transferId": "tr_3UiOo62ffgrHICc508S5uaOh",
+  "livemode": false,
+  "grossPence": 6250,
+  "commissionPence": 563,
+  "providerPence": 5687,
+  "sourceLinked": true,
+  "startedAt": "2026-12-03T01:29:44.958Z",
+  "completedAt": "2026-12-03T01:30:46.838Z",
+  "confirmedAt": "2026-12-03T01:31:48.823Z",
+  "paymentStatus": "RELEASED",
+  "jobStatus": "RELEASED",
+  "duplicateConfirmationStatus": 400,
+  "duplicateConfirmationUnchanged": true,
+  "transfersForCharge": 1,
+  "sandboxProcessingFeePence": 217,
+  "sandboxNetPlatformPence": 346,
+  "processingFeeCaveat": "Synthetic sandbox calculation only; not a verified live tariff or approved VAT/net-profit model.",
+  "webhook": {
+    "eventId": "evt_1UiOo72ffgrHICc5avNbSet1",
+    "eventType": "checkout.session.completed",
+    "livemode": false,
+    "jobId": "66f32e26-5dc2-42cc-997b-4cf3c332c0b3",
+    "firstStatus": 201,
+    "duplicateStatus": 201,
+    "tamperedStatus": 400,
+    "payment": {
+      "status": "PAID",
+      "paidAt": "2026-12-03T01:27:36.157Z",
+      "updatedAt": "2026-12-03T01:27:36.158Z",
+      "stripePaymentIntentId": "pi_3UiOo62ffgrHICc50IAASMAt"
+    },
+    "duplicateUnchanged": true,
+    "deliveredBy": "Stripe CLI over network; original signature forwarded to actual HTTP handler"
+  }
+}
