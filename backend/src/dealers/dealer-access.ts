@@ -1,3 +1,4 @@
+import { requestedDealerWorkspace } from './dealer-workspace-context';
 import { ForbiddenException } from '@nestjs/common';
 import { DealerRole, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -70,12 +71,22 @@ export async function resolveDealerActor(
     prisma: PrismaService,
     userId: string,
 ): Promise<DealerActor | null> {
+    const workspace = requestedDealerWorkspace(userId);
+    if (workspace === 'personal') return null;
+    if (workspace !== undefined && !/^dealer:[a-zA-Z0-9_-]{1,128}$/.test(workspace)) {
+        throw new ForbiddenException('Choose a valid work account.');
+    }
+    const selectedProfileId = workspace?.slice('dealer:'.length);
     const ownerProfile = await prisma.dealerProfile.findUnique({
         where: { userId },
-        select: { id: true, userId: true, isVerified: true },
+        select: { id: true, userId: true, isVerified: true, deletedAt: true },
     });
 
-    if (ownerProfile) {
+    if (ownerProfile && (!selectedProfileId || ownerProfile.id === selectedProfileId)) {
+        if (selectedProfileId) {
+            const owner = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, deletedAt: true } });
+            if (ownerProfile.deletedAt || owner?.deletedAt || owner?.role !== UserRole.DEALER) throw new ForbiddenException('Activate dealer access before selecting your own dealer business.');
+        }
         return {
             userId,
             ownerUserId: ownerProfile.userId,
@@ -87,7 +98,7 @@ export async function resolveDealerActor(
     }
 
     const membership = await prisma.dealerStaff.findFirst({
-        where: { userId, isActive: true },
+        where: { userId, isActive: true, ...(selectedProfileId ? { dealerProfileId: selectedProfileId } : {}) },
         select: {
             role: true,
             dealerProfile: {
@@ -95,13 +106,23 @@ export async function resolveDealerActor(
                     id: true,
                     userId: true,
                     isVerified: true,
+                    deletedAt: true,
                 },
             },
         },
     });
 
-    if (!membership) return null;
+    if (!membership) {
+        if (selectedProfileId) throw new ForbiddenException('You no longer have access to this work account.');
+        return null;
+    }
 
+    if (selectedProfileId) {
+        const businessOwner = await prisma.user.findUnique({ where: { id: membership.dealerProfile.userId }, select: { role: true, deletedAt: true } });
+        if (membership.dealerProfile.deletedAt || businessOwner?.deletedAt || businessOwner?.role !== UserRole.DEALER) {
+            throw new ForbiddenException('This employer no longer has active dealer access.');
+        }
+    }
     return {
         userId,
         ownerUserId: membership.dealerProfile.userId,
@@ -144,7 +165,7 @@ export async function resolveBusinessBuyerId(
         select: { role: true },
     });
 
-    if (user?.role !== UserRole.DEALER) return userId;
+    if (user?.role !== UserRole.DEALER && !requestedDealerWorkspace(userId)?.startsWith('dealer:')) return userId;
 
     const actor = await resolveDealerActor(prisma, userId);
     return actor?.ownerUserId ?? userId;

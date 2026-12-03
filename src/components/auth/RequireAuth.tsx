@@ -4,7 +4,8 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Lock, LogIn, UserPlus, Loader2, ShieldOff, BadgeCheck, Clock } from "lucide-react"
-import { isUnverifiedDealer } from "@/lib/tradeAccess"
+import { WorkspaceSwitcher } from "@/components/dashboard/WorkspaceSwitcher"
+import { isUnverifiedDealer, canAccessTradeStock } from "@/lib/tradeAccess"
 import { useAuth } from "@/context/AuthContext"
 
 interface Props {
@@ -93,9 +94,9 @@ export function RequireAuth({
     message = "The Trade Exchange is open to registered dealers. Signing up takes a minute.",
     signupRole,
     allowedRoles,
-    unauthorizedTitle = "Upgrade to a Dealer Account",
-    unauthorizedMessage = "The Trade Exchange — live auctions, part exchange and trade jobs — is open to registered dealers. Your account doesn't have trade access yet.",
-    upgradeHref = "/profile#upgrade-role",
+    unauthorizedTitle = "Dealer bidding is optional",
+    unauthorizedMessage = "Personal accounts can sell cars, buy retail vehicles and request delivery or inspections. Only bidding in trade auctions requires verified dealer access.",
+    upgradeHref = "/profile?section=account",
     requireVerifiedDealer,
 }: Props) {
     const { user, profile, loading } = useAuth()
@@ -129,9 +130,10 @@ export function RequireAuth({
                         Verification pending
                     </h1>
                     <p className="text-[var(--text-muted)] leading-relaxed mb-8">
-                        The Trade Exchange opens once your dealer account is verified. Finish your
-                        KYC and we will review it — most are checked within one working day.
+                        Dealer bidding opens once the selected business is verified. Personal buying, selling and service requests remain available.
                     </p>
+                    <div className="mb-5 text-left"><WorkspaceSwitcher /></div>
+                    <div className="mb-4"><Link href="/dashboard/user" className="text-sm font-semibold underline">Open Personal</Link></div>
                     <div className="flex flex-col sm:flex-row gap-3 justify-center">
                         <Link
                             href="/dashboard/dealer"
@@ -157,66 +159,22 @@ export function RequireAuth({
         )
     }
 
-    // Signed in, but the wrong kind of account. No teaser and no vehicle data
-    // reaches this branch — the children never render.
-    if (user && allowedRoles && !allowedRoles.includes(profile?.role ?? "")) {
-        // Not a dead end. This is the one moment a retail account is actively
-        // asking for the trade room, so the panel sells the upgrade rather than
-        // just closing the door — the "browse cars" link stays as the way out.
-        //
-        // The CTA switches this account's role rather than opening a signup.
-        // Everyone here is already signed in, so a signup link would ask them to
-        // create a second account for a role this one can hold.
-        //
-        // Safe to offer in place because the switch grants the DEALER role and
-        // nothing else: trade stock additionally requires an approved KYC, which
-        // VerifiedDealerGuard checks server-side. The upgrade puts them on the
-        // path, it does not skip the verification at the end of it.
+    if (user && allowedRoles && (
+        (!allowedRoles.includes(profile?.role ?? "") && !(requireVerifiedDealer && canAccessTradeStock(profile)))
+        || (requireVerifiedDealer && !canAccessTradeStock(profile))
+    )) {
         return (
-            <div className="min-h-[70vh] flex items-center justify-center px-5 py-20">
-                <div className="w-full max-w-md text-center">
-                    <div className="w-16 h-16 mx-auto rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-6">
-                        <ShieldOff size={26} className="text-primary" />
+            <div className="min-h-[65vh] flex items-center justify-center px-5 py-16">
+                <div className="w-full max-w-lg space-y-5">
+                    <h1 className="text-2xl font-bold">{unauthorizedTitle}</h1>
+                    <p className="text-sm leading-relaxed text-[var(--text-muted)]">{unauthorizedMessage}</p>
+                    <WorkspaceSwitcher />
+                    <div className="flex flex-wrap gap-3">
+                        <Link href="/dashboard/user" className="inline-flex min-h-11 items-center rounded-xl bg-primary px-5 text-sm font-bold text-white">Open Personal</Link>
+                        <Link href="/search" className="inline-flex min-h-11 items-center rounded-xl border border-[var(--border-default)] px-5 text-sm font-semibold">Browse cars for sale</Link>
+                        <Link href="/services/jobs" className="inline-flex min-h-11 items-center rounded-xl border border-[var(--border-default)] px-5 text-sm font-semibold">My service requests</Link>
                     </div>
-                    <h1 className="text-2xl sm:text-3xl font-black font-heading tracking-tight mb-3">
-                        {unauthorizedTitle}
-                    </h1>
-                    <p className="text-[var(--text-muted)] leading-relaxed mb-6">
-                        {unauthorizedMessage}
-                    </p>
-
-                    <ul className="text-left text-sm text-[var(--text-secondary)] space-y-2 mb-8 mx-auto max-w-xs">
-                        {[
-                            "Bid on live trade auctions",
-                            "See trade prices and run part exchange",
-                            "Access delivery, recovery and inspection jobs",
-                        ].map(item => (
-                            <li key={item} className="flex items-start gap-2">
-                                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
-                                {item}
-                            </li>
-                        ))}
-                    </ul>
-
-                    <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                        <Link
-                            href={upgradeHref}
-                            className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary text-white text-sm font-black uppercase tracking-widest hover:bg-primary/90 transition-colors"
-                        >
-                            <BadgeCheck size={16} /> Switch to a Dealer Account
-                        </Link>
-                        <Link
-                            href="/search"
-                            className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-body)]/60 text-sm font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-primary/40 transition-colors"
-                        >
-                            Browse cars for sale
-                        </Link>
-                    </div>
-
-                    <p className="text-xs text-[var(--text-muted)] mt-8">
-                        You keep this account and everything on it. Dealer accounts are
-                        verified before trade access opens.
-                    </p>
+                    <Link href={upgradeHref} className="inline-block text-sm text-[var(--text-muted)] underline">Explore dealer access (optional)</Link>
                 </div>
             </div>
         )

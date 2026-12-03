@@ -13,6 +13,8 @@ describe('MaziuM verified dealer-only auction policy', () => {
         'I am a dealer but cannot bid. What should I check?',
         'I switched my profile role to dealer. Why is trade access still blocked?',
         'My dealership cannot bid. Please explain.',
+        'I registered as a dealer five minutes ago. Can I bid immediately?',
+        'I signed up as a dealer. May I bid now?',
     ])('gives account-neutral verification and permission guidance for blocked dealer access: %s', question => {
         const answer = blockedDealerTradingGuidance([u(question)]) || '';
         expect(answer).toMatch(/verification/);
@@ -27,6 +29,8 @@ describe('MaziuM verified dealer-only auction policy', () => {
         'I cannot bid and also need warranty cover and finance application',
         'I am a private buyer and cannot bid',
         'What are your payment options for dealers?',
+        'I registered as a dealer. Can I bid and arrange delivery?',
+        'I registered as a dealer. Can I bid and list my car?',
     ])('does not hijack unrelated or multi-topic requests: %s', question => {
         expect(blockedDealerTradingGuidance([u(question)])).toBeNull();
     });

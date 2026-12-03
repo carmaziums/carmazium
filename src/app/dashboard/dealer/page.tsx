@@ -1,5 +1,6 @@
 "use client"
 
+import { WorkspaceSwitcher } from "@/components/dashboard/WorkspaceSwitcher"
 import { DashboardCards } from "@/components/dashboard/DashboardCards"
 
 import { DealerServicesNotice } from "@/components/dealer/DealerServicesNotice"
@@ -153,6 +154,7 @@ export default function DealerDashboard() {
                 </DashboardSidebar>
 
                 <div className="flex-1 space-y-8 min-w-0">
+                    <div className="max-w-md"><WorkspaceSwitcher /></div>
                     <DealerServicesNotice />
 
                     {/* ── Email Verification Panel ── */}

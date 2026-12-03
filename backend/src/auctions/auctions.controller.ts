@@ -170,6 +170,14 @@ export class AuctionsController {
         return new StandardResponse(auction);
     }
 
+    @Patch(':id/archive')
+    @UseGuards(SessionAuthGuard)
+    @ApiCookieAuth()
+    @ApiOperation({ summary: 'Archive or restore a completed auction in your own working list; preserves history' })
+    async archive(@Param('id') id: string, @CurrentUser() user: any, @Body('archived') archived: boolean) {
+        return new StandardResponse(await this.auctionsService.archiveFromSellerList(id, user.id, archived));
+    }
+
     @Patch(':id/digest')
     @UseGuards(SessionAuthGuard)
     @ApiCookieAuth()

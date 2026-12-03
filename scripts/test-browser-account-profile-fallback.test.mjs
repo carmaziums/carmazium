@@ -92,7 +92,9 @@ function browserClient({ fetchWithRetry, fetch = async () => { throw new Error('
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText
   vm.runInNewContext(source, {
-    exports, require: name => name === './supabase'
+    exports, require: name => name === './dashboardWorkspace' ? { workspaceRequestHeader: () => ({}) }
+      : name === './workspaceCompatibility' ? { ensureWorkspaceSupport: async () => {} }
+      : name === './supabase'
       ? { getAccessToken: async () => token, refreshAccessToken: refresh, supabase: { auth: { signOut: async () => {} } } }
       : { fetchWithRetry },
     process: { env: { NEXT_PUBLIC_API_URL: 'https://backend.example' } },

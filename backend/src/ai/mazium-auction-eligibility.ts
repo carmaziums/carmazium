@@ -28,10 +28,13 @@ export function blockedDealerTradingGuidance(messages: MaziumConversationMessage
     if (!/\b(?:dealer|dealership|motor[- ]trader|trade access)\b/i.test(question)) return null;
     const denied = /\b(?:cannot|can't|can not|unable|blocked|not allowed|no access)\b.{0,80}\b(?:bid|bidding|trade access)\b/i.test(question);
     const switchedRole = /\b(?:switch(?:ed)?|chang(?:ed)?|upgrad(?:ed)?)\b.{0,55}\b(?:role|dealer)\b.{0,80}\b(?:blocked|trade access|bidding)\b/i.test(question);
-    if (!denied && !switchedRole) return null;
+    const newRegistration = /\b(?:registered|signed up)\b.{0,55}\bdealer\b/i.test(question)
+        && /\b(?:can|may) I\b.{0,20}\bbid\b/i.test(question)
+        && !SELLING_INTENT.test(question);
+    if (!denied && !switchedRole && !newRegistration) return null;
     if (/\b(?:warranty|refund|payout|deposit|insurance|finance application|delivery|payment)\b/i.test(question)) return null;
 
-    return 'Changing your profile role to Dealer does not automatically approve trade access. ' +
+    return 'Registering as a dealer or changing your profile role to Dealer does not automatically approve trade access. ' +
         'To place an auction bid, the dealership must have completed business verification and be approved for motor-trade bidding, and your dealership role must have bidding permission. The authorised business owner must also accept the current Master Business Partner Agreement. ' +
         'Check Account Settings, then Verification, and ask the dealership owner to check your bidding role. ' +
         'A Finance Manager may view trade stock but cannot place bids; the auction must also still be live. ' +

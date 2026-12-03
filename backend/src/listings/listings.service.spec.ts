@@ -955,7 +955,7 @@ describe('ListingsService', () => {
 
         it('aggregates revenue against the dealership owner when called by staff', async () => {
             prisma.dealerStaff.findFirst.mockResolvedValue({
-                dealerProfile: { userId: 'owner-1' },
+                role: 'SALES_AGENT', dealerProfile: { id: 'dealer-1', userId: 'owner-1', isVerified: true },
             });
             prisma.listing.count.mockResolvedValue(0);
             prisma.listing.aggregate.mockResolvedValue({ _sum: { viewCount: 0 } });
@@ -1014,7 +1014,7 @@ describe('ListingsService', () => {
 
     describe('personal and dealership report scopes', () => {
         it.each([true, false])('scopes sales and auction earnings consistently (personal=%s)', async (personal) => {
-            prisma.dealerStaff.findFirst.mockResolvedValue({ dealerProfile: { userId: 'employer-1' } });
+            prisma.dealerStaff.findFirst.mockResolvedValue({ role: 'SALES_AGENT', dealerProfile: { id: 'dealer-1', userId: 'employer-1', isVerified: true } });
             prisma.sale.findMany.mockResolvedValue([]);
             prisma.sale.count.mockResolvedValue(0);
             prisma.sale.aggregate.mockResolvedValue({ _sum: { soldPrice: 0 } });
@@ -1028,7 +1028,7 @@ describe('ListingsService', () => {
         });
 
         it.each([true, false])('scopes performance, rating and responses consistently (personal=%s)', async (personal) => {
-            prisma.dealerStaff.findFirst.mockResolvedValue({ dealerProfile: { userId: 'employer-1' } });
+            prisma.dealerStaff.findFirst.mockResolvedValue({ role: 'SALES_AGENT', dealerProfile: { id: 'dealer-1', userId: 'employer-1', isVerified: true } });
             prisma.listing.count.mockResolvedValue(2);
             prisma.listing.aggregate.mockResolvedValue({ _sum: { viewCount: 10 } });
             prisma.listing.findMany.mockResolvedValue([]);

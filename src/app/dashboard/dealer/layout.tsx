@@ -1,6 +1,8 @@
 "use client"
 
 import React from "react"
+import { WorkspaceSwitcher } from "@/components/dashboard/WorkspaceSwitcher"
+import { chooseWorkspace, selectedWorkspace } from "@/lib/dashboardWorkspace"
 import { buttonVariants } from "@/components/ui/buttonVariants"
 import { useAuth } from "@/context/AuthContext"
 import { KycOverlayForm, KYC_SKIP_KEY } from "@/components/dashboard/KycOverlayForm"
@@ -45,6 +47,7 @@ function DealerPhoneGate({ onSaved }: { onSaved: () => void }) {
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-xl" style={{ background: "rgba(2, 6, 23, 0.95)" }}>
             <div className="w-full max-w-md rounded-2xl border border-[var(--border-default)] p-8 text-[var(--text-primary)]" style={{ background: "var(--bg-card)" }}>
+                <div className="mb-5"><WorkspaceSwitcher /></div>
                 <div className="flex items-center gap-3 mb-2">
                     <div className="w-11 h-11 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
                         <Phone className="text-primary" size={20} />
@@ -141,28 +144,12 @@ function DealerDashboardLayoutContent({
     children: React.ReactNode
 }) {
     const { user, profile, loading, refreshProfile } = useAuth()
-    const { access, loading: dealerAccessLoading } = useDealerAccess()
+    const { access, loading: dealerAccessLoading, error: dealerAccessError } = useDealerAccess()
     const router = useRouter()
     const [skipped, setSkipped] = React.useState(false)
-    const [switchingRole, setSwitchingRole] = React.useState(false)
 
-    const handleSwitchToBuyer = async () => {
-        setSwitchingRole(true)
-        try {
-            await apiClient('/users/elevate', {
-                method: 'POST',
-                body: JSON.stringify({ newRole: 'BUYER' }),
-            })
-            if (typeof window !== 'undefined') {
-                localStorage.removeItem(KYC_SKIP_KEY)
-            }
-            await refreshProfile()
-            router.push('/dashboard')
-        } catch (err: any) {
-            console.error('Failed to switch role:', err)
-        } finally {
-            setSwitchingRole(false)
-        }
+    const handleSwitchToBuyer = () => {
+        if (profile) chooseWorkspace(profile, 'personal')
     }
 
     // Read skip flag client-side after hydration
@@ -172,9 +159,8 @@ function DealerDashboardLayoutContent({
         }
     }, [])
 
-    const isStaffMember = !!((profile as any)?.dealerStaffMemberships?.length)
 
-    if (loading || (isStaffMember && dealerAccessLoading)) {
+    if (loading || dealerAccessLoading) {
         return (
             <div className="fixed inset-0 z-50 flex flex-col items-center justify-center" style={{ background: 'var(--bg-body)' }}>
                 <Loader2 className="animate-spin text-primary mb-4" size={48} />
@@ -187,21 +173,27 @@ function DealerDashboardLayoutContent({
 
     // Never display business KYC to a personal buyer/seller, even when a stale
     // bookmark or old login redirect opens a dealer dashboard URL.
-    if (profile && (profile.role === 'BUYER' || profile.role === 'SELLER')) {
+    if (profile && (selectedWorkspace(profile).id === 'personal' || ((profile.role === 'BUYER' || profile.role === 'SELLER') && !access))) {
         return (
             <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4 px-6 text-center">
-                <p className="font-semibold">Dealer tools require a Partner Account.</p>
-                <p className="text-sm text-[var(--text-muted)]">Your personal account is unchanged. You can create a Partner Account in Account Settings.</p>
+                <div className="w-full max-w-sm"><WorkspaceSwitcher /></div>
+                <p className="font-semibold">Continue buying and selling in Personal.</p>
+                <p className="text-sm text-[var(--text-muted)]">Dealer access is optional. Choose an existing work account above, or manage business capabilities in Account Settings.</p>
                 <button type="button" className={buttonVariants()} onClick={() => router.replace('/profile?section=account')}>Manage account type</button>
-                <button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => router.replace('/dashboard')}>Return to my dashboard</button>
+                <button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => chooseWorkspace(profile, 'personal')}>Open Personal</button>
             </div>
         )
     }
 
     const isEmailVerified = !!user?.email_confirmed_at
-    const isVerifiedDealer = isStaffMember
-        ? access?.isVerified === true
-        : !!profile?.dealerProfile?.isVerified
+    if (dealerAccessError && !access && !(profile?.role === 'DEALER' && selectedWorkspace(profile).id === 'dealer')) {
+        return <div className="mx-auto max-w-lg p-6 space-y-4"><WorkspaceSwitcher /><p role="alert">{dealerAccessError}</p><button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => profile && chooseWorkspace(profile, 'personal')}>Open Personal</button></div>
+    }
+    const isVerifiedDealer = access?.isVerified === true
+
+    if (isEmailVerified && access && !access.isOwner && !isVerifiedDealer) {
+        return <div className="mx-auto max-w-lg px-5 pt-24 space-y-5"><WorkspaceSwitcher /><h1 className="text-xl font-bold">Business verification pending</h1><p>The business owner needs to complete verification. Your Personal workspace is still available.</p><button type="button" className={buttonVariants()} onClick={() => profile && chooseWorkspace(profile, 'personal')}>Open Personal</button></div>
+    }
 
     // Show KYC overlay unless: verified, staff member, or user explicitly skipped
     if (isEmailVerified && !isVerifiedDealer && !skipped) {
@@ -217,6 +209,7 @@ function DealerDashboardLayoutContent({
         }
         return (
             <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center px-6 py-20 text-center">
+                <div className="mb-6 w-full max-w-sm"><WorkspaceSwitcher /></div>
                 {/* Lock icon */}
                 <div className="relative mb-8">
                     <div className="w-24 h-24 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shadow-[0_0_40px_rgba(245,158,11,0.15)]">
@@ -265,10 +258,9 @@ function DealerDashboardLayoutContent({
                     Changed your mind?{' '}
                     <button
                         onClick={handleSwitchToBuyer}
-                        disabled={switchingRole}
                         className="text-[var(--text-muted)] hover:text-[var(--text-secondary)] underline transition-colors disabled:opacity-50"
                     >
-                        {switchingRole ? 'Switching...' : 'Go to buyer dashboard'}
+                        Open Personal
                     </button>
                 </p>
             </div>
@@ -277,7 +269,7 @@ function DealerDashboardLayoutContent({
 
     // Require a dealership contact phone once KYC is verified — skip for
     // staff members, who don't own the dealer profile.
-    if (isVerifiedDealer && !isStaffMember && !profile?.dealerProfile?.phone) {
+    if (isVerifiedDealer && access?.isOwner && !profile?.dealerProfile?.phone) {
         return <DealerPhoneGate onSaved={refreshProfile} />
     }
 

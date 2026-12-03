@@ -4,6 +4,7 @@ import {
     ExecutionContext,
     ForbiddenException,
 } from '@nestjs/common';
+import { requestedDealerWorkspace } from '../../dealers/dealer-workspace-context';
 import { UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertDealerPermission, resolveDealerActor } from '../../dealers/dealer-access';
@@ -43,7 +44,7 @@ export class VerifiedDealerGuard implements CanActivate {
             return true;
         }
 
-        if (user.role !== UserRole.DEALER) {
+        if (user.role !== UserRole.DEALER && !requestedDealerWorkspace(user.id)?.startsWith('dealer:')) {
             throw new ForbiddenException(
                 'The Trade Exchange is restricted to dealer accounts.',
             );

@@ -48,9 +48,10 @@ test('startup deduplicates bridge requests and prevents cross-account profile di
     assert.match(auth, /subscription\.unsubscribe\(\)/)
 })
 
-test('dealer access and KYC remain server-verified and untouched', () => {
+test('dealer access and KYC use the selected server-verified business', () => {
     assert.match(dealerLayout, /access\?\.isVerified === true/)
-    assert.match(dealerLayout, /profile\?\.dealerProfile\?\.isVerified/)
+    assert.doesNotMatch(dealerLayout, /profile\?\.dealerProfile\?\.isVerified/)
+    assert.match(dealerLayout, /selectedWorkspace\(profile\)/)
     assert.match(dealerLayout, /DealerPermissionGate/)
     assert.match(auth, /apiClient<\{ success: boolean; data: UserProfile \}>\('\/users\/me'\)/)
     assert.doesNotMatch(auth, /user_metadata\?\.role/)

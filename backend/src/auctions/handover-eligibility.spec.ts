@@ -49,6 +49,7 @@ function makeFee(overrides: Record<string, any> = {}) {
 
 function makeHarness() {
     const prisma: any = {
+        user: { findUnique: jest.fn().mockResolvedValue({ preferences: {} }) },
         auction: {
             findUnique: jest.fn().mockResolvedValue(makeAuction()),
             findMany: jest.fn().mockResolvedValue([]),

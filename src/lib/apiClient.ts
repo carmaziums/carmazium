@@ -1,3 +1,5 @@
+import { workspaceRequestHeader } from './dashboardWorkspace';
+import { ensureWorkspaceSupport } from './workspaceCompatibility';
 import { getAccessToken, refreshAccessToken, supabase } from './supabase';
 import { fetchWithRetry } from './fetchWithRetry';
 
@@ -82,10 +84,15 @@ export async function apiClient<T>(
 
     const headers = {
         ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+        ...workspaceRequestHeader(token),
         ...(token && { 'Authorization': `Bearer ${token}` }),
         ...options.headers,
     };
 
+    const workspace = workspaceRequestHeader(token)['X-Carmazium-Workspace'];
+    if (token && workspace && endpoint !== '/users/me' && !endpoint.startsWith('/auth/')) {
+        await ensureWorkspaceSupport(API_URL, token, workspace, options.signal);
+    }
     const method = (options.method || 'GET').toUpperCase();
     const config: RequestInit = {
         ...options,
@@ -304,10 +311,13 @@ export async function apiClient<T>(
  */
 export async function downloadAuthenticatedFile(endpoint: string, filename: string): Promise<void> {
     const token = await getAccessToken();
+    const workspace = workspaceRequestHeader(token)['X-Carmazium-Workspace'];
+    if (token && workspace) await ensureWorkspaceSupport(API_URL, token, workspace);
 
     const response = await fetch(`${API_URL}${endpoint}`, {
         credentials: 'include',
         headers: {
+            ...workspaceRequestHeader(token),
             ...(token && { Authorization: `Bearer ${token}` }),
         },
     });

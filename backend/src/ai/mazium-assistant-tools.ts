@@ -1,4 +1,5 @@
 import { PrismaService } from '../prisma/prisma.service';
+import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
 import { hasDealerPermission, resolveDealerActor } from '../dealers/dealer-access';
 import { sellerBonusEmailState } from '../admin/seller-bonus-email-state';
 import { PLATFORM_KNOWLEDGE } from './mazium-platform-knowledge';
@@ -45,7 +46,8 @@ export async function runMaziumTool(prisma: PrismaService, userId: string | unde
    select: { id: true, serviceType: true, isRecovery: true, status: true, requestedFor: true, acceptedAt: true, startedAt: true, completedAt: true, confirmedAt: true, cancelledAt: true, updatedAt: true,
     payment: { select: { status: true, grossPence: true, paidAt: true, releasedAt: true, refundedAt: true } } } }),
  };
- const actor = user.role === 'DEALER' ? await resolveDealerActor(prisma, userId) : null;
+ const actor = user.role === 'DEALER' || requestedDealerWorkspace(userId)?.startsWith('dealer:')
+  ? await resolveDealerActor(prisma, userId) : null;
  if (name === 'read_my_account') return {
   checkedAt: new Date().toISOString(), role: user.role,
   dealerStaffRole: actor?.role ?? null, dealerVerified: actor?.isVerified ?? false,

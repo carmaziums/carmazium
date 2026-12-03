@@ -1,3 +1,4 @@
+import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
 import { ForbiddenException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -23,7 +24,7 @@ export async function assertTradeAuctionAccess(
 
     if (viewer?.role === UserRole.ADMIN) return;
 
-    if (viewer?.role === UserRole.DEALER) {
+    if (viewer?.role === UserRole.DEALER || requestedDealerWorkspace(viewerId)?.startsWith('dealer:')) {
         const actor = await resolveDealerActor(prisma, viewerId);
         if (!actor?.isVerified) {
             throw new ForbiddenException(
