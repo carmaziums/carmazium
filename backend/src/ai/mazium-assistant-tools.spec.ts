@@ -1,5 +1,6 @@
 import { boundedConversation, redactMaziumText, runMaziumTool } from './mazium-assistant-tools';
 import { AiService } from './ai.service';
+import { dealerWorkspaceRequests } from '../dealers/dealer-workspace-context';
 
 describe('MaziuM authenticated tools', () => {
  const setup = (role = 'BUYER') => {
@@ -34,6 +35,32 @@ describe('MaziuM authenticated tools', () => {
   expect(query.select.payment.select).toEqual({status:true,grossPence:true,paidAt:true,releasedAt:true,refundedAt:true});
   expect(r.jobs[0]).toMatchObject({status:'COMPLETED',confirmedAt:null,payment:{status:'PAID',releasedAt:null}});
   expect(r.scope).toContain('Not assigned provider');expect(r.limitation).toContain('does not verify bank settlement');expect(r.limitation).toContain('48 hours');expect(r.limitation).toContain('does not freeze release');
+ });
+ it('uses selected verified employer permissions for a private buyer employee', async () => {
+  const db=setup();
+  db.user.findUnique.mockImplementation(({where}:any)=>Promise.resolve({role:where.id==='owner'?'DEALER':'BUYER',deletedAt:null}));
+  db.dealerStaff.findFirst.mockResolvedValue({role:'SALES_AGENT',dealerProfile:{id:'employer',userId:'owner',isVerified:true,deletedAt:null}});
+  await dealerWorkspaceRequests.run({user:{id:'staff'},headers:{'x-carmazium-workspace':'dealer:employer'}},async()=>{
+   expect(await runMaziumTool(db,'staff','read_my_account',{})).toMatchObject({role:'BUYER',dealerStaffRole:'SALES_AGENT',canPlaceBid:true});
+   await runMaziumTool(db,'staff','read_my_listings',{});
+   expect(db.listing.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{sellerId:'owner',deletedAt:null}}));
+  });
+ });
+ it('keeps dealer personal tools out of employer records in Personal mode', async()=>{
+  const db=setup('DEALER');
+  await dealerWorkspaceRequests.run({user:{id:'staff'},headers:{'x-carmazium-workspace':'personal'}},async()=>{
+   expect(await runMaziumTool(db,'staff','read_my_account',{})).toMatchObject({canPlaceBid:false,dealerStaffRole:null});
+   await runMaziumTool(db,'staff','read_my_listings',{});
+   expect(db.listing.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{sellerId:'staff',deletedAt:null}}));
+  });
+  expect(db.dealerStaff.findFirst).not.toHaveBeenCalled();
+ });
+ it('rejects a revoked workplace before reading its inventory', async()=>{
+  const db=setup();
+  await dealerWorkspaceRequests.run({user:{id:'staff'},headers:{'x-carmazium-workspace':'dealer:revoked'}},async()=>{
+   await expect(runMaziumTool(db,'staff','read_my_listings',{})).rejects.toThrow('no longer have access');
+  });
+  expect(db.listing.findMany).not.toHaveBeenCalled();
  });
  it('never runs anonymous private lookups', async () => {
   const db = setup();
