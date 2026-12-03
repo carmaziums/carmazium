@@ -167,6 +167,41 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await db.dealerKyc.create({ data: { dealerProfileId: business.id, status: 'APPROVED', companyHouseName: 'Synthetic', representativeName: 'Synthetic', representativePosition: 'Director', vatNumber: business.vatNumber, companyRegistrationNumber: 'Synthetic', personOfSignificantControl: 'Synthetic', directorName: 'Synthetic', businessWebsite: 'https://example.invalid', businessRegisteredAddress: 'Synthetic' } });
         await db.contractorCapability.update({ where: { id: cap }, data: { status: 'APPROVED', verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86_400_000) } });
     }
+
+    it.each(['delivery', 'collection', 'recovery', 'inspection'] as const)('compares published %s prices without changing quotations or history', async category => {
+        await eligibleBusiness();
+        const name = 'Comparison-' + randomUUID();
+        await db.dealerProfile.update({ where: { userId: owner }, data: { companyName: name } });
+        const configuration = draftFixture();
+        configuration.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] };
+        if (category === 'inspection') {
+            await db.contractorCapability.update({ where: { id: cap }, data: { serviceType: 'INSPECTION' } });
+            configuration.inspectionPackages = [{ id: 'full', name: 'Full inspection', description: 'Synthetic checks',
+                includedChecks: ['Brakes', 'Engine'], durationMinutes: 60, vehicleTypes: ['CAR'],
+                pricing: { ...configuration.pricing!, model: { kind: 'FIXED', pricePence: 20000 }, billableLegs: [] } }];
+            configuration.pricing = null; configuration.destinationCoverage = null;
+        }
+        const revision = await service.save(owner, cap, category, { expectedRevision: 0, configuration });
+        const market = new MarketplaceCatalogueService(db, { get: (key: string) =>
+            ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any);
+        const route = jest.spyOn((market as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 50 * 1609344, attribution: 'Synthetic comparison route' });
+        const input = { category, name, collectionPostcode: 'B19 1ES', vehicleType: 'CAR',
+            ...(category !== 'inspection' ? { destinationPostcode: 'SW1A 1AA', vehicleCondition: 'RUNNING' } : {}) };
+        expect((await market.compare(input)).items).toEqual([]);
+        await market.publish(owner, revision.id, 'PUBLISH');
+        const before = await db.$queryRaw<any[]>(Prisma.sql`SELECT snapshot, details FROM marketplace_quotation_snapshots ORDER BY id`);
+        const result = await market.compare(input);
+        expect(result.total).toBe(1);
+        expect(result.items[0]).toMatchObject({ provider: { id: revision.id, businessUserId: owner }, price: { grossPence: category === 'inspection' ? 20000 : 6250 } });
+        expect(result.items[0].price.pricingVersion).toBe(category === 'inspection' ? revision.configuration.inspectionPackages[0].pricing.version : revision.configuration.pricing!.version);
+        expect(await db.$queryRaw<any[]>(Prisma.sql`SELECT snapshot, details FROM marketplace_quotation_snapshots ORDER BY id`)).toEqual(before);
+        expect((await service.listMine(owner)).filter(row => row.category === category)).toHaveLength(1);
+        if (category === 'inspection') expect(route).not.toHaveBeenCalled();
+        else expect(route).toHaveBeenCalledTimes(1);
+        await market.publish(owner, revision.id, 'PAUSE');
+        expect((await market.compare(input)).items).toEqual([]);
+    });
+
     it('requires explicit publication, preserves published prices across new drafts, and removes paused/expired providers', async () => {
         await eligibleBusiness(); const config = draftFixture(); config.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] };
         const first = await save(0, config); const market = catalogue();

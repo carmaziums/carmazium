@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { apiClient } from '@/lib/apiClient'
 import { quotationErrorMessage, findProviders, coverageLabel, money, serviceLabels, type ProviderOffering, type Quotation, type ServiceCategory } from '@/lib/tradeMarketplace'
-import { priceLabel } from './ServiceMarketplace'
+import { priceLabel } from './ProviderCard'
 import { AddressQuotationForm } from './AddressQuotationForm'
 const input = 'mt-1 w-full min-h-11 rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-3'
 export function BusinessServices({ businessUserId }: { businessUserId: string }) {
@@ -34,7 +34,7 @@ export function QuotationCalculator({ provider }: { provider: ProviderOffering }
     const [busy, setBusy] = useState(false), [error, setError] = useState(''), [quote, setQuote] = useState<Quotation | null>(null)
     const [clock, setClock] = useState(Date.now())
     const request = useRef(0)
-    useEffect(() => { const p = new URLSearchParams(window.location.search); setCollection(p.get('collectionPostcode') || ''); setDestination(p.get('destinationPostcode') || ''); setVehicle(p.get('vehicleType') || ''); setDate(p.get('preferredDate') || ''); setCondition(p.get('vehicleCondition') || '') }, [])
+    useEffect(() => { const p = new URLSearchParams(window.location.search); setCollection(p.get('collectionPostcode') || ''); setDestination(p.get('destinationPostcode') || ''); setVehicle(p.get('vehicleType') || ''); setDate(p.get('preferredDate') || ''); setCondition(p.get('vehicleCondition') || ''); setPackageId(p.get('packageId') || '') }, [])
     useEffect(() => {
         const refresh = quote !== null && collection && provider.vehicleTypes.includes(vehicle) && (provider.category === 'inspection' ? provider.inspectionPackages.some(p => p.id === packageId && p.vehicleTypes.includes(vehicle)) : destination && condition)
         request.current++; setQuote(null); setError(''); setBusy(false)

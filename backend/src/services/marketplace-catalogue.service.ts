@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import axios from 'axios';
 import { PrismaService } from '../prisma/prisma.service';
 import { OfferingCategory, OfferingConfiguration, OFFERING_CATEGORIES, offeringMissingFields, parseOfferingConfiguration } from './marketplace-offering-config';
-import { createQuotationSnapshot, MILLIMETRES_PER_MILE } from './marketplace-pricing';
+import { calculateMarketplacePrice, createQuotationSnapshot, MILLIMETRES_PER_MILE } from './marketplace-pricing';
 import { coversLocation } from './marketplace-coverage';
 import { MarketplaceRoadRouting } from './marketplace-road-routing';
 import { requireUkPostcode } from './service-validation';
@@ -125,7 +125,7 @@ export class MarketplaceCatalogueService {
             return { revisionId: id, published: action === 'PUBLISH' };
         });
     }
-    async list(query: { category?: string; businessUserId?: string; name?: string; collectionPostcode?: string; destinationPostcode?: string; vehicleType?: string; page?: string }) {
+    private async eligibleRows(query: { category?: string; businessUserId?: string; name?: string; collectionPostcode?: string; destinationPostcode?: string; vehicleType?: string; page?: string }) {
         this.enabled();
         if (Object.entries(query).some(([key, value]) => !['category', 'businessUserId', 'name', 'collectionPostcode', 'destinationPostcode', 'vehicleType', 'page'].includes(key) || typeof value !== 'string' || value.length > 120)) throw new BadRequestException('Invalid search filters.');
         if (query.category && !OFFERING_CATEGORIES.includes(query.category as OfferingCategory)) throw new BadRequestException('Unsupported category.');
@@ -146,8 +146,75 @@ export class MarketplaceCatalogueService {
             (!query.vehicleType || r.configuration.vehicleTypes.includes(query.vehicleType)) &&
             (!collection || this.covered(r.configuration.collectionCoverage, collection)) &&
             (!destination || r.category === 'inspection' || this.covered(r.configuration.destinationCoverage, destination)));
+        return { eligible, page };
+    }
+    async list(query: Parameters<MarketplaceCatalogueService['eligibleRows']>[0]) {
+        const { eligible, page } = await this.eligibleRows(query);
         return { items: eligible.slice((page - 1) * 20, page * 20).map(r => this.card(r)), total: eligible.length, page, pageSize: 20 };
     }
+
+    /** Read-only comparison: one route, every eligible offer, global price order.
+     * Selection still obtains an immutable quotation and checks capacity.
+     */
+    async compare(input: unknown) {
+        this.enabled();
+        const allowed = ['category', 'name', 'collectionPostcode', 'destinationPostcode', 'vehicleType', 'vehicleCondition', 'preferredDate', 'page'];
+        if (!input || typeof input !== 'object' || Array.isArray(input) ||
+            Object.entries(input).some(([key, value]) => !allowed.includes(key) || typeof value !== 'string' || value.length > 120)) {
+            throw new BadRequestException('Invalid comparison fields.');
+        }
+        const body = input as Record<string, string>;
+        if (!OFFERING_CATEGORIES.includes(body.category as OfferingCategory)) throw new BadRequestException('Choose a service category.');
+        const category = body.category as OfferingCategory;
+        const collectionPostcode = requireUkPostcode(body.collectionPostcode, 'Collection postcode');
+        const destinationPostcode = category === 'inspection' ? null : requireUkPostcode(body.destinationPostcode, 'Destination postcode');
+        if (!body.vehicleType) throw new BadRequestException('Choose a vehicle type.');
+        if (category === 'inspection' && (body.destinationPostcode !== undefined || body.vehicleCondition !== undefined)) throw new BadRequestException('An inspection only needs the vehicle location and type.');
+        if (category !== 'inspection' && body.vehicleCondition !== 'RUNNING') throw new BadRequestException('Automatic pricing for non-running or damaged vehicles is not ready. No payment has been requested.');
+        this.validateDate(body.preferredDate);
+        const filters = { category, collectionPostcode, ...(destinationPostcode ? { destinationPostcode } : {}), vehicleType: body.vehicleType, ...(body.name ? { name: body.name } : {}), ...(body.page ? { page: body.page } : {}) };
+        const first = await this.eligibleRows(filters);
+        const works = (row: CatalogueRow) => this.worksOn(row.configuration, body.preferredDate);
+        const candidates = first.eligible.filter(works);
+        if (destinationPostcode && candidates.length && this.config.get('TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED') !== 'true') throw new ServiceUnavailableException('Automatic road quotations are awaiting routing activation. No booking or payment has been made.');
+        const route = destinationPostcode && candidates.length ? await this.routing.postcodeRoute(collectionPostcode, destinationPostcode) : null;
+        // Recheck after routing: publication or insurance may have changed.
+        const current = route ? (await this.eligibleRows(filters)).eligible.filter(works) : candidates;
+        const ids = new Set(candidates.map(row => row.id));
+        const items = current.filter(row => ids.has(row.id)).flatMap(row => {
+            const configuration = parseOfferingConfiguration(row.category, row.configuration);
+            const options = row.category === 'inspection'
+                ? configuration.inspectionPackages.filter(pkg => pkg.vehicleTypes.includes(body.vehicleType)).map(pkg => ({ rule: pkg.pricing, package: { id: pkg.id, name: pkg.name, description: pkg.description, includedChecks: pkg.includedChecks, durationMinutes: pkg.durationMinutes } }))
+                : [{ rule: configuration.pricing!, package: null }];
+            return options.map(option => ({
+                provider: this.card(row), package: option.package,
+                price: calculateMarketplacePrice(option.rule, { routeLegs: route ? [{ leg: 'COLLECTION_TO_DESTINATION', distanceMillimetres: route.distanceMillimetres }] : [], chargeIds: [], discountIds: [] }),
+            }));
+        }).sort((a, b) => a.price.grossPence - b.price.grossPence ||
+            a.provider.businessName.localeCompare(b.provider.businessName, 'en-GB') ||
+            a.provider.id.localeCompare(b.provider.id) || (a.package?.id ?? '').localeCompare(b.package?.id ?? ''));
+        const calculatedAt = new Date();
+        return {
+            items: items.slice((first.page - 1) * 20, first.page * 20), total: items.length, page: first.page, pageSize: 20,
+            details: { category, collectionPostcode, destinationPostcode, vehicleType: body.vehicleType, vehicleCondition: category === 'inspection' ? null : body.vehicleCondition, preferredDate: body.preferredDate ?? null },
+            calculatedAt: calculatedAt.toISOString(), expiresAt: new Date(calculatedAt.getTime() + 15 * 60_000).toISOString(),
+            routeMiles: route ? route.distanceMillimetres / MILLIMETRES_PER_MILE : null, attribution: route?.attribution ?? null,
+            precision: 'POSTCODE_ESTIMATE', bookingAvailable: false, reservationAvailable: false,
+            availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
+            message: 'Published prices for the same service details, lowest total first. Full addresses, a fresh quotation and confirmed capacity are required before booking.',
+        };
+    }
+    private validateDate(value?: string) {
+        if (value === undefined) return;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value) throw new BadRequestException('Choose a valid service date.');
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+        if (value < today) throw new BadRequestException('Choose a current or future service date.');
+    }
+    private worksOn(configuration: OfferingConfiguration, date?: string) {
+        return date === undefined || !!configuration.availability && !configuration.availability.unavailableDates.includes(date) &&
+            configuration.availability.weekly.some(window => window.day === new Date(date + 'T12:00:00Z').getUTCDay());
+    }
+
     private covered(coverage: OfferingConfiguration['collectionCoverage'], postcode: string) {
         return !!coverage && coverage.kind !== 'BASE_RADIUS' && coversLocation(coverage, { postcode });
     }
@@ -169,11 +236,8 @@ export class MarketplaceCatalogueService {
         if (!c.vehicleTypes.includes(body.vehicleType)) throw new BadRequestException('This provider does not support the selected vehicle type.');
         if (row.category !== 'inspection' && body.vehicleCondition !== 'RUNNING') throw new BadRequestException('Automatic pricing for non-running or damaged vehicles is not ready. No payment has been requested.');
         // A date is optional for price comparison. This does not reserve capacity.
-        if (body.preferredDate !== undefined) {
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(body.preferredDate) || !Number.isFinite(Date.parse(body.preferredDate)) || new Date(body.preferredDate).toISOString().slice(0, 10) !== body.preferredDate) throw new BadRequestException('Choose a valid service date.');
-            const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-            if (body.preferredDate < today || c.availability!.unavailableDates.includes(body.preferredDate) || !c.availability!.weekly.some(w => w.day === new Date(`${body.preferredDate}T12:00:00Z`).getUTCDay())) throw new BadRequestException('The provider does not work on the selected date.');
-        }
+        this.validateDate(body.preferredDate);
+        if (!this.worksOn(c, body.preferredDate)) throw new BadRequestException('The provider does not work on the selected date.');
         const pkg = row.category === 'inspection' ? c.inspectionPackages.find(p => p.id === body.packageId && p.vehicleTypes.includes(body.vehicleType)) : null;
         const rule = row.category === 'inspection' ? pkg?.pricing : c.pricing;
         if (!rule) throw new BadRequestException('Choose an available inspection package.');

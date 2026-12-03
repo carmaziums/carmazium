@@ -71,3 +71,30 @@ export function addressWithPostcode(address: string, postcode: string): string {
     const text = address.trim()
     return /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i.test(text) ? text : `${text}, ${postcode}`
 }
+
+export type ComparisonRequest = {
+    category: ServiceCategory; collectionPostcode: string; destinationPostcode?: string;
+    vehicleType: string; vehicleCondition?: string; preferredDate?: string; name?: string; page?: string
+}
+export type ComparisonItem = {
+    provider: ProviderOffering; price: Quotation['price'];
+    package: Pick<OfferingConfiguration['inspectionPackages'][number], 'id' | 'name' | 'description' | 'includedChecks' | 'durationMinutes'> | null
+}
+export type ComparisonResult = {
+    items: ComparisonItem[]; total: number; page: number; pageSize: number; expiresAt: string;
+    routeMiles: number | null; attribution: string | null; message: string;
+    details: { category: ServiceCategory; collectionPostcode: string; destinationPostcode: string | null; vehicleType: string; vehicleCondition: string | null; preferredDate: string | null }
+}
+export async function compareProviders(request: ComparisonRequest) {
+    return (await apiClient<{ data: ComparisonResult }>('/services/marketplace/comparison', { method: 'POST', body: JSON.stringify(request) })).data
+}
+/** Only service inputs cross into the profile. Never carry a price or reservation. */
+export function comparisonJourney(result: ComparisonResult, item: ComparisonItem): string {
+    const params = new URLSearchParams()
+    for (const key of ['collectionPostcode', 'destinationPostcode', 'vehicleType', 'vehicleCondition', 'preferredDate'] as const) {
+        const value = result.details[key]
+        if (value) params.set(key, value)
+    }
+    if (item.package) params.set('packageId', item.package.id)
+    return params.toString()
+}

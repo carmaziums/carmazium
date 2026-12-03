@@ -17,6 +17,12 @@ export class MarketplaceCatalogueController {
     async list(@Query() query: { category?: string; businessUserId?: string; name?: string; collectionPostcode?: string; destinationPostcode?: string; vehicleType?: string; page?: string }) {
         return new StandardResponse(await this.catalogue.list(query));
     }
+    @Post('comparison')
+    @UseGuards(SessionAuthGuard)
+    @Header('Cache-Control', 'private, no-store')
+    @Throttle({ default: { limit: 5, ttl: 60_000 } })
+    async compare(@Body() body: unknown) { return new StandardResponse(await this.catalogue.compare(body)); }
+
     @Get('revisions/:id/readiness')
     @UseGuards(SessionAuthGuard)
     @Header('Cache-Control', 'private, no-store')

@@ -66,3 +66,17 @@ test('quotation throttling is explained without changing or hiding a routing fai
     assert.match(marketplace.quotationErrorMessage(new Error('ThrottlerException: Too Many Requests')), /wait a minute/)
     assert.equal(marketplace.quotationErrorMessage(new Error('The road route could not be verified.')), 'The road route could not be verified.')
 })
+
+test('comparison handoff carries inputs and chosen inspection package but never trusts a price', () => {
+    const result = { details: { category:'inspection', collectionPostcode:'B19 1ES', destinationPostcode:null, vehicleType:'CAR', vehicleCondition:null, preferredDate:'2099-01-05', grossPence:1 }, price:{grossPence:1} };
+    const params = new URLSearchParams(marketplace.comparisonJourney(result,{package:{id:'full & detailed'},price:{grossPence:1}}));
+    assert.deepEqual([...params.keys()],['collectionPostcode','vehicleType','preferredDate','packageId']);
+    assert.equal(params.get('packageId'),'full & detailed');
+    assert.equal(params.get('collectionPostcode'),'B19 1ES');
+});
+test('transport comparison handoff preserves condition and both route endpoints', () => {
+    const result={details:{collectionPostcode:'B19 1ES',destinationPostcode:'SW1A 1AA',vehicleType:'CAR',vehicleCondition:'RUNNING',preferredDate:null}};
+    const params=new URLSearchParams(marketplace.comparisonJourney(result,{package:null}));
+    assert.equal(params.get('destinationPostcode'),'SW1A 1AA'); assert.equal(params.get('vehicleCondition'),'RUNNING');
+    assert.equal(params.has('packageId'),false);
+});

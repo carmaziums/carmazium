@@ -1,0 +1,101 @@
+{
+  "scope": "Actual Chrome rendering of existing components with isolated synthetic API. Not real road/authenticated comparison acceptance.",
+  "measurements": [
+    {
+      "mode": "light",
+      "width": 320,
+      "overflow": false,
+      "minimumContrast": 5.802512168952662,
+      "lowContrast": [],
+      "minimumControlHeight": 48,
+      "links": [
+        "/profile/synthetic-0?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery",
+        "/profile/synthetic-1?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery"
+      ]
+    },
+    {
+      "mode": "light",
+      "width": 390,
+      "overflow": false,
+      "minimumContrast": 5.802512168952662,
+      "lowContrast": [],
+      "minimumControlHeight": 48,
+      "links": [
+        "/profile/synthetic-0?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery",
+        "/profile/synthetic-1?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery"
+      ]
+    },
+    {
+      "mode": "light",
+      "width": 768,
+      "overflow": false,
+      "minimumContrast": 5.802512168952662,
+      "lowContrast": [],
+      "minimumControlHeight": 48,
+      "links": [
+        "/profile/synthetic-0?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery",
+        "/profile/synthetic-1?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery"
+      ]
+    },
+    {
+      "mode": "light",
+      "width": 1440,
+      "overflow": false,
+      "minimumContrast": 5.802512168952662,
+      "lowContrast": [],
+      "minimumControlHeight": 48,
+      "links": [
+        "/profile/synthetic-0?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery",
+        "/profile/synthetic-1?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery"
+      ]
+    },
+    {
+      "mode": "dark",
+      "width": 320,
+      "overflow": false,
+      "minimumContrast": 5.802512168952662,
+      "lowContrast": [],
+      "minimumControlHeight": 48,
+      "links": [
+        "/profile/synthetic-0?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery",
+        "/profile/synthetic-1?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery"
+      ]
+    },
+    {
+      "mode": "dark",
+      "width": 390,
+      "overflow": false,
+      "minimumContrast": 5.802512168952662,
+      "lowContrast": [],
+      "minimumControlHeight": 48,
+      "links": [
+        "/profile/synthetic-0?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery",
+        "/profile/synthetic-1?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery"
+      ]
+    },
+    {
+      "mode": "dark",
+      "width": 768,
+      "overflow": false,
+      "minimumContrast": 5.802512168952662,
+      "lowContrast": [],
+      "minimumControlHeight": 48,
+      "links": [
+        "/profile/synthetic-0?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery",
+        "/profile/synthetic-1?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery"
+      ]
+    },
+    {
+      "mode": "dark",
+      "width": 1440,
+      "overflow": false,
+      "minimumContrast": 5.802512168952662,
+      "lowContrast": [],
+      "minimumControlHeight": 48,
+      "links": [
+        "/profile/synthetic-0?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery",
+        "/profile/synthetic-1?collectionPostcode=B19+1ES&destinationPostcode=SW1A+1AA&vehicleType=CAR&vehicleCondition=RUNNING#service-delivery"
+      ]
+    }
+  ]
+}
