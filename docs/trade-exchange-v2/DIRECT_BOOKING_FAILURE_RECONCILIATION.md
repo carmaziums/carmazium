@@ -41,3 +41,7 @@ Real hosted sandbox decline/delayed-failure/expiry journeys, uncertain Checkout 
 Stripe references reviewed on 3 December 2026:
 - https://docs.stripe.com/payments/checkout/fulfill-orders
 - https://docs.stripe.com/api/payment_intents/cancel
+
+## Knowledge-source review after full CI
+
+The first full CI run on 456969f4 passed 2,726 backend tests but failed the existing knowledge-source fingerprint check for payments.service.ts. Reviewed the payment webhook change against the checkout-and-platform-payments and tradexchange-jobs knowledge topics before refreshing the fingerprint. Existing facts remain accurate: exact receipt binding is required; uncertain payments require reconciliation rather than another payment or a promised refund; the direct-booking preview is gated and live marketplace payments are disabled. Retail failure handling and legacy service lifecycles remain unchanged. This addition only reconciles verified closed, unpaid direct-booking sessions. No new customer-facing MaziuM policy or commercial availability claim is needed. Refreshed the reviewed source manifest without changing prompts, model configuration, retrieval facts or evaluation gates. Final-head CI results are recorded on PR #1061.
