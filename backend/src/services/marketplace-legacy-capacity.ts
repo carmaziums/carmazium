@@ -2,7 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import { Prisma, ServiceType } from '@prisma/client';
 import { londonMinuteToUtc } from './marketplace-reservation-calendar';
 
-/** Called inside the legacy acceptance transaction only while the replacement is enabled.
+/** Called inside every legacy acceptance transaction, including while new marketplace creation is paused.
  * Shares its capability lock with direct holds/conversions; historical jobs are not rewritten. */
 export async function lockLegacyServiceCapacity(tx: Prisma.TransactionClient, contractorId: string, serviceType: ServiceType, requestedFor: Date | null) {
     const caps = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM contractor_capabilities WHERE "contractorId" = ${contractorId} AND "serviceType" = ${serviceType}::"service_type" FOR UPDATE`);

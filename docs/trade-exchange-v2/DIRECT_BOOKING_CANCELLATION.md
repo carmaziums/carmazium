@@ -28,6 +28,14 @@ The PostgreSQL cancellation tests use a mocked Stripe adapter. They are not actu
 
 The additive marketplace booking schema MUST be present before this backend is deployed, including when new creation is disabled. Existing-record safety queries deliberately remain active independently of creation flags. Do not deploy this code against the old schema and treat the feature flag as a migration substitute. Production migration/rollback preflight remains required.
 
-The existing legacy acceptance capacity guard still needs review for the creation-disabled case before activation. Paid cancellation/refund/dispute handling and failed/uncertain checkout recovery require complete end-to-end acceptance. Direct checkout creation, signed webhook delivery, actual routing/geographical acceptance, address privacy and native runtime verification remain open.
+Paid cancellation/refund/dispute handling and failed/uncertain checkout recovery require complete end-to-end acceptance. Direct checkout creation, signed webhook delivery, actual routing/geographical acceptance, address privacy and native runtime verification remain open.
 
 No production deployment, live payment activation, production record change or app-store release occurred during this work.
+
+## 3 December follow-up: capacity while creation is paused
+
+Legacy quote acceptance now takes the existing capability lock and checks held/committed direct capacity regardless of new-creation flags. This protects already agreed direct bookings when the marketplace is paused. No new bidding entry point is introduced. Historical legacy obligations retain their existing acceptance route.
+
+Verification: 127 tests passed across the real PostgreSQL marketplace suite and both service/regression suites (47 PostgreSQL marketplace cases). The new regression invokes the actual legacy acceptance service with all creation flags false against a committed direct reservation, rejects the collision, preserves the OPEN legacy job and creates no payment. Other existing acceptance, cancellation, settlement and concurrency cases passed.
+
+This follow-up adds no migration but retains the requirement that the additive marketplace schema exists before deployment. Sandbox checkout implementation and its remaining external acceptance gates are documented in [DIRECT_BOOKING_SANDBOX_CHECKOUT.md](DIRECT_BOOKING_SANDBOX_CHECKOUT.md).

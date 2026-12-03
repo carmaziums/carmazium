@@ -453,6 +453,24 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     });
 
 
+
+    it('keeps legacy acceptance out of reserved capacity when all creation flags are disabled', async () => {
+        const f = await reservationFixture(1, 'INSTANT'), q = await f.quote(), bookings = bookingService(f);
+        const h = await f.holds.reserve(outsider, q.id, f.request);
+        await bookings.create(outsider, h.id, vehicleBooking);
+        const provider = await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } });
+        const legacy = await db.serviceJob.create({ data: { customerId: outsider, serviceType: 'DELIVERY', status: 'OPEN',
+            title: 'Synthetic outstanding legacy obligation', requestedFor: new Date(f.date + 'T12:00:00Z'), expiresAt: new Date(Date.now() + 3600000) } });
+        const quote = await db.serviceQuote.create({ data: { jobId: legacy.id, contractorId: provider.contractorId, submittedById: owner, amountPence: 5000 } });
+        const services = new ServicesService(db as any, {} as any, {} as any, {} as any, { get: () => 'false' } as any);
+        // Eligibility/payment onboarding are tested separately; this test isolates the persisted capacity boundary.
+        jest.spyOn(services as any, 'capabilityAllowsJob').mockResolvedValue(true);
+        jest.spyOn(services as any, 'assertProviderPayoutReadyForNewWork').mockResolvedValue(undefined);
+        await expect(services.acceptQuote(outsider, legacy.id, quote.id)).rejects.toThrow('no remaining capacity');
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: legacy.id } })).status).toBe('OPEN');
+        expect(await db.servicePayment.count({ where: { jobId: legacy.id } })).toBe(0);
+    });
+
     it('waits for legacy acceptance and then rejects a competing hold for the last capacity', async () => {
         const f = await reservationFixture(), q = await f.quote();
         const provider = await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } });

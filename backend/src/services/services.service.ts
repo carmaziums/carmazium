@@ -1185,8 +1185,8 @@ export class ServicesService {
         const { rate, platformFeePence, contractorPence } = this.split(quote.amountPence);
 
         const payment = await this.prisma.$transaction(async (tx) => {
-            if (this.config.get('TRADEXCHANGE_CAPACITY_HOLDS_ENABLED') === 'true' || this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') === 'true')
-                await lockLegacyServiceCapacity(tx, quote.contractorId, job.serviceType, job.requestedFor);
+            // Existing reservations survive pausing new marketplace creation.
+            await lockLegacyServiceCapacity(tx, quote.contractorId, job.serviceType, job.requestedFor);
             const claimedJob = await tx.serviceJob.updateMany({
                 where: {
                     id: jobId,
