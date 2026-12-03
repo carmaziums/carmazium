@@ -173,7 +173,7 @@ function DealerAuctionsPage() {
             !auction.buyerFeePaid || auction.buyerRefusedAt || auction.handoverSubmittedAt ||
             auction.sellerBonusReleased) return
         if (!window.confirm(
-            `Confirm the full £${Number(auction.winningBidAmount).toLocaleString("en-GB")} vehicle payment has cleared directly in your dealership account? Do not confirm before cleared funds.`,
+            `Confirm the full £${Number(auction.winningBidAmount).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} vehicle payment has cleared directly in your dealership account? Do not confirm before cleared funds.`,
         )) return
         setConfirmingFunds(auction.id)
         setFundsError(prev => ({ ...prev, [auction.id]: "" }))
@@ -702,16 +702,12 @@ function DealerAuctionsPage() {
                                                     <p className="text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
                                                         {bidCount === 0 ? "Starting Bid" : "Current Bid"}
                                                     </p>
-                                                    <p className="text-lg font-black mt-1">£{currentBid.toLocaleString()}</p>
+                                                    <p className="text-lg font-black mt-1">£{currentBid.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                                                     {auction.status === "ACTIVE" && bidCount === 0 && firstOfferFloor > 0 ? (
                                                         <p className="text-[10px] text-amber-400 font-black">
-                                                            First offer from £{firstOfferFloor.toLocaleString()}
+                                                            First offer from £{firstOfferFloor.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                         </p>
-                                                    ) : (
-                                                        <p className="text-[10px] text-[var(--text-muted)] font-bold uppercase tracking-widest">
-                                                            {bidCount === 0 ? "Starting bid" : "Current bid"}
-                                                        </p>
-                                                    )}
+                                                    ) : null}
                                                 </div>
 
                                                 <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-3 min-w-0">
@@ -862,7 +858,7 @@ function DealerAuctionsPage() {
                                                 <td className="px-6 py-6 text-right">
                                                     <div className="flex flex-col items-end">
                                                         <span className="font-black text-lg tracking-tight">
-                                                            £{getCurrentBid(auction).toLocaleString()}
+                                                            £{getCurrentBid(auction).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                         </span>
                                                         <span className="text-xs text-gray-600 font-bold uppercase tracking-widest">
                                                             {getBidCount(auction) === 0 ? "starting bid" : "current bid"}
@@ -1017,7 +1013,7 @@ function DealerAuctionsPage() {
                                             </div>
                                             <div className="text-right shrink-0">
                                                 <p className="text-xs text-[var(--text-muted)] uppercase tracking-widest">Winning Bid</p>
-                                                <p className="text-lg font-black font-mono">£{winningBid.toLocaleString()}</p>
+                                                <p className="text-lg font-black font-mono">£{winningBid.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                                             </div>
                                         </div>
 
@@ -1070,7 +1066,7 @@ function DealerAuctionsPage() {
                                             </div>
                                         ) : !auction.sellerFundsConfirmedAt ? (
                                             <div className="space-y-3 rounded-xl border border-amber-500/20 p-3">
-                                                <p className="text-sm font-semibold">Arrange inspection and vehicle payment directly with the buyer. Confirm only when your full £{winningBid.toLocaleString("en-GB")} has cleared.</p>
+                                                <p className="text-sm font-semibold">Arrange inspection and vehicle payment directly with the buyer. Confirm only when your full £{winningBid.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} has cleared.</p>
                                                 {fundsError[auction.id] && <p role="alert" className="text-xs text-red-400">{fundsError[auction.id]}</p>}
                                                 <button
                                                     type="button"

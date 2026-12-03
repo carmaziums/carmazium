@@ -62,7 +62,7 @@
     "src/app/dashboard/buyer/offers/page.tsx": "1c805225124ffe7e249f2422581b5702ac89c2f67f0a343fcee74ab6447aaa11",
     "src/app/dashboard/dealer/auctions/won/page.tsx": "b08e3c185f1201c63887c75d030d37a39e7f15d7a3b92ac1a2e24dc0a5eac82e",
     "src/app/dashboard/dealer/bids/page.tsx": "f846d1a0889663aad6af6e84371852a7cc4e1eaf192856828435a827c992fb18",
-    "src/app/dashboard/dealer/inventory/page.tsx": "7220f4a54fb111eeb64ecee6b3bf5e6912eb4ca0984a9069d540caf0516fbcff",
+    "src/app/dashboard/dealer/inventory/page.tsx": "04bff5f499c74b607c5423271872f83a3b10cca43d805dbecb498efea8b1942e",
     "src/app/dashboard/dealer/page.tsx": "1b73998e946b70a529a14e6219f3a0e84e28b846c0c81b16a6b4b7bbe5398e37",
     "src/app/dashboard/partner/page.tsx": "bd0d5db2edc4fd76dcd73be6db982bafa8ba99a1275a4d3631d6eb86606695c1",
     "src/app/dashboard/seller/auctions/page.tsx": "a9ebafed03ffcfc906814949d70ee6e6c16e0f04f58181271d0f5d82a9677124",

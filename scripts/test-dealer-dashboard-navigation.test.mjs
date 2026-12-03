@@ -105,6 +105,9 @@ test("pages read their own titles, not a neighbour's", () => {
     assert.equal(getDealerRoute("/dashboard/dealer/finance").title, "Finance display settings")
     assert.match(read("src/app/dashboard/dealer/messages/page.tsx"), /getDealerRoute\("\/dashboard\/dealer\/messages"\)/)
     assert.match(read("src/app/dashboard/dealer/finance/page.tsx"), /getDealerRoute\("\/dashboard\/dealer\/finance"\)/)
+    assert.equal(getDealerRoute("/dashboard/dealer/inventory").title, "Stock")
+    assert.match(read("src/app/dashboard/dealer/inventory/page.tsx"), /getDealerRoute\("\/dashboard\/dealer\/inventory"\)/)
+    assert.doesNotMatch(read("src/app/dashboard/dealer/inventory/page.tsx"), /DEALER_ROUTE_CONFIG\[\d+\]/)
     assert.throws(() => getDealerRoute("/nope"))
 })
 
