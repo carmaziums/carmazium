@@ -676,6 +676,15 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   const retailChoiceResolverRef = useRef<((choice: 'KEEP_BOTH' | 'CONVERT' | null) => void) | null>(null);
   const [showExtraSpecs, setShowExtraSpecs] = useState(false);
   const currentUserId = useAuthStore(state => state.isAuthenticated ? state.user?.id : null);
+  const [accountNoticeState,setAccountNoticeState] = useState<{userId:string;accepted:boolean}|null>(null);
+  const accountNoticeRoute = !!accountNoticeState && accountNoticeState.userId === currentUserId;
+  useEffect(()=>{
+    let active=true;setAccountNoticeState(null);
+    if(currentUserId) apiClient<{data:{accountNotice?:{accepted:boolean}|null}}>('/legal/terms/status')
+      .then(r=>{if(active&&r.data.accountNotice)setAccountNoticeState({userId:currentUserId,accepted:r.data.accountNotice.accepted});}).catch(()=>{});
+    return()=>{active=false;};
+  },[currentUserId]);
+
 
   // Route-derived edit identity is needed by valuation as well as draft save.
   // Keep it above effects that may reference the current listing id.
@@ -2037,10 +2046,10 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
             vrm,
             images: allImages,
             listingType,
-            partnerDistributionAccepted: declAcknowledged,
-            partnerDisclosureVersion: PARTNER_DISCLOSURE.version,
-            partnerDisclosureSha256: PARTNER_DISCLOSURE_SHA256,
-            partnerDisclosureChannel: Platform.OS === 'ios' ? 'IOS' : 'ANDROID',
+            partnerDistributionAccepted: accountNoticeRoute ? undefined : (declAcknowledged),
+            partnerDisclosureVersion: accountNoticeRoute ? undefined : (PARTNER_DISCLOSURE.version),
+            partnerDisclosureSha256: accountNoticeRoute ? undefined : (PARTNER_DISCLOSURE_SHA256),
+            partnerDisclosureChannel: accountNoticeRoute ? undefined : (Platform.OS === 'ios' ? 'IOS' : 'ANDROID'),
             make: make || undefined,
             model: model || undefined,
             status: 'DRAFT',
@@ -2242,8 +2251,11 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
       const DAMAGE_SAVE_FAILED_MSG =
         'Listing published, but damage details couldn\'t be saved — edit the listing to retry.';
 
+      // Seller PATCH must not mutate protected commercial or lifecycle fields.
+      const { badgeTier: _badgeTier, listingType: _listingType, ...editablePayload } = payload;
+
       if (editMode && editListingId) {
-        await apiClient(`/listings/${editListingId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+        await apiClient(`/listings/${editListingId}`, { method: 'PATCH', body: JSON.stringify(editablePayload) });
         const damageSaved = await saveDamageRecords(editListingId);
         haptics.success();
         Alert.alert(
@@ -2265,7 +2277,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
         let newListingId: string | null | undefined;
         let initialAuctionCreatedAtomically = savedAuctionCreatedRef.current;
         if (hpiDraftListingId) {
-          await apiClient(`/listings/${hpiDraftListingId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+          await apiClient(`/listings/${hpiDraftListingId}`, { method: 'PATCH', body: JSON.stringify(editablePayload) });
           newListingId = hpiDraftListingId;
         } else if (!isAuction) {
           // Match web's ListingWizard: before creating a new Retail row, ask the
@@ -3446,10 +3458,10 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
               {declAcknowledged && <Ionicons name="checkmark" size={12} color={Colors.white} />}
             </View>
             <Text style={s.declText}>
-              {PARTNER_DISCLOSURE.text}
+              {accountNoticeRoute ? 'I confirm that the vehicle-specific declarations above are true and accurate to the best of my knowledge.' : PARTNER_DISCLOSURE.text}
             </Text>
           </TouchableOpacity>
-          <Text style={s.declText}>Disclosure {PARTNER_DISCLOSURE.version}.</Text>
+          <Text style={s.declText}>{accountNoticeRoute ? (accountNoticeState?.accepted ? "Your account BuySmart acknowledgement is saved; it is not repeated here." : "Review the BuySmart notice once in Account Terms before partner sharing.") : `Disclosure ${PARTNER_DISCLOSURE.version}.`}</Text>
           <TouchableOpacity accessibilityRole="link" onPress={() => Linking.openURL(PARTNER_DISCLOSURE.partnerPrivacyUrl)}><Text style={s.declText}>Read SimpleDMS BuySmart privacy notice</Text></TouchableOpacity>
           <TouchableOpacity accessibilityRole="link" onPress={() => navigation.navigate('Terms')}><Text style={s.declText}>Read Terms</Text></TouchableOpacity>
           <TouchableOpacity accessibilityRole="link" onPress={() => navigation.navigate('PrivacyPolicy')}><Text style={s.declText}>Read Privacy Policy</Text></TouchableOpacity>

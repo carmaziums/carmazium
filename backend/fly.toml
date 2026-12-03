@@ -27,6 +27,9 @@ kill_timeout = 60
   # file as the whole truth and everything else as garbage to collect.
 
 [env]
+  # SD-ACCOUNT-20261203-1 has both companies' written approval (issue #564).
+  # This enables the one-time account notice only; partner access stays separately gated.
+  PARTNER_API_SIMPLEDMS_ACCOUNT_NOTICE_APPROVED = "true"
   # Verified account-backed compact dashboard; no schema migration required.
   # Trade Exchange catalogue, routing, booking and payment activation stay separate.
   BUSINESS_DASHBOARD_ENABLED = "true"

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {needsModelEvaluation, reviewedSecurityFiles, reviewedAccountPermissionFiles, reviewedControlledInventoryFiles, reviewedSourceNoticeFiles, reviewedCommercialReportingFiles, reviewedEmailDeliveryFiles} from './mazium-evaluation-required.mjs';
+import {needsModelEvaluation, reviewedSecurityFiles, reviewedAccountPermissionFiles, reviewedControlledInventoryFiles, reviewedSourceNoticeFiles, reviewedCommercialReportingFiles, reviewedEmailDeliveryFiles, reviewedAccountNoticeFiles} from './mazium-evaluation-required.mjs';
 import {execFileSync} from 'node:child_process';
 
 test('reviewed security exemption is bound to exact old and new file contents', () => {
@@ -100,4 +100,32 @@ test('reviewed TradeXchange page fingerprints avoid paid calls while AI edits re
  assert.equal(needsModelEvaluation([file,'backend/src/ai/mazium-platform-knowledge.ts'],()=>diff),true);
  assert.equal(needsModelEvaluation([file],()=>['+    "backend/src/ai/ai.service.ts": "'+ 'b'.repeat(64)+'",']),true);
  assert.equal(needsModelEvaluation([file],()=>['+    "src/app/auctions/page.tsx": "unreviewed"']),true);
+});
+
+test('account notice cost classification is limited to exact reviewed non-AI bytes',()=>{
+ const base='ebe9553450318dbfc52da972d70bf3d7896b4d29',head='09aaf42ae16db62c4c54df026f3d825c937a7cd8';
+ const content=(side,file)=>{try{return execFileSync('git',['show',(side==='after'?head:base)+':'+file],{encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{return null;}};
+ const reviewed=reviewedAccountNoticeFiles(content);
+ assert.equal(reviewed.size,10);
+ assert.equal(needsModelEvaluation([...reviewed],()=>[],reviewed),false);
+ for(const file of reviewed){
+  const altered=reviewedAccountNoticeFiles((side,p)=>side==='after'&&p===file?content(side,p)+'// unreviewed change':content(side,p));
+  assert.equal(altered.has(file),false);
+  assert.equal(needsModelEvaluation([file],()=>['+unreviewed()'],altered),true);
+ }
+ for(const file of ['backend/src/ai/ai.service.ts','backend/src/ai/mazium-platform-knowledge.ts','backend/src/ai/mazium-assistant-tools.ts','backend/package-lock.json'])
+  assert.equal(needsModelEvaluation([file],()=>[],reviewed),true);
+});
+
+test('approved account notice deployment leaves every other runtime change subject to evaluation',()=>{
+ const file='backend/fly.toml';
+ const before=execFileSync('git',['show','70abc92764eb8be1ccdff9cc83ccc88d725f14a5:'+file],{encoding:'utf8'});
+ const after=before.replace('[env]\n','[env]\n  # SD-ACCOUNT-20261203-1 has both companies\' written approval (issue #564).\n  # This enables the one-time account notice only; partner access stays separately gated.\n  PARTNER_API_SIMPLEDMS_ACCOUNT_NOTICE_APPROVED = "true"\n');
+ const content=(side,path)=>path===file?(side==='before'?before:after):null;
+ const reviewed=reviewedAccountNoticeFiles(content);
+ assert.equal(reviewed.has(file),true);
+ assert.equal(needsModelEvaluation([file],()=>[],reviewed),false);
+ const changed=reviewedAccountNoticeFiles((side,path)=>side==='after'&&path===file?after.replace('MAZIUM_SUPPORT_MAX_DAILY_REPLIES = "200"','MAZIUM_SUPPORT_MAX_DAILY_REPLIES = "201"'):content(side,path));
+ assert.equal(changed.has(file),false);
+ assert.equal(needsModelEvaluation([file],()=>[],changed),true);
 });

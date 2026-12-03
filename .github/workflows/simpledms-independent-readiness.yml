@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/simpledms-independent-readiness.yml'
       - 'backend/src/listings/partner-disclosure*'
+      - 'backend/src/listings/account-partner-permission*'
+      - 'backend/src/terms/**'
+      - 'scripts/verification/simpledms-account-notice.cjs'
       - 'backend/src/partner-api/**'
       - 'backend/prisma/**'
       - 'src/lib/partnerDisclosure.ts'
@@ -31,9 +34,11 @@ jobs:
         run: npm ci --prefix backend --no-audit --no-fund
       - name: Verify partner boundaries and immutable Terms receipts
         working-directory: backend
-        run: npm test -- --runInBand src/partner-api/simpledms.service.spec.ts src/partner-api/simpledms.guard.spec.ts src/partner-api/simpledms-referral.service.spec.ts src/terms/terms.service.spec.ts src/listings/partner-disclosure-receipt.spec.ts
+        run: npm test -- --runInBand src/partner-api/simpledms.service.spec.ts src/partner-api/simpledms.guard.spec.ts src/partner-api/simpledms-referral.service.spec.ts src/terms/terms.service.spec.ts src/listings/partner-disclosure-receipt.spec.ts src/listings/account-partner-permission.spec.ts src/terms/account-partner-notice.spec.ts
       - name: Install disposable PostgreSQL test engine outside repository
         run: npm install --prefix "$RUNNER_TEMP/simpledms-pg" embedded-postgres@17.12.0-beta.19 --no-audit --no-fund
+      - name: Account notice migration, repeated listings, withdrawal and role isolation
+        run: CARMAZIUM_TEST_PG_PACKAGE="$RUNNER_TEMP/simpledms-pg/node_modules/embedded-postgres/dist/index.js" node scripts/verification/simpledms-account-notice.cjs
       - name: Cold physical restore and suppression replay using synthetic data only
         run: CARMAZIUM_TEST_PG_PACKAGE="$RUNNER_TEMP/simpledms-pg/node_modules/embedded-postgres/dist/index.js" node scripts/verification/simpledms-local-recovery.cjs
       - name: Install locked native test packages

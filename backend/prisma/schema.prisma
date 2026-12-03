@@ -378,6 +378,7 @@ model User {
   serviceOfferingRevisions ServiceOfferingRevision[]
   servicePublications ServiceOfferingPublication[]
   marketplaceQuotations MarketplaceQuotationSnapshot[]
+  partnerNotices AccountPartnerNotice[]
   termsAcceptances TermsAcceptance[]
   termsNotices TermsNoticeDelivery[]
   guestListingEnquiries GuestListingEnquiry[]
@@ -904,6 +905,10 @@ model Listing {
   partnerDisclosureVersion String?
   partnerDisclosureSha256 String?
   partnerDisclosureChannel String?
+  partnerAccountNoticeId String?
+  partnerPermissionDerivedAt DateTime?
+  partnerPermissionDerivedBy String?
+  partnerAccountNotice AccountPartnerNotice? @relation(fields: [sellerId, partnerAccountNoticeId], references: [userId, id], onDelete: NoAction, onUpdate: NoAction)
 
   // Admin review — set when status transitions to/from PENDING_REVIEW
   rejectionReason String?
@@ -2693,4 +2698,20 @@ model MarketplaceBookingEvent {
   actor User? @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
   @@index([jobId, sequence(sort: Desc)], map: "marketplace_booking_events_job_idx")
   @@map("marketplace_booking_events")
+}
+
+// Immutable original acknowledgement, with a separate irreversible withdrawal marker.
+model AccountPartnerNotice {
+ id String @id @default(uuid())
+ userId String
+ version String
+ documentSha256 String
+ acceptedAt DateTime @default(now())
+ channel String
+ withdrawnAt DateTime?
+ user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+ listings Listing[]
+ @@unique([userId, version])
+ @@unique([userId, id])
+ @@map("account_partner_notices")
 }
