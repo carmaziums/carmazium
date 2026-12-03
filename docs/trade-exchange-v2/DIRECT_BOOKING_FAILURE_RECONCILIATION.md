@@ -45,3 +45,21 @@ Stripe references reviewed on 3 December 2026:
 ## Knowledge-source review after full CI
 
 The first full CI run on 456969f4 passed 2,726 backend tests but failed the existing knowledge-source fingerprint check for payments.service.ts. Reviewed the payment webhook change against the checkout-and-platform-payments and tradexchange-jobs knowledge topics before refreshing the fingerprint. Existing facts remain accurate: exact receipt binding is required; uncertain payments require reconciliation rather than another payment or a promised refund; the direct-booking preview is gated and live marketplace payments are disabled. Retail failure handling and legacy service lifecycles remain unchanged. This addition only reconciles verified closed, unpaid direct-booking sessions. No new customer-facing MaziuM policy or commercial availability claim is needed. Refreshed the reviewed source manifest without changing prompts, model configuration, retrieval facts or evaluation gates. Final-head CI results are recorded on PR #1061.
+
+
+## Actual sandbox expiry continuation — 3 December 2026
+
+The opt-in network case in marketplace-offerings.integration.spec.ts passed against the existing Stripe sandbox and disposable loopback PostgreSQL. It creates Checkout through the actual application booking/payment services, verifies the existing connected provider readiness, repeats checkout to confirm session reuse, then expires the unpaid session through Stripe. Stripe CLI forwards the actual signed event over HTTP into PaymentsService; the application retrieves current Stripe state before committing the failure.
+
+- Payment PENDING → FAILED; job ACCEPTED → EXPIRED.
+- Capacity changes from zero remaining to one; exactly one EXPIRED booking event.
+- Actual duplicate HTTP delivery is accepted without further payment changes; altered bytes with the original signature return HTTP 400.
+- Immutable quotation and £50 / £4.50 / £45.50 allocation are preserved.
+- Canonical Stripe event retrieval confirms the same sandbox session and event.
+- No charge was taken. No production write, deployment or live transaction occurred.
+
+Evidence: [sandbox-checkout-expiry.json](evidence/sandbox-checkout-expiry.json). Credentials/signing secrets were held only in process memory. The owned forwarder and HTTP server stopped after testing.
+
+This is an application-service/network expiry test with synthetic local identities, eligibility, route, address and price. It is not an authenticated customer browser failure journey, an asynchronous bank-payment failure, a refund/chargeback journey or a verified bank payout. Issue #1053 remains open and uncredited; weighted acceptance remains 47.95%.
+
+To rerun, explicitly set TRADE_POSTGRES_TEST=1 and TRADE_STRIPE_NETWORK_TEST=1 on the disposable carmazium_damage_qa database, with securely supplied TRADE_STRIPE_TEST_KEY (test only), TRADE_STRIPE_TEST_ACCOUNT, TRADE_STRIPE_TEST_PROVIDER, and TRADE_STRIPE_CLI. Optional TRADE_STRIPE_EVIDENCE_PATH writes only the sanitized result. The test verifies account identity and livemode=false before external mutation. Ordinary CI skips this network case. Existing synthetic signature/failure/concurrency cases remain enabled in PostgreSQL CI.

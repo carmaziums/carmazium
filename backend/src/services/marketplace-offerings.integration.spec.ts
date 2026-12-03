@@ -633,6 +633,115 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         return { ...f, b, q, bookings, services, payments, stripe, created, sessionsById };
     }
 
+
+    // Explicit opt-in: real Stripe sandbox traffic, never run by ordinary CI.
+    (process.env.TRADE_STRIPE_NETWORK_TEST === '1' ? it : it.skip)('reconciles real sandbox Checkout expiry over signed HTTP exactly once', async () => {
+        const key = process.env.TRADE_STRIPE_TEST_KEY || '';
+        const account = process.env.TRADE_STRIPE_TEST_ACCOUNT;
+        const provider = process.env.TRADE_STRIPE_TEST_PROVIDER;
+        const cli = process.env.TRADE_STRIPE_CLI;
+        if (!key.startsWith('sk_test_') || !account || !provider || !cli) throw new Error('Explicit sandbox configuration required');
+        const stripe = new Stripe(key);
+        if ((await stripe.balance.retrieve()).livemode !== false || (await stripe.accounts.retrieve()).id !== account)
+            throw new Error('Sandbox identity mismatch');
+        const f = await checkoutFixture();
+        await db.user.update({ where: { id: owner }, data: { stripeConnectAccountId: provider } });
+        const { createServer } = await import('node:http');
+        const { spawn } = await import('node:child_process');
+        const { writeFileSync } = await import('node:fs');
+        let webhook: PaymentsService | undefined, bookings: MarketplaceBookingsService;
+        let captured: { raw: Buffer; signature: string; eventId: string } | undefined;
+        let sessionId: string | undefined;
+        const deliveries: number[] = [];
+        const server = createServer(async (req, res) => {
+            if (req.method !== 'POST' || req.url !== '/webhook') { res.writeHead(404).end(); return; }
+            const chunks: Buffer[] = [];
+            for await (const chunk of req) chunks.push(Buffer.from(chunk));
+            const raw = Buffer.concat(chunks), signature = String(req.headers['stripe-signature'] || '');
+            let event: any;
+            try { event = JSON.parse(raw.toString()); } catch { res.writeHead(400).end(); return; }
+            // Forwarder also sees unrelated sandbox activity: never process it here.
+            if (event.data?.object?.metadata?.jobId !== f.b.jobId) { res.writeHead(200).end(); return; }
+            try {
+                if (!webhook) throw new Error('Listener not ready');
+                await webhook.handleWebhook(raw, signature);
+                captured ??= { raw, signature, eventId: event.id };
+                deliveries.push(200); res.writeHead(200).end();
+            } catch { deliveries.push(400); res.writeHead(400).end(); }
+        });
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        const endpoint = 'http://127.0.0.1:' + (server.address() as any).port + '/webhook';
+        const listener = spawn(cli, ['listen', '--events', 'checkout.session.expired', '--forward-to', endpoint], {
+            env: { ...process.env, STRIPE_API_KEY: key, STRIPE_NO_AUTO_UPDATE: '1' },
+            stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        try {
+            // Keep CLI output and its signing secret in memory, never in test logs.
+            const secret = await new Promise<string>((resolve, reject) => {
+                let output = '';
+                const timer = setTimeout(() => reject(new Error('Sandbox forwarder readiness timeout')), 30000);
+                const read = (chunk: Buffer) => {
+                    output += chunk.toString();
+                    const secret = output.match(/whsec_[A-Za-z0-9]+/)?.[0];
+                    if (secret) { clearTimeout(timer); resolve(secret); }
+                    output = output.slice(-8000);
+                };
+                listener.stdout.on('data', read); listener.stderr.on('data', read);
+                listener.once('error', () => { clearTimeout(timer); reject(new Error('Sandbox forwarder could not start')); });
+                listener.once('exit', () => { clearTimeout(timer); reject(new Error('Sandbox forwarder stopped')); });
+            });
+            const flags = { get: (name: string) => name === 'STRIPE_SECRET_KEY' ? key
+                : name === 'STRIPE_WEBHOOK_SECRET' ? secret : name === 'FRONTEND_URL' ? 'http://127.0.0.1:4331' : 'true' } as any;
+            webhook = new PaymentsService(db, flags, {} as any, {} as any, {} as any, { get: () => bookings } as any);
+            const services = new ServicesService(db, { create: async () => ({}) } as any,
+                { sendBrandedEmail: async () => ({}) } as any, webhook, flags);
+            bookings = new MarketplaceBookingsService(db, flags, f.market, f.holds, webhook, services);
+            const first = await bookings.checkout(outsider, f.b.jobId);
+            expect(await bookings.checkout(outsider, f.b.jobId)).toEqual(first);
+            const payment = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+            sessionId = payment.stripeCheckoutSessionId!;
+            const quoteBefore = await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: f.q.id } });
+            expect((await f.holds.availability(outsider, f.q.id, f.date)).windows[0].remaining).toBe(0);
+            const expired = await stripe.checkout.sessions.expire(sessionId);
+            expect(expired).toMatchObject({ status: 'expired', payment_status: 'unpaid', livemode: false });
+            const deadline = Date.now() + 30000;
+            while (!captured && Date.now() < deadline) await new Promise(r => setTimeout(r, 200));
+            if (!captured) throw new Error('Signed Stripe HTTP webhook not received');
+            const after = await db.servicePayment.findUniqueOrThrow({ where: { id: payment.id } });
+            expect(after).toMatchObject({ status: 'FAILED', grossPence: 5000, platformFeePence: 450,
+                contractorPence: 4550, paidAt: null, stripeCheckoutSessionId: sessionId });
+            expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } })).status).toBe('EXPIRED');
+            const post = (raw: Buffer) => fetch(endpoint, { method: 'POST',
+                headers: { 'stripe-signature': captured!.signature, 'Content-Type': 'application/json' }, body: Uint8Array.from(raw).buffer });
+            expect((await post(captured.raw)).status).toBe(200);
+            expect((await post(Buffer.concat([captured.raw, Buffer.from(' ')]))).status).toBe(400);
+            expect(await db.servicePayment.findUniqueOrThrow({ where: { id: payment.id } })).toEqual(after);
+            expect(await db.marketplaceBookingEvent.count({ where: { jobId: f.b.jobId, action: 'EXPIRED' } })).toBe(1);
+            expect(await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: f.q.id } })).toEqual(quoteBefore);
+            expect((await f.holds.availability(outsider, f.q.id, f.date)).windows[0].remaining).toBe(1);
+            await expect(bookings.checkout(outsider, f.b.jobId)).rejects.toThrow();
+            const canonical = await stripe.events.retrieve(captured.eventId);
+            expect(canonical).toMatchObject({ type: 'checkout.session.expired', livemode: false });
+            expect((canonical.data.object as any).id).toBe(sessionId);
+            const evidence = { verifiedAt: new Date().toISOString(), sandboxAccount: account,
+                fixtureScope: 'Synthetic eligibility, price, address, road distance and customer/provider identities in disposable local PostgreSQL',
+                transport: 'Actual Stripe sandbox API and CLI-forwarded signed HTTP webhook into PaymentsService',
+                sessionId, eventId: captured.eventId, jobId: f.b.jobId, paymentId: payment.id,
+                paymentStatus: after.status, jobStatus: 'EXPIRED', grossPence: 5000, platformFeePence: 450, contractorPence: 4550,
+                checkoutRetryReusedSession: true, signedHttpAccepted: true, duplicateHttpAcceptedUnchanged: true,
+                tamperedHttpRejected: true, immutableQuotationPreserved: true, expiryEvents: 1, capacityBefore: 0, capacityAfter: 1,
+                noChargeTaken: expired.payment_intent === null, productionWrites: 0, commerciallyOperational: false, deliveries };
+            if (process.env.TRADE_STRIPE_EVIDENCE_PATH) writeFileSync(process.env.TRADE_STRIPE_EVIDENCE_PATH, JSON.stringify(evidence, null, 2) + '\n');
+        } finally {
+            listener.kill();
+            await new Promise<void>(resolve => server.close(() => resolve()));
+            if (sessionId) {
+                const session = await stripe.checkout.sessions.retrieve(sessionId);
+                if (session.status === 'open') await stripe.checkout.sessions.expire(sessionId);
+            }
+        }
+    }, 120000);
+
     it('reuses one existing payment and one idempotent sandbox session across concurrent checkout clicks', async () => {
         const f = await checkoutFixture();
         const result = await Promise.all([f.bookings.checkout(outsider, f.b.jobId), f.bookings.checkout(outsider, f.b.jobId)]);

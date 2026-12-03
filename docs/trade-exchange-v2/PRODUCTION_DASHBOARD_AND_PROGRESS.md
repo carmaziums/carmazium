@@ -84,3 +84,10 @@ New direct bookings now require a customer-generated expiring code, private comp
 [Implementation, 70 PostgreSQL cases and Chrome component evidence](SECURE_COMPLETION_VERIFICATION.md). Actual authenticated private-storage and physical-device acceptance remains open, so #1052 stays 4/7 and weighted acceptance stays **47.95% / 52.05% remaining**. No production deployment, migration, live payment activation or store release.
 
 Inspection address-specific quotations now verify the property before reservation, without adding a transport leg or changing the fixed package price. Targeted address/routing/catalogue checks: 99 passed; PostgreSQL marketplace checks: 70 passed. See the inspection continuation in [routing evidence](ROUTING_ADDRESS_VERIFICATION.md). Actual configured Google/network acceptance remains outstanding.
+
+
+### 3 December — network expiry verification
+
+Inspection-address head bd6773e34f91b12ae666d82f94325a209707e85a passed all ten GitHub workflows. The next opt-in expiry test passed with actual Stripe sandbox Checkout, canonical API retrieval and CLI-forwarded signed HTTP delivery. Capacity released once; duplicate delivery was unchanged; altered payload was rejected; immutable money and quotation were preserved. [Scoped evidence](DIRECT_BOOKING_FAILURE_RECONCILIATION.md).
+
+No additional acceptance criterion is credited: 47.95% verified weighted component acceptance remains. Secure completion still needs authenticated private-storage and physical-device journeys; routing, broader payment/commercial and release gates remain open. No production deployment or live-payment activation.
