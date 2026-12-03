@@ -69,12 +69,14 @@ test("standalone pages opened from notifications keep the right menu item highli
     assert.match(sidebar, /activePrefixes: \["\/dashboard\/buyer\/messages", "\/dashboard\/seller\/messages"\]/)
 })
 
-test("mobile bottom bar includes Messages; Saved Cars stays reachable from More", () => {
+test("mobile bottom bar includes Messages; Saved Cars stays reachable from All tools", () => {
     const block = sidebar.split("const sellerMobileHrefs = [")[1].split("]")[0]
     assert.ok(block.includes('"/dashboard/user?tab=messages"'))
     assert.ok(!block.includes('"/dashboard/user?tab=watchlist"'))
-    // Everything not in the bottom bar is listed in the More panel.
-    assert.match(sidebar, /currentLinks\.filter\(link => !primaryMobileHrefs\.includes\(link\.href\)\)/)
+    // All tools contains the complete permitted list, including primary shortcuts.
+    assert.match(sidebar, /const mobileOverflowLinks = role === 'dealer'/)
+    assert.match(sidebar, /: currentLinks/)
+    assert.match(sidebar, />All tools</)
 })
 
 test("page headings match the menu and offer links to delivery requests and receipts", () => {

@@ -1,0 +1,8 @@
+import { DashboardController } from './dashboard.controller';
+import { dealerWorkspaceRequests } from '../dealers/dealer-workspace-context';
+describe('dealer analytics workspace routing',()=>{
+ const setup=()=>{const service:any={getDealerDashboard:jest.fn().mockResolvedValue({})};return {service,controller:new DashboardController(service,{} as any)};};
+ it('allows a BUYER employee to reach the service permission check only in explicit Work',async()=>{const s=setup();await dealerWorkspaceRequests.run({user:{id:'staff'},headers:{'x-carmazium-workspace':'dealer:employer'}},async()=>{await s.controller.getDealerDashboard({id:'staff',role:'BUYER'} as any);});expect(s.service.getDealerDashboard).toHaveBeenCalledWith('staff',expect.any(Object));});
+ it('does not authorize analytics from a role-free header alone',async()=>{const s=setup();s.service.getDealerDashboard.mockRejectedValue(new Error('No workplace permission'));await dealerWorkspaceRequests.run({user:{id:'staff'},headers:{'x-carmazium-workspace':'dealer:forged'}},async()=>{await expect(s.controller.getDealerDashboard({id:'staff',role:'BUYER'} as any)).rejects.toThrow('No workplace permission');});});
+ it.each([undefined,'personal'])('keeps private buyers out of dealer analytics without selected Work: %s',async(workspace)=>{const s=setup();await dealerWorkspaceRequests.run({user:{id:'staff'},headers:{'x-carmazium-workspace':workspace}},async()=>{await expect(s.controller.getDealerDashboard({id:'staff',role:'BUYER'} as any)).rejects.toThrow('Only dealers');});expect(s.service.getDealerDashboard).not.toHaveBeenCalled();});
+});

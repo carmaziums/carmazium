@@ -40,6 +40,7 @@ import { getSessionStatus, applyHpiEmailFee } from "@/lib/paymentApi"
 import { RequireAuth } from "@/components/auth/RequireAuth"
 import { TRADE_EXCHANGE_ROLES } from "@/lib/tradeAccess"
 import { DealerAccess, getDealerAccess } from "@/lib/dealerAccess"
+import { auctionWorkspacePermissions } from "@/lib/auctionWorkspacePermissions"
 import { getMinimumAuctionBid } from "@/lib/auctionPricing"
 
 const ThreeDVehicleViewer = dynamic(
@@ -109,6 +110,7 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
 
     const [auction, setAuction] = React.useState<Auction | null>(null)
     const [dealerAccess, setDealerAccess] = React.useState<DealerAccess | null>(null)
+    const { isDealerWorkspace, businessUserId, canPlaceBid, canPayAuctionFee, canManageDealerInventory } = auctionWorkspacePermissions(profile, dealerAccess)
     const [loading, setLoading] = React.useState(true)
     const [loadError, setLoadError] = React.useState<string | null>(null)
 
@@ -157,7 +159,7 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
     }, [auction?.status, endTime])
 
     React.useEffect(() => {
-        if (!user || profile?.role !== 'DEALER') {
+        if (!user || !isDealerWorkspace) {
             setDealerAccess(null)
             return
         }
@@ -167,18 +169,8 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
             .then(access => { if (mounted) setDealerAccess(access) })
             .catch(() => { if (mounted) setDealerAccess(null) })
         return () => { mounted = false }
-    }, [user?.id, profile?.role])
+    }, [user?.id, isDealerWorkspace])
 
-    const businessUserId = dealerAccess?.ownerUserId ?? user?.id
-    const canPlaceBid =
-        profile?.role === 'DEALER'
-        && Boolean(dealerAccess?.permissions?.includes('PLACE_BID'))
-    const canPayAuctionFee =
-        profile?.role === 'DEALER'
-        && Boolean(dealerAccess?.permissions?.includes('PAY_AUCTION_FEE'))
-    const canManageDealerInventory =
-        profile?.role === 'DEALER'
-        && Boolean(dealerAccess?.permissions?.includes('MANAGE_INVENTORY'))
 
     // Returning from Stripe after paying to have the HPI report emailed —
     // verify the session actually completed, apply the fallback in case the
@@ -796,7 +788,7 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
     const isSeller = !!businessUserId && auction.listing.sellerId === businessUserId
     const canManageSellerAuction =
         isSeller
-        && (profile?.role !== 'DEALER' || canManageDealerInventory)
+        && (!isDealerWorkspace || canManageDealerInventory)
     // Compare with the canonical dealership buyer identity so staff see the
     // same winner state as backend bids, sales and buyer-fee records.
     const userWon = isEnded && !!(
@@ -1033,7 +1025,7 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
                 </div>
             </div>
 
-            {!isSeller && (profile?.role === "DEALER" || profile?.role === "ADMIN") && (
+            {!isSeller && (isDealerWorkspace || profile?.role === "ADMIN") && (
                 <div className="container mx-auto px-6 py-2 flex flex-wrap items-center gap-3">
                     <WishlistButton listingId={auction.listing.id} variant="shortlist" />
                     <Link
@@ -2023,7 +2015,7 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
                                     </p>
                                 )}
                                 {canManageSellerAuction ? (
-                                    <Link href={profile?.role === 'DEALER' ? "/dashboard/dealer/auctions" : "/dashboard/seller/auctions"}>
+                                    <Link href={isDealerWorkspace ? "/dashboard/dealer/auctions" : "/dashboard/seller/auctions?manage=1"}>
                                         <Button variant="outline" className="w-full mt-2 text-xs h-9 border-[var(--border-default)] text-[var(--text-muted)]">
                                             Manage Auction
                                         </Button>
@@ -2048,11 +2040,11 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
                                     Don't have an account? <span className="text-primary underline">Sign up free</span>
                                 </Link>
                             </div>
-                        ) : profile?.role !== 'DEALER' ? (
+                        ) : !isDealerWorkspace ? (
                             <div className="text-center py-4 space-y-2">
                                 <Ban size={20} className="text-amber-400 mx-auto" />
                                 <p className="text-amber-300 text-xs font-bold">Dealer accounts only</p>
-                                <p className="text-[var(--text-muted)] text-xs leading-relaxed">Only verified dealers can place bids on CarMazium auctions. Upgrade your account to participate.</p>
+                                <p className="text-[var(--text-muted)] text-xs leading-relaxed">Bidding requires a verified business and permission to bid. Personal buying and selling remain available without dealer access.</p>
                             </div>
                         ) : !canPlaceBid ? (
                             <div className="text-center py-4 space-y-2">

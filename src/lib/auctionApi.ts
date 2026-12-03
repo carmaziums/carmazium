@@ -140,6 +140,7 @@ export interface AuctionListing {
 }
 
 export interface Auction {
+    sellerManagement?: { canEditVehicle: boolean; canEditAuction: boolean; canRelist: boolean; canArchive: boolean; archived: boolean; relistReason: string | null };
     id: string;
     listingId: string;
     status: AuctionStatus;

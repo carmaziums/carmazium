@@ -1,3 +1,4 @@
+import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
 import {
     Injectable,
     NotFoundException,
@@ -91,7 +92,7 @@ export class BidsService {
             where: { id: bidderId },
             select: { role: true, firstName: true, lastName: true },
         });
-        if (bidder?.role !== 'DEALER') {
+        if (bidder?.role !== 'DEALER' && !requestedDealerWorkspace(bidderId)?.startsWith('dealer:')) {
             throw new ForbiddenException('Only verified dealers can place bids on auctions.');
         }
 

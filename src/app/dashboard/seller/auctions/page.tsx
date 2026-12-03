@@ -1,5 +1,8 @@
 ﻿"use client"
 
+import { AuctionManagementActions, AuctionHistoryFilter } from "@/components/auctions/AuctionManagementActions"
+import { getCompletePrivateListings } from "@/lib/privateCarsListings"
+import { eligibleAuctionListings } from "@/lib/auctionListingEligibility"
 import * as React from "react"
 import { LegacyDashboardRedirect } from "@/components/dashboard/LegacyDashboardRedirect"
 import Link from "next/link"
@@ -120,6 +123,8 @@ function SellerAuctionsPage() {
     const searchParams = useSearchParams()
     const preselectedListingId = searchParams.get("listingId") ?? ""
     const [auctions, setAuctions] = React.useState<Auction[]>([])
+    const [historyView, setHistoryView] = React.useState<"working" | "archived">("working")
+    const visibleAuctions = auctions.filter(auction => Boolean(auction.sellerManagement?.archived) === (historyView === "archived"))
     const [loading, setLoading] = React.useState(true)
     const [error, setError] = React.useState<string | null>(null)
     const [showForm, setShowForm] = React.useState(false)
@@ -200,51 +205,23 @@ function SellerAuctionsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [preselectedListingId, authLoading, user])
 
-    async function openForm() {
+    async function openForm(targetListingId = preselectedListingId) {
         setShowForm(true)
         setFormError(null)
+        setFormListingId(targetListingId)
+        setEligibleListings([])
         try {
-            const [listingsRes, freshAuctions] = await Promise.all([
-                apiClient<{ data: Listing[] }>("/listings/my"),
-                getMyAuctions(),
-            ])
-            const listed = listingsRes?.data ?? []
-            const auctionListingIds = new Set(
-                (freshAuctions ?? [])
-                    .filter(a => a.status === "SCHEDULED" || a.status === "ACTIVE")
-                    .map(a => a.listingId)
-            )
-            // An auction that ends with reserve not met reverts its listing to
-            // DRAFT/CLASSIFIED specifically so the seller can re-auction it later
-            // (see AuctionsService.closeAuction) — that reversion is the whole
-            // point of the "Re-auction" button in AuctionResultsModal. Without
-            // this, that listing can never satisfy the ACTIVE-only check below,
-            // so re-auctioning was silently impossible for every seller: the
-            // dropdown always showed "No eligible listings" for the one listing
-            // they were specifically trying to select. An ENDED auction against
-            // the listing's own ID is what proves this DRAFT is a reverted
-            // auction rather than an ordinary unfinished/unpaid draft, which
-            // must stay excluded.
-            const endedAuctionListingIds = new Set(
-                (freshAuctions ?? [])
-                    .filter(a => a.status === "ENDED")
-                    .map(a => a.listingId)
-            )
-            setEligibleListings(
-                listed.filter(l => {
-                    if (auctionListingIds.has(l.id)) return false
-                    const isFreshRetailSource =
-                        l.type === "CLASSIFIED" &&
-                        l.status === "ACTIVE" &&
-                        !(l as any).linkedListingId
-                    const isEndedAuctionDraft =
-                        l.status === "DRAFT" &&
-                        endedAuctionListingIds.has(l.id)
-                    return isFreshRetailSource || isEndedAuctionDraft
-                })
-            )
-        } catch {
-            setFormError("Failed to load your listings.")
+            const [listed, freshAuctions] = await Promise.all([getCompletePrivateListings(), getMyAuctions()])
+            const eligible = eligibleAuctionListings(listed, freshAuctions)
+            setEligibleListings(eligible)
+            if (targetListingId && !eligible.some(listing => listing.id === targetListingId)) {
+                setFormListingId("")
+                const previous = freshAuctions.find(auction => auction.listingId === targetListingId)
+                setFormError(previous?.sellerManagement?.relistReason || "This vehicle is not eligible for another auction. It may have been retired, sold, or already scheduled. Manage the vehicle in My cars or Stock before retrying.")
+            }
+        } catch (err: any) {
+            setFormListingId("")
+            setFormError(err.message || "Failed to load your complete vehicle inventory. Please retry.")
         }
     }
 
@@ -499,7 +476,7 @@ function SellerAuctionsPage() {
                             <p className="text-[var(--text-muted)] text-sm mt-1">Manage your live vehicle auctions and bidding</p>
                         </div>
                         <button
-                            onClick={openForm}
+                            onClick={() => openForm("")}
                             className="inline-flex items-center gap-2 bg-primary text-white font-bold py-2.5 px-6 rounded-xl shadow-neon hover:bg-red-600 transition-colors"
                         >
                             <PlusCircle size={18} />
@@ -756,6 +733,7 @@ function SellerAuctionsPage() {
                         )}
                     </AnimatePresence>
 
+                    <AuctionHistoryFilter value={historyView} onChange={setHistoryView} archivedCount={auctions.filter(a => a.sellerManagement?.archived).length} />
                     {/* Auctions table */}
                     <div className="glass-card overflow-hidden">
                         {/* ── Mobile cards (< sm) ── */}
@@ -771,19 +749,19 @@ function SellerAuctionsPage() {
                                         <span className="text-sm">{error}</span>
                                     </div>
                                 </div>
-                            ) : auctions.length === 0 ? (
+                            ) : visibleAuctions.length === 0 ? (
                                 <div className="px-6 py-12 text-center text-[var(--text-muted)]">
                                     <Gavel className="h-10 w-10 text-gray-700 mx-auto mb-2" />
                                     <p className="font-bold">No auctions yet.</p>
                                     <button
-                                        onClick={openForm}
+                                        onClick={() => openForm("")}
                                         className={buttonVariants({ size: "sm", className: "mt-3" })}
                                     >
                                         <PlusCircle size={14} /> Create your first auction
                                     </button>
                                 </div>
                             ) : (
-                                auctions.map(auction => (
+                                visibleAuctions.map(auction => (
                                     <div key={auction.id} className="p-4">
                                         <div className="flex gap-3">
                                             {auction.listing.images?.[0] && (
@@ -897,6 +875,7 @@ function SellerAuctionsPage() {
                                                     Cancel
                                                 </button>
                                             )}
+                                            <AuctionManagementActions auction={auction} workspace="personal" onChanged={fetchAuctions} onRelist={() => openForm(auction.listingId)} />
                                             {(auction.status === "ENDED" || auction.status === "CANCELLED") && (
                                                 <button
                                                     onClick={() => setResultsAuction(auction)}
@@ -940,13 +919,13 @@ function SellerAuctionsPage() {
                                                 </div>
                                             </td>
                                         </tr>
-                                    ) : auctions.length === 0 ? (
+                                    ) : visibleAuctions.length === 0 ? (
                                         <tr>
                                             <td colSpan={6} className="px-6 py-12 text-center text-[var(--text-muted)]">
                                                 <Gavel className="h-10 w-10 text-gray-700 mx-auto mb-2" />
                                                 <p className="font-bold">No auctions yet.</p>
                                                 <button
-                                                    onClick={openForm}
+                                                    onClick={() => openForm("")}
                                                     className={buttonVariants({ size: "sm", className: "mt-3" })}
                                                 >
                                                     <PlusCircle size={14} /> Create your first auction
@@ -954,7 +933,7 @@ function SellerAuctionsPage() {
                                             </td>
                                         </tr>
                                     ) : (
-                                        auctions.map(auction => (
+                                        visibleAuctions.map(auction => (
                                             <tr key={auction.id} className="hover:bg-[var(--bg-card)] transition-colors">
                                                 {/* Vehicle */}
                                                 <td className="px-6 py-4">
@@ -1083,6 +1062,7 @@ function SellerAuctionsPage() {
                                                                 Cancel
                                                             </button>
                                                         )}
+                                                        <AuctionManagementActions auction={auction} workspace="personal" onChanged={fetchAuctions} onRelist={() => openForm(auction.listingId)} />
                                                         {(auction.status === "ENDED" || auction.status === "CANCELLED") && (
                                                             <button
                                                                 onClick={() => setResultsAuction(auction)}
@@ -1326,7 +1306,7 @@ function SellerAuctionsPage() {
                 onReauction={(a) => {
                     setResultsAuction(null)
                     setFormListingId(a.listingId)
-                    openForm()
+                    openForm(a.listingId)
                 }}
                 onConnectWithWinner={handleConnectWithWinner}
                 connectingChat={connectingChat}

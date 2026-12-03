@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { resolveDealerActor, hasDealerPermission, DealerPermission } from '../dealers/dealer-access';
 import { TradeTeamService } from '../services/trade-team.service';
 import { businessCards } from './dashboard-cards.generated';
+import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
 
 export const THEMES = ['ocean', 'teal', 'emerald', 'amber', 'violet', 'rose'];
 export const SIZES = ['compact', 'standard', 'wide'];
@@ -38,6 +39,7 @@ export function validateLayout(input: unknown): Layout {
 export class BusinessDashboardService {
     constructor(private readonly prisma: PrismaService, private readonly config: ConfigService, private readonly team: TradeTeamService) {}
     private async context(userId: string) {
+        if (requestedDealerWorkspace(userId) === 'personal') throw new ForbiddenException('Choose a Work account to open its business dashboard.');
         if (this.config.get('BUSINESS_DASHBOARD_ENABLED') !== 'true') throw new NotFoundException();
         const user = await this.prisma.user.findUnique({where:{id:userId}, select:{id:true,deletedAt:true,preferences:true}});
         if (!user || user.deletedAt) throw new ForbiddenException('Account unavailable');

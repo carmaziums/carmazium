@@ -29,6 +29,7 @@ import {
 import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { DealersService } from './dealers.service';
+import { requestedDealerWorkspace } from './dealer-workspace-context';
 import { PurchaseReceiptPdfService } from './purchase-receipt-pdf.service';
 import { KycDocumentsService, isKycDocumentField } from './kyc-documents.service';
 import { CreateLeadDto } from './dto/create-lead.dto';
@@ -51,6 +52,14 @@ export class DealersController {
         private readonly purchaseReceiptPdf: PurchaseReceiptPdfService,
         private readonly kycDocuments: KycDocumentsService,
     ) {}
+
+    @Get('workspace-context')
+    @ApiOperation({ summary: 'Confirm selected workspace support before scoped actions' })
+    async workspaceContext(@CurrentUser() user: any): Promise<StandardResponse<any>> {
+        const workspace = requestedDealerWorkspace(user.id);
+        if (workspace !== 'personal') await this.dealersService.getDealerAccess(user.id);
+        return new StandardResponse({ version: 1, workspace });
+    }
 
     @Get('access')
     @ApiOperation({ summary: 'Get canonical dealership identity and staff permissions' })

@@ -5,6 +5,8 @@ import {
     ForbiddenException,
     UnauthorizedException,
 } from '@nestjs/common';
+import { resolveDealerActor } from '../../dealers/dealer-access';
+import { requestedDealerWorkspace } from '../../dealers/dealer-workspace-context';
 import { Reflector } from '@nestjs/core';
 import { UserRole } from '@prisma/client';
 import { ROLES_KEY } from '../decorators/roles.decorator';
@@ -97,6 +99,15 @@ export class RolesGuard implements CanActivate {
                     throw new UnauthorizedException('Admin authentication is no longer valid');
                 }
             }
+        }
+
+        // A personal account can act for an explicitly selected employer without
+        // changing its registered role. Selection itself grants no permissions.
+        if (!requiredRoles.includes(effectiveRole) && requiredRoles.includes(UserRole.DEALER)
+            && [UserRole.BUYER, UserRole.SELLER, UserRole.CONTRACTOR].includes(effectiveRole as any)
+            && requestedDealerWorkspace(user.id)?.startsWith('dealer:')) {
+            const actor = await resolveDealerActor(this.prisma, user.id);
+            if (actor && !actor.isOwner) return true;
         }
 
         if (!requiredRoles.includes(effectiveRole)) {

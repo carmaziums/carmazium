@@ -66,6 +66,7 @@ export function verifiedNavigationReply(query: string): string | null {
 }
 
 const VERIFIED_ROUTES = new Set([
+    '/dashboard',
     '/sell',
     '/auth/login',
     '/auth/forgot-password',

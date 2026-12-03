@@ -1,3 +1,4 @@
+import { WorkspaceBoundary } from "@/components/dashboard/WorkspaceBoundary"
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import { ProfileCompletionGate } from "@/components/dashboard/ProfileCompletionGate"
@@ -19,7 +20,7 @@ export default function DashboardLayout({
         <div className="pb-40 lg:pb-0">
             <Suspense fallback={null}>
                 <ProfileCompletionGate>
-                    {children}
+                    <WorkspaceBoundary>{children}</WorkspaceBoundary>
                 </ProfileCompletionGate>
             </Suspense>
         </div>

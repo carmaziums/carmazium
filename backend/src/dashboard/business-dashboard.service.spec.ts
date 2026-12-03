@@ -1,5 +1,6 @@
 import { BusinessDashboardService, validateLayout } from './business-dashboard.service';
 import { businessCards } from './dashboard-cards.generated';
+import { dealerWorkspaceRequests } from '../dealers/dealer-workspace-context';
 
 function setup({staff=false,provider=true,role='DEALER',preferences={}}:any={}) {
  const owner='owner', userId=staff?'staff':owner;
@@ -14,6 +15,7 @@ function setup({staff=false,provider=true,role='DEALER',preferences={}}:any={}) 
 }
 const layout={order:[],hidden:[]};
 describe('Business dashboard permissions, metrics and preferences',()=>{
+ it('does not fall back to owned provider or staff business in Personal mode',async()=>{const s=setup();await dealerWorkspaceRequests.run({user:{id:s.userId},headers:{'x-carmazium-workspace':'personal'}},async()=>{await expect(s.service.get(s.userId)).rejects.toThrow('Choose a Work account');});expect(s.prisma.user.findUnique).not.toHaveBeenCalled();expect(s.team.tryResolveActor).not.toHaveBeenCalled();});
  it('is disabled by default and reads no business data when disabled',async()=>{const s=setup();s.config.get.mockReturnValue(undefined);await expect(s.service.get(s.userId)).rejects.toThrow();expect(s.prisma.user.findUnique).not.toHaveBeenCalled()});
  it('reuses shared business identity and scopes real metrics to its owner',async()=>{const s=setup();const data=await s.service.get(s.userId);expect(data.businessId).toBe('business-1');expect(s.prisma.listing.count).toHaveBeenCalledWith({where:{sellerId:'owner',deletedAt:null,status:'ACTIVE'}});expect(data.cards.find(c=>c.id==='service-finances')).toMatchObject({value:'£182.00',detail:expect.stringContaining('not bank payouts')});expect(s.prisma.servicePayment.aggregate.mock.calls[0][0].where).toMatchObject({contractorId:'provider-1',refundAmountPence:0,externalDisputeId:null,stripeReversalId:null,stripeTransferId:{not:null}})});
  it('does not expose dealer-only cards to provider-only businesses',async()=>{const s=setup({role:'CONTRACTOR'});const d=await s.service.get(s.userId);expect(d.cards.some(c=>c.id==='dealer-stock')).toBe(false);expect(d.cards.find(c=>c.id==='dealer-messages')).toMatchObject({href:'/dashboard/service/messages',stackScreen:'ProviderMessages'});expect(s.prisma.listing.count).not.toHaveBeenCalled()});

@@ -1,5 +1,6 @@
 "use client"
 
+import { selectedWorkspace } from "@/lib/dashboardWorkspace"
 import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/context/AuthContext"
@@ -29,13 +30,13 @@ export default function DashboardPage() {
         if (role === 'ADMIN') {
             router.replace('/dashboard/admin')
         } else if (role === 'BUYER' || role === 'SELLER') {
-            router.push('/dashboard/user')
+            router.replace(selectedWorkspace(profile).href)
         } else if (role === 'DEALER') {
             // Verified motor-trade users land in the Dealer Command Centre.
             // Partner services remain one tap away from that dashboard.
-            router.push('/dashboard/dealer')
+            router.replace(selectedWorkspace(profile).href)
         } else if (role === 'CONTRACTOR') {
-            router.push('/dashboard/service')
+            router.replace(selectedWorkspace(profile).href)
         } else if (role === 'FINANCE_PARTNER') {
             router.push('/dashboard/finance')
         } else if (role === 'INSURANCE_PARTNER') {

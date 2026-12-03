@@ -1,4 +1,5 @@
 import { BusinessDashboardService } from './business-dashboard.service';
+import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
 import { Controller, Get, UseGuards, ForbiddenException, Query, Put, Body, Header } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiCookieAuth } from '@nestjs/swagger';
 import { DashboardService } from './dashboard.service';
@@ -67,7 +68,7 @@ export class DashboardController {
         @Query('to') to?: string,
         @Query('compare') compare?: string,
     ) {
-        if (user.role !== UserRole.DEALER && user.role !== UserRole.ADMIN) {
+        if (user.role !== UserRole.DEALER && user.role !== UserRole.ADMIN && !requestedDealerWorkspace(user.id)?.startsWith('dealer:')) {
             throw new ForbiddenException('Only dealers can access this dashboard');
         }
         const data = await this.dashboardService.getDealerDashboard(user.id, {

@@ -340,6 +340,7 @@ const mobileTabNavigator = read('carmazium app/carmazium app/src/navigation/TabN
 const mobileLegacyPartnerDashboard = read('carmazium app/carmazium app/src/screens/account/LegacyPartnerDashboardScreen.tsx');
 const mobileLegacyPartnerApi = read('carmazium app/carmazium app/src/lib/legacyPartnerApi.ts');
 const webDashboardRoleRouter = read('src/app/dashboard/page.tsx');
+const webDashboardWorkspaces = read('src/lib/dashboardWorkspace.ts');
 const webFinancePartnerDashboard = read('src/app/dashboard/finance/page.tsx');
 const webInsurancePartnerDashboard = read('src/app/dashboard/insurance/page.tsx');
 const webPartnerApi = read('src/lib/partnerApi.ts');
@@ -350,7 +351,8 @@ const webCheckout = read('src/app/checkout/page.tsx');
 // now receives the finance contact page; INSURANCE_PARTNER retains its operations.
 if (
   !webDashboardRoleRouter.includes("role === 'CONTRACTOR'") ||
-  !webDashboardRoleRouter.includes("router.push('/dashboard/service')") ||
+  !webDashboardRoleRouter.includes("router.replace(selectedWorkspace(profile).href)") ||
+  !webDashboardWorkspaces.includes("id: 'provider', label: 'Work · service provider', href: '/dashboard/service'") ||
   !webDashboardRoleRouter.includes("role === 'FINANCE_PARTNER'") ||
   !webDashboardRoleRouter.includes("router.push('/dashboard/finance')") ||
   !webDashboardRoleRouter.includes("role === 'INSURANCE_PARTNER'") ||
@@ -1080,9 +1082,11 @@ if (
 // accounts drifting back to personal winner IDs or exposing fee/bid mutations
 // to Finance/Sales roles that do not own those permissions.
 if (
-  !webDealerLiveAuction.includes('dealerAccess?.ownerUserId ?? user?.id') ||
-  !webDealerLiveAuction.includes("permissions?.includes('PLACE_BID')") ||
-  !webDealerLiveAuction.includes("permissions?.includes('PAY_AUCTION_FEE')") ||
+  !webDealerLiveAuction.includes('auctionWorkspacePermissions(profile, dealerAccess)') ||
+  !fs.readFileSync('src/lib/auctionWorkspacePermissions.ts', 'utf8').includes('matchingAccess?.ownerUserId ?? profile?.id') ||
+  !fs.readFileSync('src/lib/auctionWorkspacePermissions.ts', 'utf8').includes("matchingAccess.permissions.includes('PLACE_BID')") ||
+  !fs.readFileSync('src/lib/auctionWorkspacePermissions.ts', 'utf8').includes("matchingAccess.permissions.includes('PAY_AUCTION_FEE')") ||
+  !fs.readFileSync('src/lib/auctionWorkspacePermissions.ts', 'utf8').includes('access?.dealerProfileId === workspace!.id.slice(7)') ||
   !webDealerLiveAuction.includes('canManageSellerAuction') ||
   !webDealerWonAuctions.includes('hasPermission("PAY_AUCTION_FEE")') ||
   !webDealerWonAuctions.includes('hasPermission("PLACE_BID")')

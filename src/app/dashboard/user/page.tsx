@@ -1,5 +1,6 @@
 "use client"
 
+import { WorkspaceSwitcher } from "@/components/dashboard/WorkspaceSwitcher"
 import { DashboardCards } from "@/components/dashboard/DashboardCards"
 import * as React from "react"
 import { useSearchParams, useRouter } from "next/navigation"
@@ -193,7 +194,7 @@ function UnifiedUserDashboardContent() {
                 <DashboardSidebar
                     role="seller"
                     userName={userName}
-                    userType={`${userRole} Account`}
+                    userType="Personal Account"
                     myOffersCounterBadge={dashboardData?.buyer.counteredOffersPending}
                 >
                     <Link href="/sell">
@@ -261,6 +262,7 @@ function OverviewTab({
 
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div className="max-w-md"><WorkspaceSwitcher /></div>
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
                     <h2 className="text-2xl font-black font-heading uppercase tracking-tight">My Dashboard</h2>
@@ -460,7 +462,7 @@ function InventoryTab({ onRefreshStats }: { onRefreshStats: () => void }) {
     const [showImportModal, setShowImportModal] = React.useState(false)
     const [openMenuId, setOpenMenuId] = React.useState<string | null>(null)
 
-    const auctionDashPath = profile?.role === 'DEALER' ? '/dashboard/dealer/auctions' : '/dashboard/seller/auctions?manage=1'
+    const auctionDashPath = '/dashboard/seller/auctions?manage=1'
     const matchingListings = statusFilter === "ALL" ? listings : listings.filter(listing => listing.status === statusFilter)
     const totalPages = Math.max(1, Math.ceil(matchingListings.length / 10))
     const visibleListings = matchingListings.slice((page - 1) * 10, page * 10)
