@@ -24,12 +24,12 @@ Viewport testing does not establish physical Android/iPhone acceptance.
 ## Weighted component assessment
 This reconciles demonstrated component acceptance using existing issue checklists and the director's weights. It is not a percentage of live customer journeys or commercial readiness. Earlier 0% complete-journey reports used a different measure: the new Find → Compare → Calculate → Book → Pay → Complete journey still has not passed final acceptance.
 
-Partial compound criteria earn no credit. Evidence includes explicitly scoped staging and integration tests. Procedural constraints (no unauthorised paid activation; do not equate compilation with acceptance) are not scored deliverables. P2 remains tracked separately in #1056 with no separate weight in the existing register.
+The table is the current assessment; dated checkpoints below retain their historical percentages. Partial compound criteria earn no credit. Evidence includes explicitly scoped staging and integration tests. Procedural constraints (no unauthorised paid activation; do not equate compilation with acceptance) are not scored deliverables. P2 remains tracked separately in #1056 with no separate weight in the existing register.
 
 | Area | Weight | Verified component items | Weighted points |
 |---|---:|---:|---:|
 | Audit/navigation #1047 | 5 | 3/5 | 3.00 |
-| Marketplace/storefront #1048 | 15 | 5/6 | 12.50 |
+| Marketplace/storefront #1048 | 15 | 6/6 | 15.00 |
 | Geography/routing #1049 | 10 | 2/6 | 3.33 |
 | Pricing/quotations #1050 | 15 | 3/5 | 9.00 |
 | Dashboard/service management #1051 | 10 | 6/7 | 8.57 |
@@ -37,13 +37,13 @@ Partial compound criteria earn no credit. Evidence includes explicitly scoped st
 | Payments/payouts #1053 | 15 | 0/2 | 0.00 |
 | Web/native integration #1054 | 10 | 1/4 | 2.50 |
 | Security/release #1055 | 10 | 2/6 | 3.33 |
-| Total | 100 | | **47.95** |
+| Total | 100 | | **50.45** |
 
-Director update: approximately **48% component implementation accepted; 52% remains**. This is a conservative assessment, not certification that 48% of the marketplace is live. Dealer pricing is outside these Trade Exchange weights; its named comparison remains pending.
+Director update (3 December, genuine statistics checkpoint): **50.45% component acceptance; 49.55% remains**. This is a conservative assessment, not certification that 50.45% of the marketplace is live. Dealer pricing is outside these Trade Exchange weights; its named comparison remains pending.
 
 ### Credited items and boundaries
 - #1047: source/navigation inventory, shared profile/KYC authority, historical preservation. Full role/device audit and complete click measurement remain open.
-- #1048: reused routes/logos/profile, eligible unique catalogue, grid/list/search, service anchors, privacy restrictions. Genuine review/statistics acceptance remains open. Catalogue evidence uses isolated eligible fixtures, not published production providers.
+- #1048: reused routes/logos/profile, eligible unique catalogue, grid/list/search, service anchors, privacy restrictions. Genuine statistics acceptance is now supported by the existing canonical review aggregate, a read-only production source check and the tested settled-job counter. Catalogue eligibility evidence uses isolated fixtures, not published production providers. See GENUINE_PROVIDER_STATISTICS_VERIFICATION.md.
 - #1049: separate collection/destination coverage; fail-closed routing. Spatial filters/indexes, actual road-routing acceptance and retention/cost terms remain open.
 - #1050: authoritative expiring immutable snapshots, inspection packages, tampering rejection. Full advanced-price integration and universal comparison remain open.
 - #1051: existing workspace, independent eligibility, shared identity/logo/KYC, routine draft controls, advanced grouping, incomplete providers unpublished. Complete new capability activation remains open. Extra customization gates still include staff, financial and native-device acceptance.
@@ -157,3 +157,12 @@ Four actual authenticated Android component journeys passed real Supabase sign-i
 Final local validation: 182 related rendered/navigation tests, five host isolation guards, native TypeScript, backend build, shared-contract parity and 118 knowledge fingerprints passed. Light/dark emulator checks at 130% text passed, with a 390 dp content column and controls at least 48 dp in the measured picker/review surfaces. [Detailed scope, evidence and reproduction](NATIVE_MARKETPLACE_BOOKING_VERIFICATION.md).
 
 This supersedes statements that native comparison/calculation/booking had no authenticated category evidence. The broader compound gates remain open: **47.95% verified weighted acceptance / 52.05% remaining; #1052 4/7; #1053 uncredited.** No production deployment, migration, live-payment activation or store release.
+
+
+## 3 December: genuine provider statistics acceptance
+
+Completed the remaining statistics component in #1048. Web/native provider cards now display one account-wide count of completed paid service jobs using recorded job/payment facts, alongside the existing overall account rating. Sandbox/unknown payment modes, incomplete/cancelled/self-customer jobs, mismatched payment ownership/prices, refunds and disputes are excluded. A multi-vehicle job counts once; missing/invalid API values show unavailable rather than fabricated zero.
+
+A read-only production check found 10 job rows, zero payment rows and zero qualifying jobs; the authorised provider's canonical review aggregate has no reviews. No production write or configuration change was made. Positive count/exclusion tests use explicit synthetic local records. Local verification: 79 catalogue/comparison tests, 86 marketplace PostgreSQL tests (11 external skipped), 40 web/native rendered tests, backend/web/native TypeScript, shared-contract parity and 118 knowledge fingerprints passed. Overlapping totals are not added.
+
+[Definition, source evidence and limitations](GENUINE_PROVIDER_STATISTICS_VERIFICATION.md). Marketplace/storefront moves from 5/6 to 6/6, adding 15/6 = 2.50 weighted points. **Verified component acceptance: 50.45%; remaining: 49.55%.** All other compound gates are unchanged: #1052 4/7; #1053 uncredited. No production deployment, migration, live-payment activation or store release. Google Cloud owner re-verification remains pending for the separate real-routing dependency.

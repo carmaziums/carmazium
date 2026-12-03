@@ -1,0 +1,85 @@
+{
+  "date": "2026-12-03",
+  "productionReadOnly": {
+    "project": "bwtnzmevjlowwronylxm",
+    "checkedAt": "2026-12-03T22:29:07.575904Z",
+    "serviceJobRows": 10,
+    "servicePaymentRows": 0,
+    "countableCompletedJobs": 0,
+    "providersWithCountableJobs": 0,
+    "authorisedProviderCanonicalRating": {
+      "average": null,
+      "count": 0
+    },
+    "writes": false,
+    "scope": "Aggregate-only SQL in BEGIN READ ONLY; no deployment or configuration change"
+  },
+  "localVerification": {
+    "catalogueComparisonUnitPassed": 79,
+    "marketplacePostgresPassed": 86,
+    "externalSkipped": 11,
+    "webNativeRenderedPassed": 40,
+    "typechecks": [
+      "backend",
+      "web",
+      "native"
+    ],
+    "knowledgeFingerprints": 118,
+    "positiveCountEvidence": "Synthetic PostgreSQL records and Stripe-shaped identifiers only; no Stripe traffic",
+    "noOverlappingTotalsAdded": true
+  },
+  "acceptance": {
+    "issue": 1048,
+    "previousItems": "5/6",
+    "currentItems": "6/6",
+    "weight": 15,
+    "addedPoints": 2.5,
+    "totalVerifiedPercent": 50.45,
+    "remainingPercent": 49.55,
+    "productionActivated": false
+  },
+  "visualVerification": {
+    "host": "Expo Go isolated actual native components",
+    "scope": "Synthetic API, provider, rating and route; no network or authenticated journey claim",
+    "contentWidthDp": 390,
+    "fontScale": 1.3,
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "result": "Count, overall rating and scope explanation readable without overlap",
+    "sourceHashes": {
+      "src/components/marketplace/NativeMarketplace.tsx": "e97f43a28f6cc8f32412fd9a0aad5a896c47a3fe051e6bf3167a6073cc7b4528",
+      "src/components/marketplace/NativeQuotation.tsx": "d6794ba1083b647b19fe5f6e82d272ee88a3c82897e6da458f54636d5c296d2f",
+      "src/components/marketplace/MarketplaceFields.tsx": "365b6822ad9a1c5f0db41f7e506ef12d309951bc3a4a884970832591471fb5fe",
+      "src/components/Button.tsx": "f2599369fd09432f07dd19495c66b39e5850892bec6cda5727f801280a6a913e",
+      "src/components/filters/ListPickerSheet.tsx": "f36fd4ff528b102bf26906da3b053e01a08a077507b94235a51bfdb698a8e1cf",
+      "src/components/BrandIcon.tsx": "16fb14d1d2bbc3478b4682e29ceb490f0e54da5515bc01402eb5c91ab04640b7",
+      "src/components/ProfileImagePresentation.tsx": "f737f9c7baeaf47028c1e19104761fa0e2fe0ccce75de2495275b2d096df4716",
+      "src/components/profile/ProfileReviewForm.tsx": "62b635b7ebc2cedefc2527f6c796dd1533eebe0117d725d37f7783c54f1f44fe",
+      "src/components/SignInRequired.tsx": "b85c89bddad59bdd7cef466618520bcabbd177b5e47d903c62e45966d7d3b3dc",
+      "src/constants/colors.ts": "b35407fa1351766bad39d441901b08b06a4b015f0f04cdd4e10c3cf23d665669",
+      "src/constants/spacing.ts": "eed09331b482300cdb18120d93618fd07c90e0149bb68868c7ffd2cdbc3dcd23",
+      "src/constants/typography.ts": "fe761e496dec701018665c87231dfb954aa3d92461ad99373b801c4ef295637b",
+      "src/lib/profileImagePresentation.ts": "375ca8f423eb0bfde7c19ce947db2c5cb813b8eb1579a8b361b76ebfdb237cd5",
+      "src/lib/tradeMarketplace.ts": "b7a25b190343bb911b4b4709b5f0b05c75c7df887fef21585a413a425b0ed130"
+    },
+    "screenshots": [
+      {
+        "file": "marketplace-stats-light-phone130.png",
+        "sha256": "fc0fe312f244c8e264ae486d46d423d0c09eb5ad6410febe9c4144d16c7efd84"
+      },
+      {
+        "file": "marketplace-stats-dark-phone130.png",
+        "sha256": "13d64758311a4a45b682f4814e7edfdcef5f41fb2f2e1cb85fda3e89141a2a04"
+      }
+    ]
+  },
+  "cleanup": {
+    "ownedMetroStopped": true,
+    "ownedAdbReverseRemoved": true,
+    "fontScaleRestored": 1,
+    "ownedFixtureDirectoriesRemoved": true,
+    "originalApplicationIdentityPreserved": true
+  }
+}

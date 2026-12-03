@@ -12,7 +12,7 @@ import { requireUkPostcode } from './service-validation';
 import { requireMarketplaceAddress } from './marketplace-address';
 
 export type CatalogueRow = {
-    accountRating?: number | null; accountReviewCount?: number;
+    accountRating?: number | null; accountReviewCount?: number; completedJobs?: number;
     id: string; capabilityId: string; category: OfferingCategory; revision: number; configuration: OfferingConfiguration;
     businessUserId: string; businessId: string; companyName: string; logo: string | null; businessAddress: string | null;
     capabilityStatus: string; verificationStatus: string; verificationExpiresAt: Date | null;
@@ -38,6 +38,21 @@ export function publicOperatingArea(address: string | null): string | null {
 const selection = Prisma.sql`SELECT r.id, r."capabilityId", r.category, r.revision, r.configuration,
     (SELECT round(avg(sr.rating)::numeric, 1)::double precision FROM seller_reviews sr JOIN seller_profiles sp ON sp.id = sr."sellerId" WHERE sp."userId" = u.id) AS "accountRating",
     (SELECT count(*)::integer FROM seller_reviews sr JOIN seller_profiles sp ON sp.id = sr."sellerId" WHERE sp."userId" = u.id) AS "accountReviewCount",
+    -- Count settled real-money service jobs once across this shared account.
+    -- Checkout mode is server-recorded; absent/unknown/sandbox modes earn no count.
+    (SELECT count(*)::integer FROM service_jobs sj
+      JOIN service_payments pay ON pay."jobId" = sj.id
+      WHERE sj."contractorId" = p.id AND sj."customerId" <> u.id
+        AND sj.status::text = 'RELEASED' AND sj."completedAt" IS NOT NULL AND sj."confirmedAt" IS NOT NULL
+        AND sj."cancelledAt" IS NULL AND pay.status::text = 'RELEASED'
+        AND pay."contractorId" = p.id AND pay."customerId" = sj."customerId"
+        AND pay."grossPence" > 0 AND pay."grossPence" = sj."agreedAmountPence"
+        AND pay."paidAt" IS NOT NULL AND pay."releasedAt" IS NOT NULL
+        AND LEFT(pay."stripeCheckoutSessionId", 8) = 'cs_live_' AND LENGTH(pay."stripeCheckoutSessionId") > 8
+        AND LEFT(pay."stripePaymentIntentId", 3) = 'pi_' AND LENGTH(pay."stripePaymentIntentId") > 3
+        AND LEFT(pay."stripeTransferId", 3) = 'tr_' AND LENGTH(pay."stripeTransferId") > 3
+        AND pay."refundAmountPence" = 0 AND pay."stripeRefundId" IS NULL
+        AND pay."stripeRefundStatus" IS NULL AND pay."externalDisputeId" IS NULL AND pay."externalDisputeStatus" IS NULL) AS "completedJobs",
     u.id AS "businessUserId", b.id AS "businessId", b."companyName", b.logo, b."businessAddress",
     c.status::text AS "capabilityStatus", c."verificationStatus", c."verificationExpiresAt",
     b."isVerified" AS "businessVerified", k.status::text AS "kycStatus", u."isEmailVerified" AS "emailVerified",
@@ -96,6 +111,7 @@ export class MarketplaceCatalogueService {
     private card(row: CatalogueRow) {
         const c = row.configuration;
         return { id: row.id, category: row.category, businessUserId: row.businessUserId, businessId: row.businessId,
+            completedJobs: Number.isSafeInteger(row.completedJobs) && row.completedJobs! >= 0 ? row.completedJobs! : null,
             rating: { average: row.accountReviewCount ? row.accountRating : null, count: row.accountReviewCount ?? 0 },
             businessName: row.companyName, logo: row.logo, operatingArea: publicOperatingArea(row.businessAddress),
             profileHref: `/profile/${row.businessUserId}#service-${row.category}`,

@@ -168,6 +168,59 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await db.contractorCapability.update({ where: { id: cap }, data: { status: 'APPROVED', verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86_400_000) } });
     }
 
+    it('counts settled live-mode jobs once across services and excludes incomplete, sandbox, refunded and mismatched records', async () => {
+        await eligibleBusiness();
+        const configuration = draftFixture(); configuration.collectionCoverage = {kind:'POSTCODE_AREAS',areas:['B']};
+        const revision = await save(0, configuration); const market = catalogue(); await market.publish(owner, revision.id, 'PUBLISH');
+        const contractorId = (await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } })).contractorId;
+        const time = new Date();
+        // All records and Stripe-shaped identifiers are synthetic local fixtures: no Stripe call or real-money acceptance.
+        const add = async (jobPatch: Record<string, any> = {}, paymentPatch: Record<string, any> | null = {}) => {
+            const id = randomUUID();
+            const job = await db.serviceJob.create({ data: {
+                customerId: outsider, contractorId, serviceType: 'DELIVERY', status: 'RELEASED',
+                title: 'Synthetic statistics fixture', expiresAt: time, acceptedAt: time, startedAt: time,
+                completedAt: time, confirmedAt: time, agreedAmountPence: 10000,
+                platformFeeRate: new Prisma.Decimal('0.09'), platformFeePence: 900, contractorAmountPence: 9100,
+                ...jobPatch,
+            } });
+            if (paymentPatch !== null) await db.servicePayment.create({ data: {
+                jobId: job.id, customerId: job.customerId, contractorId, grossPence: 10000,
+                platformFeeRate: new Prisma.Decimal('0.09'), platformFeePence: 900, contractorPence: 9100,
+                status: 'RELEASED', paidAt: time, releasedAt: time,
+                stripeCheckoutSessionId: 'cs_live_synthetic_' + id, stripePaymentIntentId: 'pi_synthetic_' + id,
+                stripeTransferId: 'tr_synthetic_' + id, ...paymentPatch,
+            } });
+            return job;
+        };
+        const count = async () => (await market.list({ businessUserId: owner })).items[0].completedJobs;
+        expect(await count()).toBe(0);
+        const transport = await add();
+        await db.serviceJobVehicle.createMany({ data: [{jobId: transport.id, registration:'SYNTHETIC1'}, {jobId:transport.id,registration:'SYNTHETIC2'}] });
+        await add({serviceType:'INSPECTION'});
+        expect(await count()).toBe(2);
+        for (const patch of [{status:'OPEN'},{status:'COMPLETED'},{status:'CANCELLED'},{status:'DISPUTED'},
+            {completedAt:null},{confirmedAt:null},{cancelledAt:time},{customerId:owner},{agreedAmountPence:9999}]) await add(patch);
+        await add({}, null);
+        for (const patch of [{status:'PENDING'},{status:'PAID'},{status:'REFUNDED'},
+            {stripeCheckoutSessionId:'cs_test_synthetic_'+randomUUID()},{stripeCheckoutSessionId:null},
+            {stripeCheckoutSessionId:'cs_live_'},{stripePaymentIntentId:null},{stripeTransferId:''},
+            {paidAt:null},{releasedAt:null},{grossPence:0},{customerId:owner},
+            {refundAmountPence:1},{stripeRefundId:'re_synthetic_'+randomUUID()},
+            {stripeRefundStatus:'pending'},{externalDisputeId:'dp_synthetic_'+randomUUID()},
+            {externalDisputeStatus:'needs_response'}]) await add({},patch);
+        expect(await count()).toBe(2);
+        const recovery = await service.save(owner, cap, 'recovery', {expectedRevision:0,configuration});
+        await market.publish(owner,recovery.id,'PUBLISH');
+        expect((await market.list({businessUserId:owner})).items.map(item=>item.completedJobs)).toEqual([2,2]);
+        await db.servicePayment.update({where:{jobId:transport.id},data:{refundAmountPence:100}});
+        expect(await count()).toBe(1);
+        const output=await market.list({businessUserId:owner});
+        expect(JSON.stringify(output)).not.toContain(transport.id);
+        expect(JSON.stringify(output)).not.toContain('cs_live_');
+        expect(output.items[0].rating).toEqual({average:null,count:0});
+    });
+
     it.each(['delivery', 'collection', 'recovery', 'inspection'] as const)('compares published %s prices without changing quotations or history', async category => {
         await eligibleBusiness();
         const name = 'Comparison-' + randomUUID();

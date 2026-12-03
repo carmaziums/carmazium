@@ -3,7 +3,7 @@ import { ScrollView, Share, Text, View, useWindowDimensions } from 'react-native
 import { PresentedProfileImage } from '../ProfileImagePresentation';
 import { ProfileReviewForm } from '../profile/ProfileReviewForm';
 import { apiClient } from '../../lib/apiClient';
-import { findProviders, compareProviders, comparisonJourney, coverageLabel, money, serviceCategories, serviceLabels, vehicleTypes, type ProviderOffering, type ComparisonResult, type ComparisonItem, type ServiceCategory } from '../../lib/tradeMarketplace';
+import { findProviders, compareProviders, comparisonJourney, coverageLabel, completedJobsLabel, money, serviceCategories, serviceLabels, vehicleTypes, type ProviderOffering, type ComparisonResult, type ComparisonItem, type ServiceCategory } from '../../lib/tradeMarketplace';
 import { NativeQuotation, type JourneyInput } from './NativeQuotation';
 import { MarketButton, MarketChoice, MarketField, MarketError, marketStyles as s, useMarketRequest, liveUntil, safeId } from './MarketplaceFields';
 export type NativeMarketplaceEntry = JourneyInput & {
@@ -42,6 +42,8 @@ function ProviderSummary({ provider }: {
     <Text style={s.body}>{model?.kind === 'MILEAGE' ? money(model.pencePerMile) + ' per mile' : model?.kind === 'FIXED' ? 'Service price ' + money(model.pricePence) : 'Calculate the price for your service'}</Text>
     {rule && <Text style={s.body}>Minimum {money(rule.minimumPence)} · Base {money(rule.basePence)} · {rule.tax.mode === 'NONE' ? 'No provider VAT' : rule.tax.mode === 'INCLUSIVE' ? 'VAT included' : 'VAT added at calculation'}</Text>}
     <Text style={s.body}>{rating && rating.count > 0 && rating.average !== null ? 'Overall account rating ' + rating.average.toFixed(1) + '/5 (' + rating.count + ' reviews)' : 'No account reviews yet'}</Text>
+    <Text style={s.body}>{completedJobsLabel(provider.completedJobs)}</Text>
+    <Text style={s.body}>Across all services. Excludes test, refunded and disputed jobs.</Text>
     {provider.verified === true && <Text style={s.body}>Verified {provider.category} provider</Text>}
     <Text style={s.body}>Choose a date to check current capacity.</Text>
   </View>;

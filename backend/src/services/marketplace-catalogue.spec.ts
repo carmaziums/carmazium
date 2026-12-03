@@ -56,6 +56,17 @@ describe('Marketplace publication and customer quotation boundaries', () => {
         expect(card.rating).toEqual({ average: 4.3, count: 7 });
         expect(card.businessUserId).toBe('owner');
     });
+    it.each([0, 1, 12])('returns the recorded account-wide completed count %s without changing its rating', async completedJobs => {
+        const r = row(); r.completedJobs = completedJobs; r.accountRating = 4.3; r.accountReviewCount = 7;
+        const { service } = setup(r);
+        const result = await service.list({});
+        expect(result.items[0]).toMatchObject({ completedJobs, rating: { average: 4.3, count: 7 } });
+    });
+    it.each([undefined, -1, 1.5, NaN, Infinity])('never invents a completed count from an invalid value %s', async completedJobs => {
+        const r = row(); r.completedJobs = completedJobs;
+        const { service } = setup(r);
+        expect((await service.list({})).items[0].completedJobs).toBeNull();
+    });
     it('rejects malformed filters and price/mileage tampering before querying', async () => {
         const { service, db } = setup();
         await expect(service.list({ name: ['a'] } as any)).rejects.toBeInstanceOf(BadRequestException);

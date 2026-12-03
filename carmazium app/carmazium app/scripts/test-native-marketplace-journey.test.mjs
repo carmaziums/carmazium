@@ -147,3 +147,10 @@ test('guest sign-in keeps the edited journey without retaining private addresses
  const h=await harness(t,{signedIn:false});await h.set('Collection postcode','B20 1AA');await h.choose('Service','recovery');await h.press('Sign in to compare prices');
  assert.equal(h.signins[0].category,'recovery');assert.equal(h.signins[0].collectionPostcode,'B20 1AA');assert.equal(h.signins[0].collectionAddress,undefined);
 });
+
+for (const completedJobs of [0, 1, 12, undefined, -1]) test('native provider summary shows only valid shared-account job count '+completedJobs, async t=>{
+ const h=await harness(t,{override:path=>path.startsWith('/services/marketplace/providers')?{data:{items:[{...provider('delivery'),completedJobs}],total:1,page:1,pageSize:20}}:undefined});
+ assert.ok(h.text().includes(completedJobs===undefined||completedJobs<0?'Completed service count unavailable':completedJobs+' completed paid service '+(completedJobs===1?'job':'jobs')));
+ assert.ok(h.text().includes('Overall account rating 4.7/5'));
+ assert.ok(h.text().includes('Across all services.'));
+});

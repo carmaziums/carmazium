@@ -47,7 +47,12 @@ export async function loadOfferings() { return (await apiClient<{ data: Offering
 export async function saveOffering(capabilityId: string, category: ServiceCategory, expectedRevision: number, configuration: OfferingConfiguration) {
     return (await apiClient<{ data: OfferingRevision }>(`/services/capabilities/${encodeURIComponent(capabilityId)}/offerings/${category}`, { method: 'PUT', body: JSON.stringify({ expectedRevision, configuration }) })).data
 }
+/** Shared-account settled service jobs, never a category rating or self-reported total. */
+export const completedJobsLabel = (value?: number | null) => Number.isSafeInteger(value) && value! >= 0
+    ? value!.toLocaleString('en-GB') + ' completed paid service ' + (value === 1 ? 'job' : 'jobs')
+    : 'Completed service count unavailable'
 export type ProviderOffering = {
+    completedJobs?: number | null
     rating?: { average: number | null; count: number }
     id: string; category: ServiceCategory; businessUserId: string; businessId: string; businessName: string; logo: string | null; operatingArea: string | null; profileHref: string
     title: string; description: string; vehicleTypes: string[]; collectionCoverage: Coverage | null; destinationCoverage: Coverage | null; pricing: PriceRule | null
