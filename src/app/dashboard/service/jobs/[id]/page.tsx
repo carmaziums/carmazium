@@ -15,6 +15,7 @@ import {
 } from "@/lib/servicesApi"
 import { JobStatusBadge, RecoveryBadge, JobRoute, JobTiming, JobVehicles } from "@/components/services/JobBits"
 import { getOrCreateServiceJobRoom } from "@/lib/chatApi"
+import { addressWithPostcode } from "@/lib/tradeMarketplace"
 
 /**
  * The contractor's view of one job. Before acceptance: quote or update the
@@ -112,9 +113,9 @@ export default function ContractorJobPage() {
 
                                 {isMine && (job.pickupAddress || job.deliveryAddress || job.serviceAddress) && (
                                     <section className="mb-6 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-input)] p-4 space-y-2 text-sm">
-                                        {job.pickupAddress && <p className="flex gap-2"><MapPin size={14} className="text-primary mt-0.5 shrink-0" /><span><span className="text-[var(--text-muted)]">Pickup:</span> {job.pickupAddress}, {job.pickupPostcode}</span></p>}
-                                        {job.deliveryAddress && <p className="flex gap-2"><MapPin size={14} className="text-primary mt-0.5 shrink-0" /><span><span className="text-[var(--text-muted)]">Deliver to:</span> {job.deliveryAddress}, {job.deliveryPostcode}</span></p>}
-                                        {job.serviceAddress && <p className="flex gap-2"><MapPin size={14} className="text-primary mt-0.5 shrink-0" /><span><span className="text-[var(--text-muted)]">Inspection location:</span> {job.serviceAddress}, {job.servicePostcode}</span></p>}
+                                        {job.pickupAddress && <p className="flex gap-2"><MapPin size={14} className="text-primary mt-0.5 shrink-0" /><span><span className="text-[var(--text-muted)]">Pickup:</span> {job.pickupPostcode ? addressWithPostcode(job.pickupAddress, job.pickupPostcode) : job.pickupAddress}</span></p>}
+                                        {job.deliveryAddress && <p className="flex gap-2"><MapPin size={14} className="text-primary mt-0.5 shrink-0" /><span><span className="text-[var(--text-muted)]">Deliver to:</span> {job.deliveryPostcode ? addressWithPostcode(job.deliveryAddress, job.deliveryPostcode) : job.deliveryAddress}</span></p>}
+                                        {job.serviceAddress && <p className="flex gap-2"><MapPin size={14} className="text-primary mt-0.5 shrink-0" /><span><span className="text-[var(--text-muted)]">Inspection location:</span> {job.servicePostcode ? addressWithPostcode(job.serviceAddress, job.servicePostcode) : job.serviceAddress}</span></p>}
                                     </section>
                                 )}
 

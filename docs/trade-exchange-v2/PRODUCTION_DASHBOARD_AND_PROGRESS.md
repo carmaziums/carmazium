@@ -64,3 +64,9 @@ Post-activation signed-in checks passed: dealer and provider routes display the 
 ## 3 December acceptance reconciliation
 
 [Hosted checkout verification](HOSTED_CHECKOUT_VERIFICATION.md) adds three fully evidenced development booking criteria to #1052, increasing its count from 1/7 to 4/7. Calculation uses the existing weights and unrounded fractions: 43.6666667 + 3 × (10/7) = **47.95% credited**, **52.05% remaining**. No payment/commercial weight was added. This is verified component acceptance, not production or commercial availability. Browser evidence still uses synthetic local eligibility/road routes; native physical-device acceptance remains open.
+
+## 3 December routing continuation
+
+Resumed the existing clean branch at 1b12de71; all nine workflows passed. PR #1061 remains draft. Hardened actual routing code to verify UK endpoint identity and property-level full-address resolution before pricing; fixed duplicate provider postcode display using the existing helper. [Implementation, test counts and remaining dependencies](ROUTING_ADDRESS_VERIFICATION.md).
+
+These changes have mocked-HTTP regression coverage; no real Maps credential was available in the checkout and no genuine road journey is claimed. Weighted acceptance remains **47.95% credited / 52.05% remaining**. No new production deployment, migration, payment activation or store release.
