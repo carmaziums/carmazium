@@ -92,7 +92,7 @@ The existing checkout or cancellation lifecycle then handles the bound session. 
 Scope is an initial direct sandbox Checkout whose local session reference is missing. Legacy competitive booking behavior is unchanged. This does not add a general administrative reconciliation queue, automatically release unidentified attempts, or complete recovery for every possible replacement-session failure. No schema migration, production change or additional paid service was introduced.
 
 Verification:
-- 25 new bounded-discovery cases cover pagination, ambiguity, identity/money/deadline mismatches, live mode, canonical refresh, network failure and scan limits.
+- 24 new bounded-discovery cases cover pagination, ambiguity, identity/money/deadline mismatches, live mode, canonical refresh, network failure and scan limits.
 - 11 new actual PostgreSQL cases cover lost creation responses, failed local writes, concurrent retries, paid recovery, the new-session deadline threshold, cancellation with creation disabled, unresolved scans and competing payment changes.
 - Four paid-redirect cases check local PENDING/FAILED/PAID/RELEASED outcomes.
 - First affected unit run: 56 passed across three suites. Subsequent PostgreSQL + payment-hardening run: 98 passed across two suites, with four opt-in Stripe network tests skipped. These totals overlap and must not be added together. Backend TypeScript passed; final full CI is recorded in PR #1061.
@@ -114,3 +114,7 @@ Participant cancellation then expired that same real session through Stripe, rec
 [Sanitized network evidence](evidence/sandbox-checkout-recovery.json). The source test is opt-in with TRADE_POSTGRES_TEST=1 and TRADE_STRIPE_NETWORK_TEST=1; the expected sandbox account, existing provider and test key must be supplied securely in process memory. Optional TRADE_STRIPE_EVIDENCE_PATH writes only the sanitized result. It is skipped in ordinary CI. Use the test-name filter `recovers a real sandbox Checkout after` to select just this no-charge case.
 
 This verifies actual API creation/discovery/retrieval/expiry with deliberately injected local response loss. It does not represent a naturally occurring network outage, authenticated browser flow, signed-webhook delivery in this case, actual roads, real customer/provider eligibility or bank payout. The database booking and pricing setup remain synthetic. No production write, live payment, new Stripe account or commercial acceptance is claimed. Credentials were kept in memory, and the existing Stripe browser tab was returned to its sandbox dashboard.
+
+## Final recovery-code CI
+
+Source 37716ed492d4ed402c90977585d5a2baa51fedb6 passed all ten GitHub workflows. Backend: 2,780 tests passed in 213 suites; 227 environment/integration cases were skipped in that job. Separate disposable PostgreSQL job: 217 passed across 20 suites, five opt-in network cases skipped. Build, TypeScript, runtime-image security and nine-table checksum/RLS restore passed. Network recovery acceptance above was run separately on the authorised laptop; it is not counted among skipped CI cases as a CI pass. No production deployment occurred. The discovery suite contains 24 cases; four additional paid-state tests and 11 PostgreSQL cases are separate.
