@@ -10,7 +10,7 @@ import { FontFamily, FontSize } from '../constants/typography';
 import { useAuthStore } from '../store/authStore';
 import { useDealerAccess } from '../hooks/useDealerAccess';
 import { DEALER_ITEMS, USER_ITEMS, type MenuItem } from '../lib/dashboardNavigation';
-import { defaultPreferences, moveDashboardItem, orderDashboardItems, parseDashboardPreferences, type DashboardPreferences } from '../lib/dashboardPreferences';
+import { dashboardThemeColors, dashboardThemes, defaultPreferences, moveDashboardItem, orderDashboardItems, parseDashboardPreferences, type DashboardPreferences } from '../lib/dashboardPreferences';
 
 const palette: Record<string, string> = {
   Sell: Colors.dashboardSell, Selling: Colors.dashboardSell, Buy: Colors.dashboardBuy, Buying: Colors.dashboardBuy,
@@ -74,18 +74,21 @@ function AccountCards({ userId, mode }: { userId: string; mode: 'dealer' | 'pers
   const cardWidth = (width - 40 - (columns - 1) * 16) / columns;
   const iosRows = compactIOS ? Array.from({ length: Math.ceil(shown.length / 2) }, (_, index) => shown.slice(index * 2, index * 2 + 2)) : [];
   const renderCard = (item: MenuItem) => {
-        const color = palette[item.section || 'Account'] || Colors.dashboardAccount;
+        const theme = preferences.appearance?.[item.id]?.theme;
+        const color = theme ? dashboardThemeColors[theme] : palette[item.section || 'Account'] || Colors.dashboardAccount;
         const hidden = preferences.hidden.includes(item.id);
         const index = ordered.findIndex(entry => entry.id === item.id);
-        return <View key={item.id} style={[s.card, { width: compactIOS ? undefined : cardWidth, backgroundColor: color, opacity: hidden ? 0.55 : 1 }, compactIOS && s.iosCard]}>
+        return <View key={item.id} style={[s.card, { width: compactIOS ? undefined : cardWidth, backgroundColor: color }, compactIOS && s.iosCard]}>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.label} onPress={() => open(item)} style={[s.cardAction, compactIOS && s.compactCardAction]} activeOpacity={0.8}>
             <View style={[s.icon, compactIOS && s.compactIcon]}>{item.iconLib === 'mci' ? <MaterialCommunityIcons name={item.icon} size={compactIOS ? 22 : 27} color={Colors.onAccent} /> : <Ionicons name={item.icon as any} size={compactIOS ? 22 : 27} color={Colors.onAccent} />}</View>
             <Text style={[s.group, compactIOS && s.compactGroup]} maxFontSizeMultiplier={compactIOS ? 1.2 : undefined}>{item.section}</Text>
             <Text style={[s.label, compactIOS && s.compactLabel]} maxFontSizeMultiplier={compactIOS ? 1.25 : undefined}>{item.label}</Text>
           </TouchableOpacity>
           {editing && <View style={s.controls}>
+            <Text style={s.controlLabel}>Colour</Text>
+            <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{dashboardThemes.map(choice => <TouchableOpacity key={choice} accessibilityRole="radio" accessibilityLabel={item.label+' colour: '+choice} accessibilityState={{selected:color===dashboardThemeColors[choice]}} style={{width:48,height:48,borderRadius:10,backgroundColor:dashboardThemeColors[choice],borderWidth:color===dashboardThemeColors[choice]?3:1,borderColor:Colors.onAccent,alignItems:'center',justifyContent:'center'}} onPress={()=>save({...current.current,appearance:{...current.current.appearance,[item.id]:{...current.current.appearance?.[item.id],theme:choice}}})}>{color===dashboardThemeColors[choice]&&<Ionicons name="checkmark" size={24} color={Colors.onAccent}/>}</TouchableOpacity>)}</View>
             <TouchableOpacity accessibilityRole="switch" accessibilityLabel={`Show ${item.label}`} accessibilityState={{ checked: !hidden }} style={s.control} onPress={() => save({ ...current.current, hidden: hidden ? current.current.hidden.filter(id => id !== item.id) : [...current.current.hidden, item.id] })}><Text style={s.controlLabel}>{hidden ? 'Show card' : 'Hide card'}</Text></TouchableOpacity>
-            {([-1, 1] as const).map(direction => <TouchableOpacity key={direction} accessibilityRole="button" accessibilityLabel={`Move ${item.label} ${direction === -1 ? 'earlier' : 'later'}`} accessibilityState={{ disabled: direction === -1 ? index === 0 : index === ordered.length - 1 }} disabled={direction === -1 ? index === 0 : index === ordered.length - 1} style={[s.control, (direction === -1 ? index === 0 : index === ordered.length - 1) && { opacity: 0.4 }]} onPress={() => save(moveDashboardItem(current.current, ordered.map(entry => entry.id), item.id, direction))}><Text style={s.controlLabel}>{direction === -1 ? 'Earlier' : 'Later'}</Text></TouchableOpacity>)}
+            {([-1, 1] as const).map(direction => <TouchableOpacity key={direction} accessibilityRole="button" accessibilityLabel={`Move ${item.label} ${direction === -1 ? 'earlier' : 'later'}`} accessibilityState={{ disabled: direction === -1 ? index === 0 : index === ordered.length - 1 }} disabled={direction === -1 ? index === 0 : index === ordered.length - 1} style={[s.control, (direction === -1 ? index === 0 : index === ordered.length - 1) && { borderStyle: 'dashed' }]} onPress={() => save(moveDashboardItem(current.current, ordered.map(entry => entry.id), item.id, direction))}><Text style={s.controlLabel}>{direction === -1 ? 'Earlier' : 'Later'}</Text></TouchableOpacity>)}
           </View>}
         </View>;
   };
@@ -147,6 +150,6 @@ const s = StyleSheet.create({
   compactGroup: { fontSize: 11 },
   compactLabel: { fontSize: 14, lineHeight: 20 },
   controls: { padding: 8, gap: 6, borderTopWidth: 1, borderColor: Colors.dashboardWhite25 },
-  control: { minHeight: 48, justifyContent: 'center', alignItems: 'center', padding: 10, borderRadius: 10, backgroundColor: Colors.dashboardWhite15 },
+  control: { minHeight: 48, justifyContent: 'center', alignItems: 'center', padding: 10, borderRadius: 10, borderWidth: 1, borderColor: Colors.dashboardWhite25 },
   controlLabel: { fontSize: FontSize.base - 1, color: Colors.onAccent, fontFamily: FontFamily.bold },
 });

@@ -6,7 +6,7 @@ export const businessCards = [
     "icon": "car-outline",
     "href": "/dashboard/dealer/inventory",
     "stackScreen": "DealerInventory",
-    "theme": "ocean",
+    "theme": "rose",
     "access": "VIEW_INVENTORY",
     "metrics": [
       "activeListings",
@@ -20,7 +20,7 @@ export const businessCards = [
     "icon": "hammer-outline",
     "href": "/dashboard/dealer/auctions",
     "stackScreen": "SellerAuctions",
-    "theme": "violet",
+    "theme": "rose",
     "access": "VIEW_TRADE",
     "metrics": [
       "activeAuctions",
@@ -33,7 +33,7 @@ export const businessCards = [
     "icon": "briefcase-outline",
     "href": "/dashboard/partner#service-settings",
     "stackScreen": "PartnerDashboard",
-    "theme": "violet",
+    "theme": "teal",
     "access": "owner",
     "metrics": [
       "approvedServices",
@@ -66,7 +66,7 @@ export const businessCards = [
     "icon": "chatbubble-outline",
     "href": "/dashboard/dealer/messages",
     "stackScreen": "Messages",
-    "theme": "ocean",
+    "theme": "violet",
     "access": "business",
     "metrics": [
       "open"
@@ -78,7 +78,7 @@ export const businessCards = [
     "icon": "wallet-outline",
     "href": "/dashboard/service/jobs?tab=mine",
     "stackScreen": "ProviderJobs",
-    "theme": "emerald",
+    "theme": "violet",
     "access": "providerOwner",
     "metrics": [
       "releasedTransfers",
@@ -94,7 +94,7 @@ export const businessCards = [
     "label": "Customers",
     "icon": "people-outline",
     "href": "/dashboard/dealer/crm",
-    "theme": "amber",
+    "theme": "rose",
     "access": "MANAGE_CRM",
     "metrics": [
       "open"
@@ -119,7 +119,7 @@ export const businessCards = [
     "icon": "bag-outline",
     "href": "/dashboard/dealer/purchases",
     "stackScreen": "DealerPurchases",
-    "theme": "teal",
+    "theme": "ocean",
     "access": "VIEW_PURCHASES",
     "metrics": [
       "open"
@@ -131,7 +131,7 @@ export const businessCards = [
     "icon": "shield-checkmark-outline",
     "href": "/dashboard/partner#provider-business",
     "stackScreen": "PartnerDashboard",
-    "theme": "rose",
+    "theme": "teal",
     "access": "owner",
     "metrics": [
       "open"
@@ -146,7 +146,7 @@ export const businessCards = [
     "icon": "settings-outline",
     "href": "/profile?section=business",
     "stackScreen": "Settings",
-    "theme": "ocean",
+    "theme": "violet",
     "access": "business",
     "metrics": [
       "open"

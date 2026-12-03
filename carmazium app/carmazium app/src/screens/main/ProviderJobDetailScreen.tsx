@@ -39,6 +39,7 @@ import {
 } from '../../lib/servicesApi';
 import { getOrCreateServiceJobRoom } from '../../lib/chatApi';
 import { IconButton } from '../../components/IconButton';
+import { useAuthStore } from '../../store/authStore';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'ProviderJobDetail'>;
 
@@ -59,7 +60,11 @@ const requestedText = (job: ServiceJob) => {
 
 const statusText = (status: ServiceJob['status']) => status.replace(/_/g, ' ');
 
-export const ProviderJobDetailScreen: React.FC<Props> = ({ navigation, route }) => {
+export const ProviderJobDetailScreen: React.FC<Props> = (props) => {
+  const userId = useAuthStore(state => state.user?.id);
+  return userId ? <ProviderJobDetail key={JSON.stringify([userId, props.route.params.jobId])} {...props} /> : null;
+};
+const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const { jobId } = route.params;
 

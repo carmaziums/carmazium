@@ -28,6 +28,10 @@ const inputCls = "w-full rounded-xl border px-4 py-3 text-sm outline-none focus:
 
 export default function ContractorJobPage() {
     const { id } = useParams<{ id: string }>()
+    const { user } = useAuth()
+    return user ? <ContractorJobDetail key={JSON.stringify([user.id, id])} id={id} /> : null
+}
+function ContractorJobDetail({ id }: { id: string }) {
     const router = useRouter()
     const { user, profile } = useAuth()
     const [job, setJob] = React.useState<ServiceJob | null>(null)
