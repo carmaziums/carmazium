@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-12-02",
+  "reviewedAt": "2026-12-03",
   "sources": {
     "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
     "backend/prisma/schema.prisma": "287b368081275f890f217a54569a03f11a2d80a7959ed7d793603048d18abcc5",
@@ -26,7 +26,7 @@
     "backend/src/listings/retail-collections.controller.ts": "909aac38f009ded748ab1745ac3c499b597365fff28e582e5f3a751de2b00620",
     "backend/src/payments/payments.service.ts": "9c48e5978042d695e05910b91d58d4e02de62551bb1a2af542a7b6db7601f4c0",
     "backend/src/sale-cancellations/sale-cancellations.service.ts": "0c53e375cdedb595a7afc32d0122608b34fd988717bcf1201caa5998714a1b1f",
-    "backend/src/services/services.service.ts": "9499c7059a507c068efb9bece3e6c9bec45d41702cfa447d7af219fd308e070d",
+    "backend/src/services/services.service.ts": "8696a92ee987648f92aa0656387eaf4cafbf742102f0668184522d9d6979e51a",
     "backend/src/services/warranty-retail-tariff.ts": "f61a609b1a5fdaea532e92b4b9f0da0b17fd91f0d5ae1f4153ed39765aedbf10",
     "backend/src/tasks/unverified-account-cleanup.service.ts": "d56627c60be6ed21159fbdf6180f4417d2e67fd3b0d0f0a19646940b6d0f9318",
     "carmazium app/carmazium app/src/components/BusinessDashboardCards.tsx": "c242a564812a84411f4cd302b678d03ddceff3fae035baa8adafa9ac0bb18050",

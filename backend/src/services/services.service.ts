@@ -1064,7 +1064,7 @@ export class ServicesService {
     }
 
     private async directBookingMetadata<T extends { id: string; status: string }>(jobs: T[]) {
-        if (this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') !== 'true' || !jobs.length) return jobs;
+        if (!jobs.length) return jobs;
         const bookings = await this.prisma.marketplaceBooking.findMany({
             where: { jobId: { in: jobs.map(job => job.id) } },
             select: { jobId: true, events: { orderBy: { sequence: 'desc' }, take: 1, select: { action: true } } },
@@ -1457,8 +1457,8 @@ export class ServicesService {
         if (!job) throw new NotFoundException('Job not found.');
         const customer = job.customerId === userId;
         if (!customer && (!contractorId || contractorId !== job.contractorId)) throw new ForbiddenException('Not a participant in this job.');
-        if (this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') === 'true'
-            && await this.prisma.marketplaceBooking.findUnique({ where: { jobId }, select: { jobId: true } })) {
+        // Existing direct booking history remains protected when new bookings are disabled.
+        if (await this.prisma.marketplaceBooking.findUnique({ where: { jobId }, select: { jobId: true } })) {
             throw new ConflictException('Use the direct booking controls. Rescheduling requires a new availability check.');
         }
         const reason = dto.reason?.trim();
@@ -1989,8 +1989,7 @@ export class ServicesService {
             && job.quotes.some(q => q.contractorId === viewer.contractorProfileId
                 && q.status === ServiceQuoteStatus.ACTIVE);
 
-        const directBooking = this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') === 'true'
-            ? !!await this.prisma.marketplaceBooking.findUnique({ where: { jobId }, select: { jobId: true } }) : false;
+        const directBooking = !!await this.prisma.marketplaceBooking.findUnique({ where: { jobId }, select: { jobId: true } });
         return {
             ...shaped,
             directBooking,

@@ -51,6 +51,7 @@ const RELATIONS: Record<string, Record<string, (row: Row, db: FakeDb) => any>> =
         listing: () => null,
     },
     serviceCaseEntry: {},
+    marketplaceBooking: {},
     user: {},
     offer: {},
     auction: {},

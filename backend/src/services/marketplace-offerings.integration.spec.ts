@@ -384,7 +384,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
 
 
     function bookingService(f: Awaited<ReturnType<typeof reservationFixture>>) {
-        return new MarketplaceBookingsService(db, { get: () => 'true' } as any, f.market, f.holds);
+        return new MarketplaceBookingsService(db, { get: () => 'true' } as any, f.market, f.holds, {} as any, {} as any);
     }
     const vehicleBooking = { acceptedGrossPence: 5000, vehicleRegistration: 'TEST 123', vehicleDetails: 'Synthetic passenger car' };
     it('converts a hold into one existing job, confirms the provider, retains its snapshot and never creates a bid/payment', async () => {
@@ -501,5 +501,61 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(await db.marketplaceBookingEvent.count({ where: { jobId: job.id, action: 'EXPIRED' } })).toBe(1);
         expect(await db.serviceQuote.count({ where: { jobId: job.id } })).toBe(0);
         expect((await f.holds.availability(outsider, q.id, f.date)).windows[0].remaining).toBe(1);
+    });
+
+    it('retains pending checkout history and supports participant cancellation while new direct bookings are disabled', async () => {
+        const f = await reservationFixture(), q = await f.quote(), h = await f.holds.reserve(outsider, q.id, f.request);
+        const b = await bookingService(f).create(outsider, h.id, vehicleBooking);
+        const job = await db.serviceJob.findUniqueOrThrow({ where: { id: b.jobId } });
+        const sessionId = 'cs_cancel_' + randomUUID();
+        const payment = await db.servicePayment.create({ data: { jobId: job.id, customerId: outsider, contractorId: job.contractorId!,
+            grossPence: 5000, platformFeeRate: new Prisma.Decimal('0.09'), platformFeePence: 450, contractorPence: 4550,
+            stripeCheckoutSessionId: sessionId, status: 'PENDING' } });
+        const sessions = { retrieve: jest.fn().mockResolvedValue({ id: sessionId, status: 'open', payment_status: 'unpaid' }),
+            expire: jest.fn().mockResolvedValue({ id: sessionId, status: 'expired' }) };
+        const paused = new MarketplaceBookingsService(db, { get: () => 'false' } as any, f.market, f.holds,
+            { getStripeClient: async () => ({ checkout: { sessions } }) } as any, {} as any);
+        expect((await paused.get(owner, job.id)).canConfirm).toBe(false);
+        await expect(paused.act(owner, job.id, 'CONFIRM')).rejects.toBeInstanceOf(NotFoundException);
+        await expect(paused.create(outsider, h.id, vehicleBooking)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(paused.act('unknown', job.id, 'CANCEL')).rejects.toBeInstanceOf(NotFoundException);
+        expect(sessions.retrieve).not.toHaveBeenCalled();
+        expect((await paused.act(outsider, job.id, 'CANCEL')).status).toBe('CANCELLED');
+        expect((await paused.act(outsider, job.id, 'CANCEL')).status).toBe('CANCELLED');
+        expect(sessions.expire).toHaveBeenCalledTimes(1);
+        expect(await db.servicePayment.findUniqueOrThrow({ where: { id: payment.id } })).toMatchObject({
+            status: 'FAILED', grossPence: 5000, platformFeePence: 450, contractorPence: 4550, stripeCheckoutSessionId: sessionId,
+        });
+        expect(await db.serviceJob.findUniqueOrThrow({ where: { id: job.id } })).toMatchObject({
+            status: 'CANCELLED', contractorId: job.contractorId, agreedAmountPence: 5000, platformFeePence: 450, contractorAmountPence: 4550,
+        });
+        expect(await db.marketplaceBookingEvent.count({ where: { jobId: job.id, action: 'CANCELLED' } })).toBe(1);
+        expect((await f.holds.availability(outsider, q.id, f.date)).windows[0].remaining).toBe(1);
+    });
+
+    it('does not cancel or release capacity when a paid webhook wins the race with checkout expiry', async () => {
+        const f = await reservationFixture(1, 'INSTANT'), q = await f.quote(), h = await f.holds.reserve(outsider, q.id, f.request);
+        const b = await bookingService(f).create(outsider, h.id, vehicleBooking);
+        const job = await db.serviceJob.findUniqueOrThrow({ where: { id: b.jobId } }), sessionId = 'cs_race_' + randomUUID();
+        const payment = await db.servicePayment.create({ data: { jobId: job.id, customerId: outsider, contractorId: job.contractorId!,
+            grossPence: 5000, platformFeeRate: new Prisma.Decimal('0.09'), platformFeePence: 450, contractorPence: 4550,
+            stripeCheckoutSessionId: sessionId, status: 'PENDING' } });
+        const sessions = {
+            retrieve: async () => ({ id: sessionId, status: 'open', payment_status: 'unpaid' }),
+            expire: async () => {
+                await db.$transaction([
+                    db.serviceJob.update({ where: { id: job.id }, data: { status: 'PAID' } }),
+                    db.servicePayment.update({ where: { id: payment.id }, data: { status: 'PAID', stripePaymentIntentId: 'pi_race_' + randomUUID() } }),
+                ]);
+                return { id: sessionId, status: 'expired' };
+            },
+        };
+        const service = new MarketplaceBookingsService(db, { get: () => 'true' } as any, f.market, f.holds,
+            { getStripeClient: async () => ({ checkout: { sessions } }) } as any, {} as any);
+        await expect(service.act(outsider, job.id, 'CANCEL')).rejects.toBeInstanceOf(ConflictException);
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('PAID');
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: job.id } })).status).toBe('PAID');
+        expect(await db.marketplaceBookingEvent.count({ where: { jobId: job.id, action: 'CANCELLED' } })).toBe(0);
+        expect((await f.holds.availability(outsider, q.id, f.date)).windows[0].remaining).toBe(0);
     });
 });

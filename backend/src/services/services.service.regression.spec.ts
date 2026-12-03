@@ -98,6 +98,7 @@ describe('ServicesService TradeXchange hardening regressions', () => {
         };
 
         prisma = {
+            marketplaceBooking: { findMany: jest.fn().mockResolvedValue([]), findUnique: jest.fn().mockResolvedValue(null) },
             serviceJob: {
                 findUnique: jest.fn(),
                 findMany: jest.fn(),

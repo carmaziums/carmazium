@@ -11,11 +11,12 @@ describe('Direct bookings in existing job history and legacy endpoints', () => {
             new ConfigService({ TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED: enabled ? 'true' : 'false' }));
         return { prisma, service };
     }
-    it('keeps pre-migration history working while the release flag is off', async () => {
+    it('retains direct booking navigation when new creation is disabled', async () => {
         const { prisma, service } = setup(false);
-        const jobs = [{ id: 'legacy', status: 'ACCEPTED' }];
-        expect(await (service as any).directBookingMetadata(jobs)).toEqual(jobs);
-        expect(prisma.marketplaceBooking.findMany).not.toHaveBeenCalled();
+        prisma.marketplaceBooking.findMany.mockResolvedValue([{ jobId: 'direct', events: [{ action: 'CONFIRMED' }] }]);
+        const jobs = await (service as any).directBookingMetadata([{ id: 'direct', status: 'ACCEPTED' }, { id: 'legacy', status: 'OPEN' }]);
+        expect(jobs[0]).toMatchObject({ directBooking: true, directBookingStatus: 'AWAITING_PAYMENT' });
+        expect(jobs[1]).toMatchObject({ directBooking: false });
     });
     it('distinguishes pending provider confirmation without changing legacy or cancelled statuses', async () => {
         const { prisma, service } = setup();
@@ -31,8 +32,8 @@ describe('Direct bookings in existing job history and legacy endpoints', () => {
         expect(items.map((j: any) => j.directBookingStatus)).toEqual(['AWAITING_PROVIDER', 'AWAITING_PAYMENT', undefined, undefined]);
         expect(items.map((j: any) => j.directBooking)).toEqual([true, true, true, false]);
     });
-    it('prevents the old cancellation/reschedule endpoint from reopening a direct booking', async () => {
-        const { prisma, service } = setup();
+    it.each([true, false])('prevents the old cancellation/reschedule endpoint from reopening a direct booking (enabled=%s)', async enabled => {
+        const { prisma, service } = setup(enabled);
         prisma.serviceJob.findUnique.mockResolvedValue({ id: 'direct', customerId: 'customer', status: 'ACCEPTED' });
         prisma.marketplaceBooking.findUnique.mockResolvedValue({ jobId: 'direct' });
         await expect(service.requestJobChange('customer', null, 'direct', { kind: 'CANCEL', reason: 'Changed plans' } as any))
