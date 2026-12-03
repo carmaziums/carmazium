@@ -17,6 +17,7 @@ import {
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar"
 import { JobListCard } from "@/components/services/JobBits"
 import { useAuth } from "@/context/AuthContext"
+import { selectedWorkspace } from "@/lib/dashboardWorkspace"
 import {
     formatPence,
     getAssignedJobsPage,
@@ -39,7 +40,7 @@ import { loadAllProviderJobs, loadProviderJobLists } from "@/lib/tradeXchangePro
 export default function ServiceDashboard() {
     const { user, profile, loading } = useAuth()
     const router = useRouter()
-    const dealerUsesUnifiedHome = profile?.role === 'DEALER'
+    const dealerUsesUnifiedHome = !!profile && (selectedWorkspace(profile).id === 'dealer' || selectedWorkspace(profile).id.startsWith('dealer:'))
         && process.env.NEXT_PUBLIC_BUSINESS_DASHBOARD_ENABLED === 'true'
     React.useEffect(() => {
         if (!loading && dealerUsesUnifiedHome) router.replace('/dashboard/dealer')

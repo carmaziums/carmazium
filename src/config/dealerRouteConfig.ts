@@ -209,6 +209,7 @@ export const DEALER_ROUTE_CONFIG: DealerRoute[] = [
     },
     {
         href: "/dashboard/partner",
+        requiredPermission: "MANAGE_KYC",
         label: "Service Setup",
         title: "Service Setup",
         subHeader: "Business details, payouts and service status",

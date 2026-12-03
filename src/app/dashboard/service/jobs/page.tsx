@@ -8,6 +8,7 @@ import { Briefcase, AlertCircle, Inbox, ArrowLeft } from "lucide-react"
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/AsyncState"
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar"
 import { useAuth } from "@/context/AuthContext"
+import { selectedWorkspace } from "@/lib/dashboardWorkspace"
 import { getJobFeedPage, getAssignedJobsPage, formatPence, type ServiceJob } from "@/lib/servicesApi"
 import { JobListCard } from "@/components/services/JobBits"
 import { loadProviderJobLists } from "@/lib/tradeXchangeProviderJobLoad"
@@ -27,6 +28,8 @@ export default function ContractorJobsPage() {
 
 function ProviderJobs() {
     const { user, profile, loading: authLoading } = useAuth()
+    const workspace = profile ? selectedWorkspace(profile) : null
+    const employeeWork = workspace?.id.startsWith('dealer:') && workspace.id !== 'dealer:' + profile?.dealerProfile?.id
     const search = useSearchParams()
     const router = useRouter()
     const tab = search.get("tab") === "mine" ? "mine" : "open"
@@ -176,10 +179,10 @@ function ProviderJobs() {
                         <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-6 flex flex-col sm:flex-row sm:items-center gap-4">
                             <AlertCircle size={22} className="text-amber-500 shrink-0" />
                             <div className="flex-1">
-                                <p className="font-bold text-sm">Verification required for new jobs</p>
-                                <p className="text-xs text-[var(--text-muted)] mt-0.5">Complete business verification, verified payouts and the declaration. Delivery, collection and recovery require Motor Trade and Public Liability Insurance; inspection requires Public Liability Insurance only. Your original £1 dealer verification is reused. Previously accepted jobs remain under My Work.</p>
+                                <p className="font-bold text-sm">{employeeWork ? "Workplace service access required" : "Verification required for new jobs"}</p>
+                                <p className="text-xs text-[var(--text-muted)] mt-0.5">{employeeWork ? "Ask this business owner to review its service eligibility and your team permissions. You do not need to verify a separate dealership. Previously accepted work remains available where your permissions allow." : "Complete business verification, verified payouts and the declaration. Delivery, collection and recovery require Motor Trade and Public Liability Insurance; inspection requires Public Liability Insurance only. Your original £1 dealer verification is reused. Previously accepted jobs remain under My Work."}</p>
                             </div>
-                            <Link href="/dashboard/partner#provider-business" className={buttonVariants({ variant: "outline", size: "sm", className: "shrink-0" })}>Review verification →</Link>
+                            {!employeeWork && <Link href="/dashboard/partner#provider-business" className={buttonVariants({ variant: "outline", size: "sm", className: "shrink-0" })}>Review verification →</Link>}
                         </div>
                     )}
                     {error && <ErrorState message={error} onRetry={loadJobs} />}

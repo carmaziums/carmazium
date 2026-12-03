@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ServiceType } from '@prisma/client';
+import { dealerWorkspaceRequests } from '../dealers/dealer-workspace-context';
 import { TradeTeamService, type TradeActorContext } from './trade-team.service';
 
 describe('TradeTeamService', () => {
@@ -44,7 +45,7 @@ describe('TradeTeamService', () => {
     beforeEach(() => {
         prisma = {
             user: { findUnique: jest.fn() },
-            dealerStaff: { findMany: jest.fn() },
+            dealerStaff: { findMany: jest.fn(), findFirst: jest.fn() },
             dealerProfile: { findUnique: jest.fn() },
             contractorProfile: { findUnique: jest.fn(), upsert: jest.fn(), update: jest.fn() },
             contractorCapability: { findUnique: jest.fn(), upsert: jest.fn() },
@@ -54,6 +55,19 @@ describe('TradeTeamService', () => {
         };
         service = new TradeTeamService(prisma, { create: jest.fn().mockResolvedValue({}) } as any);
     });
+
+    const inWork = (id: string, fn: () => Promise<any>) => dealerWorkspaceRequests.run({user:{id:'staff-user'},headers:{'x-carmazium-workspace':id}},fn);
+    const selectedEmployee = () => {
+        prisma.user.findUnique.mockImplementation(({where}:any)=>Promise.resolve({email:'driver@example.com',role:where.id==='business-owner'?'DEALER':'BUYER',deletedAt:null}));
+        prisma.dealerProfile.findUnique.mockResolvedValue({id:'side-business',userId:'staff-user',isVerified:false});
+        prisma.dealerStaff.findFirst.mockResolvedValue({role:'SALES_AGENT',dealerProfile:{id:'dealer-1',userId:'business-owner',isVerified:true,deletedAt:null}});
+        prisma.dealerStaff.findMany.mockResolvedValue([membership]);
+    };
+    it('Personal never inherits provider identity or staff job access',async()=>{await expect(inWork('personal',()=>service.tryResolveActor('staff-user'))).resolves.toBeNull();expect(prisma.user.findUnique).not.toHaveBeenCalled();});
+    it('selected employer without service permission never falls back to an independent provider',async()=>{selectedEmployee();prisma.$queryRaw.mockResolvedValue([]);await expect(inWork('dealer:dealer-1',()=>service.tryResolveActor('staff-user'))).resolves.toBeNull();expect(prisma.contractorProfile.findUnique).not.toHaveBeenCalled();});
+    it('selected employer resolves only its permitted provider identity',async()=>{selectedEmployee();prisma.$queryRaw.mockResolvedValue([permission]);const actor=await inWork('dealer:dealer-1',()=>service.tryResolveActor('staff-user'));expect(actor).toMatchObject({businessOwnerUserId:'business-owner',contractorProfileId:'business-provider'});expect(prisma.dealerStaff.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{userId:'staff-user',isActive:true,dealerProfileId:'dealer-1'}}));expect(prisma.contractorProfile.findUnique).not.toHaveBeenCalled();});
+    it('selected owned business cannot inherit a different employer provider',async()=>{prisma.user.findUnique.mockResolvedValue({email:'owner@example.com',role:'DEALER',deletedAt:null});prisma.dealerProfile.findUnique.mockResolvedValue({id:'side-business',userId:'staff-user',isVerified:true,deletedAt:null});prisma.contractorProfile.findUnique.mockResolvedValue({id:'own-provider',userId:'staff-user',capabilities:[{serviceType:ServiceType.DELIVERY}]});const actor=await inWork('dealer:side-business',()=>service.tryResolveActor('staff-user'));expect(actor).toMatchObject({contractorProfileId:'own-provider',businessOwnerUserId:'staff-user',isStaff:false});expect(prisma.dealerStaff.findMany).not.toHaveBeenCalled();});
+    it('employee Work cannot open or synchronize their independent business setup',async()=>{selectedEmployee();await expect(inWork('dealer:dealer-1',()=>service.listTeam('staff-user'))).rejects.toThrow('selected business owner');expect(prisma.contractorProfile.update).not.toHaveBeenCalled();expect(prisma.$queryRaw).not.toHaveBeenCalled();});
 
     it.each([ServiceType.FINANCE, ServiceType.WARRANTY])('blocks %s provider self-registration before changing the business', async (type) => {
         await expect(service.applyBusinessCapability('owner', type)).rejects.toThrow(/contact/i);
