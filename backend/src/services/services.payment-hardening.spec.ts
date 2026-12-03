@@ -172,6 +172,24 @@ describe('TradeXchange payment hardening', () => {
         expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
     });
 
+    it.each([ServicePaymentStatus.PENDING, ServicePaymentStatus.FAILED, ServicePaymentStatus.PAID, ServicePaymentStatus.RELEASED])(
+        'returns a direct-booking paid redirect only after local funds are recorded (%s)', async status => {
+            prisma.servicePayment.findUnique
+                .mockResolvedValueOnce({ stripeCheckoutSessionId: 'cs_paid' })
+                .mockResolvedValueOnce({ jobId: 'job-1', stripeCheckoutSessionId: 'cs_paid', status });
+            stripe.checkout.sessions.retrieve.mockResolvedValue({
+                id: 'cs_paid', mode: 'payment', currency: 'gbp', amount_total: 17000, livemode: false,
+                status: 'complete', payment_status: 'paid', payment_intent: 'pi_paid',
+                metadata: { type: 'SERVICE_JOB', paymentId: 'pay-1', jobId: 'job-1', userId: 'customer-1' },
+            });
+            jest.spyOn(service, 'markPaid').mockResolvedValue(undefined);
+            const retry = (service as any).freshCheckout('job-1', 'pay-1', 17000, 'Move BMW', 'customer-1', new Date(Date.now() + 3600000));
+            if ([ServicePaymentStatus.PAID, ServicePaymentStatus.RELEASED].includes(status as any)) {
+                await expect(retry).resolves.toContain('?paid=1');
+            } else await expect(retry).rejects.toThrow('do not pay again');
+            expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+        });
+
     it('does not accept a paid checkout retry whose receipt fails binding', async () => {
         prisma.servicePayment.findUnique.mockResolvedValue({ stripeCheckoutSessionId: 'cs_paid' });
         stripe.checkout.sessions.retrieve.mockResolvedValue({ id: 'cs_paid', status: 'complete', payment_status: 'paid', payment_intent: 'pi_paid' });

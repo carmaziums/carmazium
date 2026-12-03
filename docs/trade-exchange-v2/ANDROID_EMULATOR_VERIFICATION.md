@@ -80,3 +80,7 @@ The light captures show the corrected component but precede the fixture status-b
 ## Native address display follow-up
 
 Provider pickup, delivery and inspection addresses and the customer inspection address now omit an already-present matching postcode, including case/spacing variants. Missing fields no longer add a trailing comma. This is display formatting only; saved addresses, routing inputs and immutable quotation/payment amounts are unchanged. Seven offline formatter examples and all five native customer lifecycle checks passed; native TypeScript passed. This follow-up has not been rechecked visually in the emulator because screen control was paused after external interference.
+
+## Completed light-mode recheck
+
+Resumed on 3 December at source dfa4a663 after the director instructed continuation. The final light status bar, provider panel and customer disabled state were visually inspected on the Android emulator at 390 dp constrained width and 130% text. All were readable; Generate completion code remained disabled without evidence and its explanation was visible. [Provider and status bar](evidence/completion-android-light-statusbar-final.png); [customer disabled state](evidence/completion-android-light-customer-final.png). This completes the previously interrupted fixture-only check. The original 100% Android font scale was restored; the owned Metro process and adb reverse connection were stopped/removed. No real storage, payment or physical-device acceptance is implied.

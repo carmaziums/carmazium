@@ -42,6 +42,8 @@ export class MarketplaceBookingsService {
         if (before.job.customerId !== customerId) throw new NotFoundException('Booking not found.');
         if (before.job.status !== 'ACCEPTED' || !before.job.acceptedAt || before.events[0]?.action !== 'CONFIRMED')
             throw new ConflictException('The selected provider must confirm this booking before checkout.');
+        if (before.job.payment?.status === 'PENDING' && !before.job.payment.stripeCheckoutSessionId)
+            await this.services.recoverDirectBookingCheckoutSession(id);
         const provider = await this.db.user.findUnique({ where: { id: before.job.contractor!.userId }, select: { stripeConnectAccountId: true } });
         if (!provider?.stripeConnectAccountId) throw new ConflictException('The provider must complete payment onboarding.');
         // Independent API proof of test mode before creating any payment record.
@@ -268,11 +270,18 @@ export class MarketplaceBookingsService {
     }
 
     private async cancel(userId: string, id: string, action: 'CANCEL' | 'DECLINE') {
-        const before = await this.record(this.db, id, userId);
+        let before = await this.record(this.db, id, userId);
         if (action === 'DECLINE' && before.job.contractor?.userId !== userId) throw new NotFoundException('Booking not found.');
         if (before.job.status === 'CANCELLED') return this.response(before, userId);
         if (before.job.status !== 'ACCEPTED' || (before.job.payment && before.job.payment.status !== 'PENDING'))
             throw new ConflictException('This booking requires its current payment or dispute process.');
+        if (before.job.payment?.status === 'PENDING' && !before.job.payment.stripeCheckoutSessionId) {
+            await this.services.recoverDirectBookingCheckoutSession(id);
+            before = await this.record(this.db, id, userId);
+            if (before.job.status === 'CANCELLED') return this.response(before, userId);
+            if (before.job.status !== 'ACCEPTED' || before.job.payment?.status !== 'PENDING')
+                throw new ConflictException('Payment or booking state changed. Refresh before cancelling.');
+        }
         const payment = before.job.payment;
         if (payment) {
             if (!payment.stripeCheckoutSessionId) throw new ConflictException('Checkout creation is in progress. Try again shortly.');

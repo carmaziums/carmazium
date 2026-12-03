@@ -614,6 +614,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
                 }
                 return created.get(options.idempotencyKey);
             }),
+            list: jest.fn(async () => ({ data: [...sessionsById.values()], has_more: false })),
             retrieve: jest.fn(async (id: string) => sessionsById.get(id)),
             expire: jest.fn(async (id: string) => { const session = sessionsById.get(id); session.status = 'expired'; return session; }),
         };
@@ -837,6 +838,107 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             writeFileSync(process.env.TRADE_STRIPE_EVIDENCE_PATH.replace(/[^/\\]+$/, 'sandbox-refund-' + mode + '.json'), JSON.stringify(evidence, null, 2) + '\n');
         }
     }, 120000);
+
+    async function loseCheckoutResponse(f: Awaited<ReturnType<typeof checkoutFixture>>) {
+        const create = f.stripe.checkout.sessions.create.getMockImplementation()!;
+        f.stripe.checkout.sessions.create.mockImplementationOnce(async (args: any, options: any) => {
+            await create(args, options);
+            throw new Error('Synthetic lost Stripe creation response');
+        });
+        await expect(f.bookings.checkout(outsider, f.b.jobId)).rejects.toThrow('lost Stripe');
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } })).stripeCheckoutSessionId).toBeNull();
+    }
+
+    it('recovers a lost creation response on concurrent retries without a second Stripe creation or price change', async () => {
+        const f = await checkoutFixture();
+        await loseCheckoutResponse(f);
+        const original = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+        const results = await Promise.all([f.bookings.checkout(outsider, f.b.jobId), f.bookings.checkout(outsider, f.b.jobId)]);
+        expect(results[0]).toEqual(results[1]);
+        expect(f.stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+        expect(f.created.size).toBe(1);
+        const saved = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+        expect(saved).toMatchObject({ id: original.id, status: 'PENDING', grossPence: original.grossPence,
+            platformFeePence: original.platformFeePence, contractorPence: original.contractorPence,
+            stripeCheckoutSessionId: [...f.sessionsById.keys()][0] });
+        expect(await db.marketplaceQuotationSnapshot.findUnique({ where: { id: f.q.id } })).toMatchObject({ id: f.q.id });
+    });
+
+    it('recovers a completed paid session and confirms local payment before returning a paid redirect', async () => {
+        const f = await checkoutFixture();
+        await loseCheckoutResponse(f);
+        Object.assign([...f.sessionsById.values()][0], { status: 'complete', payment_status: 'paid', payment_intent: 'pi_recovered_' + randomUUID() });
+        expect((await f.bookings.checkout(outsider, f.b.jobId)).checkoutUrl).toContain('?paid=1');
+        expect(await db.servicePayment.findUnique({ where: { jobId: f.b.jobId } })).toMatchObject({ status: 'PAID' });
+        expect(await db.serviceJob.findUnique({ where: { id: f.b.jobId } })).toMatchObject({ status: 'PAID' });
+        expect(f.stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+        expect(f.stripe.checkout.sessions.expire).not.toHaveBeenCalled();
+    });
+
+    it('recovers a successful Stripe creation after the local session binding write fails', async () => {
+        const f = await checkoutFixture();
+        const write = jest.spyOn(db.servicePayment, 'updateMany').mockRejectedValueOnce(new Error('Synthetic binding write failed'));
+        try {
+            await expect(f.bookings.checkout(outsider, f.b.jobId)).rejects.toThrow('binding write failed');
+        } finally { write.mockRestore(); }
+        await f.bookings.checkout(outsider, f.b.jobId);
+        expect(f.stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } })).stripeCheckoutSessionId).toBe([...f.sessionsById.keys()][0]);
+    });
+
+    it('recovers a payable session after the new-session deadline threshold without creating another', async () => {
+        const f = await checkoutFixture();
+        await loseCheckoutResponse(f);
+        const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 40 * 60000);
+        try { expect((await f.bookings.checkout(outsider, f.b.jobId)).checkoutUrl).toContain('checkout.stripe.com'); }
+        finally { clock.mockRestore(); }
+        expect(f.stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('recovers before cancellation even when new creation is disabled, expires once and retains the agreement', async () => {
+        const f = await checkoutFixture();
+        await loseCheckoutResponse(f);
+        const disabled = new MarketplaceBookingsService(db, { get: () => 'false' } as any, f.market, f.holds, f.payments as any, f.services);
+        const original = await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } });
+        expect((await disabled.act(outsider, f.b.jobId, 'CANCEL')).status).toBe('CANCELLED');
+        expect((await disabled.act(outsider, f.b.jobId, 'CANCEL')).status).toBe('CANCELLED');
+        expect(f.stripe.checkout.sessions.expire).toHaveBeenCalledTimes(1);
+        expect(f.stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+        expect(await db.serviceJob.findUnique({ where: { id: f.b.jobId } })).toMatchObject({
+            agreedAmountPence: original.agreedAmountPence, platformFeePence: original.platformFeePence,
+            contractorAmountPence: original.contractorAmountPence, status: 'CANCELLED',
+        });
+        expect(await db.marketplaceBookingEvent.count({ where: { jobId: f.b.jobId, action: 'CANCELLED' } })).toBe(1);
+    });
+
+    it.each(['empty', 'offline', 'duplicate', 'mismatch', 'processing'])('preserves capacity and money on unresolved recovery: %s', async reason => {
+        const f = await checkoutFixture();
+        await loseCheckoutResponse(f);
+        const session = [...f.sessionsById.values()][0];
+        if (reason === 'empty') f.stripe.checkout.sessions.list.mockResolvedValue({ data: [], has_more: false });
+        if (reason === 'offline') f.stripe.checkout.sessions.list.mockRejectedValue(Error('offline'));
+        if (reason === 'duplicate') f.sessionsById.set('cs_test_duplicate', { ...session, id: 'cs_test_duplicate' });
+        if (reason === 'mismatch') session.amount_total++;
+        if (reason === 'processing') Object.assign(session, { status: 'complete', payment_status: 'unpaid', payment_intent: 'pi_processing' });
+        await expect(f.bookings.act(outsider, f.b.jobId, 'CANCEL')).rejects.toThrow();
+        expect(await db.serviceJob.findUnique({ where: { id: f.b.jobId } })).toMatchObject({ status: 'ACCEPTED' });
+        expect(await db.servicePayment.findUnique({ where: { jobId: f.b.jobId } })).toMatchObject({ status: 'PENDING' });
+        expect(await db.marketplaceBookingEvent.count({ where: { jobId: f.b.jobId, action: { in: ['CANCELLED', 'EXPIRED'] } } })).toBe(0);
+        expect(f.stripe.checkout.sessions.expire).not.toHaveBeenCalled();
+        expect(f.stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not overwrite a competing payment-state change during recovery', async () => {
+        const f = await checkoutFixture();
+        await loseCheckoutResponse(f);
+        f.stripe.checkout.sessions.list.mockImplementationOnce(async () => {
+            await db.servicePayment.update({ where: { jobId: f.b.jobId }, data: { status: 'FAILED' } });
+            return { data: [...f.sessionsById.values()], has_more: false };
+        });
+        await expect(f.bookings.checkout(outsider, f.b.jobId)).rejects.toThrow('state changed');
+        expect(await db.servicePayment.findUnique({ where: { jobId: f.b.jobId } })).toMatchObject({ status: 'FAILED', stripeCheckoutSessionId: null });
+        expect(f.stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+    });
 
     it('reuses one existing payment and one idempotent sandbox session across concurrent checkout clicks', async () => {
         const f = await checkoutFixture();

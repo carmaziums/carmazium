@@ -1,3 +1,4 @@
+import { findUnboundSandboxCheckout } from './marketplace-checkout-recovery';
 import { completeWithProof, issueCompletionCode } from './marketplace-completion';
 import { assertServiceCheckoutBinding } from '../payments/service-checkout-receipt';
 import { lockLegacyServiceCapacity } from './marketplace-legacy-capacity';
@@ -1281,6 +1282,37 @@ export class ServicesService {
         return this.freshCheckout(jobId, p.id, p.grossPence, job.title, customerId, job.expiresAt);
     }
 
+    /** Internal reconciliation for an existing direct booking; never creates a Stripe session. */
+    async recoverDirectBookingCheckoutSession(jobId: string): Promise<string | null> {
+        const payment = await this.prisma.servicePayment.findUnique({
+            where: { jobId }, include: { job: { include: { marketplaceBooking: true } } },
+        });
+        if (!payment?.job.marketplaceBooking) throw new NotFoundException('Booking payment not found.');
+        if (payment.stripeCheckoutSessionId) return payment.stripeCheckoutSessionId;
+        if (!this.payments.isStripeInTestMode()) throw new ConflictException('Sandbox checkout recovery is not available.');
+        if (payment.status !== ServicePaymentStatus.PENDING || payment.job.status !== ServiceJobStatus.ACCEPTED ||
+            payment.customerId !== payment.job.customerId || payment.contractorId !== payment.job.contractorId ||
+            payment.grossPence !== payment.job.agreedAmountPence || payment.platformFeePence !== payment.job.platformFeePence ||
+            payment.contractorPence !== payment.job.contractorAmountPence) {
+            throw new ConflictException('Payment state requires reconciliation.');
+        }
+        const session = await findUnboundSandboxCheckout(await this.payments.getStripeClient(), payment);
+        if (!session) return null;
+        const saved = await this.prisma.servicePayment.updateMany({
+            where: { id: payment.id, status: ServicePaymentStatus.PENDING, stripeCheckoutSessionId: null,
+                job: { is: { status: ServiceJobStatus.ACCEPTED } } },
+            data: { stripeCheckoutSessionId: session.id },
+        });
+        if (!saved.count) {
+            const current = await this.prisma.servicePayment.findUnique({ where: { id: payment.id } });
+            if (current?.stripeCheckoutSessionId !== session.id ||
+                ![ServicePaymentStatus.PENDING, ServicePaymentStatus.PAID, ServicePaymentStatus.RELEASED].includes(current.status as any)) {
+                throw new ConflictException('Payment state changed during checkout recovery.');
+            }
+        }
+        return session.id;
+    }
+
     private async freshCheckout(jobId: string, paymentId: string, grossPence: number, title: string, userId: string, checkoutDeadline?: Date) {
         const stripe = await this.payments.getStripeClient();
         const base = this.frontendUrl();
@@ -1317,6 +1349,13 @@ export class ServicesService {
                         paymentId,
                         typeof existing.payment_intent === 'string' ? existing.payment_intent : null,
                     );
+                    if (checkoutDeadline) {
+                        const settled = await this.prisma.servicePayment.findUnique({ where: { id: paymentId } });
+                        if (settled?.jobId !== jobId || settled.stripeCheckoutSessionId !== existingSessionId ||
+                            ![ServicePaymentStatus.PAID, ServicePaymentStatus.RELEASED].includes(settled.status as any)) {
+                            throw new ConflictException('Received funds require reconciliation. Refresh the booking; do not pay again.');
+                        }
+                    }
                     return `${base}/services/jobs/${jobId}?paid=1`;
                 }
                 throw new BadRequestException('The existing checkout session completed without a confirmed payment. Please contact support.');

@@ -13,7 +13,8 @@
       1,
       1.3
     ],
-    "phoneLayout": "390 dp constrained component, not a physical phone"
+    "phoneLayout": "390 dp constrained component, not a physical phone",
+    "restoredFontScale": 1
   },
   "authenticatedChecks": [
     "release account sign-in and dealer/provider navigation",
@@ -32,7 +33,8 @@
   "visual": {
     "initialState": "FAILED: fixture host background did not match the component palette; reported by director",
     "component": "corrected; light/dark and enlarged-text layouts visually inspected",
-    "hostStatusBar": "dark verified after correction; light status-bar recheck interrupted by emulator switching to Chrome; no interrupted capture counted"
+    "hostStatusBar": "Light and dark verified after correction. Interrupted light check completed on 3 December at source dfa4a663; actual Android screenshots at 390 dp constrained width and 130% text.",
+    "customerDisabledState": "Visually readable at 130% text; UI tree confirms Generate completion code is disabled without provider evidence."
   },
   "localTests": {
     "nativeCases": 32,
@@ -75,6 +77,14 @@
     {
       "file": "completion-android-dark-phone-bottom.png",
       "sha256": "d3abd6887101f5905bae741167714568fe943d7aad03047b54fc4c11d5ecf30d"
+    },
+    {
+      "file": "completion-android-light-statusbar-final.png",
+      "sha256": "31569ffae2df267bc989a56995240759b75b892922a614f27d0e962fad78bf68"
+    },
+    {
+      "file": "completion-android-light-customer-final.png",
+      "sha256": "4c5053ab7ee54ee869cb53f40925c0af6c2b125ff00d7e2295f9beddccf59a83"
     }
   ]
 }

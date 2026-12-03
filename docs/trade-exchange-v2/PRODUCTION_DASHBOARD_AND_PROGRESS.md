@@ -109,3 +109,11 @@ The existing Android build 142 and authorised accounts were exercised on the con
 The director identified unreadable text in the first fixture's mismatched background. Corrected the host and component surfaces, enlarged completion text, strengthened input outlines, preserved readable disabled labels, and fixed touch targets/focused-input tap handling. Light/dark and 130% text/390 dp component-layout screenshots were visually checked. Eight rendered readability regressions were added to existing mobile CI; 32 targeted native tests and native TypeScript passed. [Scope, reproduction and evidence](ANDROID_EMULATOR_VERIFICATION.md).
 
 This is emulator/component evidence with synthetic completion API responses, not authenticated private storage, physical-device or store-release acceptance. No production deployment or live payment activation. Weighted acceptance remains **47.95% credited / 52.05% remaining**.
+
+## 3 December continuation: Android recheck and Checkout recovery
+
+Completed the interrupted light-mode Android fixture/status-bar recheck at 130% text; provider and disabled customer controls are readable. Saved screenshots and hashes are in ANDROID_EMULATOR_VERIFICATION.md. Restored the emulator's original font scale and removed owned test connections.
+
+Implemented bounded recovery of a missing initial sandbox Checkout reference after a lost response or local write failure. One verified canonical session can be reattached without another creation; ambiguous or conflicting states retain the reservation. A paid redirect also requires a persisted local paid state. Added 25 discovery cases, 11 PostgreSQL recovery cases and four paid-state cases; affected runs and full-CI references are recorded in DIRECT_BOOKING_FAILURE_RECONCILIATION.md and PR #1061. External responses in these new cases are simulated.
+
+No production deployment/migration, store release, live payment activation or change to immutable prices/accounts/ratings. Weighted component acceptance remains 47.95%; the compound native/storage/payment/commercial criteria stay open.

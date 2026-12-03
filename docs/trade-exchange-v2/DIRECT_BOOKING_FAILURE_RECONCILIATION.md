@@ -80,3 +80,27 @@ All three retrieve canonical Stripe refund/charge/transfer objects, confirm exac
 The charge is made with Stripe's test payment method and bound to a synthetic local paid state before calling the actual dispute/admin-resolution services. Notifications are mocked. This does **not** test authenticated admin HTTP permissions, hosted Checkout-to-refund browser flow, chargeback handling, refund-webhook delivery, actual processing fees/VAT, or bank payout. No production identity, account or historical production record was changed. Repeated disposable fixtures reuse the same existing sandbox provider; only recognisably synthetic local bindings can be reassigned. No new Stripe account is created.
 
 Secrets stayed in process memory; no new credential file was created. The tests are opt-in and skipped by ordinary CI. No additional weighted acceptance is credited; #1053 remains open.
+
+## Lost Checkout creation response recovery — 3 December
+
+A successful Stripe creation can be followed by a lost HTTP response or a failed local session-binding write. The existing pending payment then has no Checkout reference. Retrying near the deadline or cancelling could remain blocked despite a real session existing.
+
+Direct-booking checkout retries and participant cancellation now attempt a read-only sandbox lookup for that unbound payment. Discovery uses the payment creation time, at most five pages of 100 Stripe sessions, and the existing payment metadata. It rejects multiple matches, wrong customer/job/type/money/currency/environment/deadline, incomplete pagination and network uncertainty. The unique match is retrieved again from Stripe before an atomic conditional binding update. Concurrent payment/status changes cannot be overwritten. Discovery never creates, expires, refunds or transfers anything itself.
+
+The existing checkout or cancellation lifecycle then handles the bound session. A confirmed paid session must also reach the local PAID/RELEASED state before a paid redirect is returned. A recovered open session can be reused even when too little time remains to create another one. Cancellation can recover with new-booking flags disabled, expires the verified unpaid session and retains the original price/payment/history. Empty or uncertain discovery is not proof of non-payment and cannot release capacity.
+
+Scope is an initial direct sandbox Checkout whose local session reference is missing. Legacy competitive booking behavior is unchanged. This does not add a general administrative reconciliation queue, automatically release unidentified attempts, or complete recovery for every possible replacement-session failure. No schema migration, production change or additional paid service was introduced.
+
+Verification:
+- 25 new bounded-discovery cases cover pagination, ambiguity, identity/money/deadline mismatches, live mode, canonical refresh, network failure and scan limits.
+- 11 new actual PostgreSQL cases cover lost creation responses, failed local writes, concurrent retries, paid recovery, the new-session deadline threshold, cancellation with creation disabled, unresolved scans and competing payment changes.
+- Four paid-redirect cases check local PENDING/FAILED/PAID/RELEASED outcomes.
+- First affected unit run: 56 passed across three suites. Subsequent PostgreSQL + payment-hardening run: 98 passed across two suites, with four opt-in Stripe network tests skipped. These totals overlap and must not be added together. Backend TypeScript passed; final full CI is recorded in PR #1061.
+
+Stripe API responses and injected failures in this new recovery suite are simulated. This is database/concurrency acceptance, not a new Stripe-network outage journey, authenticated browser checkout/refund acceptance or bank payout verification. Existing sandbox transaction evidence remains separate. #1053 stays open and uncredited; weighted acceptance remains 47.95%.
+
+Reviewed official API behavior:
+- https://docs.stripe.com/api/checkout/sessions/list
+- https://docs.stripe.com/api/idempotent_requests
+
+Knowledge-source review: existing TradeXchange facts remain accurate: sandbox-only preview, immutable allocations, recorded payment state, protected uncertain payments and retained legacy lifecycles. The recovery module and booking orchestrator are registered as reviewed sources; policy text and evaluation gates are unchanged.
