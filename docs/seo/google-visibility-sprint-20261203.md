@@ -21,13 +21,17 @@ Authenticated Search Console, www URL-prefix property, Web, United Kingdom, obse
 | Exact brand query carmazium clicks | 44 | 34 |
 | Exact brand query carmazium impressions | 70 | 80 |
 
-Additional visible brand rows: carmazium reviews 3→2 clicks; carmazium.com 1→1. Non-brand examples: car comparison 0→1 clicks; car valuation 220→209 impressions and zero clicks. These are query rows, not a complete brand/non-brand split; anonymised queries prevent simple subtraction from totals. No current qualified organic listing/enquiry count was established.
+Additional visible brand rows: carmazium reviews 3→2 clicks; carmazium.com 1→1. Non-brand examples: car comparison 0→1 clicks; car valuation 220→209 impressions and zero clicks. These are query rows, not a complete brand/non-brand split; anonymised queries prevent simple subtraction from totals. The GA4 event-specific observation below provides a separate reported listing-event baseline; qualified enquiries remain unmeasured.
 
 The impressions collapse persists and predates the December releases. Cause remains undetermined; lower average position on seven impressions is not evidence of a ranking gain. Do not attribute any historical change to today's edits or mix the connector's domain property with the www property.
 
 URL Inspection: on Google, indexed, last crawled 29 November 10:17:41 by smartphone Googlebot; crawl allowed, fetch successful, indexing allowed. User canonical equals inspected URL and Google selects inspected URL. One valid breadcrumb; HTTPS. Discovery shows “Temporary processing error” under Sitemaps, with sitemap.xml as referring page; this alone does not prove a sitemap failure.
 
 Overview: 1,221 indexed / 174 not indexed; 92 good mobile and 92 good desktop CWV URLs, zero needs improvement/poor shown; 92 HTTPS/0 non-HTTPS; 44 valid/0 invalid product snippets, 81 valid/0 invalid breadcrumbs. Report coverage/lag applies; these are not a fresh Lighthouse run or a complete crawl.
+
+## Analytics baseline
+
+Authenticated GA4 website property **549182278 (www.carmazium.com)** is active. The similarly named property 550733334 shows no data; do not use it as the website baseline. Windsor has no connected GA4 account, so browser fallback was used. Traffic acquisition, All Users/all countries and all search engines, **5 November–2 December 2026**: Organic Search **622 sessions**, **484 engaged sessions**, 77.81% engagement, 2m34s average engagement time. After selecting the existing **qualified_seller_listing** key event and waiting for the table refresh, Organic Search shows **19 events** (155 across all channels). These are GA4-attributed event occurrences, not independently deduplicated vehicles or approved enquiries; consent/attribution correctness remains to be audited. The unfiltered 845 Organic Search key events must not be presented as 845 listings. Session key event rate remained set to All events and was not used as a qualified-listing rate. No GA4 settings, event definitions, tags or ads were changed. This 28-day all-country GA4 period differs from UK GSC matched weeks and is not a before/after comparison.
 
 ## Change
 
