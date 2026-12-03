@@ -68,3 +68,9 @@ Weighted acceptance remains **47.95% complete / 52.05% remaining**. No productio
 ## Cleanup
 
 Final light/dark fixture source hashes match the checked source. Owned fixture servers and ADB reverse connections on 8090, 8091 and 3106 were removed; no listeners remained. The emulator font scale was restored to its original 1.0. Owned temporary fixture workspaces and runner scripts were removed. The four new disposable-database bookings remain available as evidence. [Source hashes and cleanup](evidence/native-marketplace-fixture-verification.json).
+
+## Vehicle-specific self-collection correction
+
+The director's screenshot exposed a legacy transport-form option that appeared even when no vehicle purchase had been selected. The existing form now offers self-collection only for a linked purchase with a non-empty listing identifier. Standalone delivery/collection/recovery keeps only provider transport choices. Old standalone drafts containing `self` restore a normal provider form; choosing a self-collection plan still creates no job, takes no payment and does not mark the vehicle collected. Existing purchase collection/receipt controls remain intact.
+
+The targeted native run passed **51 tests**, including five new standalone/invalid-context/saved-draft cases and the existing purchase collection, directory, deep-link and marketplace journey cases. This overlaps the earlier broader run and is not added to it. The source fix is in the draft PR; an installed released APK will not change until a separately approved release.

@@ -117,7 +117,7 @@ test('already collected purchases still retain access to an existing transport j
   await act(async () => tree.unmount());
 });
 
-async function renderTransport({ serviceType = 'DELIVERY', stored = null } = {}) {
+async function renderTransport({ serviceType = 'DELIVERY', stored = null, purchase = { listingId: 'listing-1', registration: 'TEST' }, kind } = {}) {
   const calls = [], saves = [], alerts = [];
   let back = 0;
   const modules = {
@@ -143,7 +143,7 @@ async function renderTransport({ serviceType = 'DELIVERY', stored = null } = {})
     module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2022,
   } }).outputText, { exports, setTimeout, clearTimeout, require: n => { assert.ok(n in modules, n); return modules[n]; } });
   let tree;
-  const props = { route: { params: { serviceType, purchase: { listingId: 'listing-1', registration: 'TEST' } } },
+  const props = { route: { params: { serviceType, purchase, kind } },
     navigation: { goBack: () => back++, replace: (...args) => calls.push(['navigate', ...args]) } };
   await act(async () => { tree = create(React.createElement(exports.CreateServiceJobScreen, props)); });
   return { tree, calls, saves, alerts, backCount: () => back };
@@ -185,5 +185,27 @@ test('inspection requests do not acquire a self-collection option', async () => 
   const { tree } = await renderTransport({ serviceType: 'INSPECTION' });
   assert.doesNotMatch(text(tree), /I'm collecting this car myself/);
   assert.match(text(tree), /Request quotes/);
+  await act(async () => tree.unmount());
+});
+
+for (const purchase of [null, {}, { registration: 'TEST' }, { listingId: ' ' }]) {
+  test('standalone transport has no self-collection plan: ' + JSON.stringify(purchase), async () => {
+    const { tree, calls } = await renderTransport({ purchase, kind: 'collection' });
+    assert.equal(tree.root.findAllByType('TouchableOpacity').filter(n => n.props.accessibilityRole === 'radio').length, 3);
+    assert.doesNotMatch(text(tree), /I'm collecting this car myself|Collect the vehicle yourself/);
+    assert.match(text(tree), /Collection.*selected/);
+    assert.match(text(tree), /Request quotes/);
+    assert.equal(calls.length, 0);
+    await act(async () => tree.unmount());
+  });
+}
+test('an old standalone self-collection draft restores a provider form without creating a job', async () => {
+  const { tree, calls, saves } = await renderTransport({ purchase: null, stored: JSON.stringify({ transportKind: 'self' }) });
+  assert.doesNotMatch(text(tree), /I'm collecting this car myself|Collect the vehicle yourself/);
+  assert.match(text(tree), /Delivery.*selected/);
+  assert.ok(tree.root.findAllByType('TextInput').length > 0);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 400)); });
+  assert.equal(JSON.parse(saves.at(-1)[1]).transportKind, 'delivery');
+  assert.equal(calls.length, 0);
   await act(async () => tree.unmount());
 });
