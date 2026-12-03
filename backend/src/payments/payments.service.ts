@@ -1473,6 +1473,11 @@ export class PaymentsService {
             case 'checkout.session.async_payment_failed': {
                 const session = event.data.object;
                 const { transactionId, type } = session.metadata ?? {};
+                if (type === 'SERVICE_JOB') {
+                    const { MarketplaceBookingsService } = await import('../services/marketplace-bookings.service');
+                    await this.moduleRef.get(MarketplaceBookingsService, { strict: false }).reconcileFailedCheckout(event.type, session);
+                    break;
+                }
                 if (transactionId) {
                     // A late expiry or async failure must never demote a fee
                     // already confirmed as COMPLETED, or a refunded payment.

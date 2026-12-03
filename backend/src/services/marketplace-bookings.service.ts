@@ -10,6 +10,7 @@ import { MarketplaceReservationsService } from './marketplace-reservations.servi
 import { londonMinuteToUtc, reservationWindows } from './marketplace-reservation-calendar';
 import { postcodeArea } from './service-validation';
 import { splitMarketplaceGross } from './marketplace-money';
+import { assertServiceCheckoutBinding } from '../payments/service-checkout-receipt';
 
 const include = {
     job: { include: { payment: true, contractor: true } },
@@ -88,6 +89,73 @@ export class MarketplaceBookingsService {
         return { checkoutUrl: await this.services.startDirectBookingCheckout(customerId, id), testMode: true };
     }
 
+    /** Called only after webhook signature verification. Historical obligations
+     * must reconcile even while new marketplace bookings are disabled.
+     */
+    async reconcileFailedCheckout(eventType: string, eventSession: any) {
+        if (!['checkout.session.expired', 'checkout.session.async_payment_failed'].includes(eventType) ||
+            typeof eventSession?.metadata?.paymentId !== 'string') throw new ConflictException('Service payment failure requires reconciliation.');
+        const payment = await this.db.servicePayment.findUnique({ where: { id: eventSession.metadata.paymentId },
+            include: { job: { include: { marketplaceBooking: true } } } });
+        if (!payment) throw new ConflictException('Service payment failure requires reconciliation.');
+        if (!payment.job.marketplaceBooking) return { outcome: 'LEGACY_UNCHANGED' };
+        const testMode = this.payments.isStripeInTestMode();
+        assertServiceCheckoutBinding(eventSession, payment, testMode);
+        const terminalSessionStatus = eventType === 'checkout.session.expired' ? 'expired' : 'complete';
+        if (eventSession.status !== terminalSessionStatus || eventSession.payment_status !== 'unpaid')
+            throw new ConflictException('Service payment failure requires reconciliation.');
+        if (payment.status !== 'PENDING' || payment.job.status !== 'ACCEPTED') return { outcome: 'UNCHANGED' };
+
+        const stripe = await this.payments.getStripeClient();
+        // Network calls stay outside locks. A stale failure must not override newer funds.
+        let session: any;
+        try { session = await stripe.checkout.sessions.retrieve(eventSession.id); }
+        catch { throw new ConflictException('Stripe could not confirm the failed payment. The booking remains reserved.'); }
+        assertServiceCheckoutBinding(session, payment, testMode);
+        if (session.status === 'complete' && session.payment_status === 'paid') {
+            await this.payments.validateServiceCheckoutReceipt(session, payment.jobId, payment.id);
+            await this.services.markPaid(payment.jobId, payment.id, session.payment_intent);
+            const reconciled = await this.db.servicePayment.findUnique({ where: { id: payment.id } });
+            if (!reconciled || !['PAID', 'RELEASED'].includes(reconciled.status))
+                throw new ConflictException('Received funds require reconciliation. The booking has not been released.');
+            return { outcome: 'PAID' };
+        }
+        if (session.status !== terminalSessionStatus || session.payment_status !== 'unpaid')
+            throw new ConflictException('Payment is still unresolved. The booking remains reserved.');
+        const intentId = session.payment_intent;
+        if (intentId != null) {
+            if (typeof intentId !== 'string' || !intentId.startsWith('pi_') ||
+                (eventSession.payment_intent != null && eventSession.payment_intent !== intentId))
+                throw new ConflictException('Service payment failure requires reconciliation.');
+            let intent: any;
+            try { intent = await stripe.paymentIntents.retrieve(intentId); }
+            catch { throw new ConflictException('Stripe could not confirm the failed payment. The booking remains reserved.'); }
+            if (intent.id !== intentId || intent.amount !== payment.grossPence || intent.currency !== 'gbp' ||
+                intent.livemode !== !testMode || intent.amount_received !== 0 ||
+                !['canceled', 'requires_payment_method'].includes(intent.status) ||
+                (session.status === 'complete' && intent.status === 'requires_payment_method' && !intent.last_payment_error)) {
+                throw new ConflictException('Payment is still unresolved. The booking remains reserved.');
+            }
+        } else if (session.status !== 'expired') {
+            throw new ConflictException('Service payment failure requires reconciliation.');
+        }
+        // A completed async-failure event plus fresh unpaid session/failed intent is
+        // required. An open session's retryable card decline never releases capacity.
+        return this.db.$transaction(async tx => {
+            await tx.$queryRaw(Prisma.sql`SELECT id FROM service_jobs WHERE id = ${payment.jobId} FOR UPDATE`);
+            const current = await tx.servicePayment.findUnique({ where: { id: payment.id },
+                include: { job: { include: { marketplaceBooking: true } } } });
+            if (!current || !current.job.marketplaceBooking) throw new ConflictException('Booking state changed during payment reconciliation.');
+            if (current.status !== 'PENDING' || current.job.status !== 'ACCEPTED') return { outcome: 'UNCHANGED' };
+            assertServiceCheckoutBinding(session, current, testMode);
+            await tx.servicePayment.update({ where: { id: current.id }, data: { status: 'FAILED',
+                ...(typeof intentId === 'string' ? { stripePaymentIntentId: intentId } : {}) } });
+            await tx.serviceJob.update({ where: { id: current.jobId }, data: { status: 'EXPIRED' } });
+            await tx.marketplaceBookingEvent.create({ data: { jobId: current.jobId, action: 'EXPIRED' } });
+            return { outcome: 'EXPIRED' };
+        });
+    }
+
     private async record(tx: Prisma.TransactionClient, id: string, userId?: string) {
         const b = await tx.marketplaceBooking.findUnique({ where: { jobId: id }, include });
         if (!b || (userId && b.job.customerId !== userId && b.job.contractor?.userId !== userId)) throw new NotFoundException('Booking not found.');
@@ -106,6 +174,7 @@ export class MarketplaceBookingsService {
             paymentAvailable, testMode: this.sandboxCheckoutEnabled(), href: b.job.customerId === userId ? '/services/jobs/' + b.jobId : '/dashboard/service/jobs/' + b.jobId,
             message: status === 'AWAITING_PROVIDER' ? 'Your selected provider must confirm this direct booking. No bidding or payment has occurred.' :
                 status === 'AWAITING_PAYMENT' ? (paymentAvailable ? 'Sandbox test booking. Use test payment details only. No live payment or real service is authorised.' : 'The provider and price are confirmed. Checkout is not active; do not begin work or pay outside this test flow.') :
+                status === 'EXPIRED' ? 'This booking expired without confirmed payment. Check current availability and calculate a new price before booking again.' :
                 'View the booking status and history. No competitive quotes are requested.' };
     }
     async get(userId: string, id: string) {

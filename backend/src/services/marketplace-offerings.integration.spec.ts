@@ -681,6 +681,75 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(f.created.size).toBe(1);
     });
 
+
+    it.each(['checkout.session.expired', 'checkout.session.async_payment_failed'])('reconciles signed %s once under concurrent delivery and releases only the unpaid reservation', async type => {
+        const f = await checkoutFixture();
+        await f.bookings.checkout(outsider, f.b.jobId);
+        const payment = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+        const session = f.sessionsById.get(payment.stripeCheckoutSessionId!);
+        Object.assign(session, { status: type.endsWith('.expired') ? 'expired' : 'complete', payment_status: 'unpaid',
+            payment_intent: type.endsWith('.expired') ? null : 'pi_failure_' + randomUUID() });
+        (f.stripe as any).paymentIntents = { retrieve: async () => ({
+            id: session.payment_intent, amount: payment.grossPence, currency: 'gbp', livemode: false,
+            status: 'requires_payment_method', amount_received: 0, last_payment_error: { code: 'payment_failed' },
+        }) };
+        const beforeEvents = await db.marketplaceBookingEvent.count({ where: { jobId: f.b.jobId } });
+        const beforeQuote = await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: f.q.id } });
+        expect((await f.holds.availability(outsider, f.q.id, f.date)).windows[0].remaining).toBe(0);
+        const secret = randomUUID(), key = ['sk', 'test', 'synthetic_signature_only'].join('_');
+        const signer = new Stripe(key);
+        const webhook = new PaymentsService(db, { get: (name: string) => name === 'STRIPE_SECRET_KEY' ? key : name === 'STRIPE_WEBHOOK_SECRET' ? secret : undefined } as any,
+            {} as any, {} as any, {} as any, { get: () => f.bookings } as any);
+        const payload = JSON.stringify({ id: 'evt_failure_' + randomUUID(), object: 'event', type, livemode: false, data: { object: session } });
+        const signature = signer.webhooks.generateTestHeaderString({ payload, secret });
+        await expect(webhook.handleWebhook(Buffer.from(payload + ' '), signature)).rejects.toThrow('signature');
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('PENDING');
+        await Promise.all([webhook.handleWebhook(Buffer.from(payload), signature), webhook.handleWebhook(Buffer.from(payload), signature)]);
+        const first = await db.servicePayment.findUniqueOrThrow({ where: { id: payment.id } });
+        await webhook.handleWebhook(Buffer.from(payload), signature);
+        expect(await db.servicePayment.findUniqueOrThrow({ where: { id: payment.id } })).toEqual(first);
+        expect(first).toMatchObject({ status: 'FAILED', grossPence: 5000, platformFeePence: 450, contractorPence: 4550,
+            stripeCheckoutSessionId: payment.stripeCheckoutSessionId, paidAt: null });
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } }))).toMatchObject({
+            status: 'EXPIRED', agreedAmountPence: 5000, platformFeePence: 450, contractorAmountPence: 4550,
+        });
+        expect(await db.marketplaceBookingEvent.count({ where: { jobId: f.b.jobId } })).toBe(beforeEvents + 1);
+        expect(await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: f.q.id } })).toEqual(beforeQuote);
+        expect((await f.holds.availability(outsider, f.q.id, f.date)).windows[0].remaining).toBe(1);
+        await expect(f.bookings.checkout(outsider, f.b.jobId)).rejects.toThrow();
+    });
+
+    it.each(['processing', 'succeeded'])('retains actual PostgreSQL capacity when a failure event disagrees with a %s intent', async status => {
+        const f = await checkoutFixture();
+        await f.bookings.checkout(outsider, f.b.jobId);
+        const payment = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+        const session = f.sessionsById.get(payment.stripeCheckoutSessionId!);
+        Object.assign(session, { status: 'complete', payment_status: 'unpaid', payment_intent: 'pi_uncertain_' + randomUUID() });
+        (f.stripe as any).paymentIntents = { retrieve: async () => ({ id: session.payment_intent, amount: 5000,
+            currency: 'gbp', livemode: false, amount_received: status === 'succeeded' ? 5000 : 0, status }) };
+        await expect(f.bookings.reconcileFailedCheckout('checkout.session.async_payment_failed', session)).rejects.toThrow('unresolved');
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('PENDING');
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } })).status).toBe('ACCEPTED');
+        expect((await f.holds.availability(outsider, f.q.id, f.date)).windows[0].remaining).toBe(0);
+    });
+
+    it('does not overwrite payment that wins the job lock during failure reconciliation', async () => {
+        const f = await checkoutFixture();
+        await f.bookings.checkout(outsider, f.b.jobId);
+        const payment = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+        const session = f.sessionsById.get(payment.stripeCheckoutSessionId!);
+        Object.assign(session, { status: 'expired', payment_status: 'unpaid', payment_intent: null });
+        f.stripe.checkout.sessions.retrieve.mockImplementationOnce(async () => {
+            await f.services.markPaid(f.b.jobId, payment.id, 'pi_race_' + randomUUID());
+            return session;
+        });
+        expect(await f.bookings.reconcileFailedCheckout('checkout.session.expired', session)).toEqual({ outcome: 'UNCHANGED' });
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('PAID');
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } })).status).toBe('PAID');
+        expect(await db.marketplaceBookingEvent.count({ where: { jobId: f.b.jobId, action: 'EXPIRED' } })).toBe(0);
+        expect((await f.holds.availability(outsider, f.q.id, f.date)).windows[0].remaining).toBe(0);
+    });
+
     it('verifies a locally signed checkout webhook, rejects tampering and applies duplicate delivery only once', async () => {
         const f = await checkoutFixture();
         await f.bookings.checkout(outsider, f.b.jobId);

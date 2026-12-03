@@ -70,3 +70,9 @@ Post-activation signed-in checks passed: dealer and provider routes display the 
 Resumed the existing clean branch at 1b12de71; all nine workflows passed. PR #1061 remains draft. Hardened actual routing code to verify UK endpoint identity and property-level full-address resolution before pricing; fixed duplicate provider postcode display using the existing helper. [Implementation, test counts and remaining dependencies](ROUTING_ADDRESS_VERIFICATION.md).
 
 These changes have mocked-HTTP regression coverage; no real Maps credential was available in the checkout and no genuine road journey is claimed. Weighted acceptance remains **47.95% credited / 52.05% remaining**. No new production deployment, migration, payment activation or store release.
+
+## 3 December payment failure continuation
+
+The existing signed webhook now reconciles direct-booking Checkout expiry and delayed failure, checks fresh Stripe state, preserves uncertain/paid reservations, and atomically expires verified unpaid bookings without erasing financial history. [Implementation and evidence](DIRECT_BOOKING_FAILURE_RECONCILIATION.md).
+
+Targeted payment checks and 52 real PostgreSQL cases passed, including signed duplicate/tamper and capacity races. New failure scenarios use mocked Stripe API responses; they do not establish network-delivered sandbox failure acceptance. #1053 remains uncredited. Weighted acceptance remains **47.95% / 52.05% remaining**. Production and store release states are unchanged.
