@@ -175,7 +175,9 @@ export class ServicesLifecycleService {
     }
 
     /**
-     * Reopen ACCEPTED jobs whose customer abandoned Checkout.
+     * Resolve ACCEPTED jobs whose customer abandoned Checkout.
+     * Direct bookings expire with payment and audit records retained;
+     * only historical bidding jobs may reopen under their original terms.
      *
      * Safety rules:
      * - if Stripe says the session was paid, finish the normal paid transition;
@@ -186,16 +188,20 @@ export class ServicesLifecycleService {
      *   create a fresh payment without violating the one-payment-per-job key.
      */
     async expireUnpaidAcceptedJobs(): Promise<number> {
-        const cutoff = new Date(Date.now() - ACCEPTED_PAYMENT_TIMEOUT_MINUTES * 60_000);
+        const scanTime = new Date();
+        const cutoff = new Date(scanTime.getTime() - ACCEPTED_PAYMENT_TIMEOUT_MINUTES * 60_000);
         const candidates = await this.prisma.servicePayment.findMany({
             where: {
                 status: ServicePaymentStatus.PENDING,
                 job: {
                     status: ServiceJobStatus.ACCEPTED,
-                    acceptedAt: { lt: cutoff },
+                    OR: [
+                        { marketplaceBooking: null, acceptedAt: { lt: cutoff } },
+                        { marketplaceBooking: { isNot: null }, expiresAt: { lte: scanTime } },
+                    ],
                 },
             },
-            include: { job: true },
+            include: { job: { include: { marketplaceBooking: { select: { jobId: true } } } } },
         });
 
         if (candidates.length === 0) return 0;
@@ -204,6 +210,7 @@ export class ServicesLifecycleService {
         let reopened = 0;
 
         for (const payment of candidates) {
+            const directBooking = !!payment.job.marketplaceBooking;
             const sessionId = payment.stripeCheckoutSessionId;
 
             // Missing session could mean Checkout creation is still in flight.
@@ -246,6 +253,18 @@ export class ServicesLifecycleService {
                 if (locked.count !== 1) return false;
                 const current = await tx.servicePayment.findUnique({ where: { id: payment.id } });
                 if (!current || current.status !== ServicePaymentStatus.PENDING || current.stripeCheckoutSessionId !== sessionId) return false;
+                if (directBooking) {
+                    // Recheck the deadline under the job lock. A fixed-price
+                    // booking never returns to bidding or loses its payment history.
+                    const due = await tx.serviceJob.updateMany({
+                        where: { id: payment.jobId, status: ServiceJobStatus.ACCEPTED, expiresAt: { lte: now } },
+                        data: { status: ServiceJobStatus.EXPIRED },
+                    });
+                    if (due.count !== 1) return false;
+                    await tx.servicePayment.update({ where: { id: payment.id }, data: { status: ServicePaymentStatus.FAILED } });
+                    await tx.marketplaceBookingEvent.create({ data: { jobId: payment.jobId, action: 'EXPIRED' } });
+                    return true;
+                }
                 await tx.serviceJob.update({ where: { id: payment.jobId }, data: {
                     status: ServiceJobStatus.OPEN, acceptedQuoteId: null, contractorId: null,
                     agreedAmountPence: null, platformFeeRate: null, platformFeePence: null,
@@ -267,8 +286,10 @@ export class ServicesLifecycleService {
             await this.notifications.create({
                 userId: payment.customerId,
                 type: 'SERVICE_PAYMENT_EXPIRED',
-                title: 'Job reopened',
-                message: `Payment was not completed for "${payment.job.title}" within ${ACCEPTED_PAYMENT_TIMEOUT_MINUTES} minutes, so the job is open to quotes again.`,
+                title: directBooking ? 'Booking payment deadline passed' : 'Job reopened',
+                message: directBooking
+                    ? `Payment was not completed for "${payment.job.title}". This booking has expired. Select a provider and check availability again to make a new booking.`
+                    : `Payment was not completed for "${payment.job.title}" within ${ACCEPTED_PAYMENT_TIMEOUT_MINUTES} minutes, so the job is open to quotes again.`,
                 link: `/services/jobs/${payment.jobId}`,
                 entityType: 'SERVICE_JOB',
                 entityId: payment.jobId,
@@ -283,8 +304,10 @@ export class ServicesLifecycleService {
                     await this.notifications.create({
                         userId: provider.userId,
                         type: 'SERVICE_PAYMENT_EXPIRED',
-                        title: 'Accepted quote returned to market',
-                        message: `The customer did not complete payment for "${payment.job.title}" within ${ACCEPTED_PAYMENT_TIMEOUT_MINUTES} minutes. Your quote is active again if it is still valid.`,
+                        title: directBooking ? 'Unpaid booking expired' : 'Accepted quote returned to market',
+                        message: directBooking
+                            ? `The customer did not complete payment for "${payment.job.title}" before its deadline. This booking has expired and its capacity is available again.`
+                            : `The customer did not complete payment for "${payment.job.title}" within ${ACCEPTED_PAYMENT_TIMEOUT_MINUTES} minutes. Your quote is active again if it is still valid.`,
                         link: `/dashboard/service/jobs/${payment.jobId}`,
                         entityType: 'SERVICE_JOB',
                         entityId: payment.jobId,

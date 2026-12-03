@@ -1,3 +1,4 @@
+import { ServicesLifecycleService } from './services-lifecycle.service';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -474,4 +475,31 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(await db.marketplaceCapacityHold.count({ where: { quotationId: q.id } })).toBe(0);
     });
 
+
+    it('expires abandoned direct checkout in PostgreSQL while preserving money history and releasing capacity once', async () => {
+        const f = await reservationFixture(1, 'INSTANT'), q = await f.quote(), bookings = bookingService(f);
+        const h = await f.holds.reserve(outsider, q.id, f.request), b = await bookings.create(outsider, h.id, vehicleBooking);
+        const job = await db.serviceJob.update({ where: { id: b.jobId }, data: { expiresAt: new Date(Date.now() - 1000) } });
+        const sessionId = 'cs_synthetic_' + randomUUID();
+        const p = await db.servicePayment.create({ data: { jobId: job.id, customerId: outsider, contractorId: job.contractorId!,
+            grossPence: 5000, platformFeeRate: new Prisma.Decimal('0.09'), platformFeePence: 450, contractorPence: 4550, stripeCheckoutSessionId: sessionId, status: 'PENDING' } });
+        const stripe = { checkout: { sessions: { retrieve: jest.fn().mockResolvedValue({ status: 'open' }), expire: jest.fn().mockResolvedValue({ status: 'expired' }) } } };
+        const notifications = { create: jest.fn().mockResolvedValue({}) };
+        // Scope the scan to this test's customer; all queries/transactions remain real PostgreSQL.
+        const scopedDb = {
+            servicePayment: { findMany: (args: any) => db.servicePayment.findMany({ ...args, where: { ...args.where, jobId: job.id } }) },
+            $transaction: db.$transaction.bind(db), contractorProfile: db.contractorProfile,
+        };
+        const lifecycle = new ServicesLifecycleService({} as any, scopedDb as any, { getStripeClient: async () => stripe } as any, notifications as any);
+        expect((await f.holds.availability(outsider, q.id, f.date)).windows[0].remaining).toBe(0);
+        expect(await lifecycle.expireUnpaidAcceptedJobs()).toBe(1);
+        expect(await lifecycle.expireUnpaidAcceptedJobs()).toBe(0);
+        expect(await db.serviceJob.findUniqueOrThrow({ where: { id: job.id } })).toMatchObject({
+            status: 'EXPIRED', contractorId: job.contractorId, agreedAmountPence: 5000, platformFeePence: 450, contractorAmountPence: 4550,
+        });
+        expect(await db.servicePayment.findUniqueOrThrow({ where: { id: p.id } })).toMatchObject({ status: 'FAILED', grossPence: 5000, stripeCheckoutSessionId: sessionId });
+        expect(await db.marketplaceBookingEvent.count({ where: { jobId: job.id, action: 'EXPIRED' } })).toBe(1);
+        expect(await db.serviceQuote.count({ where: { jobId: job.id } })).toBe(0);
+        expect((await f.holds.availability(outsider, q.id, f.date)).windows[0].remaining).toBe(1);
+    });
 });

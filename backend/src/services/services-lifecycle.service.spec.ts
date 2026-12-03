@@ -47,7 +47,9 @@ describe('ServicesLifecycleService TradeXchange unpaid acceptance timeout', () =
                 findMany: jest.fn(),
                 findUnique: jest.fn().mockImplementation(async () => candidate()),
                 delete: jest.fn().mockResolvedValue({}),
+                update: jest.fn().mockResolvedValue({}),
             },
+            marketplaceBookingEvent: { create: jest.fn().mockResolvedValue({}) },
             serviceJob: { update: jest.fn().mockResolvedValue({}), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
             serviceQuote: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
             contractorProfile: {
@@ -207,5 +209,79 @@ describe('ServicesLifecycleService TradeXchange unpaid acceptance timeout', () =
         expect(notifications.create).toHaveBeenCalledWith(expect.objectContaining({
             actionType: 'VERIFICATION_EXPIRING_7_DAYS',
         }));
+    });
+
+    describe('direct-booking checkout expiry', () => {
+        beforeEach(() => {
+            const payment = candidate();
+            payment.job.expiresAt = new Date(Date.now() - 1000);
+            (payment.job as any).marketplaceBooking = { jobId: payment.jobId };
+            prisma.servicePayment.findMany.mockResolvedValue([payment]);
+            stripe.checkout.sessions.retrieve.mockResolvedValue({ id: 'cs_1', status: 'open', payment_status: 'unpaid' });
+        });
+
+        it('expires without reopening bidding, deleting money history or clearing the agreed price', async () => {
+            expect(await lifecycle.expireUnpaidAcceptedJobs()).toBe(1);
+            expect(stripe.checkout.sessions.expire).toHaveBeenCalledWith('cs_1');
+            expect(prisma.serviceJob.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+                where: expect.objectContaining({ id: 'job-1', status: 'ACCEPTED', expiresAt: expect.any(Object) }),
+                data: { status: 'EXPIRED' },
+            }));
+            expect(prisma.servicePayment.update).toHaveBeenCalledWith({ where: { id: 'payment-1' }, data: { status: 'FAILED' } });
+            expect(prisma.marketplaceBookingEvent.create).toHaveBeenCalledWith({ data: { jobId: 'job-1', action: 'EXPIRED' } });
+            expect(prisma.serviceJob.update).not.toHaveBeenCalled();
+            expect(prisma.serviceQuote.updateMany).not.toHaveBeenCalled();
+            expect(prisma.servicePayment.delete).not.toHaveBeenCalled();
+            expect(notifications.create).toHaveBeenCalledTimes(2);
+            expect(notifications.create.mock.calls.map((c: any) => c[0].message).join(' ')).not.toMatch(/quote|bid|reopen/i);
+        });
+
+        it('uses the direct booking deadline rather than the legacy one-hour cutoff', async () => {
+            await lifecycle.expireUnpaidAcceptedJobs();
+            expect(prisma.servicePayment.findMany).toHaveBeenCalledWith(expect.objectContaining({
+                where: expect.objectContaining({ job: {
+                    status: 'ACCEPTED',
+                    OR: [
+                        { marketplaceBooking: null, acceptedAt: { lt: expect.any(Date) } },
+                        { marketplaceBooking: { isNot: null }, expiresAt: { lte: expect.any(Date) } },
+                    ],
+                } }),
+            }));
+        });
+
+        it.each(['remote-error', 'processing', 'unknown', 'missing-session'])('retains capacity and records for %s', async (state) => {
+            if (state === 'remote-error') stripe.checkout.sessions.retrieve.mockRejectedValue(new Error('offline'));
+            if (state === 'processing') stripe.checkout.sessions.retrieve.mockResolvedValue({ status: 'complete', payment_status: 'unpaid' });
+            if (state === 'unknown') stripe.checkout.sessions.retrieve.mockResolvedValue({ status: 'unknown' });
+            if (state === 'missing-session') {
+                const payment = candidate();
+                (payment.job as any).marketplaceBooking = { jobId: payment.jobId };
+                (payment as any).stripeCheckoutSessionId = null;
+                prisma.servicePayment.findMany.mockResolvedValue([payment]);
+            }
+            expect(await lifecycle.expireUnpaidAcceptedJobs()).toBe(0);
+            expect(prisma.$transaction).not.toHaveBeenCalled();
+            expect(prisma.servicePayment.update).not.toHaveBeenCalled();
+            expect(prisma.marketplaceBookingEvent.create).not.toHaveBeenCalled();
+        });
+
+        it('reconciles a validated paid checkout without releasing capacity', async () => {
+            stripe.checkout.sessions.retrieve.mockResolvedValue({ id: 'cs_1', status: 'complete', payment_status: 'paid', payment_intent: 'pi_1' });
+            expect(await lifecycle.expireUnpaidAcceptedJobs()).toBe(0);
+            expect(payments.validateServiceCheckoutReceipt).toHaveBeenCalled();
+            expect(services.markPaid).toHaveBeenCalledWith('job-1', 'payment-1', 'pi_1');
+            expect(prisma.servicePayment.update).not.toHaveBeenCalled();
+        });
+
+        it.each(['paid-webhook', 'replaced-session', 'already-expired', 'deadline-changed'])('does not expire after concurrent %s', async (race) => {
+            if (race === 'paid-webhook') prisma.servicePayment.findUnique.mockResolvedValue({ ...candidate(), status: 'PAID' });
+            if (race === 'replaced-session') prisma.servicePayment.findUnique.mockResolvedValue({ ...candidate(), stripeCheckoutSessionId: 'cs_new' });
+            if (race === 'already-expired') prisma.serviceJob.updateMany.mockResolvedValue({ count: 0 });
+            if (race === 'deadline-changed') prisma.serviceJob.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+            expect(await lifecycle.expireUnpaidAcceptedJobs()).toBe(0);
+            expect(prisma.servicePayment.update).not.toHaveBeenCalled();
+            expect(prisma.marketplaceBookingEvent.create).not.toHaveBeenCalled();
+            expect(notifications.create).not.toHaveBeenCalled();
+        });
     });
 });
