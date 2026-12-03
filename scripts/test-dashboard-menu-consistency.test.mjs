@@ -70,3 +70,8 @@ test('specific admin service query wins over the unfiltered page',()=>{
  assert.equal(activeDashboardMenuHref(links,'/dashboard/admin/services','serviceType=WARRANTY'),links[1].href)
  assert.equal(activeDashboardMenuHref(links,'/dashboard/admin/services',''),links[0].href)
 })
+
+test('Personal menu identity uses the person rather than a passed business name',()=>{
+ const sidebar=read('src/components/dashboard/DashboardSidebar.tsx')
+ assert.match(sidebar,/userType: 'Personal Account', userName: \[profile.firstName, profile.lastName\]/)
+})

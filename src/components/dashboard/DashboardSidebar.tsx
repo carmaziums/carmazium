@@ -82,7 +82,7 @@ export function DashboardSidebar(props: SidebarProps) {
     const personalPath = /^\/dashboard\/(user|buyer|seller)(\/|$)/.test(pathname) || pathname === '/services/jobs'
     if (profile && !['admin', 'finance', 'insurance'].includes(props.role)) {
         const workspace = selectedWorkspace(profile)
-        if (personalPath || workspace.id === 'personal') props = { ...props, role: 'seller', userType: 'Personal Account' }
+        if (personalPath || workspace.id === 'personal') props = { ...props, role: 'seller', userType: 'Personal Account', userName: [profile.firstName, profile.lastName].filter(Boolean).join(' ') || undefined }
         else if ((props.role === 'buyer' || props.role === 'seller') && workspace.id.startsWith('dealer:')) props = { ...props, role: 'dealer', userType: 'Work Account' }
     }
     if (props.role === "dealer" && !provided) {

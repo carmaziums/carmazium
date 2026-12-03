@@ -89,7 +89,7 @@
     "src/components/dashboard/AccountFilters.tsx": "6902e52b0e26f69e1f94423684295ee082b25774cbba6d0580fe7e5234c8840d",
     "src/components/dashboard/BusinessDashboardCards.tsx": "b06806d4d7276fb10972a89d0d19244f10da3f88d259b0e104813fbf9f22e798",
     "src/components/dashboard/DashboardCards.tsx": "926c5c29c3f3c91e732962fdf20df340303976fcba942da14a429f390e1ca7da",
-    "src/components/dashboard/DashboardSidebar.tsx": "215ff6d1ae97025f6956783657c1a64ec01f09a8287c08f38fe2e953d6d088ff",
+    "src/components/dashboard/DashboardSidebar.tsx": "c7edfe4b2533822d1d290b0e8d427baf1417db583b33ce25d4193cb33b5c9409",
     "src/components/dashboard/WorkspaceBoundary.tsx": "c839b84c067c6cf5b2bb6f68fc7cc245ccb46795cd7cfe06df87cee9ad4c5c75",
     "src/components/dealer/BidsOffersSwitch.tsx": "db4817a2670fcd0050ba95a6199ae11c519a7f68b8b09ab4d742ec58d2a92c6c",
     "src/components/dealer/DealerPurchasesView.tsx": "f410865f9dd25f9200c15d6f83def2278f3ee75ac17a2768c77c0c1ed821c917",
