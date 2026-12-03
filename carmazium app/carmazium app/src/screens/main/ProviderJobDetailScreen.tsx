@@ -118,9 +118,13 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
   // authoritative job/quote status, not the previously visible action.
   useFocusEffect(useCallback(() => { void load(); return () => { generation.current++; }; }, [load]));
   useEffect(() => {
-    const listener = AppState.addEventListener('change', state => { if (state === 'active') void load(); });
+    // An Android evidence picker also backgrounds the app. Reload only unpaid
+    // direct bookings here; reloading IN_PROGRESS would unmount its picker/upload.
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active' && job?.directBooking && job.status === 'ACCEPTED') void load();
+    });
     return () => listener.remove();
-  }, [load]);
+  }, [load, job?.directBooking, job?.status]);
 
   const myQuote = job?.quotes?.[0];
   const paymentEvidence = servicePaymentEvidence(job?.payment, job?.agreedAmountPence);

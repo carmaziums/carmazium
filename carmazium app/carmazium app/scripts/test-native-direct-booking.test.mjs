@@ -181,8 +181,10 @@ test('provider foreground refresh rejects an older same-job response',async t=>{
  const pending=deferred();let reads=0,firstJob;
  const tree=await mountJobScreen(t,'provider',{},async(path,job)=>{
   if(!path.includes('/jobs/'))return {data:{}};
-  firstJob=job;return ++reads===1?pending.promise:{data:{...job,title:'Latest booking',status:'CANCELLED'}};
+  firstJob=job;reads++;
+  return reads===2?pending.promise:{data:{...job,title:reads===1?'Initial booking':'Latest booking',status:reads===1?'ACCEPTED':'CANCELLED'}};
  });
+ await act(async()=>tree.fireActive());
  await act(async()=>tree.fireActive());assert.match(text(tree.toJSON()),/Latest booking/);
  await act(async()=>pending.resolve({data:{...firstJob,title:'Obsolete booking'}}));
  assert.match(text(tree.toJSON()),/Latest booking/);assert.doesNotMatch(text(tree.toJSON()),/Obsolete booking/);
@@ -198,4 +200,16 @@ test('provider failed foreground refresh clears stale job and retry restores it'
  fail=false;const retry=tree.root.findAllByType('TouchableOpacity').find(n=>text(n)==='TRY AGAIN');
  assert.ok(retry);await act(async()=>retry.props.onPress());
  assert.equal(tree.root.findAllByType('DirectBookingPanel').length,1);
+});
+
+test('provider returning from Android evidence picker preserves in-progress completion panel',async t=>{
+ let jobReads=0;
+ const tree=await mountJobScreen(t,'provider',{status:'IN_PROGRESS',requiresCompletionProof:true},async(path,job)=>{
+  if(path.includes('/jobs/'))jobReads++;
+  return {data:path.includes('/jobs/')?job:{}};
+ });
+ const panel=tree.root.findByType('CompletionEvidencePanel');
+ await act(async()=>tree.fireActive());
+ assert.equal(jobReads,1,'Foreground picker return must not reload/unmount the whole job');
+ assert.equal(tree.root.findByType('CompletionEvidencePanel'),panel,'Keep active evidence inputs and picker lifetime');
 });

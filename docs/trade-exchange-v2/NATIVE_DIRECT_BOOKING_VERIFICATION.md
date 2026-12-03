@@ -14,8 +14,8 @@ Synchronous locks prevent repeated checkout/action requests. Job/account unmount
 
 ## Automated verification
 
-- New direct-booking suite: **38 passed**, using actual React Native components and existing job screens with synthetic API/Linking fixtures. Covers role/flag/state restrictions, corrupt amounts, repeat taps, malicious redirects, already-paid return, stale responses/dialogs, deadlines, offline retry, historical-job compatibility and policy-1 completion retention.
-- Final dashboard/service regression suite: **130 passed**, including the 38 new direct-booking cases above. Native TypeScript and isolated fixture syntax passed. CI results are recorded in #1061; do not add overlapping totals.
+- New direct-booking suite: **39 passed**, using actual React Native components and existing job screens with synthetic API/Linking fixtures. Covers role/flag/state restrictions, corrupt amounts, repeat taps, malicious redirects, already-paid return, stale responses/dialogs, deadlines, offline retry, historical-job compatibility and policy-1 completion retention.
+- Final dashboard/service regression suite: **131 passed**, including the 39 new direct-booking cases above. Native TypeScript and isolated fixture syntax passed. CI results are recorded in #1061; do not add overlapping totals.
 - Actual shared Button and panel styles pass at least 4.5:1 text contrast in light/dark provider/customer states, 16sp text and at least 48dp controls.
 - Native and web TypeScript passed. Web route types were regenerated after removing stale generated types for the earlier deleted local comparison fixture; no product source fix was needed.
 - The first CI pass caught an old source-spelling assertion for the native quote guard. The guard test now executes the actual permission expressions across statuses, strict permission values and direct-booking restrictions, retaining the server permission checks.
@@ -46,3 +46,5 @@ No Supabase or Stripe traffic, payment, account change, production migration/dep
 Weighted acceptance stays **47.95% complete / 52.05% remaining**; #1052 stays 4/7 and #1053 uncredited. Real routing/geography, full native and staff/physical-device journeys, disputes/chargebacks/bank payouts/commercial approval and coordinated cutover remain open.
 
 CI follow-up: the existing staging-only direct-booking and live-payment-disabled knowledge statements were reviewed against the native controls; no model-policy change was required. The customer-screen source fingerprint was refreshed. The complete provider workflow guard suite passed **81 tests**, including actual-expression permission checks; the knowledge check verified **118 source fingerprints**. The initial head's backend failure was this stale fingerprint, while its separate PostgreSQL and runtime-image checks passed. Final-head CI supersedes that initial run and is recorded on #1061.
+
+The provider foreground refresh is restricted to unpaid direct bookings. Android document picking backgrounds the app too; an in-progress job must keep its completion panel, selected evidence and picker lifetime intact. A rendered screen regression verifies that this foreground event does not reload or unmount the active evidence panel.
