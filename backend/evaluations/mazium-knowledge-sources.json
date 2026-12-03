@@ -33,7 +33,7 @@
     "backend/src/services/warranty-retail-tariff.ts": "f61a609b1a5fdaea532e92b4b9f0da0b17fd91f0d5ae1f4153ed39765aedbf10",
     "backend/src/tasks/unverified-account-cleanup.service.ts": "d56627c60be6ed21159fbdf6180f4417d2e67fd3b0d0f0a19646940b6d0f9318",
     "carmazium app/carmazium app/src/components/BusinessDashboardCards.tsx": "c242a564812a84411f4cd302b678d03ddceff3fae035baa8adafa9ac0bb18050",
-    "carmazium app/carmazium app/src/components/CompletionEvidencePanel.tsx": "ebf681cb702b74a504392201f695a4881fb97a0294d1e34faed8fb308e48f562",
+    "carmazium app/carmazium app/src/components/CompletionEvidencePanel.tsx": "c57aa559994ea5776261eb3f079df757b2b01c2d625fda5a94f9011b5643e690",
     "carmazium app/carmazium app/src/components/DashboardCards.tsx": "c14577adee092a28e64f2354dae63c2277172dc422fc083731123d54c6eca0f2",
     "carmazium app/carmazium app/src/components/damage/ThreeDVehicleViewer.tsx": "2ef038e4e52e6585e3e5217ced69bae6b4e6bcbe1dd845a2f39f87dc5b25afdc",
     "carmazium app/carmazium app/src/lib/damageMarkers.ts": "349cbab43cdf46b41303ba9101a1542243bea20db30b48b349903c34f9b75145",
