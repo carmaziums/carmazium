@@ -1,6 +1,16 @@
 # SimpleDMS account acknowledgement — SD-ACCOUNT-20261203-1
 
-Status: proposed Schedule D alternative, not activated. Prepared 3 December 2026 against Revision 8 (10 November 2026), Schedule D pages 23–24 and clause 20. The signed execution pack remains authoritative and privately archived. No signature is added or represented by this record.
+Status: both companies have approved the Schedule D alternative; account-notice-only activation is configured for the normal deployment pipeline. Runtime activation must be verified after deployment. Prepared 3 December 2026 against Revision 8 (10 November 2026), Schedule D pages 23–24 and clause 20. The signed execution pack remains authoritative and privately archived. No signature is added or represented by this record.
+
+## Bilateral approval and account-notice release
+
+SimpleDMS Ltd expressly approved SD-ACCOUNT-20261203-1 in Stephen's 3 December reply (Gmail `1a23d065ebab2e6e`). The director authorised CarMazium's written confirmation, sent in the same thread as `1a23d08330626b03`. The approval record is [issue #564](https://github.com/carmaziums/carmazium/issues/564#issuecomment-7387176422). The six provisions below remain unchanged.
+
+PR #1070 was merged and deployed with the notice disabled. The additive production migration, protected table grants and zero backfill were verified. This subsequent configuration enables only `PARTNER_API_SIMPLEDMS_ACCOUNT_NOTICE_APPROVED`. It does not set partner API activation flags, credentials or inventory IDs. Existing accounts must genuinely acknowledge missing account-level information; old Terms receipts remain unchanged. No customer acknowledgement is inserted by this release.
+
+Rollback: set only `PARTNER_API_SIMPLEDMS_ACCOUNT_NOTICE_APPROVED=false` and redeploy. Preserve all genuine receipts and withdrawal records. Separate director authorisation for credentials/live data and bilateral written launch approval remain required.
+
+The sections below retain the original implementation and verification checkpoint; their then-pending approval/deployment statements are superseded by this release record and the runtime evidence in issue #564.
 
 ## Proposed mechanism and purpose assessment
 
