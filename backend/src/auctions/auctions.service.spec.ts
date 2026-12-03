@@ -84,6 +84,7 @@ describe('AuctionsService — Buy It Now lifecycle', () => {
             },
             dealerStaff: { findFirst: jest.fn().mockResolvedValue(null) },
             analyticsEvent: { create: jest.fn().mockResolvedValue({}) },
+            $executeRaw: jest.fn().mockResolvedValue(0),
             $queryRaw: jest.fn().mockResolvedValue([{ pg_advisory_xact_lock: null }]),
             $transaction: jest.fn(async (arg: any) => {
                 if (typeof arg === 'function') return arg(prisma);
@@ -643,7 +644,7 @@ describe('AuctionsService — Buy It Now lifecycle', () => {
 
         expect(Number((result as any).reservePrice)).toBe(17500);
         expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
-        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), { isolationLevel: "ReadCommitted" });
         expect(auctionGateway.broadcastPriceUpdated).toHaveBeenCalledWith('auction-1', 17500);
         expect(prisma.analyticsEvent.create).toHaveBeenCalledWith({
             data: expect.objectContaining({
@@ -1017,6 +1018,7 @@ describe('AuctionsService — seller accepts current highest offer only', () => 
             },
             dealerStaff: { findFirst: jest.fn().mockResolvedValue(null) },
             analyticsEvent: { create: jest.fn().mockResolvedValue({}) },
+            $executeRaw: jest.fn().mockResolvedValue(0),
             $queryRaw: jest.fn().mockResolvedValue([{ pg_advisory_xact_lock: null }]),
             $transaction: jest.fn(async (arg: any) =>
                 typeof arg === 'function' ? arg(prisma) : Promise.all(arg)
@@ -1131,7 +1133,7 @@ describe('AuctionsService — seller accepts current highest offer only', () => 
             service.sellerClose('auction-1', 'seller-1'),
         ).rejects.toMatchObject({ message: expect.stringMatching(/reserve has been met/i) });
 
-        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), { isolationLevel: "ReadCommitted" });
         expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
         expect(prisma.auction.update).not.toHaveBeenCalled();
     });
@@ -1162,7 +1164,7 @@ describe('AuctionsService — seller accepts current highest offer only', () => 
             service.sellerClose('auction-1', 'seller-1'),
         ).rejects.toMatchObject({ message: expect.stringMatching(/auction has ended/i) });
 
-        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), { isolationLevel: "ReadCommitted" });
         expect(prisma.auction.update).not.toHaveBeenCalled();
     });
 
@@ -1505,6 +1507,7 @@ describe('AuctionsService — create', () => {
                 count: jest.fn().mockResolvedValue(742),
             },
             dealerStaff: { findFirst: jest.fn().mockResolvedValue(null) },
+            $executeRaw: jest.fn().mockResolvedValue(0),
             $queryRaw: jest.fn().mockResolvedValue([{ pg_advisory_xact_lock: null }]),
             $transaction: jest.fn(async (arg: any) =>
                 typeof arg === 'function' ? arg(prisma) : Promise.all(arg)
@@ -1904,6 +1907,7 @@ describe('AuctionsService — final lifecycle consistency', () => {
             },
             dealerStaff: { findFirst: jest.fn().mockResolvedValue(null) },
             analyticsEvent: { create: jest.fn().mockResolvedValue({}) },
+            $executeRaw: jest.fn().mockResolvedValue(0),
             $queryRaw: jest.fn().mockResolvedValue([{ pg_advisory_xact_lock: null }]),
             $transaction: jest.fn(async (arg: any) =>
                 typeof arg === 'function' ? arg(prisma) : Promise.all(arg)
@@ -2010,7 +2014,7 @@ describe('AuctionsService — final lifecycle consistency', () => {
 
         await service.closeAuction('auction-1');
 
-        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), { isolationLevel: "ReadCommitted" });
         expect(prisma.listing.update).not.toHaveBeenCalled();
         expect(auctionGateway.broadcastAuctionEnd).toHaveBeenCalledWith(
             'auction-1',
@@ -2043,7 +2047,7 @@ describe('AuctionsService — final lifecycle consistency', () => {
         await service.closeAuction('auction-anti-snipe');
 
         expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
-        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), { isolationLevel: "ReadCommitted" });
         expect(prisma.auction.findUnique).not.toHaveBeenCalled();
         expect(auctionGateway.broadcastAuctionEnd).not.toHaveBeenCalled();
     });
@@ -2120,7 +2124,7 @@ describe('AuctionsService — final lifecycle consistency', () => {
             userId: 'dealer-1', type: 'AUCTION_WON',
         }));
 
-        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), { isolationLevel: "ReadCommitted" });
         expect(prisma.sale.create).not.toHaveBeenCalled();
         expect(auctionGateway.broadcastAuctionEnd).toHaveBeenCalledWith(
             'auction-below-reserve',
@@ -2218,7 +2222,7 @@ describe('AuctionsService — final lifecycle consistency', () => {
 
         await service.closeAuction('auction-winner');
 
-        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), { isolationLevel: "ReadCommitted" });
         expect(prisma.sale.create).not.toHaveBeenCalled();
         expect(prisma.auction.update).not.toHaveBeenCalled();
         expect(auctionGateway.broadcastAuctionEnd).toHaveBeenCalledWith(
@@ -2525,7 +2529,7 @@ describe('AuctionsService — final lifecycle consistency', () => {
             message: 'Buy It Now price must be equal to or higher than the reserve price.',
         });
 
-        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), { isolationLevel: "ReadCommitted" });
         expect(prisma.auction.update).not.toHaveBeenCalled();
     });
 
@@ -2542,7 +2546,7 @@ describe('AuctionsService — final lifecycle consistency', () => {
             message: 'Buy It Now price must be equal to or higher than the reserve price.',
         });
 
-        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), { isolationLevel: "ReadCommitted" });
         expect(prisma.auction.update).not.toHaveBeenCalled();
     });
 
@@ -2571,7 +2575,7 @@ describe('AuctionsService — final lifecycle consistency', () => {
             buyItNowPrice: 10000,
         }));
         expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
-        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), { isolationLevel: "ReadCommitted" });
         expect(prisma.auction.update).not.toHaveBeenCalled();
     });
 

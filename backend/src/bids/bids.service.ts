@@ -1,3 +1,4 @@
+import { withAuctionWriteLock } from '../auctions/auction-write-lock';
 import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
 import {
     Injectable,
@@ -165,16 +166,16 @@ export class BidsService {
         /*
          * Production bid placement must not depend on Prisma keeping an
          * interactive transaction pinned through a pooled connection. The
-         * critical path is therefore one PostgreSQL statement.
+         * critical path uses a sequential transaction batch with no interactive callback.
          *
-         * The statement takes the same transaction-scoped advisory lock used
-         * by reserve correction and auction finalisation, re-reads canonical
-         * state only after the lock is held, calculates the first-offer/normal
+         * The batch takes the same transaction-scoped advisory lock used
+         * by reserve correction and auction finalisation. A fresh ReadCommitted
+         * statement then reads canonical state, calculates the first-offer/normal
          * increment rule, inserts exactly one bid, and applies BIN cancellation
          * / anti-snipe extension before the statement transaction releases.
          */
         const bidId = randomUUID();
-        const rows = await this.prisma.$queryRaw<AtomicBidPlacementRow[]>`
+        const rows = await withAuctionWriteLock(this.prisma, { listingId: createBidDto.listingId }, this.prisma.$queryRaw<AtomicBidPlacementRow[]>`
             WITH target AS MATERIALIZED (
                 SELECT
                     l.id AS listing_id,
@@ -242,8 +243,8 @@ export class BidsService {
                     END AS pending_buyer_to_cancel,
                     (
                         s.end_time IS NOT NULL
-                        AND s.end_time > NOW()
-                        AND s.end_time <= NOW() + INTERVAL '3 minutes'
+                        AND s.end_time > statement_timestamp()
+                        AND s.end_time <= statement_timestamp() + INTERVAL '3 minutes'
                     ) AS should_extend
                 FROM snapshot s
             ),
@@ -256,7 +257,7 @@ export class BidsService {
                         WHEN p.auction_id IS NULL THEN 'NO_AUCTION'
                         WHEN p.auction_status <> 'ACTIVE' THEN 'AUCTION_NOT_ACTIVE'
                         WHEN p.listing_status <> 'ACTIVE' THEN 'LISTING_NOT_ACTIVE'
-                        WHEN p.end_time IS NULL OR NOW() >= p.end_time THEN 'ENDED'
+                        WHEN p.end_time IS NULL OR statement_timestamp() >= p.end_time THEN 'ENDED'
                         WHEN p.seller_id = ${businessBidderId} THEN 'OWN_AUCTION'
                         WHEN p.highest_bid_amount IS NULL
                              AND (
@@ -292,9 +293,9 @@ export class BidsService {
                     d.listing_id,
                     ${businessBidderId},
                     ${createBidDto.amount}::numeric,
-                    NOW(),
-                    NOW(),
-                    NOW()
+                    statement_timestamp(),
+                    statement_timestamp(),
+                    statement_timestamp()
                 FROM decision d
                 WHERE d.decision_code = 'OK'
                 RETURNING
@@ -327,7 +328,7 @@ export class BidsService {
                             THEN a."endTime" + INTERVAL '3 minutes'
                         ELSE a."endTime"
                     END,
-                    "updatedAt" = NOW()
+                    "updatedAt" = statement_timestamp()
                 FROM decision d
                 WHERE a.id = d.auction_id
                   AND EXISTS (SELECT 1 FROM inserted)
@@ -352,7 +353,7 @@ export class BidsService {
                     ELSE NULL
                 END AS new_end_time
             FROM decision d
-        `;
+        `);
 
         const row = rows[0];
         if (!row) {
@@ -622,8 +623,8 @@ export class BidsService {
 
         /*
          * Cancellation shares the exact same per-listing advisory lock as bid
-         * placement and reserve correction, but is executed as one PostgreSQL
-         * statement. This avoids production failures caused by Prisma
+         * placement and reserve correction. The write statement runs after the lock
+         * in a sequential batch. This avoids failures caused by Prisma
          * interactive transactions on the pooled connection while preserving
          * all cancellation business rules and canonical post-cancel ranking.
          *
@@ -632,7 +633,7 @@ export class BidsService {
          * this is deterministic even before the sibling UPDATE becomes visible
          * to a base-table rescan.
          */
-        const rows = await this.prisma.$queryRaw<AtomicBidCancellationRow[]>`
+        const rows = await withAuctionWriteLock(this.prisma, { bidId }, this.prisma.$queryRaw<AtomicBidCancellationRow[]>`
             WITH seed AS MATERIALIZED (
                 SELECT b."listingId" AS listing_id
                 FROM "bids" b
@@ -719,10 +720,10 @@ export class BidsService {
                         WHEN r.bidder_id <> ${businessBidderId} THEN 'NOT_YOURS'
                         WHEN r.bid_archived_at IS NOT NULL THEN 'PREVIOUS_RUN'
                         WHEN r.bid_cancelled_at IS NOT NULL OR r.bid_deleted_at IS NOT NULL THEN 'ALREADY_CANCELLED'
-                        WHEN (NOW() AT TIME ZONE 'UTC') > r.bid_created_at + INTERVAL '24 hours' THEN 'WINDOW_EXPIRED'
+                        WHEN (statement_timestamp() AT TIME ZONE 'UTC') > r.bid_created_at + INTERVAL '24 hours' THEN 'WINDOW_EXPIRED'
                         WHEN r.auction_id IS NULL OR r.auction_status <> 'ACTIVE' THEN 'AUCTION_NOT_ACTIVE'
                         WHEN r.listing_status <> 'ACTIVE' THEN 'LISTING_NOT_ACTIVE'
-                        WHEN r.auction_end_time IS NULL OR (NOW() AT TIME ZONE 'UTC') >= r.auction_end_time THEN 'ENDED'
+                        WHEN r.auction_end_time IS NULL OR (statement_timestamp() AT TIME ZONE 'UTC') >= r.auction_end_time THEN 'ENDED'
                         ELSE 'OK'
                     END AS decision_code
                 FROM ranking r
@@ -730,8 +731,8 @@ export class BidsService {
             updated AS (
                 UPDATE "bids" b
                 SET
-                    "cancelledAt" = (NOW() AT TIME ZONE 'UTC'),
-                    "updatedAt" = (NOW() AT TIME ZONE 'UTC')
+                    "cancelledAt" = (statement_timestamp() AT TIME ZONE 'UTC'),
+                    "updatedAt" = (statement_timestamp() AT TIME ZONE 'UTC')
                 FROM decision d
                 WHERE b.id = d.bid_id
                   AND d.decision_code = 'OK'
@@ -741,7 +742,7 @@ export class BidsService {
                 d.*,
                 (SELECT cancelled_bid_id FROM updated LIMIT 1) AS cancelled_bid_id
             FROM decision d
-        `;
+        `);
 
         const row = rows[0];
         if (!row) {

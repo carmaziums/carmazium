@@ -317,7 +317,7 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
             'Some late bids extend an active auction, so the visible end time can change. A seller can close or cancel an auction only when the corresponding status and permissions allow it.',
             'Sellers manage auction results and offers from their auction dashboard. Do not claim that a reserve offer is accepted, a winner is final or a vehicle is collected without checking recorded transactions.'
         ].join(' '),
-        sources: ['src/app/dashboard/seller/auctions/page.tsx','src/components/auctions/AuctionResultsModal.tsx','src/app/auctions/live/[id]/page.tsx','backend/src/auctions/auctions.service.ts','src/app/dashboard/dealer/bids/page.tsx','src/components/dealer/BidsOffersSwitch.tsx']
+        sources: ['src/app/dashboard/seller/auctions/page.tsx','src/components/auctions/AuctionResultsModal.tsx','src/app/auctions/live/[id]/page.tsx','backend/src/auctions/auctions.service.ts','backend/src/auctions/auction-write-lock.ts','backend/src/bids/bids.service.ts','src/app/dashboard/dealer/bids/page.tsx','src/components/dealer/BidsOffersSwitch.tsx']
     },
     {
         id: 'checkout-and-platform-payments',
@@ -334,8 +334,8 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
         id: 'dealer-purchase-destinations',
         triggers: /\b(?:auction wins|retail purchases|all purchases|purchase history|where is my purchase|missing win|missing purchase|sales receipt|purchase receipt|purchase record|purchased car)\b/i,
         facts: [
-            'Dealer buy-side activity has four separate navigation views: Auction Wins (/dashboard/dealer/auctions/won), Retail Purchases (/dashboard/dealer/purchases/retail), All Purchases (/dashboard/dealer/purchases), and Purchase History (/dashboard/dealer/purchases/history).',
-            'Auction Wins is for auction-winning deals; Retail Purchases is for retail deals; All Purchases includes recorded activity still in progress; Purchase History focuses on completed or cancelled records.',
+            'The dealer menu has one Purchases entry (/dashboard/dealer/purchases), with In progress, Completed and Cancelled stages and retail/auction filters.',
+            'Older Auction Wins, Retail Purchases and Purchase History links remain valid destinations or filtered redirects. Do not describe them as four separate menu entries. Purchase History opens Completed with All channels; Retail Purchases opens In progress with Retail selected.',
             'A purchase record, buyer-fee checkout and collection confirmation represent different stages. A missing purchase or receipt requires an authenticated lookup by support, not a fabricated document or status.',
             'Only authorised dealership users with purchase permissions can access those views; dashboards and mobile UI labels can differ.'
         ].join(' '),

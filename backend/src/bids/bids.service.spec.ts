@@ -52,8 +52,9 @@ describe('BidsService — incremental bidding', () => {
             dealerStaff: { findFirst: jest.fn().mockResolvedValue(null) },
             auction: { update: jest.fn() },
             analyticsEvent: { create: jest.fn().mockResolvedValue({}) },
+            $executeRaw: jest.fn().mockResolvedValue(0),
             $queryRaw: jest.fn(),
-            $transaction: jest.fn(async (callback: any) => callback(prisma)),
+            $transaction: jest.fn(async (arg: any) => typeof arg === "function" ? arg(prisma) : Promise.all(arg)),
         };
 
         atomicPlacementMock = async (...rawArgs: any[]) => {
@@ -451,7 +452,7 @@ describe('BidsService — incremental bidding', () => {
 
         await service.create('bidder-A', { listingId: 'listing-1', amount: 3500 } as any);
 
-        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), { isolationLevel: "ReadCommitted" });
         expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
         expect(prisma.bid.findFirst).toHaveBeenCalledTimes(1);
         expect(prisma.bid.create).toHaveBeenCalledTimes(1);
@@ -803,8 +804,9 @@ describe('BidsService — cancelBid', () => {
             },
             dealerStaff: { findFirst: jest.fn().mockResolvedValue(null) },
             analyticsEvent: { create: jest.fn().mockResolvedValue({}) },
+            $executeRaw: jest.fn().mockResolvedValue(0),
             $queryRaw: jest.fn(),
-            $transaction: jest.fn(),
+            $transaction: jest.fn(async (arg: any) => Promise.all(arg)),
         };
         auctionGateway = {
             broadcastBid: jest.fn(),
@@ -830,7 +832,7 @@ describe('BidsService — cancelBid', () => {
 
         await expect(service.cancelBid('bid-high', 'owner-user')).resolves.toBeUndefined();
 
-        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), { isolationLevel: "ReadCommitted" });
         expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
         expect(auctionGateway.broadcastBidCancelled).toHaveBeenCalledWith(
             'auction-1',
@@ -1052,6 +1054,7 @@ describe('BidsService — current auction positions', () => {
                 })),
             },
             dealerStaff: { findFirst: jest.fn().mockResolvedValue(null) },
+            $executeRaw: jest.fn().mockResolvedValue(0),
             $queryRaw: jest.fn(),
         };
 
