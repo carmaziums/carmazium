@@ -14,7 +14,7 @@ ALTER TABLE "listings" ADD COLUMN "partnerAccountNoticeId" TEXT,
  ADD CONSTRAINT "listings_partner_account_seller_fkey" FOREIGN KEY ("sellerId", "partnerAccountNoticeId")
  REFERENCES "account_partner_notices"("userId", "id") ON DELETE NO ACTION ON UPDATE NO ACTION;
 -- Client roles must never set protected provenance, even with a table-wide grant.
-CREATE FUNCTION protect_account_partner_provenance() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION protect_account_partner_provenance() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
  IF current_user IN ('anon','authenticated') AND (TG_OP = 'UPDATE' OR NEW."partnerAccountNoticeId" IS NOT NULL OR NEW."partnerPermissionDerivedAt" IS NOT NULL OR NEW."partnerPermissionDerivedBy" IS NOT NULL) THEN
   RAISE EXCEPTION 'Partner provenance is server managed';

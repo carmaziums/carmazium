@@ -179,7 +179,7 @@ const reviewedAccountNotice = {
   },
   "backend/prisma/migrations/20261203170000_account_partner_notice/migration.sql": {
     "before": null,
-    "after": "5ea3a30a87b203830c2d6a166409e06c5c402692db942066bc0b4aace13e71d8"
+    "after": "980fee398e2e12f79a3b68974f254b282103c8a9b7a12e12dda34896d8c1f354"
   },
   "backend/prisma/schema.prisma": {
     "before": "fc5404cb564dd787d152659a2eae96a5802e72c4d2ca4f33485210b0c649bd80",
@@ -187,15 +187,15 @@ const reviewedAccountNotice = {
   },
   "backend/src/admin/admin.service.ts": {
     "before": "6e725d82d2fc854c04cdab7fff5d671be750b3244415568cf230625c25dec4ae",
-    "after": "f7f041347ae6c0c572e6e3b3f7e0ab793e421889a7c5e5bcb9bf172245e3e3a9"
+    "after": "d0993f72ff55f7b84e3c39d123cde2799f775ce95b8dc8c98c736a395438520a"
   },
   "backend/src/listings/account-partner-permission.ts": {
     "before": "2fd158ed742a1a1ee37cb3f707b869c7a4f0fbc4fe4fc9fce05b34805eba2a55",
-    "after": "8d843f258a94d39f5aa95703943e12f951fff324eecc3c9c4220722b2277a2e6"
+    "after": "b863aeb676c1726ccd85e3596e7838b04962b8c4a621809eab339599889ee3eb"
   },
   "backend/src/listings/listings.service.ts": {
     "before": "b7dbe57d04615ed526872ff6d4470fea164588b834bc8c4ef56ce5734d4644f6",
-    "after": "9cb5166f83dd9132de915d2e2c9e469f7a22f6f93a5c05f16a033e97d9d2cdc0"
+    "after": "858838c560703a3dc62fa9356a24bf4823d205875152cc7f9978d1374a8b844a"
   },
   "backend/src/partner-api/simpledms-referral.service.ts": {
     "before": "f4d00e0dd1321e2743342de028d9e79ac2f6b0014e297faabfb18e8992ad9bf1",

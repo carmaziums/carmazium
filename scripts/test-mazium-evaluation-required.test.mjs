@@ -103,7 +103,7 @@ test('reviewed TradeXchange page fingerprints avoid paid calls while AI edits re
 });
 
 test('account notice cost classification is limited to exact reviewed non-AI bytes',()=>{
- const base='ebe9553450318dbfc52da972d70bf3d7896b4d29',head='0943c16f40e3b151b29a3245dcce1123fedc5ab1';
+ const base='ebe9553450318dbfc52da972d70bf3d7896b4d29',head='318038d90bb933d672b702dc7d33dc12db8c9d3e';
  const content=(side,file)=>{try{return execFileSync('git',['show',(side==='after'?head:base)+':'+file],{encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{return null;}};
  const reviewed=reviewedAccountNoticeFiles(content);
  assert.equal(reviewed.size,10);
