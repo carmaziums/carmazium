@@ -102,7 +102,7 @@ for(const native of [false,true]) test((native?'native':'web')+': provider accou
  const host=props=>React.createElement('host',props,props.children);
  const router={push(){},replace(){}};
  const modules={react:React,
-  'react-native':{StyleSheet:{create:v=>v},Alert:{alert(){}},Linking:{openURL:async()=>{}},...Object.fromEntries(['ActivityIndicator','ScrollView','StatusBar','Text','TextInput','TouchableOpacity','View'].map(v=>[v,v]))},
+  'react-native':{AppState:{addEventListener:()=>({remove(){}})},StyleSheet:{create:v=>v},Alert:{alert(){}},Linking:{openURL:async()=>{}},...Object.fromEntries(['ActivityIndicator','ScrollView','StatusBar','Text','TextInput','TouchableOpacity','View'].map(v=>[v,v]))},
   '@react-navigation/native':{useFocusEffect:cb=>React.useEffect(cb,[cb])},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},
   'next/navigation':{useParams:()=>({id:'job'}),useRouter:()=>router},'next/link':{__esModule:true,default:host},
   'lucide-react':new Proxy({},{get:()=>host}),'@/components/BrandIcon':{Ionicons:host},
@@ -111,6 +111,7 @@ for(const native of [false,true]) test((native?'native':'web')+': provider accou
   '../../lib/servicesApi':api,'@/lib/servicesApi':api,
   '../../lib/chatApi':{},'@/lib/chatApi':{},'@/lib/tradeMarketplace':{addressWithPostcode:()=>''},
   '../../components/IconButton':{IconButton:host},'@/components/ui/Button':{Button:host},
+  '../../components/DirectBookingPanel':{DirectBookingPanel:host},
   '../../components/ServiceJobChanges':{ServiceJobChanges:host},'@/components/services/ServiceJobChanges':{ServiceJobChanges:host},
   '../../components/CompletionEvidencePanel':{CompletionEvidencePanel:host},'@/components/tradexchange/marketplace/CompletionEvidencePanel':{CompletionEvidencePanel:host},
   '@/components/tradexchange/marketplace/DirectBookingPanel':{DirectBookingPanel:host},

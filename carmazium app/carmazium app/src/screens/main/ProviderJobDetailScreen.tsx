@@ -1,9 +1,11 @@
 import { CompletionEvidencePanel, type CompletionInput } from '../../components/CompletionEvidencePanel';
+import { DirectBookingPanel } from '../../components/DirectBookingPanel';
 import { ServiceJobChanges } from '../../components/ServiceJobChanges';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Linking,
   ScrollView,
   StatusBar,
@@ -71,6 +73,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
   const [job, setJob] = useState<ServiceJob | null>(null);
   const [settings, setSettings] = useState<ServiceMarketplaceSettings | null>(null);
   const [loading, setLoading] = useState(true);
+  const generation = useRef(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -82,6 +85,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
   const [completionInput, setCompletionInput] = useState<CompletionInput>({ completionCode: '', completionSummary: '', completionEvidenceIds: [] });
 
   const load = useCallback(async () => {
+    const request = ++generation.current;
     setLoading(true);
     setError(null);
     try {
@@ -89,6 +93,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
         getProviderJob(jobId),
         getServiceSettings().catch(() => null),
       ]);
+      if (request !== generation.current) return;
       setJob(nextJob);
       setSettings(nextSettings);
 
@@ -103,22 +108,26 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
       setInspectionOutcome(nextJob.inspectionOutcome || '');
       setInspectionSummary(nextJob.inspectionSummary || '');
     } catch (err: any) {
-      setError(err?.message || 'Could not load this job.');
+      if (request === generation.current) { setJob(null); setError(err?.message || 'Could not load this job.'); }
     } finally {
-      setLoading(false);
+      if (request === generation.current) setLoading(false);
     }
   }, [jobId]);
 
   // After messaging a customer or returning from a payment update, re-check
   // authoritative job/quote status, not the previously visible action.
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(useCallback(() => { void load(); return () => { generation.current++; }; }, [load]));
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') void load(); });
+    return () => listener.remove();
+  }, [load]);
 
   const myQuote = job?.quotes?.[0];
   const paymentEvidence = servicePaymentEvidence(job?.payment, job?.agreedAmountPence);
   const isMine = job?.viewerRole === 'contractor';
-  const canQuote = job?.status === 'OPEN' && job.canQuote === true;
+  const canQuote = !job?.directBooking && job?.status === 'OPEN' && job.canQuote === true;
   const hasOpenQuote = myQuote?.status === 'ACTIVE';
-  const canWithdrawQuote = job?.status === 'OPEN' && job.canWithdrawQuote === true && hasOpenQuote;
+  const canWithdrawQuote = !job?.directBooking && job?.status === 'OPEN' && job.canWithdrawQuote === true && hasOpenQuote;
   const nextStep = job?.status === 'OPEN'
     ? 'Review the vehicle and location, then send a quote. You cannot start work until the customer accepts and pays.'
     : job?.status === 'ACCEPTED'
@@ -329,9 +338,9 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
           <Text style={styles.headerTitle}>Partner Job</Text>
           <Text style={styles.headerSub}>{SERVICE_LABELS[job.serviceType]}</Text>
         </View>
-        <View style={styles.statusPill}>
+        {(!job.directBooking || !['ACCEPTED', 'OPEN'].includes(job.status)) && <View style={styles.statusPill}>
           <Text style={styles.statusText}>{statusText(job.status)}</Text>
-        </View>
+        </View>}
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -349,13 +358,14 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
 
-        <View style={styles.nextStepCard}>
+        {isMine && job.directBooking && <DirectBookingPanel key={JSON.stringify([job.id, job.status, job.payment?.status])} jobId={job.id} onChange={load} />}
+        {(!job.directBooking || ['PAID', 'IN_PROGRESS', 'COMPLETED', 'RELEASED', 'DISPUTED'].includes(job.status)) && <View style={styles.nextStepCard}>
           <Ionicons name="information-circle-outline" size={20} color={Colors.accent} />
           <View style={{ flex: 1 }}>
             <Text style={styles.nextStepLabel}>WHAT HAPPENS NEXT</Text>
             <Text style={styles.bodyText}>{nextStep}</Text>
           </View>
-        </View>
+        </View>}
 
         <View style={styles.card}>
           <Text style={styles.eyebrow}>
@@ -480,7 +490,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
 
-        {job.status === 'OPEN' && !canQuote ? (
+        {!job.directBooking && job.status === 'OPEN' && !canQuote ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>New quotes unavailable</Text>
             <Text style={styles.bodyText}>
@@ -502,7 +512,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
 
-        {isMine && job.agreedAmountPence != null ? (
+        {isMine && job.agreedAmountPence != null && (!job.directBooking || job.payment) ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Your payout</Text>
             {paymentEvidence ? (
@@ -670,7 +680,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
 
-        {isMine && job.status === 'ACCEPTED' ? (
+        {isMine && !job.directBooking && job.status === 'ACCEPTED' ? (
           <View style={styles.noticeCard}>
             <Text style={styles.bodyText}>
               Your quote was accepted. Waiting for customer payment{
@@ -688,7 +698,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
 
-        {!isMine && !canQuote ? (
+        {!job.directBooking && !isMine && !canQuote ? (
           <View style={styles.noticeCard}>
             <Text style={styles.bodyText}>This job is no longer open for quoting.</Text>
           </View>
@@ -696,7 +706,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
 
         <View style={{ height: 36 }} />
         {isMine && <>{job.requiresCompletionProof && <CompletionEvidencePanel key={job.id} jobId={job.id} status={job.status} role="provider" onInput={setCompletionInput} />}
-        <ServiceJobChanges job={job} role="provider" onChange={load} /></>}
+        {!job.directBooking && <ServiceJobChanges job={job} role="provider" onChange={load} />}</>}
       </ScrollView>
     </View>
   );

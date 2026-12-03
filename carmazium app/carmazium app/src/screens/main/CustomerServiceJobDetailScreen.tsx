@@ -1,4 +1,5 @@
 import { CompletionEvidencePanel, type CompletionInput } from '../../components/CompletionEvidencePanel';
+import { DirectBookingPanel } from '../../components/DirectBookingPanel';
 import { ServiceJobChanges } from '../../components/ServiceJobChanges';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -142,7 +143,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
   // before React has rendered the first busy state. The backend also claims
   // exactly one quote atomically; the client never assumes payment succeeded.
   const openCheckout = async (quote: ServiceQuote, resume = false) => {
-    if (!job || checkoutPending.current || busy !== null || actionPending.current) return;
+    if (!job || job.directBooking || checkoutPending.current || busy !== null || actionPending.current) return;
     if (resume) {
       if (job.status !== 'ACCEPTED' || job.acceptedQuoteId !== quote.id || job.payment?.status !== 'PENDING') {
         setError('This job is no longer awaiting checkout. Refresh for the current payment status.');
@@ -187,7 +188,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
   };
 
   const chooseProvider = (quote: ServiceQuote) => {
-    if (!job || busy !== null || checkoutPending.current || actionPending.current) return;
+    if (!job || job.directBooking || busy !== null || checkoutPending.current || actionPending.current) return;
     if (job.status !== 'OPEN' || !isServiceQuoteSelectable(quote)) {
       setError('That quote has expired or the job has changed. Refresh and compare current offers.');
       void load();
@@ -263,7 +264,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
   };
 
   const cancelJob = () => {
-    if (!job) return;
+    if (!job || job.directBooking) return;
     Alert.alert(
       'Cancel this job?',
       'Any active provider quotes will be withdrawn.',
@@ -408,21 +409,22 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>{job.title}</Text>
-              <Text style={styles.status}>{statusText(job.status)}</Text>
+              {(!job.directBooking || paidState) && <Text style={styles.status}>{statusText(job.status)}</Text>}
             </View>
           </View>
 
 
-        <View style={styles.nextStepCard}>
+        {job.directBooking && <DirectBookingPanel key={JSON.stringify([job.id, job.status, job.payment?.status])} jobId={job.id} onChange={load} />}
+        {(!job.directBooking || paidState) && <View style={styles.nextStepCard}>
           <Ionicons name="information-circle-outline" size={20} color={Colors.accent} />
           <View style={{ flex: 1 }}>
             <Text style={styles.sectionLabel}>NEXT STEP</Text>
             <Text style={styles.providerName}>{nextStep.title}</Text>
             <Text style={styles.bodyText}>{nextStep.description}</Text>
           </View>
-        </View>
+        </View>}
 
-        {job.status === 'ACCEPTED' && accepted ? (
+        {!job.directBooking && job.status === 'ACCEPTED' && accepted ? (
           <View style={styles.card}>
             <Text style={styles.sectionLabel}>PAYMENT REQUIRED</Text>
             <Text style={styles.providerName}>{providerName(accepted)}</Text>
@@ -561,7 +563,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
           </TouchableOpacity>
         ) : null}
 
-        {job.status === 'OPEN' ? (
+        {!job.directBooking && job.status === 'OPEN' ? (
           <View style={styles.card}>
             <Text style={styles.sectionLabel}>PROVIDER QUOTES ({activeQuotes.length})</Text>
             {activeQuotes.length === 0 ? (
@@ -633,7 +635,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
 
 
 
-        {job.agreedAmountPence != null ? (
+        {job.agreedAmountPence != null && (!job.directBooking || job.payment) ? (
           <View style={styles.card}>
             <Text style={styles.sectionLabel}>SERVICE PAYMENT</Text>
             <Text style={styles.bigPrice}>{formatPence(job.agreedAmountPence)}</Text>
@@ -658,7 +660,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
 
-        {job.status === 'OPEN' ? (
+        {!job.directBooking && job.status === 'OPEN' ? (
           <TouchableOpacity
             style={styles.cancelButton}
             onPress={cancelJob}
@@ -704,8 +706,8 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
         <>{job.requiresCompletionProof && <CompletionEvidencePanel key={job.id} jobId={job.id} status={job.status} role="customer" />}</>
-        <ServiceJobChanges job={job} role="customer" onChange={load} disabled={busy !== null}
-          onBusyChange={value => { actionPending.current = value; setBusy(value ? 'support' : null); }} />
+        {!job.directBooking && <ServiceJobChanges job={job} role="customer" onChange={load} disabled={busy !== null}
+          onBusyChange={value => { actionPending.current = value; setBusy(value ? 'support' : null); }} />}
       </ScrollView>
     </View>
   );

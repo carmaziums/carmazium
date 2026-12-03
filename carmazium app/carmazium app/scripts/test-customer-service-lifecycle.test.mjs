@@ -111,6 +111,7 @@ async function mount(transport) {
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     '@/components/BrandIcon': { Ionicons: 'Icon' },
     '../../components/IconButton': { IconButton: 'IconButton' },
+    '../../components/DirectBookingPanel': { DirectBookingPanel: 'DirectBookingPanel' },
     '../../components/ServiceJobChanges': { ServiceJobChanges: 'ServiceJobChanges' },
     '../../constants/colors': { Colors: {}, themeStatusBarStyle: 'dark-content' },
     '../../constants/typography': { FontFamily: {}, FontSize: {} },

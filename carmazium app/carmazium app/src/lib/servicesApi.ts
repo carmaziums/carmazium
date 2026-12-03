@@ -284,6 +284,8 @@ export interface ServiceJobChange {
 }
 
 export interface ServiceJob {
+  directBooking?: boolean;
+  directBookingStatus?: 'AWAITING_PROVIDER' | 'AWAITING_PAYMENT';
   requiresCompletionProof?: boolean;
   changeRequest?: ServiceJobChange | null;
   id: string;
