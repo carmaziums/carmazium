@@ -59,3 +59,7 @@ Official request/response and retention guidance reviewed on 3 December 2026:
 - https://developers.google.com/maps/documentation/geocoding/policies
 
 Routing activation and route-snapshot retention remain separate release gates. No production flag, migration or payment change. Weighted acceptance remains 47.95% / 52.05% remaining.
+
+## 3 December actual network continuation
+
+The previous missing-network-evidence boundary is superseded by [current Routes API and actual network verification](CURRENT_ROUTES_NETWORK_VERIFICATION.md). Four bounded real Google cases passed. Production routing remains disabled; geography filters/indexes, retention/commercial terms and full authenticated application quotation/booking continuity remain open.

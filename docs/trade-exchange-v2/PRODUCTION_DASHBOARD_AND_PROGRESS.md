@@ -30,21 +30,21 @@ The table is the current assessment; dated checkpoints below retain their histor
 |---|---:|---:|---:|
 | Audit/navigation #1047 | 5 | 3/5 | 3.00 |
 | Marketplace/storefront #1048 | 15 | 6/6 | 15.00 |
-| Geography/routing #1049 | 10 | 2/6 | 3.33 |
+| Geography/routing #1049 | 10 | 3/6 | 5.00 |
 | Pricing/quotations #1050 | 15 | 3/5 | 9.00 |
 | Dashboard/service management #1051 | 10 | 6/7 | 8.57 |
 | Booking/completion #1052 | 10 | 4/7 | 5.71 |
 | Payments/payouts #1053 | 15 | 0/2 | 0.00 |
 | Web/native integration #1054 | 10 | 1/4 | 2.50 |
 | Security/release #1055 | 10 | 2/6 | 3.33 |
-| Total | 100 | | **50.45** |
+| Total | 100 | | **52.12** |
 
-Director update (3 December, genuine statistics checkpoint): **50.45% component acceptance; 49.55% remains**. This is a conservative assessment, not certification that 50.45% of the marketplace is live. Dealer pricing is outside these Trade Exchange weights; its named comparison remains pending.
+Director update (3 December, actual road-routing checkpoint): **52.12% component acceptance; 47.88% remains**. This is a conservative assessment, not certification that 52.12% of the marketplace is live. Dealer pricing is outside these Trade Exchange weights; its named comparison remains pending.
 
 ### Credited items and boundaries
 - #1047: source/navigation inventory, shared profile/KYC authority, historical preservation. Full role/device audit and complete click measurement remain open.
 - #1048: reused routes/logos/profile, eligible unique catalogue, grid/list/search, service anchors, privacy restrictions. Genuine statistics acceptance is now supported by the existing canonical review aggregate, a read-only production source check and the tested settled-job counter. Catalogue eligibility evidence uses isolated fixtures, not published production providers. See GENUINE_PROVIDER_STATISTICS_VERIFICATION.md.
-- #1049: separate collection/destination coverage; fail-closed routing. Spatial filters/indexes, actual road-routing acceptance and retention/cost terms remain open.
+- #1049: separate collection/destination coverage; fail-closed routing; actual UK postcode/property road-routing acceptance through the current Google integration. Spatial filters/indexes and retention/cost terms remain open. See CURRENT_ROUTES_NETWORK_VERIFICATION.md. Full application geography/quotation continuity is not claimed.
 - #1050: authoritative expiring immutable snapshots, inspection packages, tampering rejection. Full advanced-price integration and universal comparison remain open.
 - #1051: existing workspace, independent eligibility, shared identity/logo/KYC, routine draft controls, advanced grouping, incomplete providers unpublished. Complete new capability activation remains open. Extra customization gates still include staff, financial and native-device acceptance.
 - #1052 (updated 3 December): legacy obligation/self-collection preservation, instant/provider-confirmed booking, transactional capacity and idempotency are verified in development. Real PostgreSQL lock/concurrency/duplicate tests and the signed-in four-category sandbox checkout/completion/transfer journeys support this credit. Instant mode has PostgreSQL acceptance; provider-confirmed mode has browser acceptance. Full real-address routing/repricing acceptance, completion codes/evidence and complete cancellation/dispute requirements remain open.
@@ -166,3 +166,9 @@ Completed the remaining statistics component in #1048. Web/native provider cards
 A read-only production check found 10 job rows, zero payment rows and zero qualifying jobs; the authorised provider's canonical review aggregate has no reviews. No production write or configuration change was made. Positive count/exclusion tests use explicit synthetic local records. Local verification: 79 catalogue/comparison tests, 86 marketplace PostgreSQL tests (11 external skipped), 40 web/native rendered tests, backend/web/native TypeScript, shared-contract parity and 118 knowledge fingerprints passed. Overlapping totals are not added.
 
 [Definition, source evidence and limitations](GENUINE_PROVIDER_STATISTICS_VERIFICATION.md). Marketplace/storefront moves from 5/6 to 6/6, adding 15/6 = 2.50 weighted points. **Verified component acceptance: 50.45%; remaining: 49.55%.** All other compound gates are unchanged: #1052 4/7; #1053 uncredited. No production deployment, migration, live-payment activation or store release. Google Cloud owner re-verification remains pending for the separate real-routing dependency.
+
+## 3 December actual Google road-routing checkpoint
+
+The current Routes API adapter passed four actual network cases: postcode driving route, full-property driving route, inspection property verification and wrong-postcode rejection. A one-metre discrepancy observed between the route and its single leg was corrected without changing the authoritative price input; 161 focused tests and backend TypeScript passed. Google confirmed 27 bounded calls across diagnosis and final runs. The restricted temporary key was deleted and the two newly enabled APIs restored disabled; production configuration and historical data were untouched.
+
+The existing real-road-routing criterion in #1049 now passes (3/6): +10/6 weighted points. **52.12% verified component acceptance / 47.88% remaining**. No extra credit for caching/commercial terms, full application road/address quotations, native/staff/physical-device or payment/release gates. [Evidence and precise limits](CURRENT_ROUTES_NETWORK_VERIFICATION.md).

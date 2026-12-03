@@ -74,7 +74,7 @@ const published = Prisma.sql`EXISTS (SELECT 1 FROM service_offering_publications
 export class MarketplaceCatalogueService {
     private readonly routing: MarketplaceRoadRouting;
     constructor(private readonly prisma: PrismaService, private readonly config: ConfigService) {
-        this.routing = new MarketplaceRoadRouting(axios, { enabled: config.get('TRADEXCHANGE_ROAD_ROUTING_ENABLED') === 'true', googleMapsApiKey: config.get('GOOGLE_MAPS_API_KEY') });
+        this.routing = new MarketplaceRoadRouting(axios, { enabled: config.get('TRADEXCHANGE_ROAD_ROUTING_ENABLED') === 'true', googleMapsApiKey: config.get('GOOGLE_MAPS_API_KEY'), routingApi: config.get('TRADEXCHANGE_GOOGLE_ROUTING_API') });
     }
     private enabled() { if (this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') !== 'true') throw new NotFoundException('Service marketplace is not available.'); }
     private async row(id: string, userId?: string, db: Pick<Prisma.TransactionClient, '$queryRaw'> = this.prisma): Promise<CatalogueRow> {

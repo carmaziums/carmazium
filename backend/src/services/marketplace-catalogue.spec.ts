@@ -132,31 +132,35 @@ describe('Marketplace publication and customer quotation boundaries', () => {
         expect(db.$executeRaw).toHaveBeenCalledTimes(2);
         expect(estimate.price.grossPence).toBe(5000);
     });
-    it.each(['delivery', 'collection', 'recovery'] as const)('runs %s full-address pricing through property verification and rejects a centroid without saving', async category => {
+    it.each((['delivery', 'collection', 'recovery'] as const).flatMap(category => ['DISTANCE_MATRIX', 'ROUTES'].map(api => ({category,api}))))('runs $category full-address pricing through $api and rejects a centroid without saving', async ({category,api}) => {
         const r = row(); r.category = category;
         const { service, db } = setup(r, { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true',
-            TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true', TRADEXCHANGE_ROAD_ROUTING_ENABLED: 'true', GOOGLE_MAPS_API_KEY: 'synthetic-only' });
+            TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true', TRADEXCHANGE_ROAD_ROUTING_ENABLED: 'true', GOOGLE_MAPS_API_KEY: 'synthetic-only', TRADEXCHANGE_GOOGLE_ROUTING_API: api });
         const property = (postcode: string, id: string) => ({ data: { status: 'OK', results: [{
             place_id: id, types: ['street_address'], geometry: { location_type: 'ROOFTOP', location: { lat: 52, lng: -1 } },
             address_components: [{ long_name: postcode, types: ['postal_code'] }, { short_name: 'GB', types: ['country'] }],
         }] } });
         const http = jest.spyOn(axios, 'get').mockResolvedValueOnce(property('B19 1ES', 'collection'))
-            .mockResolvedValueOnce(property('SW1A 1AA', 'destination'))
-            .mockResolvedValueOnce({ data: { status: 'OK', origin_addresses: ['B19 1ES, UK'], destination_addresses: ['SW1A 1AA, UK'],
+            .mockResolvedValueOnce(property('SW1A 1AA', 'destination'));
+        const post = jest.spyOn(axios, 'post').mockResolvedValue({data:{routes:[{distanceMeters:80467,legs:[{distanceMeters:80467}]}]}});
+        if (api === 'DISTANCE_MATRIX') http.mockResolvedValueOnce({ data: { status: 'OK', origin_addresses: ['B19 1ES, UK'], destination_addresses: ['SW1A 1AA, UK'],
                 rows: [{ elements: [{ status: 'OK', distance: { value: 80467 } }] }] } });
         try {
             const input = { ...request(), collectionAddress: '10 Example Road B19 1ES', destinationAddress: '20 Example Street SW1A 1AA' };
             const accepted = await service.quote('customer', 'revision', input);
             expect(accepted.price).toMatchObject({ grossPence: 6250, platformFeePence: 563, contractorPence: 5687 });
-            expect(http).toHaveBeenCalledTimes(3); expect(db.$executeRaw).toHaveBeenCalledTimes(1);
-            expect(http.mock.calls[2][1]?.params).toMatchObject({ origins: 'place_id:collection', destinations: 'place_id:destination' });
+            expect(http).toHaveBeenCalledTimes(api === 'ROUTES' ? 2 : 3); expect(db.$executeRaw).toHaveBeenCalledTimes(1);
+            if (api === 'ROUTES') {
+                expect(post).toHaveBeenCalledTimes(1);
+                expect(post.mock.calls[0][1]).toMatchObject({origin:{placeId:'collection'},destination:{placeId:'destination'}});
+            } else { expect(http.mock.calls[2][1]?.params).toMatchObject({ origins: 'place_id:collection', destinations: 'place_id:destination' }); expect(post).not.toHaveBeenCalled(); }
             const centroid = property('B19 1ES', 'postcode-centre'); centroid.data.results[0].types = ['postal_code'];
             http.mockResolvedValueOnce(centroid);
             await expect(service.quote('customer', 'revision', input)).rejects.toBeInstanceOf(BadRequestException);
             expect(db.$executeRaw).toHaveBeenCalledTimes(1);
             expect(accepted.price.grossPence).toBe(6250);
             expect(JSON.stringify(accepted)).not.toMatch(/synthetic-only|place_id|address_components/);
-        } finally { http.mockRestore(); }
+        } finally { http.mockRestore(); post.mockRestore(); }
     });
     it('requires both transport addresses before routing and never exposes addresses in cards', async () => {
         const { service, db } = setup();
