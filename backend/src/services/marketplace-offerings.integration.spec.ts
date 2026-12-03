@@ -839,6 +839,79 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         }
     }, 120000);
 
+    (process.env.TRADE_STRIPE_NETWORK_TEST === '1' ? it : it.skip)('recovers a real sandbox Checkout after a deliberately lost creation response', async () => {
+        const key = process.env.TRADE_STRIPE_TEST_KEY || '';
+        const account = process.env.TRADE_STRIPE_TEST_ACCOUNT, provider = process.env.TRADE_STRIPE_TEST_PROVIDER;
+        if (!key.startsWith('sk_test_') || !account || !provider) throw new Error('Explicit sandbox configuration required');
+        const stripe = new Stripe(key);
+        if ((await stripe.balance.retrieve()).livemode !== false || (await stripe.accounts.retrieve()).id !== account)
+            throw new Error('Sandbox identity mismatch');
+        const f = await checkoutFixture();
+        await bindExistingSandboxProvider(provider);
+        const flags = { get: (name: string) => name === 'STRIPE_SECRET_KEY' ? key
+            : name === 'FRONTEND_URL' ? 'http://127.0.0.1:4331' : 'true' } as any;
+        const payments = new PaymentsService(db, flags, {} as any, {} as any, {} as any, {} as any);
+        jest.spyOn(payments, 'getStripeClient').mockResolvedValue(stripe);
+        const services = new ServicesService(db, { create: async () => ({}) } as any,
+            { sendBrandedEmail: async () => ({}) } as any, payments, flags);
+        const bookings = new MarketplaceBookingsService(db, flags, f.market, f.holds, payments, services);
+        const create = stripe.checkout.sessions.create.bind(stripe.checkout.sessions);
+        let sessionId: string | undefined;
+        const creation = jest.spyOn(stripe.checkout.sessions, 'create').mockImplementationOnce(async (args?: any, options?: any) => {
+            const session = await create(args, options); sessionId = session.id;
+            throw new Error('Deliberately lost sandbox creation response');
+        });
+        const lookup = jest.spyOn(stripe.checkout.sessions, 'list');
+        try {
+            const quoteBefore = await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: f.q.id } });
+            const jobBefore = await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } });
+            await expect(bookings.checkout(outsider, f.b.jobId)).rejects.toThrow('Deliberately lost');
+            const unbound = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+            expect(unbound).toMatchObject({ status: 'PENDING', stripeCheckoutSessionId: null });
+            const recovered = await bookings.checkout(outsider, f.b.jobId);
+            expect(await bookings.checkout(outsider, f.b.jobId)).toEqual(recovered);
+            expect(creation).toHaveBeenCalledTimes(1);
+            expect(lookup).toHaveBeenCalled();
+            expect(await db.servicePayment.findUnique({ where: { jobId: f.b.jobId } })).toMatchObject({
+                id: unbound.id, status: 'PENDING', stripeCheckoutSessionId: sessionId,
+                grossPence: unbound.grossPence, platformFeePence: unbound.platformFeePence, contractorPence: unbound.contractorPence,
+            });
+            const canonical = await stripe.checkout.sessions.retrieve(sessionId!);
+            expect(canonical).toMatchObject({ livemode: false, status: 'open', payment_status: 'unpaid' });
+            expect((await f.holds.availability(outsider, f.q.id, f.date)).windows[0].remaining).toBe(0);
+            expect((await bookings.act(outsider, f.b.jobId, 'CANCEL')).status).toBe('CANCELLED');
+            expect((await bookings.act(outsider, f.b.jobId, 'CANCEL')).status).toBe('CANCELLED');
+            expect(await stripe.checkout.sessions.retrieve(sessionId!)).toMatchObject({ livemode: false, status: 'expired', payment_status: 'unpaid' });
+            expect(await db.servicePayment.findUnique({ where: { jobId: f.b.jobId } })).toMatchObject({ status: 'FAILED' });
+            expect(await db.marketplaceBookingEvent.count({ where: { jobId: f.b.jobId, action: 'CANCELLED' } })).toBe(1);
+            expect((await f.holds.availability(outsider, f.q.id, f.date)).windows[0].remaining).toBe(1);
+            expect(await db.marketplaceQuotationSnapshot.findUnique({ where: { id: f.q.id } })).toEqual(quoteBefore);
+            expect(await db.serviceJob.findUnique({ where: { id: f.b.jobId } })).toMatchObject({
+                agreedAmountPence: jobBefore.agreedAmountPence, platformFeePence: jobBefore.platformFeePence,
+                contractorAmountPence: jobBefore.contractorAmountPence,
+            });
+            if (process.env.TRADE_STRIPE_EVIDENCE_PATH) {
+                const { writeFileSync } = await import('node:fs');
+                writeFileSync(process.env.TRADE_STRIPE_EVIDENCE_PATH, JSON.stringify({
+                    verifiedAt: new Date().toISOString(), sandboxAccount: account, sessionId,
+                    jobId: f.b.jobId, paymentId: unbound.id,
+                    scope: 'Actual Stripe sandbox creation, paginated lookup, canonical retrieval and expiry; deliberately discarded successful creation response; synthetic local booking, eligibility, addresses, road distance and price',
+                    creationRequests: creation.mock.calls.length, recoveredMissingReference: true,
+                    repeatCheckoutReusedSession: true, cancellationEvents: 1, capacityBefore: 0, capacityAfter: 1,
+                    immutableQuotationPreserved: true, originalAgreementPreserved: true,
+                    noChargeTaken: true, productionWrites: 0, commerciallyOperational: false,
+                    notVerified: ['natural network outage', 'authenticated browser journey', 'webhook delivery in this case', 'bank payout'],
+                }, null, 2) + '\n');
+            }
+        } finally {
+            creation.mockRestore(); lookup.mockRestore();
+            if (sessionId) {
+                const current = await stripe.checkout.sessions.retrieve(sessionId);
+                if (current.status === 'open') await stripe.checkout.sessions.expire(sessionId);
+            }
+        }
+    }, 120000);
+
     async function loseCheckoutResponse(f: Awaited<ReturnType<typeof checkoutFixture>>) {
         const create = f.stripe.checkout.sessions.create.getMockImplementation()!;
         f.stripe.checkout.sessions.create.mockImplementationOnce(async (args: any, options: any) => {

@@ -104,3 +104,13 @@ Reviewed official API behavior:
 - https://docs.stripe.com/api/idempotent_requests
 
 Knowledge-source review: existing TradeXchange facts remain accurate: sandbox-only preview, immutable allocations, recorded payment state, protected uncertain payments and retained legacy lifecycles. The recovery module and booking orchestrator are registered as reviewed sources; policy text and evaluation gates are unchanged.
+
+## Actual sandbox missing-reference recovery
+
+The opt-in network case passed on 3 December at 11:13 UTC using the existing sandbox and connected provider. The application created a real Stripe Checkout; the test deliberately discarded its successful response before the local binding write. The pending database payment therefore had no session reference. A retry found and canonically verified that exact session through the actual Stripe API, saved its binding and returned it. A further retry reused it. There was one application-level Checkout creation call.
+
+Participant cancellation then expired that same real session through Stripe, recorded one cancellation, changed the local payment to FAILED and released one capacity slot. Duplicate cancellation made no additional transition. The immutable quotation and original agreed allocation were preserved. No charge was taken.
+
+[Sanitized network evidence](evidence/sandbox-checkout-recovery.json). The source test is opt-in with TRADE_POSTGRES_TEST=1 and TRADE_STRIPE_NETWORK_TEST=1; the expected sandbox account, existing provider and test key must be supplied securely in process memory. Optional TRADE_STRIPE_EVIDENCE_PATH writes only the sanitized result. It is skipped in ordinary CI. Use the test-name filter `recovers a real sandbox Checkout after` to select just this no-charge case.
+
+This verifies actual API creation/discovery/retrieval/expiry with deliberately injected local response loss. It does not represent a naturally occurring network outage, authenticated browser flow, signed-webhook delivery in this case, actual roads, real customer/provider eligibility or bank payout. The database booking and pricing setup remain synthetic. No production write, live payment, new Stripe account or commercial acceptance is claimed. Credentials were kept in memory, and the existing Stripe browser tab was returned to its sandbox dashboard.
