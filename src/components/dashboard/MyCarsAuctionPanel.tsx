@@ -86,7 +86,7 @@ export function MyCarsAuctionPanel() {
                             <div className="min-w-0 flex-1 space-y-1">
                                 <p className="truncate text-sm font-bold">{auction.listing.title}</p>
                                 <p className="text-xs text-[var(--text-muted)]">Status: {auction.status}</p>
-                                <Link href={`/dashboard/seller/auctions?manage=1&listingId=${encodeURIComponent(auction.listingId)}`}
+                                <Link href="/dashboard/seller/auctions?manage=1"
                                     className={buttonVariants({ variant: "outline", size: "sm", className: "mt-1" })}>
                                     Manage auction and handover
                                 </Link>

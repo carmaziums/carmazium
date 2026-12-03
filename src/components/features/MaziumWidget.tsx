@@ -57,7 +57,7 @@ export function MaziumWidget() {
     const { user } = useAuth()
     const router = useRouter()
     const pathname = usePathname()
-    const quietServiceGreeting = ["/services/jobs", "/dashboard/service", "/dashboard/partner", "/services/delivery/new", "/services/inspection/new"].some(path => pathname === path || pathname.startsWith(path + "/"))
+    const quietServiceGreeting = ["/dashboard", "/services/jobs", "/services/delivery/new", "/services/inspection/new"].some(path => pathname === path || pathname.startsWith(path + "/"))
     const [isOpen, setIsOpen] = React.useState(false)
     const [serviceCalculatorVisible, setServiceCalculatorVisible] = React.useState(false)
     const [dashboardAssistantHost, setDashboardAssistantHost] = React.useState<HTMLElement | null>(null)

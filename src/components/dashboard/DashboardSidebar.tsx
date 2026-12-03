@@ -1,4 +1,5 @@
 "use client"
+import { groupDashboardMenu, activeDashboardMenuHref } from "@/lib/dashboardMenu"
 import { selectedWorkspace } from "@/lib/dashboardWorkspace"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { AccessibleModal } from "@/components/ui/AccessibleModal"
@@ -41,7 +42,7 @@ import {
 } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
 import { useChat } from "@/context/ChatContext"
-import { DEALER_ROUTE_CONFIG, dealerRouteIsActive, sortBySection } from "@/config/dealerRouteConfig"
+import { DEALER_ROUTE_CONFIG, sortBySection } from "@/config/dealerRouteConfig"
 import { getPendingOffersCount, getBuyerActionCount } from "@/lib/listingApi"
 import { getOrCreateSupportRoom } from "@/lib/chatApi"
 import { DealerAccessProvider, useDealerAccess } from "@/context/DealerAccessContext"
@@ -81,7 +82,7 @@ export function DashboardSidebar(props: SidebarProps) {
     const personalPath = /^\/dashboard\/(user|buyer|seller)(\/|$)/.test(pathname) || pathname === '/services/jobs'
     if (profile && !['admin', 'finance', 'insurance'].includes(props.role)) {
         const workspace = selectedWorkspace(profile)
-        if (personalPath || workspace.id === 'personal') props = { ...props, role: 'seller', userType: 'Personal Account' }
+        if (personalPath || workspace.id === 'personal') props = { ...props, role: 'seller', userType: 'Personal Account', userName: [profile.firstName, profile.lastName].filter(Boolean).join(' ') || undefined }
         else if ((props.role === 'buyer' || props.role === 'seller') && workspace.id.startsWith('dealer:')) props = { ...props, role: 'dealer', userType: 'Work Account' }
     }
     if (props.role === "dealer" && !provided) {
@@ -220,9 +221,9 @@ function DashboardSidebarInner({ role, userName: initialUserName, userType: init
         { href: "/dashboard/user?tab=bids", label: "My Offers", icon: Gavel, section: "Buying", activePrefixes: ["/dashboard/buyer/offers", "/dashboard/buyer/bids"] },
         { href: "/dashboard/user?tab=watchlist", label: "Saved Cars", icon: Heart, section: "Buying", activePrefixes: ["/dashboard/buyer/watchlist"] },
         { href: "/dashboard/user?tab=purchases", label: "Purchases", icon: Receipt, section: "Buying", activePrefixes: ["/dashboard/buyer/history"] },
-        { href: "/dashboard/warranties", label: "My Warranties", icon: ShieldCheck, section: "Buying" },
+        { href: "/dashboard/warranties", label: "My Warranties", icon: ShieldCheck, section: "Services" },
         { href: "/services/jobs", label: "My Service Requests", icon: Briefcase, section: "Services" },
-        { href: "/dashboard/cancellations", label: "Sale Cancellations", icon: ShieldCheck, section: "Account" },
+        { href: "/dashboard/cancellations", label: "Cancellation requests", icon: ShieldCheck, section: "Account" },
         { href: "/dashboard/enquiries", label: "Guest enquiries", icon: MessageSquare, section: "Selling" },
         { href: "/dashboard/user?tab=messages", label: "Messages", icon: MessageSquare, badge: unreadCount, section: "Account", activePrefixes: ["/dashboard/buyer/messages", "/dashboard/seller/messages"] },
         { href: "/profile", label: "Account Settings", icon: Settings, section: "Account" },
@@ -254,7 +255,7 @@ function DashboardSidebarInner({ role, userName: initialUserName, userType: init
             { href: "/profile", label: "Account Settings", icon: Settings },
         ],
         dealer: sortBySection(DEALER_ROUTE_CONFIG
-            .filter(route => !route.hidden && dealerRouteVisible(route))
+            .filter(route => !route.menuParent && dealerRouteVisible(route))
             .map(toDealerLink)),
         admin: [
             { href: "/dashboard/admin", label: "Overview", icon: LayoutDashboard, section: "Workspace" },
@@ -287,7 +288,7 @@ function DashboardSidebarInner({ role, userName: initialUserName, userType: init
         ],
     }
 
-    const baseLinks = links[role as keyof typeof links] || []
+    const baseLinks = groupDashboardMenu(links[role as keyof typeof links] || [])
     const currentLinks = (!myOffersCounterBadge || myOffersCounterBadge < 1)
         ? baseLinks
         : baseLinks.map((link) =>
@@ -335,30 +336,10 @@ function DashboardSidebarInner({ role, userName: initialUserName, userType: init
         .map(href => currentLinks.find(link => link.href === href))
         .filter((link): link is LinkObj => Boolean(link))
     // Every permitted tool remains reachable even when its home card is hidden.
-    const mobileOverflowLinks = role === 'dealer'
-        ? sortBySection(DEALER_ROUTE_CONFIG
-            .filter(route => dealerRouteVisible(route) && route.href !== '/dashboard/dealer/auctions/won')
-            .map(toDealerLink))
-        : currentLinks
-
+    const mobileOverflowLinks = currentLinks
     const isAdmin = profile?.role === 'ADMIN'
-
-    const isLinkActive = (href: string, activePrefixes?: string[]) => {
-        const linkPath = href.split('?')[0]
-        if (pathname === "/dashboard/user" && linkPath === "/dashboard/user") {
-            return searchParams.get("tab") === new URL(href, window.location.origin).searchParams.get("tab")
-        }
-        if (pathname === "/dashboard/admin/services" && linkPath === pathname) {
-            const warrantyView = searchParams.get("serviceType") === "WARRANTY"
-            return href.includes("serviceType=WARRANTY") ? warrantyView : !warrantyView
-        }
-        if (pathname === "/dashboard/service/jobs" && linkPath === pathname) {
-            return href.includes("tab=mine") ? searchParams.get("tab") === "mine" : searchParams.get("tab") !== "mine"
-        }
-        // Dealer menu items also stay highlighted on their related pages
-        // (e.g. Buy & Bid while on My Bids or Auction Wins).
-        return dealerRouteIsActive({ href, activePrefixes }, pathname)
-    }
+    const activeHref = activeDashboardMenuHref(currentLinks, pathname, searchParams.toString())
+    const isLinkActive = (href: string, _activePrefixes?: string[]) => href === activeHref
 
     return (
         <>

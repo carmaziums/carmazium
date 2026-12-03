@@ -46,7 +46,7 @@ test("web: imports stay reachable but secondary on phones; nothing removed", () 
 })
 
 test("web: compact header on phones only", () => {
-    assert.match(web, /subHeader=\{DEALER_ROUTE_CONFIG\[1\]\.subHeader\}\s*compact/)
+    assert.match(web, /subHeader=\{getDealerRoute\("\/dashboard\/dealer\/inventory"\)\.subHeader\}\s*compact/)
     assert.match(header, /compact \? "mb-3 gap-3 pb-3 md:mb-7 md:gap-5 md:pb-5" : "mb-7 gap-5 pb-5"/)
     assert.match(header, /compact = false/)
 })

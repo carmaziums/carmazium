@@ -1,4 +1,5 @@
 "use client"
+import { DealerAttentionPanel } from '@/components/dealer/DealerAttentionPanel'
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import styles from './BusinessDashboardCards.module.css'
@@ -12,7 +13,7 @@ const icons: Record<string, typeof Car> = {'car-outline':Car,'hammer-outline':Ga
 export const metricLabels:Record<string,string> = {activeListings:'Active vehicles',allListings:'All vehicle listings',activeAuctions:'Active vehicle auctions',approvedServices:'Approved capabilities',activeJobs:'Work in progress',completedJobs:'Completed work',releasedTransfers:'Released transfers',awaitingRelease:'Awaiting release',open:'Shortcut only'}
 const field = 'min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-700'
 
-export function BusinessDashboardCards({userId}:{userId:string}) {
+export function BusinessDashboardCards({userId, includeDealerAttention = false}:{userId:string; includeDealerAttention?:boolean}) {
  const d = useBusinessDashboard()
  const customise = useRef<HTMLButtonElement>(null), saveButton = useRef<HTMLButtonElement>(null), wasEditing = useRef(false)
  useEffect(() => {
@@ -43,7 +44,8 @@ export function BusinessDashboardCards({userId}:{userId:string}) {
   {d.error && <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-950"><p>{d.error}</p>{d.editing && <p className="mt-2 text-sm">Your changes are still here. If another device saved a layout, cancel and refresh before trying again.</p>}</div>}
   {d.notice && <p role="status" className="text-sm">{d.notice}</p>}
   {d.busy && <p role="status">{d.editing ? 'Saving your dashboard…' : 'Refreshing your dashboard…'}</p>}
-  {!!d.data?.alerts.length && <aside aria-label="Important business alerts" className="space-y-1 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-slate-900"><h3 className="font-bold">Needs your attention</h3><p className="sr-only">These important checks always stay visible.</p>{d.data.alerts.map(a => <Link key={a.id} href={a.href} className="block min-h-11 rounded-lg p-2 font-semibold underline decoration-amber-500 underline-offset-4 focus-visible:outline-2">{a.label}</Link>)}</aside>}
+  {includeDealerAttention && <DealerAttentionPanel businessAlerts={d.data?.alerts} businessLoading={!d.data && !d.error} businessError={!!d.error} retryBusiness={() => void d.load()} />}
+  {!includeDealerAttention && !!d.data?.alerts.length && <aside aria-label="Important business alerts" className="space-y-1 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-slate-900"><h3 className="font-bold">Needs your attention</h3><p className="sr-only">These important checks always stay visible.</p>{d.data.alerts.map(a => <Link key={a.id} href={a.href} className="block min-h-11 rounded-lg p-2 font-semibold underline decoration-amber-500 underline-offset-4 focus-visible:outline-2">{a.label}</Link>)}</aside>}
   {d.editing && <div className="space-y-4 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4" aria-label="Dashboard editor"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold text-lg">Make it yours</h3><p className="text-sm">Preview your changes below. Save to use this layout on your other devices.</p></div><div className="flex flex-wrap gap-2"><Button ref={saveButton} disabled={d.busy} onClick={() => void d.save().then(() => customise.current?.focus())}>Save layout</Button><Button disabled={d.busy} variant="outline" onClick={finish}>Cancel</Button><Button disabled={d.busy} variant="ghost" onClick={() => d.setDraft(defaultPreferences())}>Reset to default</Button></div></div>
    {d.data?.revision === 0 && <Button variant="outline" disabled={d.busy} onClick={() => { const old = parseDashboardPreferences(localStorage.getItem(`carmazium:dashboard:v1:${userId}:dealer`));const allowed = new Set(ordered.map(c => c.id)); d.setDraft({...old,order:old.order.filter(id=>allowed.has(id)),hidden:old.hidden.filter(id=>allowed.has(id))}) }}>Import this browser’s previous layout</Button>}
    <p className="text-sm">Use Earlier and Later to rearrange cards with a keyboard or touch. Hide keeps a card in your layout; remove moves it into the card library.</p>

@@ -19,7 +19,7 @@ import { getCompletePrivateListings } from "@/lib/privateCarsListings"
 import { alsoListRetail } from "@/lib/listingApi"
 import { useDealerAccess } from "@/context/DealerAccessContext"
 import { PageHeader } from "@/components/dashboard/PageHeader"
-import { DEALER_ROUTE_CONFIG } from "@/config/dealerRouteConfig"
+import { getDealerRoute } from "@/config/dealerRouteConfig"
 import { BulkImportModal } from "@/components/dealer/BulkImportModal"
 import { ImportListingModal } from "@/components/features/ImportListingModal"
 import { SaleCancellationModal } from "@/components/sales/SaleCancellationModal"
@@ -239,8 +239,8 @@ export default function DealerInventoryPage() {
                 <div className="flex-1 space-y-4 md:space-y-6 min-w-0">
                     {/* Header */}
                     <PageHeader
-                        title={DEALER_ROUTE_CONFIG[1].title}
-                        subHeader={DEALER_ROUTE_CONFIG[1].subHeader}
+                        title={getDealerRoute("/dashboard/dealer/inventory").title}
+                        subHeader={getDealerRoute("/dashboard/dealer/inventory").subHeader}
                         compact
                     >
                         {canManageInventory && (

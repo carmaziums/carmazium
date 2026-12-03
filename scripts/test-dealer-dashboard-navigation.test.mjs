@@ -102,9 +102,12 @@ test("simplified Buy destinations highlight the correct related pages", () => {
 
 test("pages read their own titles, not a neighbour's", () => {
     assert.equal(getDealerRoute("/dashboard/dealer/messages").title, "Messages")
-    assert.equal(getDealerRoute("/dashboard/dealer/finance").title, "Finance Calculator")
+    assert.equal(getDealerRoute("/dashboard/dealer/finance").title, "Finance display settings")
     assert.match(read("src/app/dashboard/dealer/messages/page.tsx"), /getDealerRoute\("\/dashboard\/dealer\/messages"\)/)
     assert.match(read("src/app/dashboard/dealer/finance/page.tsx"), /getDealerRoute\("\/dashboard\/dealer\/finance"\)/)
+    assert.equal(getDealerRoute("/dashboard/dealer/inventory").title, "Stock")
+    assert.match(read("src/app/dashboard/dealer/inventory/page.tsx"), /getDealerRoute\("\/dashboard\/dealer\/inventory"\)/)
+    assert.doesNotMatch(read("src/app/dashboard/dealer/inventory/page.tsx"), /DEALER_ROUTE_CONFIG\[\d+\]/)
     assert.throws(() => getDealerRoute("/nope"))
 })
 
@@ -257,7 +260,7 @@ test("retail offers do not load auction positions for staff without VIEW_TRADE",
 test("dealers retain the calculator toggle but no finance or warranty provider application destinations", () => {
     assert.equal(DEALER_ROUTE_CONFIG.some(r => r.href === "/dashboard/service/leads"), false)
     assert.equal(DEALER_ROUTE_CONFIG.some(r => r.href === "/dashboard/dealer/warranty"), false)
-    assert.equal(getDealerRoute("/dashboard/dealer/finance").label, "Finance Calculator")
+    assert.equal(getDealerRoute("/dashboard/dealer/finance").label, "Finance display settings")
     const partner = read("src/app/dashboard/partner/page.tsx")
     assert.doesNotMatch(partner, /applyService\("(?:FINANCE|WARRANTY)"\)/)
     assert.doesNotMatch(partner, /title="(?:Vehicle Finance|Warranty Provider)"/)

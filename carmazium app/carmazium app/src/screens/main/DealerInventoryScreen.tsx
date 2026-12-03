@@ -924,7 +924,7 @@ export const DealerInventoryScreen: React.FC<{ navigation?: any; route?: any }> 
           view picker and inventory count remain below it. */}
       <View style={[styles.listHeader, { paddingTop: 8 }]}>
         <View style={styles.listHeaderCenter}>
-          <Text style={styles.listHeaderTitle}>Dealer Command Centre</Text>
+          <Text style={styles.listHeaderTitle}>Stock</Text>
         </View>
         <IconButton
           style={styles.backBtn}
