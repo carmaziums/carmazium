@@ -1,12 +1,12 @@
 {
-  "verifiedAt": "2026-12-03T12:03:46.412Z",
+  "verifiedAt": "2026-12-03T12:15:45.008Z",
   "test": "real private Supabase storage with authenticated local HTTP completion",
   "authentication": "Actual authorised provider/customer Supabase bearer logins; synthetic signed-cookie staff and stranger sessions",
   "category": "inspection",
   "project": "bwtnzmevjlowwronylxm",
   "bucket": "tradexchange-documents",
   "bucketPublic": false,
-  "jobId": "958fd444-30dc-460b-8b86-f14dc8b83429",
+  "jobId": "7acf2c5f-4a2f-4e7b-9a6f-d8d63bd92640",
   "results": {
     "accessAndValidation": {
       "anonymous": 401,
@@ -26,7 +26,7 @@
         "unsignedStatus": 400,
         "signatureTamperRejected": true,
         "validitySeconds": 600,
-        "sha256": "6b1048f8a6d40bac0b2954c18fefa40c4ea7a96120fc2e54b7317c0e43c2bbec"
+        "sha256": "59c2170bcd3fd35b6493598c0db328e289c3234e8da4635f38a834800e3653e3"
       },
       {
         "kind": "DOCUMENT",

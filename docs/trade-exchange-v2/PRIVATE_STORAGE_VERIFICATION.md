@@ -60,3 +60,9 @@ Real external storage and real provider/customer authentication are now verified
 The actual browser/native upload-to-completion journey, real staff-account sign-in, physical devices and the combined policy-1 Stripe Checkout/webhook-to-completion/settlement journey remain outstanding. Previous hosted Stripe happy paths used policy 0; they are not retroactively evidence for policy 1.
 
 **#1052 remains 4/7; weighted component acceptance remains 47.95%, with 52.05% remaining.** No partial credit is added to a compound gate. #1053 remains open and uncredited. Shared identity, core KYC and the one overall account rating are preserved.
+
+## Final fixture review
+
+Independent media validation found an incorrect IDAT checksum in the original tiny PNG fixture. The initial upload/download tests correctly checked storage bytes but did not establish image validity. The photo fixture was replaced with a valid 2×2 PNG; every chunk CRC and Pillow decoding/verification passed. The PDF independently passed a strict one-page parser and text extraction. All four real authenticated storage cases were rerun with the validated files; current per-category evidence and manifest supersede the original fixture results. This correction changes the test fixture, not application upload behavior.
+
+PNG SHA-256: 59c2170bcd3fd35b6493598c0db328e289c3234e8da4635f38a834800e3653e3. PDF SHA-256: 09487d772f17c87b3e4b0b2f770a8eb372a163f4d5dde00c6cb08896e9201d63. No plaintext credentials, codes or signed URLs are recorded.

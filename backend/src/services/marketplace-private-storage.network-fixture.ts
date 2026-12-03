@@ -88,7 +88,7 @@ async function runPrivateCompletionStorage(db: PrismaService, f: any, owner: str
     };
     const jobId = f.b.jobId, evidenceUrl = '/services/operations/jobs/' + jobId + '/completion-evidence';
     const serviceUrl = '/services/jobs/' + jobId;
-    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR4nGNQTF37H4QZ/kMBAFxSDF104YHXAAAAAElFTkSuQmCC', 'base64');
     // A valid, readable one-page PDF, not just a matching file signature.
     const page = 'BT /F1 18 Tf 50 780 Td (SYNTHETIC QA REPORT) Tj 0 -32 Td /F1 11 Tf (Private storage test. No real vehicle or personal data.) Tj ET';
     const objects = [
