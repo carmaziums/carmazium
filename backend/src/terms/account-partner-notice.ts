@@ -1,0 +1,11 @@
+// Account scope is explicit. Never relabel an old per-listing acknowledgement.
+export const ACCOUNT_PARTNER_NOTICE = {"version":"2026-12-03.account.1","text":"I acknowledge this BuySmart notice once for my CarMazium account. CarMazium may share my eligible public vehicle listings, including subsequent listings and relistings, with SimpleDMS BuySmart for authorised dealer research. SimpleDMS uses protected vehicle matching and may retain permitted vehicle observations for up to 36 months from the last permitted observation and issued evidence reports for 36 months from original issue. Photographs are used only for current live inventory, never historical observations or reports. My photograph permission is recorded through the CarMazium Terms; I am not granting it again. This acknowledgement does not remove my rights to object or request withdrawal, replace vehicle-specific factual declarations, or provide consent for every processing purpose. See the linked privacy notices for purposes, recipients, retention and rights. The same unchanged notice does not need to be acknowledged again for each listing or relisting.","termsVersion":"2026-11-29","termsSha256":"75a6041adcdd8fd98f59f3c82aaa2066cfc2b1a75596a14a31c82a5b635a7b6a","partnerPrivacyUrl":"https://www.simpledms.co.uk/privacy#carmazium-buysmart","partnerPrivacyNoticeDate":"2026-11-30","carmaziumPrivacyUrl":"https://www.carmazium.com/privacy-policy"} as const;
+export const ACCOUNT_PARTNER_NOTICE_SHA256 = 'ba379c3f184513b18517dfa882e93a0765b49a8a2d3005806a1c87cf2efe7211';
+export const ACCOUNT_NOTICE_RECEIPT_VERSION = `ACCOUNT_NOTICE:${ACCOUNT_PARTNER_NOTICE.version}`;
+export const ACCOUNT_NOTICE_APPROVAL_FLAG = 'PARTNER_API_SIMPLEDMS_ACCOUNT_NOTICE_APPROVED';
+export function validAccountNotice(receipt: any, sellerId: string, now = new Date()): boolean {
+ return !!receipt && receipt.userId === sellerId && receipt.version === ACCOUNT_PARTNER_NOTICE.version &&
+  receipt.documentSha256 === ACCOUNT_PARTNER_NOTICE_SHA256 && !receipt.withdrawnAt &&
+  ['WEB','ANDROID','IOS'].includes(receipt.channel) && receipt.acceptedAt instanceof Date &&
+  Number.isFinite(receipt.acceptedAt.getTime()) && receipt.acceptedAt <= now;
+}

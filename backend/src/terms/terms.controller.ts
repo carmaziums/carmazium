@@ -10,6 +10,8 @@ export class TermsController {
  async status(@CurrentUser() user: any) {return {success:true,data:await this.terms.status(user.id)};}
  @Post('accept') @UseGuards(SessionAuthGuard)
  async accept(@CurrentUser() user: any,@Body() body: any) {return {success:true,data:await this.terms.accept(user.id,body)};}
+ @Post('partner-notice/withdraw') @UseGuards(SessionAuthGuard)
+ async withdraw(@CurrentUser() user:any) {return {success:true,data:await this.terms.withdrawAccountNotice(user.id)};}
  @Get('notifications') @UseGuards(SessionAuthGuard)
  async preview(@CurrentUser() user:any) {if(user.role!=='ADMIN') throw new ForbiddenException();return {success:true,data:await this.terms.notificationPreview()};}
  @Post('notifications') @UseGuards(SessionAuthGuard)
