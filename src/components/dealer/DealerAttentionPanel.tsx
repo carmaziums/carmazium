@@ -22,7 +22,7 @@ const ICONS: Record<AttentionKind, ComponentType<{ size?: number; className?: st
  * "Needs your attention" list for the top of the dealer home page.
  * It only links to existing pages; nothing is removed or replaced.
  */
-export function DealerAttentionPanel() {
+export function DealerAttentionPanel({ businessAlerts = [], businessLoading = false, businessError = false, retryBusiness }: { businessAlerts?: { id: string; label: string; href: string }[]; businessLoading?: boolean; businessError?: boolean; retryBusiness?: () => void } = {}) {
     const { loading: accessLoading, hasPermission } = useDealerAccess()
     const { unreadCount, unreadStatus, refreshUnreadCount } = useChat()
     const [data, setData] = React.useState<{ pendingOffers: number; won: Auction[]; mine: Auction[] } | null>(null)
@@ -79,15 +79,15 @@ export function DealerAttentionPanel() {
                 <p className="text-xs text-[var(--text-muted)] mt-1">Your to-do list, most urgent first.</p>
             </div>
 
-            {(failed || unreadStatus === "error") && <div role="alert" className="rounded-xl border border-amber-500/30 p-4 text-sm text-amber-800 dark:text-amber-300">
+            {(failed || unreadStatus === "error" || businessError) && <div role="alert" className="rounded-xl border border-amber-500/30 p-4 text-sm text-amber-800 dark:text-amber-300">
                 Some checks failed. The list below may be incomplete; your offers, auctions and messages remain available from the menu.
-                <button type="button" className="block mt-2 font-bold underline" onClick={() => { setRetry(value => value + 1); void refreshUnreadCount() }}>Retry checks</button>
+                <button type="button" className="block mt-2 font-bold underline" onClick={() => { setRetry(value => value + 1); void refreshUnreadCount(); retryBusiness?.() }}>Retry checks</button>
             </div>}
-            {!data || unreadStatus === "loading" ? (
+            {!data || unreadStatus === "loading" || businessLoading ? (
                 <div className="space-y-2" aria-busy="true">
                     {[1, 2].map(i => <div key={i} className="h-16 rounded-xl bg-[var(--bg-input)] animate-pulse" />)}
                 </div>
-            ) : items.length === 0 && !failed && unreadStatus === "ready" ? (
+            ) : items.length === 0 && businessAlerts.length === 0 && !failed && !businessError && unreadStatus === "ready" ? (
                 <div className="flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
                     <CheckCircle2 size={20} className="text-emerald-500 shrink-0" />
                     <p className="text-sm font-semibold text-[var(--text-primary)]">You&apos;re all caught up. Nothing needs your attention right now.</p>
@@ -119,6 +119,7 @@ export function DealerAttentionPanel() {
                             </li>
                         )
                     })}
+                    {businessAlerts.map(alert => <li key={"business-" + alert.id}><Link href={alert.href} className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 font-semibold text-sm">{alert.label}<ChevronRight size={18} aria-hidden="true" /></Link></li>)}
                 </ul>
             )}
         </section>
