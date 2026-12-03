@@ -328,7 +328,7 @@ export const ProviderJobDetailScreen: React.FC<Props> = ({ navigation, route }) 
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {flash ? (
           <View style={styles.successCard}>
             <Ionicons name="checkmark-circle-outline" size={18} color={Colors.accentGreen} />

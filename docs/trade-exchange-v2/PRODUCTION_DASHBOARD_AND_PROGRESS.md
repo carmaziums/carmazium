@@ -100,3 +100,12 @@ The existing development branch now includes main commit 22bbf6ec (#1065), prese
 Three additional actual Stripe sandbox application-service refund cases passed: full held refund, partial held refund, and partial refund after a source-linked provider transfer with proportional reversal. Original quotations/agreements remain unchanged, duplicate resolutions do not create further refunds, and canonical Stripe objects confirm the amounts. Paid-state setup and local eligibility are synthetic; browser/admin authorization, chargebacks, refund-webhook recovery, bank payouts and commercial terms remain unverified. [Scoped evidence](DIRECT_BOOKING_FAILURE_RECONCILIATION.md).
 
 Weighted acceptance remains **47.95% credited / 52.05% remaining**. The next authenticated completion/storage test requires the existing Supabase account sign-in; physical-device testing requires an attached authorised device. No production migration, marketplace activation or store release was performed.
+
+
+### 3 December — Android emulator and readability continuation
+
+The existing Android build 142 and authorised accounts were exercised on the connected BlueStacks emulator. Current native source also bundled and signed in through separate Expo Go with production writes guarded. The Personal view and compact dashboard were visible. An isolated actual-native completion-panel fixture exercised Android file selection, input/selection, code expiry, completion display and failure/oversize handling.
+
+The director identified unreadable text in the first fixture's mismatched background. Corrected the host and component surfaces, enlarged completion text, strengthened input outlines, preserved readable disabled labels, and fixed touch targets/focused-input tap handling. Light/dark and 130% text/390 dp component-layout screenshots were visually checked. Eight rendered readability regressions were added to existing mobile CI; 32 targeted native tests and native TypeScript passed. [Scope, reproduction and evidence](ANDROID_EMULATOR_VERIFICATION.md).
+
+This is emulator/component evidence with synthetic completion API responses, not authenticated private storage, physical-device or store-release acceptance. No production deployment or live payment activation. Weighted acceptance remains **47.95% credited / 52.05% remaining**.

@@ -1,0 +1,80 @@
+{
+  "date": "2026-12-03",
+  "baseCommit": "148bb2c2bd1db831dd294cd4b0933c380642a9fe",
+  "componentSha256": "c57aa559994ea5776261eb3f079df757b2b01c2d625fda5a94f9011b5643e690",
+  "device": {
+    "runtime": "BlueStacks Android 9 emulator",
+    "releasePackage": "uk.carmazium.app",
+    "releaseVersion": "1.0.2",
+    "releaseBuild": 142,
+    "sourceRuntime": "Expo Go SDK 54",
+    "densityDpi": 240,
+    "fontScales": [
+      1,
+      1.3
+    ],
+    "phoneLayout": "390 dp constrained component, not a physical phone"
+  },
+  "authenticatedChecks": [
+    "release account sign-in and dealer/provider navigation",
+    "current-source second-account sign-in and Personal view with production-write guard"
+  ],
+  "fixtureChecks": [
+    "native DocumentPicker PNG selection and multipart metadata",
+    "evidence selection and focused-input tap",
+    "summary and eight-digit input callback",
+    "customer code disabled without evidence",
+    "synthetic code issuance and 15-second display expiry",
+    "provider-completed proof display and code clearing",
+    "simulated storage failure",
+    "11 MiB file rejected before upload"
+  ],
+  "visual": {
+    "initialState": "FAILED: fixture host background did not match the component palette; reported by director",
+    "component": "corrected; light/dark and enlarged-text layouts visually inspected",
+    "hostStatusBar": "dark verified after correction; light status-bar recheck interrupted by emulator switching to Chrome; no interrupted capture counted"
+  },
+  "localTests": {
+    "nativeCases": 32,
+    "nativeTypeScript": "passed",
+    "fixtureSyntax": "passed"
+  },
+  "boundaries": {
+    "api": "in-memory completion fixture; no real storage/code validation",
+    "native": "emulator only; no physical-device/store/push acceptance",
+    "productionDeployment": false,
+    "liveMarketplaceActivation": false,
+    "commerciallyOperational": false,
+    "weightedAcceptancePercent": 47.95
+  },
+  "artifacts": [
+    {
+      "file": "android-release142-dealer.png",
+      "sha256": "f6a6d2daa73668639df87de5db30bd06880dec23f1f378b5b9fdd182c5f1d750"
+    },
+    {
+      "file": "android-release142-provider.png",
+      "sha256": "78a0947d9dc26451aba14eb9b34a28b72529d881909eaa0c65d00c1bd747c45a"
+    },
+    {
+      "file": "android-source-personal-dashboard.png",
+      "sha256": "63cf5cd4353b58ca9f5a579550a37e12aef217acf2d69c4fe0ff97567e5ed93f"
+    },
+    {
+      "file": "completion-android-light-phone-top.png",
+      "sha256": "8d177dedcc518f3a8a0f82c2b8641e45e776f5c1a19b8edb929657c971fe42b7"
+    },
+    {
+      "file": "completion-android-light-phone-bottom.png",
+      "sha256": "7ba771c8e6d091c109df6c793b18dd002a413c9fd552330aae78ead6767c8359"
+    },
+    {
+      "file": "completion-android-dark-phone-top.png",
+      "sha256": "2515a1803cf6c289e8f494da80cd258fde2ed5789f44ffa2b3534c94a16dc4e7"
+    },
+    {
+      "file": "completion-android-dark-phone-bottom.png",
+      "sha256": "d3abd6887101f5905bae741167714568fe943d7aad03047b54fc4c11d5ecf30d"
+    }
+  ]
+}

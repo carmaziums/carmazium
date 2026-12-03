@@ -30,3 +30,10 @@ The additive migration requires the existing private service_case_entries infras
 No production migration, merge, payment activation, store upload or new bank payout was performed. New completion behaviour still needs authenticated customer/provider/staff upload-to-completion acceptance using the actual private storage service, inspection report and physical devices. BlueStacks ADB was discoverable, but no device was attached during this check.
 
 Weighted verified acceptance remains 47.95% / 52.05% remaining. #1052 remains 4/7 until its compound completion-evidence criterion passes the remaining acceptance. #1053 remains uncredited. Previously recorded four-category Stripe sandbox happy paths are historical evidence for the earlier lifecycle, not proof of this new version-1 code/evidence flow.
+
+
+## Android emulator continuation — 3 December
+
+[Android verification](ANDROID_EMULATOR_VERIFICATION.md) records actual emulator login/navigation and the isolated native completion panel. Android file selection, native multipart metadata, selection/input, fixture expiry/completion and failure/oversize controls were exercised. The director-reported contrast defect was corrected; theme-matched surfaces, readable text/outlines, disabled-state explanation and 48 dp controls now have eight rendered readability regressions and visual light/dark/enlarged-text evidence. The existing provider page handles taps while text entry is focused.
+
+Completion API/storage responses in the native fixture are synthetic. This does not close the authenticated private-storage or physical-device criteria and adds no weighted acceptance credit. No production or store release.

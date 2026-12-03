@@ -16,7 +16,7 @@ export function CompletionEvidencePanel({ jobId, status, role, onInput }: { jobI
   useEffect(() => { if (!issued) return; const timer = setTimeout(() => setIssued(null), Math.max(0, Date.parse(issued.expiresAt) - Date.now())); return () => clearTimeout(timer); }, [issued]);
   useEffect(() => { if (status !== 'IN_PROGRESS') { setIssued(null); setCode(''); } }, [status]);
   const run = async (task: () => Promise<void>) => { if (busy) return; setBusy(true); setMessage(''); try { await task(); } catch(e: any) { setMessage(e.message || 'Could not save.'); } finally { setBusy(false); } };
-  const button = (label: string, task: () => Promise<void>, disabled = false) => <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: busy || disabled }} disabled={busy || disabled} onPress={() => void run(task)} style={styles.button}><Text style={styles.text}>{label}</Text></TouchableOpacity>;
+  const button = (label: string, task: () => Promise<void>, disabled = false) => <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: busy || disabled }} disabled={busy || disabled} onPress={() => void run(task)} style={[styles.button, (busy || disabled) && styles.disabled]}><Text style={styles.text}>{label}</Text></TouchableOpacity>;
   const upload = async () => {
     const picked = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], multiple: false, copyToCacheDirectory: true });
     if (picked.canceled || !picked.assets?.[0]) return;
@@ -31,7 +31,7 @@ export function CompletionEvidencePanel({ jobId, status, role, onInput }: { jobI
     {data?.proof && <Text style={styles.text}>{data.proof.summary}</Text>}
     {data?.entries.map(e => <View key={e.id}>
       {e.url ? button(e.label || 'View evidence', async () => { await Linking.openURL(e.url!); }) : <Text style={styles.text}>{e.label}: preview unavailable</Text>}
-      {role === 'provider' && status === 'IN_PROGRESS' && <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel={`Use ${e.label} as evidence`} accessibilityState={{ checked: ids.includes(e.id) }} onPress={() => setIds(old => old.includes(e.id) ? old.filter(id => id !== e.id) : [...old, e.id].slice(0, 10))}><Text style={styles.text}>{ids.includes(e.id) ? 'Selected for completion' : 'Select for completion'}</Text></TouchableOpacity>}
+      {role === 'provider' && status === 'IN_PROGRESS' && <TouchableOpacity style={styles.evidenceSelector} accessibilityRole="checkbox" accessibilityLabel={`Use ${e.label} as evidence`} accessibilityState={{ checked: ids.includes(e.id) }} onPress={() => setIds(old => old.includes(e.id) ? old.filter(id => id !== e.id) : [...old, e.id].slice(0, 10))}><Text style={styles.text}>{ids.includes(e.id) ? 'Selected for completion' : 'Select for completion'}</Text></TouchableOpacity>}
       {data.proof?.evidenceIds.includes(e.id) && <Text style={styles.text}>Recorded evidence</Text>}
     </View>)}
     {data && data.entries.length === 0 && <Text style={styles.text}>No completion evidence uploaded yet.</Text>}
@@ -43,10 +43,11 @@ export function CompletionEvidencePanel({ jobId, status, role, onInput }: { jobI
     </>}
     {role === 'customer' && status === 'IN_PROGRESS' && <>
       {button(issued ? 'Replace completion code' : 'Generate completion code', async () => { setIssued((await apiClient<{ data: { code: string; expiresAt: string } }>(`/services/jobs/${encodeURIComponent(jobId)}/completion-code`, { method: 'POST' })).data); }, !data?.entries.length)}
+      {!data?.entries.length && <Text style={styles.text}>Available after your provider uploads completion evidence.</Text>}
       {issued && <Text selectable style={[styles.text, { fontWeight: '700', fontSize: 20 }]}>{issued.code}{'\n'}Expires {new Date(issued.expiresAt).toLocaleTimeString('en-GB')}. A replacement invalidates this code.</Text>}
     </>}
     {button('Refresh evidence', load)}
     {!!message && <Text accessibilityRole="alert" style={styles.text}>{message}</Text>}
   </View>;
 }
-const styles = StyleSheet.create({ card: { padding: 16, gap: 12, borderWidth: 1, borderColor: Colors.border, borderRadius: 12, marginVertical: 12 }, text: { color: Colors.textPrimary, fontSize: 15 }, button: { padding: 12, borderWidth: 1, borderColor: Colors.border, borderRadius: 8 }, input: { padding: 12, color: Colors.textPrimary, borderWidth: 1, borderColor: Colors.border, borderRadius: 8, minHeight: 48 } });
+const styles = StyleSheet.create({ card: { backgroundColor: Colors.bgCard, padding: 16, gap: 12, borderWidth: 1, borderColor: Colors.border, borderRadius: 12, marginVertical: 12 }, text: { color: Colors.textPrimary, fontSize: 16, lineHeight: 24 }, evidenceSelector: { minHeight: 48, justifyContent: 'center', paddingVertical: 12 }, disabled: { backgroundColor: Colors.bgTertiary }, button: { minHeight: 48, justifyContent: 'center', padding: 12, borderWidth: 1, borderColor: Colors.textMuted, borderRadius: 8 }, input: { fontSize: 16, lineHeight: 24, padding: 12, color: Colors.textPrimary, borderWidth: 1, borderColor: Colors.textMuted, borderRadius: 8, minHeight: 48 } });
