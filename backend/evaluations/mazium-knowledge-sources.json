@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-12-02",
+  "reviewedAt": "2026-12-03",
   "sources": {
     "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
     "backend/prisma/schema.prisma": "fc5404cb564dd787d152659a2eae96a5802e72c4d2ca4f33485210b0c649bd80",
@@ -8,7 +8,7 @@
     "backend/src/ai/ai.controller.ts": "9ff65932480e9a99085249bed84354ac513965877b380b25f54f1c6293ad4011",
     "backend/src/ai/ai.service.ts": "d0257f456c507415683637b393e482559af63035255af46bbef6df92f2f0073c",
     "backend/src/ai/mazium-assistant-tools.ts": "117233dadd8e6cb157bde72d3976fe667841f65da363fb28fba04b7730070f33",
-    "backend/src/ai/mazium-site-navigation.ts": "00e1bd916b0132f939699ebb15f8c58dbbadd0265eb56f7783bf6b80ab18a849",
+    "backend/src/ai/mazium-site-navigation.ts": "42c1cd63ead954accfdd4c9baf7312c6070e94c6d0ddf44e292e9cee7a3bdf0f",
     "backend/src/ai/search-filter-contract.ts": "c5a2069778baacf2acaf9de36087009b9f3782a803b226b97a678cb4cc69a8d8",
     "backend/src/auctions/auction-damage-access.ts": "f76ef4e1b96b46db33126d39fa8905c0066c4a0ecab94ec1f355d984bf93098b",
     "backend/src/auctions/auction-management-policy.ts": "4794cb0092ec238c78a65fe04598aa6bb7bf52b59d7def52735e332f83cf0884",

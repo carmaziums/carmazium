@@ -125,6 +125,7 @@ describe('MaziuM source-verified public platform knowledge', () => {
     });
 
     it('keeps verified website navigation while withholding invented routes and edit IDs', () => {
+        expect(hasUnverifiedNavigationPath('Open Dashboard at /dashboard and choose Personal or Work')).toBe(false);
         expect(hasUnverifiedNavigationPath('Go to /dashboard/user?tab=cars then Edit')).toBe(false);
         expect(hasUnverifiedNavigationPath('Go to /dashboard/dealer/inventory and select Edit')).toBe(false);
         expect(hasUnverifiedNavigationPath('Use https://www.carmazium.com/pricing')).toBe(false);

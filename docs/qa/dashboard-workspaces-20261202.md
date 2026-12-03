@@ -25,7 +25,7 @@ Approved scope: retain one Dashboard entry; add Personal/Work choice for mixed a
 - Backend CI, disposable PostgreSQL authorization/archive concurrency/restore, runtime image security and web build passed on the reviewed candidate.
 - The final live-auction permission regressions and navigation suite passed (35 tests), along with web TypeScript.
 - Laptop browser Back test reproduced a stale Work screen, then verified the correction: Personal boundary visible and Work auction actions absent.
-- Required MaziuM evaluation remains a release gate; the remote runner failure is being diagnosed before merge.
+- Required MaziuM evaluation remains a release gate. A completed 155-case run exposed one dealer-registration fallback; the verified /dashboard route and narrow anonymous registration guidance are corrected, with 101 targeted AI tests passing.
 
 ## Limits
 This website change does not release new native binaries. Legacy clients retain their existing default business scope. No production bids, payments, vehicle deletions or customer communications were executed for testing.
