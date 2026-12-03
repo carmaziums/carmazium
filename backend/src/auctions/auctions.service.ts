@@ -1,3 +1,4 @@
+import { withAuctionWriteLock } from './auction-write-lock';
 import { auctionManagementPolicy } from './auction-management-policy';
 import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
 import { capturePurchaseSnapshot } from '../dealers/purchase-listing-record';
@@ -1053,7 +1054,7 @@ export class AuctionsService {
             // BIN, reserve correction and finalisation. This prevents two valid
             // partial edits (for example reserve-only and BIN-only) racing into
             // an invalid final pair.
-            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lookup.listingId}, 0))`;
+            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lookup.listingId}, 0))::text`;
 
             const auction = await tx.auction.findUnique({
                 where: { id },
@@ -1161,7 +1162,7 @@ export class AuctionsService {
         const classifiedId = (auction.listing as any).linkedListingId as string | null;
         const operations: any[] = [
             this.prisma.auction.update({
-                where: { id },
+                where: { id, status: 'SCHEDULED', deletedAt: null },
                 data: {
                     status: 'CANCELLED',
                     buyItNowPendingBuyerId: null,
@@ -1184,8 +1185,17 @@ export class AuctionsService {
             }));
         }
 
-        const [cancelled] = await this.prisma.$transaction(operations);
-        return cancelled;
+        try {
+            const [cancelled] = await this.prisma.$transaction(operations);
+            return cancelled;
+        } catch (error: any) {
+            // Lifecycle activation may win after the initial seller view was read.
+            // The conditional auction update rolls back every linked-listing write.
+            if (error?.code === 'P2025') {
+                throw new ConflictException('The auction is no longer scheduled. Refresh before making changes.');
+            }
+            throw error;
+        }
     }
 
     /**
@@ -1665,10 +1675,10 @@ export class AuctionsService {
          * interactive transaction could fail before the UPDATE reached
          * PostgreSQL, surfacing as a generic 500 in the admin editor.
          *
-         * One SQL statement owns the advisory lock, reads canonical state,
+         * A batch acquires the advisory lock before a fresh write statement reads state,
          * validates the resultant reserve/BIN pair, and performs the update.
          */
-        const rows = await this.prisma.$queryRaw<AtomicScheduledUpdateRow[]>`
+        const rows = await withAuctionWriteLock(this.prisma, { auctionId }, this.prisma.$queryRaw<AtomicScheduledUpdateRow[]>`
             WITH target AS MATERIALIZED (
                 SELECT
                     a.id,
@@ -1720,7 +1730,7 @@ export class AuctionsService {
                         WHEN s.deleted_at IS NOT NULL THEN 'NOT_FOUND'
                         WHEN s.auction_status <> 'SCHEDULED' THEN 'INVALID_STATUS'
                         WHEN ${hasStartTime}::boolean
-                             AND s.next_start_time < NOW() - INTERVAL '1 minute' THEN 'START_IN_PAST'
+                             AND s.next_start_time < statement_timestamp() - INTERVAL '1 minute' THEN 'START_IN_PAST'
                         WHEN s.next_bin IS NOT NULL AND s.next_bin < s.next_reserve THEN 'ABOVE_BIN'
                         ELSE 'OK'
                     END AS decision_code
@@ -1739,7 +1749,7 @@ export class AuctionsService {
                             THEN d.next_start_time + INTERVAL '24 hours'
                         ELSE a."endTime"
                     END,
-                    "updatedAt" = NOW()
+                    "updatedAt" = statement_timestamp()
                 FROM decision d
                 WHERE a.id = d.id
                   AND d.decision_code = 'OK'
@@ -1750,7 +1760,7 @@ export class AuctionsService {
                 d.decision_code,
                 (SELECT COUNT(*)::int FROM updated) AS updated_count
             FROM decision d
-        `;
+        `);
 
         const row = rows[0];
         if (!row) {
@@ -1847,7 +1857,7 @@ export class AuctionsService {
          *  5. updates the reserve (and clears pending BIN when reserve becomes
          *     met) before the statement-level transaction releases the lock.
          */
-        const rows = await this.prisma.$queryRaw<AtomicReserveCorrectionRow[]>`
+        const rows = await withAuctionWriteLock(this.prisma, { auctionId }, this.prisma.$queryRaw<AtomicReserveCorrectionRow[]>`
             WITH target AS MATERIALIZED (
                 SELECT
                     a.id,
@@ -1900,7 +1910,7 @@ export class AuctionsService {
                         WHEN s.deleted_at IS NOT NULL THEN 'NOT_FOUND'
                         WHEN s.auction_status NOT IN ('SCHEDULED', 'ACTIVE') THEN 'INVALID_STATUS'
                         WHEN s.auction_status = 'ACTIVE' AND s.listing_status <> 'ACTIVE' THEN 'LISTING_INACTIVE'
-                        WHEN s.auction_status = 'ACTIVE' AND NOW() >= s.end_time THEN 'ENDED'
+                        WHEN s.auction_status = 'ACTIVE' AND statement_timestamp() >= s.end_time THEN 'ENDED'
                         WHEN s.buy_it_now_price IS NOT NULL
                              AND ${reservePrice}::numeric > s.buy_it_now_price THEN 'ABOVE_BIN'
                         WHEN s.auction_status = 'ACTIVE'
@@ -1925,7 +1935,7 @@ export class AuctionsService {
                             THEN NULL
                         ELSE a."buyItNowPendingAt"
                     END,
-                    "updatedAt" = NOW()
+                    "updatedAt" = statement_timestamp()
                 FROM decision d
                 WHERE a.id = d.id
                   AND d.decision_code = 'OK'
@@ -1935,7 +1945,7 @@ export class AuctionsService {
                 d.*,
                 (SELECT updated_auction FROM updated LIMIT 1) AS updated_auction
             FROM decision d
-        `;
+        `);
 
         const row = rows[0];
         if (!row) {
@@ -2075,7 +2085,7 @@ export class AuctionsService {
             // flow calculated the winning price from a pre-lock snapshot, so a
             // concurrent reserve correction could commit first and the admin
             // assignment could still sell at the stale price.
-            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lookup.listingId}, 0))`;
+            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lookup.listingId}, 0))::text`;
 
             const auction = await tx.auction.findUnique({
                 where: { id: auctionId },
@@ -2631,8 +2641,9 @@ export class AuctionsService {
         };
 
         /*
-         * Timed auction finalisation is deliberately a single PostgreSQL
-         * statement. The former Prisma interactive transaction could fail on
+         * Timed auction finalisation uses one write statement after a separate
+         * lock statement in a sequential batch. The former interactive transaction
+         * could fail on
          * the pooled production connection before any write reached Postgres,
          * leaving auctions stuck ACTIVE after endTime.
          *
@@ -2641,7 +2652,7 @@ export class AuctionsService {
          * extension is serialised against closing. It atomically updates the
          * Auction, Listing, linked retail listing, Sale and SellerProfile.
          */
-        const rows = await this.prisma.$queryRaw<AtomicAuctionCloseRow[]>`
+        const rows = await withAuctionWriteLock(this.prisma, { auctionId }, this.prisma.$queryRaw<AtomicAuctionCloseRow[]>`
             WITH target AS MATERIALIZED (
                 SELECT
                     a.id AS auction_id,
@@ -2697,9 +2708,9 @@ export class AuctionsService {
                         WHEN ${sellerEarlyClose}::boolean
                              AND (s.seller_id IS NULL OR s.seller_id <> ${requestedSellerId}) THEN 'NOT_OWNER'
                         WHEN ${sellerEarlyClose}::boolean
-                             AND NOW() >= s.end_time THEN 'ENDED'
+                             AND statement_timestamp() >= s.end_time THEN 'ENDED'
                         WHEN NOT ${sellerEarlyClose}::boolean
-                             AND NOW() < s.end_time THEN 'NOT_DUE'
+                             AND statement_timestamp() < s.end_time THEN 'NOT_DUE'
                         WHEN ${sellerEarlyClose}::boolean
                              AND s.reserve_met THEN 'RESERVE_MET'
                         ELSE 'OK'
@@ -2743,12 +2754,12 @@ export class AuctionsService {
                     status = 'ENDED',
                     "winnerId" = o.winner_id,
                     "winningBidAmount" = o.winning_amount,
-                    "wonAt" = CASE WHEN o.sale_completed THEN NOW() ELSE NULL END,
+                    "wonAt" = CASE WHEN o.sale_completed THEN statement_timestamp() ELSE NULL END,
                     "provisionalOfferBidId" = CASE WHEN NOT o.sale_completed AND NOT o.reserve_met AND o.top_bid_id IS NOT NULL THEN o.top_bid_id ELSE NULL END,
-                    "provisionalOfferedAt" = CASE WHEN NOT o.sale_completed AND NOT o.reserve_met AND o.top_bid_id IS NOT NULL THEN NOW() ELSE NULL END,
+                    "provisionalOfferedAt" = CASE WHEN NOT o.sale_completed AND NOT o.reserve_met AND o.top_bid_id IS NOT NULL THEN statement_timestamp() ELSE NULL END,
                     "buyItNowPendingBuyerId" = NULL,
                     "buyItNowPendingAt" = NULL,
-                    "updatedAt" = NOW()
+                    "updatedAt" = statement_timestamp()
                 FROM outcome o
                 WHERE a.id = o.auction_id
                   AND o.decision_code = 'OK'
@@ -2767,7 +2778,7 @@ export class AuctionsService {
                         WHEN o.sale_completed OR o.linked_listing_id IS NOT NULL THEN l."linkedListingId"
                         ELSE NULL
                     END,
-                    "updatedAt" = NOW()
+                    "updatedAt" = statement_timestamp()
                 FROM outcome o
                 WHERE l.id = o.listing_id
                   AND o.decision_code = 'OK'
@@ -2777,7 +2788,7 @@ export class AuctionsService {
                 UPDATE "listings" l
                 SET
                     status = 'SOLD'::listing_status,
-                    "updatedAt" = NOW()
+                    "updatedAt" = statement_timestamp()
                 FROM outcome o
                 WHERE o.decision_code = 'OK'
                   AND o.sale_completed
@@ -2800,7 +2811,7 @@ export class AuctionsService {
                     o.seller_id,
                     o.winner_id,
                     o.winning_amount,
-                    NOW()
+                    statement_timestamp()
                 FROM outcome o
                 WHERE o.decision_code = 'OK'
                   AND o.sale_completed
@@ -2821,7 +2832,7 @@ export class AuctionsService {
                     gen_random_uuid()::text,
                     o.seller_id,
                     1,
-                    NOW()
+                    statement_timestamp()
                 FROM outcome o
                 WHERE o.decision_code = 'OK'
                   AND o.sale_completed
@@ -2829,7 +2840,7 @@ export class AuctionsService {
                 ON CONFLICT ("userId") DO UPDATE
                 SET
                     "totalSales" = "seller_profiles"."totalSales" + 1,
-                    "updatedAt" = NOW()
+                    "updatedAt" = statement_timestamp()
                 RETURNING id
             )
             SELECT
@@ -2853,7 +2864,7 @@ export class AuctionsService {
                 CASE WHEN o.decision_code = 'OK' AND NOT o.sale_completed AND NOT o.reserve_met THEN o.top_bid_id ELSE NULL END AS provisional_offer_bid_id,
                 (SELECT COUNT(*)::int FROM auction_updated) AS updated_count
             FROM outcome o
-        `;
+        `);
 
         const row = rows[0];
         if (!row) return;
@@ -3223,7 +3234,7 @@ export class AuctionsService {
         }
 
         const requested = await this.prisma.$transaction(async (tx) => {
-            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lookup.listingId}, 0))`;
+            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lookup.listingId}, 0))::text`;
 
             const auction = await tx.auction.findUnique({
                 where: { id: auctionId },
@@ -3389,7 +3400,7 @@ export class AuctionsService {
         }
 
         const confirmed = await this.prisma.$transaction(async (tx) => {
-            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lookup.listingId}, 0))`;
+            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lookup.listingId}, 0))::text`;
 
             const auction = await tx.auction.findUnique({
                 where: { id: auctionId },
@@ -3550,7 +3561,7 @@ export class AuctionsService {
         }
 
         const declined = await this.prisma.$transaction(async (tx) => {
-            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lookup.listingId}, 0))`;
+            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lookup.listingId}, 0))::text`;
 
             const auction = await tx.auction.findUnique({
                 where: { id: auctionId },
