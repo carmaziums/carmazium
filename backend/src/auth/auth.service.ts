@@ -56,34 +56,6 @@ export class AuthService {
     /** token -> resolved user, so Bearer-only clients don't hit the DB on every call. */
     private tokenUserCache = new Map<string, { user: Record<string, any>; until: number }>();
 
-    private async processPendingInvitations(user: any) {
-        try {
-            const invites = await this.prisma.dealerInvite.findMany({
-                where: { email: user.email.toLowerCase().trim() }
-            });
-
-            if (invites.length > 0) {
-                await Promise.all(invites.map(invite => 
-                    this.prisma.dealerStaff.create({
-                        data: {
-                            userId: user.id,
-                            dealerProfileId: invite.dealerProfileId,
-                            role: invite.role,
-                        }
-                    })
-                ));
-
-                await this.prisma.dealerInvite.deleteMany({
-                    where: { email: user.email.toLowerCase().trim() }
-                });
-
-                this.logger.log(`Auto-processed ${invites.length} dealership invitations for ${user.email}`);
-            }
-        } catch (err: any) {
-            this.logger.error(`Failed to process invitations for ${user.email}: ${err.message}`);
-        }
-    }
-
     constructor(
         private readonly prisma: PrismaService,
         private readonly emailService: EmailService,
@@ -178,8 +150,7 @@ export class AuthService {
             },
         });
 
-        // Process any pending dealership invitations
-        await this.processPendingInvitations(user);
+        // Team invitations are accepted through their email link after registration.
         this.sendNewAccountOnboarding(user);
 
         // Return user without password hash
@@ -591,7 +562,6 @@ export class AuthService {
                     }
                     if (created) {
                         this.logger.log(`Auto-synced new user from Supabase: ${email} (${data.user.id})`);
-                        await this.processPendingInvitations(localUser);
                         this.sendNewAccountOnboarding(localUser);
                     }
                 } catch (syncErr: any) {
