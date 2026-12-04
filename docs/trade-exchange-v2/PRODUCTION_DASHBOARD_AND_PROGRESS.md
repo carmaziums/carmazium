@@ -293,3 +293,10 @@ Both delivery and inspection now pass the real-authenticated source-UI journey f
 Three owned storage objects were removed, four successful temporary sessions signed out, the local transaction rolled back, and its pre-existing sandbox account link restored. Business/paid KYC eligibility is synthetic; navigation/login adapters are isolated. No production provider activation, new Stripe account, money movement, deployment or store release occurred. Approval notices now direct providers to shared service settings without obsolete quoting language.
 
 [Evidence, reproducible host and precise boundaries](AUTHENTICATED_CAPABILITY_ACTIVATION_VERIFICATION.md). #1051 is now 7/7 scored components: **55.21% verified / 44.79% remaining** using unrounded weights. Full app/emulator continuity, other geography/pricing/booking/payment/commercial gates and release remain open. Additional dashboard addendum requirements remain separately tracked.
+
+
+## 4 December — website selected-vehicle handoff
+
+The gated delivery/inspection entry pages now preserve the selected vehicle through browse/compare, provider quotation, address confirmation, capacity and direct booking. Four actual-component Chrome journeys and nine layout cases passed using synthetic in-memory APIs; 271 dashboard/service tests passed. [Evidence and limits](WEB_VEHICLE_HANDOFF_VERIFICATION.md).
+
+Purchase-specific ArrangeDelivery/ArrangeInspection routes require source-aware server validation before redirect. NAV-241/NAV-242 are corrected in the inventory to identify new-job creation/recovery, while preserving existing job details. In particular, generic listingId linkage does not establish sourceAuctionId or auction inspection/refusal eligibility. Full authenticated/native handoff and saved-provider/review scope remain open. #1054 stays 1/4; **55.21% component acceptance / 44.79% remaining**. No production, payment, store or merge action.

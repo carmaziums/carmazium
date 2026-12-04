@@ -1,4 +1,5 @@
 "use client"
+import type { MarketplaceVehicle } from '@/lib/marketplaceVehicle'
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import { QuotationAvailability } from './QuotationAvailability'
@@ -6,14 +7,14 @@ import { Button } from '@/components/ui/Button'
 import { apiClient } from '@/lib/apiClient'
 import { addressWithPostcode, quotationErrorMessage, money, type Quotation } from '@/lib/tradeMarketplace'
 
-type Props = { revisionId: string; inspection: boolean; details: Record<string, string>; quote: Quotation; onQuote: (quote: Quotation) => void }
+type Props = { selectedVehicle?: MarketplaceVehicle; revisionId: string; inspection: boolean; details: Record<string, string>; quote: Quotation; onQuote: (quote: Quotation) => void }
 /** Private addresses go only to the authenticated quotation API, never URLs or browser storage. */
 export function AddressQuotationForm(props: Props) {
     const { user } = useAuth()
     if (!user) return <p role="status">Sign in before confirming service addresses.</p>
-    return <AddressForm key={JSON.stringify([user.id, props.revisionId, props.inspection, props.details])} {...props} />
+    return <AddressForm key={JSON.stringify([user.id, props.revisionId, props.inspection, props.details, props.selectedVehicle])} {...props} />
 }
-function AddressForm({ revisionId, inspection, details, quote, onQuote }: Props) {
+function AddressForm({ revisionId, inspection, details, quote, onQuote, selectedVehicle }: Props) {
     const initial = useRef(quote)
     const [collection, setCollection] = useState(''), [destination, setDestination] = useState('')
     const [busy, setBusy] = useState(false), [error, setError] = useState('')
@@ -51,6 +52,6 @@ function AddressForm({ revisionId, inspection, details, quote, onQuote }: Props)
         </form>
         {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
         {!busy && quote.precision === 'ADDRESS_ESTIMATE' && <p role="status" className="font-semibold">{difference === 0 ? 'The total is unchanged.' : 'The total has ' + (difference > 0 ? 'increased' : 'decreased') + ' by ' + money(Math.abs(difference)) + ' from the postcode estimate.'} Review the new itemised price above. This has not created a booking or taken payment.</p>}
-        {!busy && quote.reservationAvailable === true && quote.precision === 'ADDRESS_ESTIMATE' && <QuotationAvailability quote={quote} />}
+        {!busy && quote.reservationAvailable === true && quote.precision === 'ADDRESS_ESTIMATE' && <QuotationAvailability quote={quote} selectedVehicle={selectedVehicle} />}
     </section>
 }

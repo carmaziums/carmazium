@@ -1,11 +1,12 @@
 "use client"
+import { marketplaceVehicleJourney, type MarketplaceVehicle } from '@/lib/marketplaceVehicle'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { ProviderCard } from './ProviderCard'
 import { discoveryKeys, compareProviders, comparisonJourney, money, quotationErrorMessage, serviceCategories, serviceLabels, vehicleTypes, type ComparisonRequest, type ComparisonResult, type ServiceCategory } from '@/lib/tradeMarketplace'
 
 const field = 'mt-1 min-h-12 w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-3 text-[var(--text-primary)]'
-export function MarketplaceComparison({ query }: { query: URLSearchParams }) {
+export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: URLSearchParams; selectedVehicle?: MarketplaceVehicle }) {
     const [category, setCategory] = useState<ServiceCategory>('delivery')
     const [collection, setCollection] = useState(''), [destination, setDestination] = useState(''), [vehicle, setVehicle] = useState('')
     const [condition, setCondition] = useState('RUNNING'), [date, setDate] = useState('')
@@ -72,7 +73,7 @@ export function MarketplaceComparison({ query }: { query: URLSearchParams }) {
                     <p className="mt-2 text-sm">Service {money(item.price.servicePence)} · Base {money(item.price.basePence)} · Minimum adjustment {money(item.price.minimumAdjustmentPence)} · {item.price.tax.mode === 'INCLUSIVE' ? 'VAT included' : 'VAT'} {money(item.price.taxPence)}</p>
                     {item.package && <div className="mt-3"><p className="font-bold">{item.package.name} · {item.package.durationMinutes} minutes</p><p>{item.package.description}</p><ul className="mt-2 list-disc pl-5">{item.package.includedChecks.map(check => <li key={check}>{check}</li>)}</ul></div>}
                 </div>
-                <ProviderCard provider={item.provider} journey={comparisonJourney(result, item)} />
+                <ProviderCard provider={item.provider} journey={marketplaceVehicleJourney(comparisonJourney(result, item), selectedVehicle)} />
             </article>)}</div>}
             {!expired && result.total > result.pageSize && <nav aria-label="Comparison pages" className="flex items-center justify-between gap-3">
                 <Button variant="outline" className="disabled:opacity-100" disabled={busy || result.page <= 1} onClick={() => void calculate(undefined, result.page - 1)}>Previous</Button>

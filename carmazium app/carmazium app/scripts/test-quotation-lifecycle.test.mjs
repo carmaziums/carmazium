@@ -6,6 +6,7 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import ts from 'typescript';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const vehicleHelpers={};runInNewContext(ts.transpileModule(readFileSync(new URL('../../../src/lib/marketplaceVehicle.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:vehicleHelpers,URLSearchParams});
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
 const quote=(extra={})=>({id:'quote-1',expiresAt:new Date(Date.now()+600000).toISOString(),precision:'ADDRESS_ESTIMATE',reservationAvailable:true,price:{grossPence:6250},...extra});
 const windows=(date='2026-12-10',extra={})=>({data:{date,timeZone:'Europe/London',windows:[{startMinute:540,endMinute:1020,remaining:1}],...extra}});
@@ -17,7 +18,8 @@ async function harness(t,api,{initial=quote(),userId='customer-1',file='Quotatio
     class Clock extends Date {static now(){return now;}}
     const calls=[],routes=[],quotes=[];
     const modules={react:React,'@/components/ui/Button':{Button:p=>React.createElement('button',p)},
-        'next/navigation':{useRouter:()=>({push:path=>routes.push(path)})},'@/context/AuthContext':{useAuth:()=>({user})},
+        '@/lib/marketplaceVehicle':vehicleHelpers,
+        'next/navigation':{useSearchParams:()=>new URLSearchParams('collectionPostcode=B19+1ES&destinationPostcode=B1+1AA&vehicleType=CAR&vehicleCondition=RUNNING'),useRouter:()=>({push:path=>routes.push(path)})},'@/context/AuthContext':{useAuth:()=>({user})},
         './QuotationAvailability':{QuotationAvailability:p=>React.createElement('availability',p)},
         './AddressQuotationForm':{AddressQuotationForm:p=>React.createElement('addresses',p)},
         './ProviderCard':{priceLabel:()=> 'Published price'},
@@ -43,6 +45,7 @@ async function harness(t,api,{initial=quote(),userId='customer-1',file='Quotatio
         hold:async()=>{await changeDate('2026-12-10');await act(async()=>submit());await act(async()=>renderer.root.findByType('select').props.onChange({target:{value:'540'}}));await act(async()=>input('checkbox').props.onChange({target:{checked:true}}));await act(async()=>button('Hold capacity temporarily').props.onClick());},
         registration:async value=>act(async()=>renderer.root.findAllByType('input').find(i=>i.props.maxLength===15).props.onChange({target:{value}})),
         update:async next=>{currentQuote=next;await act(async()=>stateSetter(next));},
+        context:async next=>{Object.assign(props,next);await act(async()=>renderer.update(React.createElement(Host)));},
         account:async id=>{user=id?{id}:null;await act(async()=>renderer.update(React.createElement(Host)));},
         advance:ms=>{now+=ms;},tick:()=>tick?.(),
         unmount:async()=>act(async()=>renderer.unmount())};
@@ -189,4 +192,25 @@ test('an interrupted booking can be recovered after the original hold expires',a
 test('an obsolete reserve handler cannot use a newly edited date',async t=>{
     const h=await harness(t,async()=>windows());await h.fill();const reserve=h.button('Hold capacity temporarily').props.onClick;
     await h.changeDate('2026-12-11');await act(async()=>reserve());assert.equal(h.calls.length,1);
+});
+
+const linkedVehicle={listingId:'11111111-1111-4111-8111-111111111111',vehicleRegistration:'AB12CDE',vehicleDetails:'Example selected car'};
+test('linked vehicle booking retries retain the listing and original details',async t=>{
+ const q=quote();let attempts=0;const h=await harness(t,async path=>{if(path.includes('/availability?'))return windows();if(path.endsWith('/holds'))return held(q);if(++attempts===1)throw Error('Response lost');return booked();},{initial:q,props:{selectedVehicle:linkedVehicle}});
+ await h.hold();await act(async()=>h.submit());await act(async()=>h.submit());
+ assert.deepEqual(h.calls[2].body,{...linkedVehicle,acceptedGrossPence:6250});
+ assert.deepEqual(h.calls[2].body,h.calls[3].body);assert.deepEqual(h.routes,['/services/jobs/job-1']);
+});
+test('changing selected vehicle discards a late booking response and old hold controls',async t=>{
+ const p=deferred(),q=quote();const h=await harness(t,async path=>path.includes('/availability?')?windows():path.endsWith('/holds')?held(q):p.promise,{initial:q,props:{selectedVehicle:linkedVehicle}});
+ await h.hold();await act(async()=>{h.submit();});
+ await h.context({selectedVehicle:{...linkedVehicle,listingId:'22222222-2222-4222-8222-222222222222',vehicleRegistration:'XY99ZZZ'}});
+ await act(async()=>p.resolve(booked()));
+ assert.deepEqual(h.routes,[]);assert.doesNotMatch(h.text(),/Capacity held until|AB12CDE/);
+});
+test('address quotes exclude vehicle hints while availability receives them separately',async t=>{
+ const h=await harness(t,async()=>({data:quote()}),{file:'AddressQuotationForm',props:{...addressProps,selectedVehicle:linkedVehicle},initial:quote({precision:'POSTCODE_ESTIMATE',reservationAvailable:false})});
+ await addresses(h);await act(async()=>h.submit());
+ for(const key of Object.keys(linkedVehicle))assert.equal(key in h.calls[0].body,false);
+ assert.deepEqual(h.renderer.root.findByType('availability').props.selectedVehicle,linkedVehicle);
 });

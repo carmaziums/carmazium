@@ -1,0 +1,389 @@
+TAP version 13
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: comparison duplicate submits issue one request before React rerenders
+ok 1 - comparison duplicate submits issue one request before React rerenders
+  ---
+  duration_ms: 111.2792
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: editing service inputs invalidates pending and displayed prices
+ok 2 - editing service inputs invalidates pending and displayed prices
+  ---
+  duration_ms: 30.0124
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: changed provider filters invalidate old comparisons and carry new inputs
+ok 3 - changed provider filters invalidate old comparisons and carry new inputs
+  ---
+  duration_ms: 31.9035
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: failed comparison removes previous totals and explains the failure
+ok 4 - failed comparison removes previous totals and explains the failure
+  ---
+  duration_ms: 34.4074
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: expired comparison hides selectable prices
+ok 5 - expired comparison hides selectable prices
+  ---
+  duration_ms: 28.7529
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: pagination reuses the submitted journey and asks for global page two
+ok 6 - pagination reuses the submitted journey and asks for global page two
+  ---
+  duration_ms: 28.4604
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: inspection comparison displays package scope and duration
+ok 7 - inspection comparison displays package scope and duration
+  ---
+  duration_ms: 22.5428
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: unmounted comparison ignores a delayed response
+ok 8 - unmounted comparison ignores a delayed response
+  ---
+  duration_ms: 16.5024
+  type: 'test'
+  ...
+# Subtest: comparison preserves geographic restrictions through pagination and still displays price order
+ok 9 - comparison preserves geographic restrictions through pagination and still displays price order
+  ---
+  duration_ms: 23.9986
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: availability duplicate submits issue one request before rendering
+ok 10 - availability duplicate submits issue one request before rendering
+  ---
+  duration_ms: 66.283
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: changing date discards late availability and late failures
+ok 11 - changing date discards late availability and late failures
+  ---
+  duration_ms: 53.7441
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: failed refresh removes previously selected capacity and acceptance
+ok 12 - failed refresh removes previously selected capacity and acceptance
+  ---
+  duration_ms: 27.3992
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: malformed or mismatched availability fails closed
+ok 13 - malformed or mismatched availability fails closed
+  ---
+  duration_ms: 73.6937
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: hold duplicate taps and stale pre-refresh handlers cannot create multiple requests
+ok 14 - hold duplicate taps and stale pre-refresh handlers cannot create multiple requests
+  ---
+  duration_ms: 32.2644
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: hold request keeps the chosen date fixed even before React rerenders
+ok 15 - hold request keeps the chosen date fixed even before React rerenders
+  ---
+  duration_ms: 16.6428
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: response loss retries exactly the same hold request
+ok 16 - response loss retries exactly the same hold request
+  ---
+  duration_ms: 21.4528
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: mismatched hold identity, price scope or expiry is rejected
+ok 17 - mismatched hold identity, price scope or expiry is rejected
+  ---
+  duration_ms: 78.6267
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: only strict server flags and address estimates expose booking controls
+ok 18 - only strict server flags and address estimates expose booking controls
+  ---
+  duration_ms: 59.0368
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: expiry is checked at click time even if the timer has not fired
+ok 19 - expiry is checked at click time even if the timer has not fired
+  ---
+  duration_ms: 14.4841
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: booking duplicate submits navigate once to the canonical customer job
+ok 20 - booking duplicate submits navigate once to the canonical customer job
+  ---
+  duration_ms: 15.848
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: booking response loss recovers with the original vehicle details
+ok 21 - booking response loss recovers with the original vehicle details
+  ---
+  duration_ms: 16.5316
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: booking rejects traversal, external URLs, wrong jobs, owners and amounts
+ok 22 - booking rejects traversal, external URLs, wrong jobs, owners and amounts
+  ---
+  duration_ms: 92.3703
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: expiry prevents a new booking but still permits releasing the hold
+ok 23 - expiry prevents a new booking but still permits releasing the hold
+  ---
+  duration_ms: 20.8525
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: failed or mismatched cancellation preserves the hold for recovery
+ok 24 - failed or mismatched cancellation preserves the hold for recovery
+  ---
+  duration_ms: 13.0994
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: account, quotation and unmount changes prevent late booking navigation
+ok 25 - account, quotation and unmount changes prevent late booking navigation
+  ---
+  duration_ms: 40.7929
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: sign-out removes private availability without issuing a request
+ok 26 - sign-out removes private availability without issuing a request
+  ---
+  duration_ms: 11.1674
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: address duplicate submits issue one request and send addresses only in the body
+ok 27 - address duplicate submits issue one request and send addresses only in the body
+  ---
+  duration_ms: 8.2564
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: a new address calculation hides the previous hold controls, including on failure
+ok 28 - a new address calculation hides the previous hold controls, including on failure
+  ---
+  duration_ms: 7.3178
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: address edits and account switches discard late quotations
+ok 29 - address edits and account switches discard late quotations
+  ---
+  duration_ms: 17.1995
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: malformed address quotations cannot unlock availability
+ok 30 - malformed address quotations cannot unlock availability
+  ---
+  duration_ms: 6.7668
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: postcode calculation duplicate submits issue one request
+ok 31 - postcode calculation duplicate submits issue one request
+  ---
+  duration_ms: 18.8616
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: account switch invalidates a pending postcode calculation
+ok 32 - account switch invalidates a pending postcode calculation
+  ---
+  duration_ms: 15.2419
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: invalid vehicle details stay editable and never reach the booking endpoint
+ok 33 - invalid vehicle details stay editable and never reach the booking endpoint
+  ---
+  duration_ms: 16.1681
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: an interrupted booking can be recovered after the original hold expires
+ok 34 - an interrupted booking can be recovered after the original hold expires
+  ---
+  duration_ms: 15.7724
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: an obsolete reserve handler cannot use a newly edited date
+ok 35 - an obsolete reserve handler cannot use a newly edited date
+  ---
+  duration_ms: 11.6808
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: linked vehicle booking retries retain the listing and original details
+ok 36 - linked vehicle booking retries retain the listing and original details
+  ---
+  duration_ms: 21.5057
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: changing selected vehicle discards a late booking response and old hold controls
+ok 37 - changing selected vehicle discards a late booking response and old hold controls
+  ---
+  duration_ms: 14.5911
+  type: 'test'
+  ...
+# Subtest: address quotes exclude vehicle hints while availability receives them separately
+ok 38 - address quotes exclude vehicle hints while availability receives them separately
+  ---
+  duration_ms: 5.6692
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: delivery website retains the selected vehicle from comparison through direct booking
+ok 39 - delivery website retains the selected vehicle from comparison through direct booking
+  ---
+  duration_ms: 278.9163
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: collection website retains the selected vehicle from comparison through direct booking
+ok 40 - collection website retains the selected vehicle from comparison through direct booking
+  ---
+  duration_ms: 104.2461
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: recovery website retains the selected vehicle from comparison through direct booking
+ok 41 - recovery website retains the selected vehicle from comparison through direct booking
+  ---
+  duration_ms: 87.9599
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: inspection website retains the selected vehicle from comparison through direct booking
+ok 42 - inspection website retains the selected vehicle from comparison through direct booking
+  ---
+  duration_ms: 70.3597
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: browse provider links retain bounded vehicle context and ignore private addresses, prices and foreign routing hints
+ok 43 - browse provider links retain bounded vehicle context and ignore private addresses, prices and foreign routing hints
+  ---
+  duration_ms: 68.4608
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: self collection does not create or mutate any booking and keeps return to providers
+ok 44 - self collection does not create or mutate any booking and keeps return to providers
+  ---
+  duration_ms: 65.1029
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: a same-route vehicle change remounts its context rather than retaining the previous listing
+ok 45 - a same-route vehicle change remounts its context rather than retaining the previous listing
+  ---
+  duration_ms: 61.5376
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: vehicle hints are bounded and absent without a selected listing
+ok 46 - vehicle hints are bounded and absent without a selected listing
+  ---
+  duration_ms: 69.4004
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: delivery uses the enabled marketplace without mounting legacy request drafts
+ok 47 - delivery uses the enabled marketplace without mounting legacy request drafts
+  ---
+  duration_ms: 68.3914
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: delivery/new uses the enabled marketplace without mounting legacy request drafts
+ok 48 - delivery/new uses the enabled marketplace without mounting legacy request drafts
+  ---
+  duration_ms: 84.4295
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: inspection uses the enabled marketplace without mounting legacy request drafts
+ok 49 - inspection uses the enabled marketplace without mounting legacy request drafts
+  ---
+  duration_ms: 64.7378
+  type: 'test'
+  ...
+# react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+# Subtest: inspection/new uses the enabled marketplace without mounting legacy request drafts
+ok 50 - inspection/new uses the enabled marketplace without mounting legacy request drafts
+  ---
+  duration_ms: 85.5415
+  type: 'test'
+  ...
+# Subtest: sign-in preserves the selected vehicle and resets prior quotation state
+ok 51 - sign-in preserves the selected vehicle and resets prior quotation state
+  ---
+  duration_ms: 63.6477
+  type: 'test'
+  ...
+1..51
+# tests 51
+# suites 0
+# pass 51
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1501.7767

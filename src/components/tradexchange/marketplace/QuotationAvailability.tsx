@@ -1,4 +1,5 @@
 "use client"
+import type { MarketplaceVehicle } from '@/lib/marketplaceVehicle'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/context/AuthContext'
@@ -13,23 +14,23 @@ const field = 'mt-1 min-h-12 w-full rounded-xl border border-[var(--border-defau
 const identifier = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_-]+$/.test(value)
 const future = (value: string) => Number.isFinite(Date.parse(value)) && Date.parse(value) > Date.now()
 
-export function QuotationAvailability({ quote }: { quote: Quotation }) {
+export function QuotationAvailability({ quote, selectedVehicle = {} }: { quote: Quotation; selectedVehicle?: MarketplaceVehicle }) {
     const { user } = useAuth()
     if (!user) return <p role="status">Sign in to check availability for your quotation.</p>
-    return <AvailabilityForm key={JSON.stringify([user.id, quote.id, quote.expiresAt, quote.price.grossPence, quote.precision, quote.reservationAvailable])} quote={quote} />
+    return <AvailabilityForm key={JSON.stringify([user.id, quote.id, quote.expiresAt, quote.price.grossPence, quote.precision, quote.reservationAvailable, selectedVehicle])} quote={quote} selectedVehicle={selectedVehicle} />
 }
 
 /** Server flags and the stored quotation remain authoritative. Each account and
  * quotation owns its requests; a late result cannot navigate a different scope. */
-function AvailabilityForm({ quote }: { quote: Quotation }) {
+function AvailabilityForm({ quote, selectedVehicle }: { quote: Quotation; selectedVehicle: MarketplaceVehicle }) {
     const router = useRouter()
-    const [registration, setRegistration] = useState(''), [vehicleDetails, setVehicleDetails] = useState('')
+    const [registration, setRegistration] = useState(selectedVehicle.vehicleRegistration || ''), [vehicleDetails, setVehicleDetails] = useState(selectedVehicle.vehicleDetails || '')
     const [date, setDate] = useState(''), [windows, setWindows] = useState<Window[] | null>(null)
     const [selected, setSelected] = useState(''), [accepted, setAccepted] = useState(false)
     const [busy, setBusy] = useState(false), [error, setError] = useState(''), [hold, setHold] = useState<Hold | null>(null)
     const [now, setNow] = useState(Date.now()), [cancelled, setCancelled] = useState(false)
     const [holdAttempted, setHoldAttempted] = useState(false), [bookingAttempted, setBookingAttempted] = useState(false)
-    const bookingInput = useRef<{ acceptedGrossPence: number; vehicleRegistration: string; vehicleDetails: string } | null>(null)
+    const bookingInput = useRef<{ listingId?: string; acceptedGrossPence: number; vehicleRegistration: string; vehicleDetails: string } | null>(null)
     const scope = useRef({ active: true, busy: false, version: 0, finished: false, mutation: false })
     useEffect(() => {
         const current = { active: true, busy: false, version: 0, finished: false, mutation: false }
@@ -91,7 +92,7 @@ function AvailabilityForm({ quote }: { quote: Quotation }) {
         }
         await run(async (current, version) => {
             current.mutation = true
-            bookingInput.current ??= { acceptedGrossPence: quote.price.grossPence, vehicleRegistration: plate, vehicleDetails: description }
+            bookingInput.current ??= { ...(selectedVehicle.listingId ? { listingId: selectedVehicle.listingId } : {}), acceptedGrossPence: quote.price.grossPence, vehicleRegistration: plate, vehicleDetails: description }
             setBookingAttempted(true)
             const result = await apiClient<{ data: { jobId: string; href: string; viewer: string; grossPence: number } }>('/services/marketplace/holds/' + encodeURIComponent(hold.id) + '/booking', {
                 method: 'POST', body: JSON.stringify(bookingInput.current),
@@ -129,6 +130,7 @@ function AvailabilityForm({ quote }: { quote: Quotation }) {
                 <p className="my-2">{hold.message} Changing the quotation will not extend this hold.</p>
                 <Button type="button" className="min-h-12 bg-[#c91620] text-white hover:bg-[#a9121b] disabled:opacity-100 disabled:bg-[var(--bg-input)] disabled:text-[var(--text-primary)]" disabled={busy} onClick={cancel}>Release hold</Button>
                 {(!expired || bookingAttempted) && hold.bookingAvailable === true && <form onSubmit={book} className="mt-4 space-y-3">
+                    {selectedVehicle.listingId && <p>Booking for your selected CarMazium vehicle.</p>}
                     <label className="block font-semibold">Vehicle registration
                         <input value={registration} maxLength={15} disabled={busy || bookingAttempted} onChange={e => setRegistration(e.target.value)} className={field} />
                     </label>

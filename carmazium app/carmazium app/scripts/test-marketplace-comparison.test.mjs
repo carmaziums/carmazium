@@ -11,8 +11,9 @@ const result=(label='Result',extra={})=>({items:[{provider:{id:label},package:nu
 async function harness(t,api) {
     const source=readFileSync(new URL('../../../src/components/tradexchange/marketplace/MarketplaceComparison.tsx',import.meta.url),'utf8');
     const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
+    const vehicleModule={};runInNewContext(ts.transpileModule(readFileSync(new URL('../../../src/lib/marketplaceVehicle.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:vehicleModule,URLSearchParams});
     let tick;
-    const modules={react:React,'@/components/ui/Button':{Button:props=>React.createElement('button',props)},
+    const modules={'@/lib/marketplaceVehicle':vehicleModule,react:React,'@/components/ui/Button':{Button:props=>React.createElement('button',props)},
         './ProviderCard':{ProviderCard:props=>React.createElement('a',{'data-provider':props.provider.id},props.provider.id)},
         '@/lib/tradeMarketplace':{discoveryKeys:['nearPostcode','latitude','longitude','radiusMiles','region','county','sort'],compareProviders:api,comparisonJourney:()=>'',money:p=>'£'+(p/100).toFixed(2),quotationErrorMessage:e=>e.message,serviceCategories:['delivery','collection','recovery','inspection'],serviceLabels:{delivery:'Delivery',collection:'Collection',recovery:'Recovery',inspection:'Inspection'},vehicleTypes:['CAR','VAN']}};
     const exports={};runInNewContext(code,{exports,React,URLSearchParams,Date,setInterval:fn=>(tick=fn,1),clearInterval:()=>{},require:name=>{assert.ok(Object.hasOwn(modules,name),name);return modules[name];}});

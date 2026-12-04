@@ -1,4 +1,4 @@
-import { ServiceMarketplace } from "@/components/tradexchange/marketplace/ServiceMarketplace"
+import { MarketplaceEntry } from "@/components/tradexchange/marketplace/MarketplaceEntry"
 import { marketplaceExperienceEnabled } from "@/lib/tradeMarketplace"
 import Link from "next/link"
 import { ArrowLeft, ArrowRight, CarFront, Truck, Wrench, ShieldCheck } from "lucide-react"
@@ -14,13 +14,9 @@ const choices = [
 const panel = "rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 sm:p-6"
 const action = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
 
-export default async function DeliveryLandingPage({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
+export default function DeliveryLandingPage() {
     if (!deliveryServiceEnabled) return <ServiceTemporarilyUnavailable serviceName="Vehicle Transport" />
-    if (marketplaceExperienceEnabled) {
-        const { kind } = await searchParams
-        const category = kind === 'collection' || kind === 'recovery' ? kind : 'delivery'
-        return <ServiceMarketplace key={category} initialCategory={category} />
-    }
+    if (marketplaceExperienceEnabled) return <MarketplaceEntry service="delivery" />
     return <div className="min-h-screen bg-[var(--bg-body)]">
         <section className="border-b border-[var(--border-default)] bg-[var(--bg-card)]">
             <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8 sm:py-14">
