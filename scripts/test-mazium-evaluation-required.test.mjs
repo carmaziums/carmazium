@@ -146,3 +146,24 @@ test('controlled-test deadline exemption rejects any unreviewed authentication c
   }
   assert.equal(needsModelEvaluation(['backend/src/ai/ai.service.ts'], () => [], reviewed), true);
 });
+
+import { reviewedSimpleDmsPhaseOneFiles } from './mazium-evaluation-required.mjs';
+
+test('Phase One cost classification is restricted to exact reviewed non-AI source', () => {
+  const base='760825a253e3e456a627e5bf36224d520dffca90';
+  const head='288e084afafaf2bb78f4423f7b19081eafbae36e';
+  const content=(side,file)=>{try{return execFileSync('git',['show',(side==='before'?base:head)+':'+file],
+    {encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{return null;}};
+  const reviewed=reviewedSimpleDmsPhaseOneFiles(content);
+  assert.equal(reviewed.size,5);
+  assert.equal(needsModelEvaluation([...reviewed],()=>[],reviewed),false);
+  for(const file of reviewed) {
+    const changed=reviewedSimpleDmsPhaseOneFiles((side,p)=>side==='after'&&p===file
+      ?content(side,p)+'// unreviewed change':content(side,p));
+    assert.equal(changed.has(file),false);
+    assert.equal(needsModelEvaluation([file],()=>['+unreviewed()'],changed),true);
+  }
+  for(const file of ['backend/src/ai/ai.service.ts','backend/src/ai/mazium-assistant-tools.ts',
+    'backend/src/ai/mazium-platform-knowledge.ts','backend/package-lock.json','backend/fly.toml'])
+    assert.equal(needsModelEvaluation([file],()=>[],reviewed),true);
+});
