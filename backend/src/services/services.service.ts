@@ -2519,18 +2519,41 @@ export class ServicesService {
     async reconcileSettlementEvent(type: string, object: any) {
         const stripe = await this.payments.getStripeClient();
         if (type.startsWith('charge.dispute.')) {
-            const dispute = await stripe.disputes.retrieve(object.id);
-            const intent = typeof dispute.payment_intent === 'string' ? dispute.payment_intent : dispute.payment_intent?.id;
+            const discovered = await stripe.disputes.retrieve(object.id);
+            const intent = typeof discovered.payment_intent === 'string' ? discovered.payment_intent : discovered.payment_intent?.id;
             if (!intent) return;
+            if (discovered.id !== object.id) throw new ConflictException('Bank dispute identity could not be verified.');
             const payment = await this.prisma.servicePayment.findUnique({ where: { stripePaymentIntentId: intent } });
             if (!payment) return;
-            await this.prisma.$transaction(async tx => {
-                await tx.serviceJob.updateMany({ where: { id: payment.jobId, status: { notIn: [ServiceJobStatus.CANCELLED, ServiceJobStatus.EXPIRED] } },
-                    data: { status: ServiceJobStatus.DISPUTED, cancelReason: `Bank payment dispute: ${dispute.status}` } });
-                await tx.servicePayment.update({ where: { id: payment.id }, data: { externalDisputeId: dispute.id, externalDisputeStatus: dispute.status } });
-            });
-            await this.notifyAdmins('SERVICE_BANK_DISPUTE', 'Bank payment dispute requires review',
-                `Service job ${payment.jobId}: ${dispute.status}. Check Stripe evidence deadlines and provider transfers.`, '/dashboard/admin/services?tab=disputes');
+            // Match settlement's job-then-payment lock order. A response obtained
+            // before this lock can be stale: retrieve again after earlier writers
+            // finish, with a bounded request and no SDK retry while holding the row.
+            const changed = await this.prisma.$transaction(async tx => {
+                await tx.$queryRaw`SELECT id FROM service_jobs WHERE id = ${payment.jobId} FOR UPDATE`;
+                const current = await tx.servicePayment.findUnique({ where: { id: payment.id } });
+                const job = await tx.serviceJob.findUnique({ where: { id: payment.jobId } });
+                if (!current || !job || current.stripePaymentIntentId !== intent) throw new ConflictException('Bank dispute payment changed; retry reconciliation.');
+                const dispute = await stripe.disputes.retrieve(object.id, { timeout: 4000, maxNetworkRetries: 0 });
+                const canonicalIntent = typeof dispute.payment_intent === 'string' ? dispute.payment_intent : dispute.payment_intent?.id;
+                if (dispute.id !== object.id || canonicalIntent !== intent || !dispute.status) {
+                    throw new ConflictException('Bank dispute identity could not be verified.');
+                }
+                if (current.externalDisputeId === dispute.id && current.externalDisputeStatus === dispute.status) return null;
+                await tx.servicePayment.update({ where: { id: payment.id },
+                    data: { externalDisputeId: dispute.id, externalDisputeStatus: dispute.status } });
+                if (job.status !== ServiceJobStatus.CANCELLED && job.status !== ServiceJobStatus.EXPIRED) {
+                    await tx.serviceJob.update({ where: { id: job.id }, data: {
+                        status: ServiceJobStatus.DISPUTED,
+                        // Bank state has its own payment fields; retain the customer's
+                        // explanation instead of replacing the only recorded reason.
+                        cancelReason: job.cancelReason && !job.cancelReason.startsWith('Bank payment dispute:')
+                            ? job.cancelReason : `Bank payment dispute: ${dispute.status}`,
+                    } });
+                }
+                return dispute.status;
+            }, { timeout: 10000 });
+            if (changed) await this.notifyAdmins('SERVICE_BANK_DISPUTE', 'Bank payment dispute requires review',
+                `Service job ${payment.jobId}: ${changed}. Check Stripe evidence deadlines and provider transfers.`, '/dashboard/admin/services?tab=disputes');
             return;
         }
         const paymentId = object.metadata?.servicePaymentId;
