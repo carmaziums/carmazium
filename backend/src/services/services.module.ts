@@ -1,3 +1,5 @@
+import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
+import { ServiceCustomerPermissionsController } from './service-customer-permissions.controller';
 import { ServiceJobAlertsService } from './service-job-alerts.service';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
@@ -54,6 +56,7 @@ import { MarketplaceOfferingsService } from './marketplace-offerings.service';
         ServiceOperationsController,
         AdminServiceOperationsController,
         TradeTeamController,
+        ServiceCustomerPermissionsController,
         MarketplaceOfferingsController,
         MarketplaceCatalogueController,
     ],
@@ -64,6 +67,7 @@ import { MarketplaceOfferingsService } from './marketplace-offerings.service';
         ServicesLifecycleService,
         ServiceJobAlertsService,
         TradeTeamService,
+        ServiceCustomerPermissionsService,
         MarketplaceOfferingsService,
         MarketplaceCatalogueService,
         MarketplaceReservationsService,

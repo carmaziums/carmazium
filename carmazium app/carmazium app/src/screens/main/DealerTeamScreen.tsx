@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CustomerPurchasePermissions } from '../../components/dealer/CustomerPurchasePermissions';
 import {
   ActivityIndicator,
   Alert,
@@ -622,6 +623,7 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
             </View>
             {staffError && <View accessibilityRole="alert"><Text style={styles.pageBody}>{staffError}</Text><Button label="Retry team" variant="outline" onPress={() => void fetchStaff(true)} /></View>}
             {renderTradeAccess()}
+            {tradeTeam && <CustomerPurchasePermissions key={tradeTeam.dealerProfileId} businessId={tradeTeam.dealerProfileId} />}
             {staffAvailable && <View style={styles.roleSummary}>{(['ADMIN', 'SALES_AGENT', 'FINANCE_MANAGER'] as const).map(role => <View key={role} style={styles.roleSummaryCard}>
               <Text style={styles.pageBody}>ACTIVE</Text><Text style={styles.pageTitle}>{staff.filter(member => member.role === role).length}</Text><Text style={styles.serviceTitle}>{role === 'ADMIN' ? 'TEAM ADMINS' : role === 'SALES_AGENT' ? 'SALES AGENTS' : 'FINANCE MANAGERS'}</Text>
             </View>)}</View>}

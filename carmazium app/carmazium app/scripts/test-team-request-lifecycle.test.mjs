@@ -36,6 +36,7 @@ async function harness(t,native,override){
  const source=readFileSync(new URL(filename,import.meta.url),'utf8');
  const host=name=>props=>React.createElement(name,props,props.children);
  const nativeModules={
+  '../../components/dealer/CustomerPurchasePermissions':{CustomerPurchasePermissions:()=>null},
   'react-native':{...Object.fromEntries(['ActivityIndicator','View','Text','TextInput','TouchableOpacity','StatusBar','Switch','RefreshControl'].map(n=>[n,n])),
    StyleSheet:{create:x=>x,absoluteFillObject:{}},Dimensions:{get:()=>({width:390})},Alert:{alert:(...a)=>alerts.push(a)},
    FlatList:p=>React.createElement('FlatList',{refreshControl:p.refreshControl},p.ListHeaderComponent,p.data.length?p.data.map((item,index)=>React.createElement(React.Fragment,{key:item.id},p.renderItem({item,index}))):p.ListEmptyComponent?React.createElement(p.ListEmptyComponent):null,p.ListFooterComponent?React.createElement(p.ListFooterComponent):null)},
@@ -51,7 +52,7 @@ async function harness(t,native,override){
   '../../components/dealer/DealerPageTabs':{DealerPageTabs:()=>null},'../../components/WebsiteTopBar':{WebsiteTopBar:()=>null},
   '../../components/Button':{Button:p=>React.createElement('Button',p,p.label)},
  };
- const webModules={'@/lib/apiClient':{apiClient:api},'@/lib/tradeTeamResponses':guards,'@/components/ui/Button':{Button:host('button')},'lucide-react':Object.fromEntries(['Loader2','RefreshCw','Save','ShieldCheck','Truck','Wrench'].map(n=>[n,()=>null]))};
+ const webModules={'./CustomerPurchasePermissions':{CustomerPurchasePermissions:()=>null},'@/lib/apiClient':{apiClient:api},'@/lib/tradeTeamResponses':guards,'@/components/ui/Button':{Button:host('button')},'lucide-react':Object.fromEntries(['Loader2','RefreshCw','Save','ShieldCheck','Truck','Wrench'].map(n=>[n,()=>null]))};
  const exports={};
  runInNewContext(transpile(source),{exports,React,require:name=>{if(name==='react')return React;const mods=native?nativeModules:webModules;assert.ok(name in mods,'Unknown '+name);return mods[name]}});
  const Component=native?exports.DealerTeamScreen:exports.TradeExchangeTeamAccess;

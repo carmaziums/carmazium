@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { CustomerPurchasePermissions } from "./CustomerPurchasePermissions"
 import { Loader2, RefreshCw, Save, ShieldCheck, Truck, Wrench } from "lucide-react"
 import { Button } from "@/components/ui/Button"
 import { validatedTradeApplication, validatedTradePermission, validatedTradeTeam } from "@/lib/tradeTeamResponses"
@@ -339,6 +340,7 @@ export function TradeExchangeTeamAccess({
                     })}
                 </div>
             )}
+            <CustomerPurchasePermissions key={team.dealerProfileId} businessId={team.dealerProfileId} />
         </section>
     )
 }

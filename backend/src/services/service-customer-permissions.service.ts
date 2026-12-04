@@ -1,0 +1,96 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { PrismaService } from '../prisma/prisma.service';
+import { resolveDealerActor } from '../dealers/dealer-access';
+import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
+
+type Grant = { staffId: string; canBook: boolean; canPay: boolean; revision: number; membershipUpdatedAt: Date };
+type Client = Pick<Prisma.TransactionClient, 'dealerProfile' | 'dealerStaff' | '$queryRaw' | '$executeRaw'>;
+export type CustomerAction = 'BOOK' | 'PAY';
+
+/** Owner-approved permission preparation. This does not enable delegated booking endpoints. */
+@Injectable()
+export class ServiceCustomerPermissionsService {
+    constructor(private readonly db: PrismaService, private readonly config: ConfigService) {}
+    private enabled() {
+        if (this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') !== 'true') throw new NotFoundException('Service customer permissions are not available.');
+    }
+    private async owner(userId: string) {
+        const actor = await resolveDealerActor(this.db, userId);
+        if (!actor?.isOwner || actor.ownerUserId !== userId) throw new ForbiddenException('Only the business owner can manage service purchase permissions.');
+        const profile = await this.db.dealerProfile.findFirst({ where: { id: actor.dealerProfileId, userId, deletedAt: null,
+            user: { deletedAt: null, role: 'DEALER' } }, select: { id: true, userId: true, companyName: true } });
+        if (!profile) throw new ForbiddenException('An active business owner is required.');
+        return profile;
+    }
+    private effective(member: { id: string; updatedAt: Date }, grant?: Grant) {
+        const current = !!grant && grant.membershipUpdatedAt.getTime() === member.updatedAt.getTime();
+        return { staffId: member.id, canBook: current && grant!.canBook === true,
+            canPay: current && grant!.canBook === true && grant!.canPay === true, revision: grant?.revision ?? 0 };
+    }
+    async team(userId: string) {
+        this.enabled();
+        const owner = await this.owner(userId);
+        const members = await this.db.dealerStaff.findMany({ where: { dealerProfileId: owner.id, isActive: true, user: { deletedAt: null } },
+            select: { id: true, updatedAt: true, user: { select: { firstName: true, lastName: true, email: true } } }, orderBy: { createdAt: 'asc' } });
+        const grants = await this.db.$queryRaw<Grant[]>(Prisma.sql`SELECT p.* FROM service_customer_permissions p
+            JOIN dealer_staff s ON s.id = p."staffId" WHERE s."dealerProfileId" = ${owner.id}`);
+        return { businessId: owner.id, businessName: owner.companyName, ownerUserId: owner.userId, delegationActive: false,
+            members: members.map(m => ({ ...this.effective(m, grants.find(g => g.staffId === m.id)),
+                name: [m.user.firstName, m.user.lastName].filter(Boolean).join(' ') || m.user.email, email: m.user.email })) };
+    }
+    async update(userId: string, staffId: string, body: unknown) {
+        this.enabled();
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Choose valid service purchase permissions.');
+        const input = body as Record<string, unknown>;
+        if (Object.keys(input).some(k => !['canBook', 'canPay', 'expectedRevision'].includes(k)) ||
+            typeof input.canBook !== 'boolean' || typeof input.canPay !== 'boolean' ||
+            !Number.isSafeInteger(input.expectedRevision) || (input.expectedRevision as number) < 0 || (input.canPay && !input.canBook))
+            throw new BadRequestException('Use true/false permissions and the current revision. Payment access requires booking access.');
+        const owner = await this.owner(userId);
+        return this.db.$transaction(async tx => {
+            // Permission saves and membership changes serialize on the same membership row.
+            await tx.$queryRaw(Prisma.sql`SELECT id FROM dealer_staff WHERE id = ${staffId} AND "dealerProfileId" = ${owner.id} FOR UPDATE`);
+            const member = await tx.dealerStaff.findFirst({ where: { id: staffId, dealerProfileId: owner.id, isActive: true,
+                user: { deletedAt: null }, dealerProfile: { userId, deletedAt: null, user: { role: 'DEALER', deletedAt: null } } },
+                select: { id: true, userId: true, updatedAt: true } });
+            if (!member || member.userId === userId) throw new NotFoundException('Active staff membership not found.');
+            const [before] = await tx.$queryRaw<Grant[]>(Prisma.sql`SELECT * FROM service_customer_permissions WHERE "staffId" = ${staffId}`);
+            if ((before?.revision ?? 0) !== input.expectedRevision) throw new ConflictException('Permissions changed. Refresh before saving.');
+            const revision = (before?.revision ?? 0) + 1;
+            await tx.$executeRaw(Prisma.sql`INSERT INTO service_customer_permissions
+                ("staffId", "canBook", "canPay", revision, "membershipUpdatedAt", "grantedById")
+                VALUES (${staffId}, ${input.canBook}, ${input.canPay}, ${revision}, ${member.updatedAt}, ${userId})
+                ON CONFLICT ("staffId") DO UPDATE SET "canBook" = EXCLUDED."canBook", "canPay" = EXCLUDED."canPay",
+                revision = EXCLUDED.revision, "membershipUpdatedAt" = EXCLUDED."membershipUpdatedAt",
+                "grantedById" = EXCLUDED."grantedById", "updatedAt" = CURRENT_TIMESTAMP`);
+            await tx.$executeRaw(Prisma.sql`INSERT INTO service_customer_permission_events
+                (id, "staffId", "businessOwnerUserId", "actorUserId", "canBook", "canPay", revision, "membershipUpdatedAt")
+                VALUES (${randomUUID()}, ${staffId}, ${owner.userId}, ${userId}, ${input.canBook}, ${input.canPay}, ${revision}, ${member.updatedAt})`);
+            return { businessId: owner.id, staffId, canBook: input.canBook, canPay: input.canPay, revision, delegationActive: false };
+        });
+    }
+    /** Future delegated mutations must recheck this within their transaction.
+     * No controller currently substitutes this owner ID into a booking/payment call. */
+    async resolve(userId: string, action: CustomerAction, client: Client = this.db) {
+        this.enabled();
+        if (!['BOOK', 'PAY'].includes(action)) throw new ForbiddenException('Unknown customer permission.');
+        const workspace = requestedDealerWorkspace(userId);
+        if (workspace === undefined || workspace === 'personal') return { actingUserId: userId, customerId: userId, isStaff: false };
+        if (!/^dealer:[a-zA-Z0-9_-]{1,128}$/.test(workspace)) throw new ForbiddenException('Choose a valid work account.');
+        const business = await client.dealerProfile.findFirst({ where: { id: workspace.slice(7), deletedAt: null,
+            user: { role: 'DEALER', deletedAt: null } }, select: { id: true, userId: true } });
+        if (!business) throw new ForbiddenException('This work account is no longer available.');
+        if (business.userId === userId) return { actingUserId: userId, customerId: userId, isStaff: false };
+        const member = await client.dealerStaff.findFirst({ where: { dealerProfileId: business.id, userId, isActive: true,
+            user: { deletedAt: null } }, select: { id: true, updatedAt: true } });
+        if (!member) throw new ForbiddenException('This staff membership is no longer active.');
+        const [grant] = await client.$queryRaw<Grant[]>(Prisma.sql`SELECT * FROM service_customer_permissions WHERE "staffId" = ${member.id}`);
+        const permission = this.effective(member, grant);
+        if (!permission.canBook || (action === 'PAY' && !permission.canPay))
+            throw new ForbiddenException('The owner has not granted this service purchase permission.');
+        return { actingUserId: userId, customerId: business.userId, isStaff: true, staffId: member.id, revision: permission.revision };
+    }
+}
