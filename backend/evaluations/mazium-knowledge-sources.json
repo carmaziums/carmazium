@@ -32,7 +32,7 @@
     "backend/src/listings/retail-collections.controller.ts": "909aac38f009ded748ab1745ac3c499b597365fff28e582e5f3a751de2b00620",
     "backend/src/payments/payments.service.ts": "9ced78ef8e9399e05fb62d88e28143b6e54168fcd86f85b0d6830e9d5c2934f2",
     "backend/src/sale-cancellations/sale-cancellations.service.ts": "0c53e375cdedb595a7afc32d0122608b34fd988717bcf1201caa5998714a1b1f",
-    "backend/src/services/marketplace-bookings.service.ts": "7fdeab64445a5cba56ae5be373417e9c27bb6217b0f4a88331dddf9ec705bdaf",
+    "backend/src/services/marketplace-bookings.service.ts": "ad608d195464c0b11e5f0fde8e4ef717582734ffff5f66405b9c3d11433eb9c0",
     "backend/src/services/marketplace-checkout-recovery.ts": "9d2fe1544583b6a6a34be76f456237671a19e9371bbf37a4c74c7a6689a4059c",
     "backend/src/services/marketplace-completion.ts": "7fdcb40b908439cee434e975beb276284cdb5b29b4a0f5ae85b5b0ad1b82f712",
     "backend/src/services/service-job-vehicles.ts": "e84bf046a8a6b846312e4531506a9c1667ff55dac231b80c25e0a0b2a248bcc9",

@@ -1,3 +1,4 @@
+import { assertServiceAcceptingNewRequests } from './service-availability';
 import { purchaseSource, hasPurchaseSource, samePurchaseSource, resolveMarketplacePurchase, activePurchaseJob } from './marketplace-purchase';
 import { prepareServiceJobVehicles } from './service-job-vehicles';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
@@ -207,6 +208,7 @@ export class MarketplaceBookingsService {
         const serviceType = query.category === 'inspection' ? 'INSPECTION' : 'DELIVERY';
         const vehicle = await resolveMarketplacePurchase(this.db, customerId, serviceType, source, listingId as string | undefined);
         const existing = await activePurchaseJob(this.db, customerId, serviceType, source);
+        if (!existing) assertServiceAcceptingNewRequests(serviceType);
         return { ...vehicle, existingJob: existing ? { id: existing.id, href: '/services/jobs/' + existing.id } : null };
     }
 

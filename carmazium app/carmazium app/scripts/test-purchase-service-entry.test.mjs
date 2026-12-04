@@ -12,17 +12,17 @@ const web=resolve(dirname(fileURLToPath(import.meta.url)),'../../../src'),native
 const ids={listing:'11111111-1111-4111-8111-111111111111',auction:'22222222-2222-4222-8222-222222222222',offer:'33333333-3333-4333-8333-333333333333',job:'44444444-4444-4444-8444-444444444444'};
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return{promise,resolve,reject}};
 const plain=x=>JSON.parse(JSON.stringify(x));
-async function harness(t,{platform='web',category='delivery',source={sourceAuctionId:ids.auction},reply,override}={}){
+async function harness(t,{platform='web',category='delivery',source={sourceAuctionId:ids.auction},reply,override,enabled=true,offerStatus='ACCEPTED',listingStatus='OFFER_ACCEPTED'}={}){
  let user={id:'buyer'},scopeKey='purchase-1',tree;const calls=[],routes=[],alerts=[],cache=new Map();
  const value=reply??{listingId:ids.listing,vehicleRegistration:'AB12CDE',vehicleDetails:'Selected purchase',...source,existingJob:null};
  const api=async(path,options={})=>{calls.push({path,options});return override?override(path,options):{data:value}};
  function load(file){
   file=resolve(file);if(cache.has(file))return cache.get(file);const exports={};cache.set(file,exports);
   const code=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
-  const modules={react:React,'react-native':{Alert:{alert:(...args)=>alerts.push(args)}},
+  const modules={react:React,'../Button':{Button:p=>React.createElement('button',{...p,onClick:p.onPress},p.label)},'react-native':{Alert:{alert:(...args)=>alerts.push(args)}},
    'next/navigation':{useRouter:()=>({push:url=>routes.push({url})})},
    '@/context/AuthContext':{useAuth:()=>({user})},'@/components/ui/Button':{Button:p=>React.createElement('button',p)}};
-  runInNewContext(code,{exports,React,URLSearchParams,URL,Error,Date,process:{env:{NEXT_PUBLIC_TRADEXCHANGE_MARKETPLACE_ENABLED:'true',EXPO_PUBLIC_TRADEXCHANGE_MARKETPLACE_ENABLED:'true'}},require:name=>{
+  runInNewContext(code,{exports,React,URLSearchParams,URL,Error,Date,process:{env:{NEXT_PUBLIC_TRADEXCHANGE_MARKETPLACE_ENABLED:'true',EXPO_PUBLIC_TRADEXCHANGE_MARKETPLACE_ENABLED:String(enabled)}},require:name=>{
    if(name in modules)return modules[name];
    if(name.endsWith('/apiClient'))return {apiClient:api};
    if(name.endsWith('/authStore'))return {useAuthStore:selector=>selector({user})};
@@ -32,17 +32,19 @@ async function harness(t,{platform='web',category='delivery',source={sourceAucti
  }
  let Component;
  if(platform==='web')Component=load(resolve(web,'components/tradexchange/marketplace/PurchaseServiceButton.tsx')).PurchaseServiceButton;
+ else if(platform==='offer')Component=load(resolve(native,'components/marketplace/AcceptedOfferTransport.tsx')).AcceptedOfferTransport;
  else {const usePurchaseService=load(resolve(native,'components/marketplace/usePurchaseService.ts')).usePurchaseService;
   Component=()=>{const action=usePurchaseService(scopeKey,entry=>routes.push({entry:plain(entry)}),jobId=>routes.push({jobId}));
    return React.createElement('button',{disabled:action.busy,onClick:()=>action.open(category,source)},'Open');};
  }
- const render=()=>React.createElement(Component,{category,source});
+ const render=()=>React.createElement(Component,platform==='offer'?{offerId:source.sourceOfferId,listingId:source.listingId,status:offerStatus,listingStatus,navigation:{navigate:(screen,params)=>routes.push({screen,params:plain(params)})}}:{category,source});
  await act(async()=>{tree=create(render())});t.after(async()=>act(async()=>tree.unmount()));
  return {calls,routes,alerts,value,get root(){return tree.root},load,
   click:async()=>{await act(async()=>{void tree.root.findByType('button').props.onClick()})},
   double:async()=>{await act(async()=>{const fn=tree.root.findByType('button').props.onClick;void fn();void fn()})},
   account:async id=>{user=id?{id}:null;await act(async()=>tree.update(render()))},
   changePurchase:async()=>{scopeKey='purchase-2';source={sourceOfferId:ids.offer};await act(async()=>tree.update(render()))},
+  changeStatus:async status=>{offerStatus=status;await act(async()=>tree.update(render()))},
   unmount:async()=>act(async()=>tree.unmount()),
   text:()=>JSON.stringify(tree.toJSON())};
 }
@@ -87,3 +89,31 @@ for(const platform of ['web','native']){
   await h.click();assert.equal(h.routes.length,1);assert.equal(h.calls.length,2);
  });
 }
+
+const offerSource={sourceOfferId:ids.offer,listingId:ids.listing};
+for(const listingStatus of ['OFFER_ACCEPTED','SOLD'])test('native accepted offer '+listingStatus+' opens independent providers without creating a sale',async t=>{
+ const h=await harness(t,{platform:'offer',source:offerSource,listingStatus});await h.click();
+ assert.equal(h.calls.length,1);assert.equal(h.calls[0].options.method,undefined);
+ assert.deepEqual(h.routes,[{screen:'Services',params:{marketplace:{category:'delivery',listingId:ids.listing,vehicleRegistration:'AB12CDE',vehicleDetails:'Selected purchase',sourceOfferId:ids.offer}}}]);
+});
+for(const options of [{enabled:false},{offerStatus:'PENDING'},{offerStatus:'CANCELLED'},{listingStatus:'ACTIVE'},{listingStatus:undefined},{source:{sourceOfferId:ids.offer}}])test('native independent transport is hidden for '+JSON.stringify(options),async t=>{
+ const h=await harness(t,{platform:'offer',source:offerSource,...options, ...(Object.hasOwn(options,'listingStatus')&&options.listingStatus===undefined?{listingStatus:''}:{})});
+ assert.equal(h.root.findAllByType('button').length,0);assert.deepEqual(h.calls,[]);
+});
+test('native accepted offer reopens existing job and performs only one read',async t=>{
+ const h=await harness(t,{platform:'offer',source:offerSource,reply:{...offerSource,vehicleRegistration:'AB12CDE',vehicleDetails:'Selected purchase',existingJob:{id:ids.job,href:'/services/jobs/'+ids.job}}});
+ await h.double();assert.equal(h.calls.length,1);assert.deepEqual(h.routes,[{screen:'CustomerServiceJobDetail',params:{jobId:ids.job}}]);
+});
+test('native cancellation while the purchase check is pending ignores the old response',async t=>{
+ const pending=deferred(),h=await harness(t,{platform:'offer',source:offerSource,override:()=>pending.promise});
+ await h.click();await h.changeStatus('CANCELLED');await act(async()=>pending.resolve({data:h.value}));assert.deepEqual(h.routes,[]);
+});
+test('native accepted offer account change discards the old result',async t=>{
+ const pending=deferred(),h=await harness(t,{platform:'offer',source:offerSource,override:()=>pending.promise});
+ await h.click();await h.account('another');await act(async()=>pending.resolve({data:h.value}));assert.deepEqual(h.routes,[]);
+});
+test('native accepted offer paused service failure allows retry without writes',async t=>{
+ let paused=true;const h=await harness(t,{platform:'offer',source:offerSource,override:()=>{if(paused)throw Error('Delivery temporarily not accepting new requests');return {data:h.value}}});
+ await h.click();assert.deepEqual(h.routes,[]);assert.match(JSON.stringify(h.alerts),/temporarily/);paused=false;await h.click();
+ assert.equal(h.routes.length,1);assert.ok(h.calls.every(c=>!c.options.method&&!c.options.body));
+});

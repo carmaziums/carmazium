@@ -239,3 +239,23 @@ describe('Inspection property verification before an address-specific quotation'
         } finally { http.mockRestore(); }
     });
 });
+
+describe('Emergency service switches for new reservations', () => {
+    it.each(['delivery', 'collection', 'recovery', 'inspection'] as const)('blocks new %s reservations without hiding existing booking eligibility', async category => {
+        const record = row(); record.category = category;
+        // Isolate the switch here; full provider eligibility is tested above.
+        const f = setup(record);
+        jest.spyOn(f.service as any, 'lockedRow').mockResolvedValue(record);
+        const flag = category === 'inspection' ? 'NEXT_PUBLIC_FEATURE_INSPECTION' : 'NEXT_PUBLIC_FEATURE_DELIVERY';
+        const before = process.env[flag]; process.env[flag] = 'false';
+        try {
+            await expect(f.service.lockReservationRevision(f.db as any, 'revision', true)).rejects.toBeInstanceOf(ServiceUnavailableException);
+        } finally { if (before === undefined) delete process.env[flag]; else process.env[flag] = before; }
+    });
+    it('retains existing provider confirmation eligibility while new delivery is paused', async () => {
+        const f = setup(); jest.spyOn(f.service as any, 'lockedRow').mockResolvedValue(f.record);
+        const before = process.env.NEXT_PUBLIC_FEATURE_DELIVERY; process.env.NEXT_PUBLIC_FEATURE_DELIVERY = 'false';
+        try { await expect(f.service.lockExistingBookingRevision(f.db as any, 'revision', 'owner')).resolves.toBe(f.record); }
+        finally { if (before === undefined) delete process.env.NEXT_PUBLIC_FEATURE_DELIVERY; else process.env.NEXT_PUBLIC_FEATURE_DELIVERY = before; }
+    });
+});

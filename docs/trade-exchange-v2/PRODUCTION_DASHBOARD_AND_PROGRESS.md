@@ -307,3 +307,10 @@ Purchase-specific ArrangeDelivery/ArrangeInspection routes require source-aware 
 The source-aware server check, gated website purchase actions, native purchase-detail delivery and auction inspection now preserve auction/accepted-offer identity through direct booking. Existing requests reopen, ownership and eligibility are rechecked, and source-changing retries fail closed. 296 dashboard/service tests, 36 purchase/legacy backend unit cases, three Chrome purchase journeys and existing-request recovery passed with the documented synthetic boundaries. [Evidence and outstanding scope](PURCHASE_SERVICE_HANDOFF_VERIFICATION.md). Exact-head database CI is recorded on PR #1061.
 
 Delegated staff purchases, native accepted-offer provider entry before Sale, full authenticated installed-app continuity and actual completion/refusal/cancellation remain open. #1054 is still 1/4; **55.21% verified / 44.79% remaining**. No production, live payment, store or main-merge action.
+
+
+## 4 December: native accepted offers and emergency service switches
+
+Accepted retail offers now enter independent-provider comparison before a Sale record exists, retaining their validated source through booking. New marketplace holds/conversion respect the existing delivery/inspection pause switches, while existing-job recovery and cancellation remain available. 308 dashboard/service and 84 focused backend cases passed. Android emulator completed the source-aware journey at 390 dp and 130% text using actual components with synthetic API/auth/navigation; light entry was also inspected. [Evidence, staff access audit and remaining scope](ACCEPTED_OFFER_NATIVE_VERIFICATION.md).
+
+No extra compound credit: **55.21% verified / 44.79% remaining; #1054 remains 1/4**. Delegated customer permissions need coherent quote/hold/job/payment/audit access; existing provider permissions do not establish that authority. Full authenticated normal-app acceptance and release remain open. No production switches, live money, store identities or accounts changed.

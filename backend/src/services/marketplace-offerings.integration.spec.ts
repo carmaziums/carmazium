@@ -4,7 +4,7 @@ import { PaymentsService } from '../payments/payments.service';
 import { ServicesService } from './services.service';
 import { assertServiceCheckoutReceipt } from '../payments/service-checkout-receipt';
 import { ServicesLifecycleService } from './services-lifecycle.service';
-import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -885,6 +885,29 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(await db.serviceQuote.count({ where: { jobId: result.jobId } })).toBe(0);
     });
 
+
+    it('honours the delivery pause between quote, hold and purchase booking while preserving recovery and cancellation', async () => {
+        const f = await reservationFixture(), bookings = bookingService(f), purchase = await selectedPurchase('offer');
+        const quote = await f.quote(), held = await f.holds.reserve(outsider, quote.id, f.request);
+        const input = { ...vehicleBooking, ...purchase }, before = process.env.NEXT_PUBLIC_FEATURE_DELIVERY;
+        try {
+            process.env.NEXT_PUBLIC_FEATURE_DELIVERY = 'false';
+            await expect(bookings.purchaseContext(outsider, { category: 'delivery', ...purchase })).rejects.toBeInstanceOf(ServiceUnavailableException);
+            await expect(f.holds.availability(outsider, quote.id, f.date)).rejects.toBeInstanceOf(ServiceUnavailableException);
+            await expect(f.holds.reserve(outsider, quote.id, f.request)).rejects.toBeInstanceOf(ServiceUnavailableException);
+            await expect(bookings.create(outsider, held.id, input)).rejects.toBeInstanceOf(ServiceUnavailableException);
+            expect(await db.marketplaceBooking.count({ where: { holdId: held.id } })).toBe(0);
+            process.env.NEXT_PUBLIC_FEATURE_DELIVERY = 'true';
+            const booked = await bookings.create(outsider, held.id, input);
+            process.env.NEXT_PUBLIC_FEATURE_DELIVERY = 'false';
+            expect((await bookings.purchaseContext(outsider, { category: 'delivery', ...purchase })).existingJob?.id).toBe(booked.jobId);
+            expect((await bookings.create(outsider, held.id, input)).jobId).toBe(booked.jobId);
+            expect((await bookings.get(outsider, booked.jobId)).jobId).toBe(booked.jobId);
+            expect((await bookings.act(outsider, booked.jobId, 'CANCEL')).status).toBe('CANCELLED');
+            expect(await db.servicePayment.count({ where: { jobId: booked.jobId } })).toBe(0);
+        } finally { if (before === undefined) delete process.env.NEXT_PUBLIC_FEATURE_DELIVERY; else process.env.NEXT_PUBLIC_FEATURE_DELIVERY = before; }
+    });
+
     it('serializes competing purchase bookings and preserves the unused hold', async () => {
         const f = await reservationFixture(2), bookings = bookingService(f), purchase = await selectedPurchase('auction');
         const q1 = await f.quote(), q2 = await f.quote();
@@ -926,6 +949,11 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         jest.spyOn((f.market as any).routing, 'verifyAddress').mockResolvedValue({ attribution: 'Synthetic address verification' });
         const quote = await f.market.quote(outsider, revision.id, { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', packageId: 'basic', collectionAddress: '10 Synthetic Road B19 1ES' });
         const held = await f.holds.reserve(outsider, quote.id, { ...f.request, acceptedGrossPence: 20000 });
+        const inspectionFlag = process.env.NEXT_PUBLIC_FEATURE_INSPECTION; process.env.NEXT_PUBLIC_FEATURE_INSPECTION = 'false';
+        try {
+            await expect(bookings.purchaseContext(outsider, { category: 'inspection', ...purchase })).rejects.toBeInstanceOf(ServiceUnavailableException);
+            await expect(bookings.create(outsider, held.id, { ...vehicleBooking, ...purchase, acceptedGrossPence: 20000 })).rejects.toBeInstanceOf(ServiceUnavailableException);
+        } finally { if (inspectionFlag === undefined) delete process.env.NEXT_PUBLIC_FEATURE_INSPECTION; else process.env.NEXT_PUBLIC_FEATURE_INSPECTION = inspectionFlag; }
         await db.auction.update({ where: { id: purchase.sourceAuctionId }, data: { sellerBonusReleased: true } });
         await expect(bookings.create(outsider, held.id, { ...vehicleBooking, ...purchase, acceptedGrossPence: 20000 })).rejects.toBeInstanceOf(ConflictException);
         await db.auction.update({ where: { id: purchase.sourceAuctionId }, data: { sellerBonusReleased: false } });

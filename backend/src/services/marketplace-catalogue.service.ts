@@ -1,3 +1,4 @@
+import { assertServiceAcceptingNewRequests } from './service-availability';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
@@ -106,6 +107,7 @@ export class MarketplaceCatalogueService {
     async lockReservationRevision(tx: Prisma.TransactionClient, id: string, exclusive = false) {
         this.enabled();
         const row = await this.lockedRow(tx, id, undefined, exclusive);
+        assertServiceAcceptingNewRequests(row.category === 'inspection' ? 'INSPECTION' : 'DELIVERY');
         if (marketplaceEligibility(row).length) throw new ConflictException('This provider is not eligible for new reservations.');
         return row;
     }

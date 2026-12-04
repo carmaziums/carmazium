@@ -1,3 +1,4 @@
+import { AcceptedOfferTransport } from '../../components/marketplace/AcceptedOfferTransport';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -670,6 +671,7 @@ export const BuyerOffersScreen: React.FC<{ navigation?: any }> = ({ navigation }
             {offer.listing?.status === 'OFFER_ACCEPTED' && !!(offer.listing?.id || offer.listingId) && (
               <CompletePurchaseButton listingId={(offer.listing?.id || offer.listingId)!} onCompleted={() => void fetchData(true)} />
             )}
+            <AcceptedOfferTransport offerId={offer.id} listingId={listingId} status={offer.status} listingStatus={offer.listing?.status} navigation={navigation} />
             <View style={styles.actionsRow}>
               <TouchableOpacity
                 style={[styles.actionBtn, styles.actionBtnMessage]}
@@ -954,6 +956,7 @@ export const BuyerOffersScreen: React.FC<{ navigation?: any }> = ({ navigation }
     deliverySubmitting,
     deliveryError,
     deliveryActionId,
+    navigation,
   ]);
 
   // ─────────────── main render ───────────────────────
