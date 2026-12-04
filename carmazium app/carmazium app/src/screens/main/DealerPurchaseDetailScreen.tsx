@@ -1,3 +1,5 @@
+import { marketplaceExperienceEnabled } from '../../lib/tradeMarketplace';
+import { usePurchaseService } from '../../components/marketplace/usePurchaseService';
 import { ListingText as Text } from '../../components/ListingText';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useScrollLocked } from '../../lib/scrollLock';
@@ -188,6 +190,8 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
     if (action === 'adjustments') setCancelOpen(true);
   };
 
+  const purchaseNavigation = usePurchaseService('purchase:' + detail?.listingId,
+    entry => navigation.navigate('Services', { marketplace: entry }), jobId => navigation.navigate('CustomerServiceJobDetail', { jobId }));
   const bookDelivery = () => {
     if (!detail) return;
     if (detail.buyerFee.required && !detail.buyerFee.settled) {
@@ -203,6 +207,7 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
       Alert.alert('Delivery unavailable', 'Delivery jobs are currently unavailable. Please try again later.');
       return;
     }
+    if (marketplaceExperienceEnabled) { void purchaseNavigation.open('delivery', { listingId: detail.listingId }); return; }
     navigation.navigate('CreateServiceJob', {
       serviceType: 'DELIVERY',
       purchase: {
@@ -451,8 +456,7 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
                 <Text style={styles.muted}>You have confirmed receiving this vehicle. No delivery booking is needed.</Text>
               ) : (
                 <Text style={styles.muted}>
-                  No TradeXchange delivery job linked yet. Post a job to collect competing
-                  transporter quotes. This does not automatically book or charge for delivery.
+                  {marketplaceExperienceEnabled ? 'Find a transport provider and compare published prices. Choosing a provider does not automatically book or charge for delivery.' : 'No TradeXchange delivery job linked yet. Post a job to collect transporter quotes. This does not automatically book or charge for delivery.'}
                 </Text>
               )}
             </DetailSection>
@@ -473,9 +477,9 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
               style={[styles.buttonPrimary,
                 !detail.delivery && ((detail.buyerFee.required && !detail.buyerFee.settled) || !deliveryAvailable)
                   && styles.buttonDisabled]}
-              onPress={bookDelivery}>
+              disabled={purchaseNavigation.busy} onPress={bookDelivery}>
               <Ionicons name="car-sport-outline" color={Colors.onAccent} size={17} />
-              <Text style={styles.buttonPrimaryText}>{detail.delivery ? 'View delivery' : 'Book delivery'}</Text>
+              <Text style={styles.buttonPrimaryText}>{purchaseNavigation.busy ? 'Checking purchase…' : detail.delivery ? 'View delivery' : 'Book delivery'}</Text>
             </TouchableOpacity>}
           </View>
         </>

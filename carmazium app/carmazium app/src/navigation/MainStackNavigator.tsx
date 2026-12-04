@@ -166,6 +166,7 @@ export type MainStackParamList = {
   FinancePreferences: undefined;
   Services: { marketplace?: import('../components/marketplace/NativeMarketplace').NativeMarketplaceEntry } | undefined;
   CreateServiceJob: { serviceType: 'DELIVERY' | 'INSPECTION'; kind?: 'delivery' | 'collection' | 'recovery' | 'prepurchase' | 'mechanical' | 'cosmetic' | 'stock'; purchase?: {
+    sourceAuctionId?: string; sourceOfferId?: string;
     listingId: string; title: string; registration?: string | null;
     make?: string | null; model?: string | null; year?: number | null;
   } };

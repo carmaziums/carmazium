@@ -15,12 +15,12 @@ export function nativeContentTarget(href: string): { name: string; params?: obje
     if (!listingId) return {};
     const yearText = url.searchParams.get('year')?.trim() || '';
     const year = /^\d{4}$/.test(yearText) && Number(yearText) >= 1900 && Number(yearText) <= 2100 ? Number(yearText) : undefined;
-    return { purchase: { listingId, title: field('vehicleTitle', 120) || 'Selected vehicle',
+    return { purchase: { listingId, sourceAuctionId: field('sourceAuctionId', 36), sourceOfferId: field('sourceOfferId', 36), title: field('vehicleTitle', 120) || 'Selected vehicle',
       registration: url.searchParams.get('registration')?.trim().toUpperCase().replace(/\s+/g, '').slice(0, 10) || undefined,
       make: field('make', 60), model: field('model', 60), year } };
   };
   const marketplaceInput = () => ({ ...Object.fromEntries(['collectionPostcode','destinationPostcode','vehicleType','vehicleCondition','preferredDate','packageId'].flatMap(key=>{const value=url.searchParams.get(key)?.trim();return value&&value.length<=80?[[key,value]]:[];})),
-    ...(() => { const purchase = linkedVehicleParams().purchase; return purchase ? { listingId: purchase.listingId, vehicleRegistration: purchase.registration, vehicleDetails: purchase.title === 'Selected vehicle' ? [purchase.make, purchase.model, purchase.year].filter(Boolean).join(' ') : purchase.title } : {}; })(),
+    ...(() => { const purchase = linkedVehicleParams().purchase; return purchase ? { listingId: purchase.listingId, sourceAuctionId: purchase.sourceAuctionId, sourceOfferId: purchase.sourceOfferId, vehicleRegistration: purchase.registration, vehicleDetails: purchase.title === 'Selected vehicle' ? [purchase.make, purchase.model, purchase.year].filter(Boolean).join(' ') : purchase.title } : {}; })(),
   });
   if (marketplaceExperienceEnabled) {
     const business = path.match(/^\/profile\/([a-zA-Z0-9_-]+)$/);

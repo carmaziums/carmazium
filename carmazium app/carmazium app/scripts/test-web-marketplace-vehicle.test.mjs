@@ -10,14 +10,14 @@ import ts from 'typescript';
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 const src=resolve(dirname(fileURLToPath(import.meta.url)),'../../../src');
 const event={preventDefault(){}};
-const selected={listingId:'11111111-1111-4111-8111-111111111111',vehicleRegistration:'AB12CDE',vehicleDetails:'Example selected car'};
+const selected={sourceAuctionId:'33333333-3333-4333-8333-333333333333',listingId:'11111111-1111-4111-8111-111111111111',vehicleRegistration:'AB12CDE',vehicleDetails:'Example selected car'};
 const categories=['delivery','collection','recovery','inspection'];
 const price={currency:'GBP',pricingVersion:'v1',servicePence:1250,basePence:5000,minimumAdjustmentPence:0,subtotalPence:6250,tax:{mode:'NONE'},taxPence:0,grossPence:6250,platformFeePence:563,contractorPence:5687};
 const rule={model:{kind:'MILEAGE',pencePerMile:125},minimumPence:5000,basePence:5000,tax:{mode:'NONE'}};
 const provider=category=>({id:'revision-'+category,businessUserId:'business-owner',businessName:'Example provider',logo:null,operatingArea:'B19',category,title:category,description:'Published service',vehicleTypes:['CAR'],collectionCoverage:{kind:'UK_NATIONWIDE'},destinationCoverage:{kind:'UK_NATIONWIDE'},pricing:category==='inspection'?null:rule,inspectionPackages:category==='inspection'?[{id:'full',name:'Full inspection',description:'Checks',includedChecks:['Brakes'],durationMinutes:90,vehicleTypes:['CAR'],pricing:{...rule,model:{kind:'FIXED',pricePence:6250}}}]:[],rating:{average:4.5,count:2},verified:true});
 function text(node){return typeof node==='string'?node:node?.children?.map(text).join('')||'';}
 async function harness(t,{category='delivery',query,override,guest=false}={}){
- let location=new URL('https://www.carmazium.com/services/'+(category==='inspection'?'inspection':'delivery')+'/new?'+(query??new URLSearchParams({kind:category,listingId:selected.listingId,registration:'ab12 cde',vehicleTitle:selected.vehicleDetails}).toString()));
+ let location=new URL('https://www.carmazium.com/services/'+(category==='inspection'?'inspection':'delivery')+'/new?'+(query??new URLSearchParams({kind:category,sourceAuctionId:selected.sourceAuctionId,listingId:selected.listingId,registration:'ab12 cde',vehicleTitle:selected.vehicleDetails}).toString()));
  let tree,user=guest?null:{id:'customer'},q,held;
  const calls=[],routes=[],stored=[],cache=new Map();
  const api=async(path,options={})=>{

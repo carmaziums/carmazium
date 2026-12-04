@@ -1,5 +1,5 @@
 /** Navigation hints only. The booking API checks listing access and canonical identity. */
-export type MarketplaceVehicle = { listingId?: string; vehicleRegistration?: string; vehicleDetails?: string }
+export type MarketplaceVehicle = { sourceAuctionId?: string; sourceOfferId?: string; listingId?: string; vehicleRegistration?: string; vehicleDetails?: string }
 type Params = Pick<URLSearchParams, 'get'>
 export function marketplaceVehicle(params: Params): MarketplaceVehicle {
     const field = (key: string, max: number) => params.get(key)?.trim().slice(0, max) || undefined
@@ -9,6 +9,7 @@ export function marketplaceVehicle(params: Params): MarketplaceVehicle {
     const validYear = year && /^\d{4}$/.test(year) && Number(year) >= 1900 && Number(year) <= 2100 ? year : undefined
     return {
         listingId,
+        sourceAuctionId: field('sourceAuctionId', 36), sourceOfferId: field('sourceOfferId', 36),
         vehicleRegistration: field('registration', 15)?.toUpperCase().replace(/\s+/g, ''),
         vehicleDetails: field('vehicleTitle', 120) || [field('make', 60), field('model', 60), validYear].filter(Boolean).join(' ') || undefined,
     }
@@ -22,6 +23,8 @@ export function marketplaceVehicleJourney(journey: string, vehicle: MarketplaceV
     }
     if (vehicle.listingId) {
         result.set('listingId', vehicle.listingId.slice(0, 36))
+        if (vehicle.sourceAuctionId) result.set('sourceAuctionId', vehicle.sourceAuctionId.slice(0, 36))
+        if (vehicle.sourceOfferId) result.set('sourceOfferId', vehicle.sourceOfferId.slice(0, 36))
         if (vehicle.vehicleRegistration) result.set('registration', vehicle.vehicleRegistration.slice(0, 15))
         if (vehicle.vehicleDetails) result.set('vehicleTitle', vehicle.vehicleDetails.slice(0, 120))
     }

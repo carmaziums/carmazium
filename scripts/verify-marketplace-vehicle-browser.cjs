@@ -1,5 +1,6 @@
 const fs=require('fs'),path=require('path'),assert=require('assert/strict');
-const root=path.resolve(__dirname,'..'),out=path.join(root,'docs/trade-exchange-v2/evidence/web-vehicle-handoff-20261204');
+const purchaseMode=process.argv.includes('--purchase');
+const root=path.resolve(__dirname,'..'),out=path.join(root,'docs/trade-exchange-v2/evidence/'+(purchaseMode?'purchase-service-handoff-20261204':'web-vehicle-handoff-20261204'));
 fs.mkdirSync(out,{recursive:true});const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  const target=await fetch('http://127.0.0.1:9223/json/new?about:blank',{method:'PUT'}).then(r=>r.json());
@@ -15,10 +16,12 @@ fs.mkdirSync(out,{recursive:true});const wait=ms=>new Promise(r=>setTimeout(r,ms
  const shot=async name=>{const width=await ev('innerWidth'),height=await ev('document.documentElement.scrollHeight');const image=await c('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width,height,scale:1}});fs.writeFileSync(path.join(out,name),Buffer.from(image.data,'base64'))};
  try{
   await c('Page.enable');await c('Runtime.enable');await c('Network.enable');
-  for(const category of ['delivery','collection','recovery','inspection']){
+  const cases=purchaseMode?[{category:'delivery',sourceAuctionId:'22222222-2222-4222-8222-222222222222'},{category:'delivery',sourceOfferId:'33333333-3333-4333-8333-333333333333'},{category:'inspection',sourceAuctionId:'22222222-2222-4222-8222-222222222222'}]:['delivery','collection','recovery','inspection'].map(category=>({category}));
+  for(const {category,...source} of cases){
    await c('Emulation.setDeviceMetricsOverride',{width:390,height:900,deviceScaleFactor:1,mobile:false});
-   const query=new URLSearchParams({kind:category,listingId:'11111111-1111-4111-8111-111111111111',registration:'AB12 CDE',vehicleTitle:'Example selected car'});
-   await c('Page.navigate',{url:'http://127.0.0.1:3115/services/'+(category==='inspection'?'inspection':'delivery')+'/new?'+query});
+   const query=new URLSearchParams({...source,kind:category,listingId:'11111111-1111-4111-8111-111111111111',registration:'AB12 CDE',vehicleTitle:'Example selected car'});
+   await c('Page.navigate',{url:'http://127.0.0.1:3115'+(purchaseMode?'/services/purchase-entry':'/services/'+(category==='inspection'?'inspection':'delivery')+'/new')+'?'+query});
+   if(purchaseMode){await until('document.body.textContent.includes("Find '+(category==='inspection'?'inspection':'transport')+' providers")');await shot(category+'-'+Object.keys(source)[0]+'-entry.png');await click(category==='inspection'?'Find inspection providers':'Find transport providers');}
    await until('document.body.textContent.includes("Selected vehicle: Example selected car")');
    const compare='section[aria-labelledby="compare-service-prices"]';
    await fill(category==='inspection'?'Vehicle location postcode':'Collection postcode','B19 1ES',compare);
@@ -45,7 +48,7 @@ fs.mkdirSync(out,{recursive:true});const wait=ms=>new Promise(r=>setTimeout(r,ms
    await until('!!document.querySelector('+JSON.stringify(availability+' input[maxlength="15"]')+')');
    assert.equal(await ev('document.querySelector('+JSON.stringify(availability+' input[maxlength="15"]')+').value'),'AB12CDE');
    assert.equal(await ev('document.querySelector('+JSON.stringify(availability+' textarea')+').value'),'Example selected car');
-   if(category==='delivery'){
+   if(category==='delivery' && (!purchaseMode||source.sourceAuctionId)){
     for(const dark of [false,true])for(const width of [320,390,768,1440]){
      await c('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await ev('document.documentElement.classList.toggle("dark",'+dark+')');await wait(100);
      const layout=await ev('({width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth,fieldFont:getComputedStyle(document.querySelector("input[maxlength=\\"15\\"]")).fontSize,fieldHeight:document.querySelector("input[maxlength=\\"15\\"]").getBoundingClientRect().height})');
@@ -60,12 +63,14 @@ fs.mkdirSync(out,{recursive:true});const wait=ms=>new Promise(r=>setTimeout(r,ms
    await click('Create direct booking',availability);await until('!!document.querySelector("#outcome")');
    const calls=await ev('window.qaCalls'),booking=calls.find(c=>c.path.endsWith('/booking'));
    assert.equal(booking.body.listingId,'11111111-1111-4111-8111-111111111111');assert.equal(booking.body.vehicleRegistration,'AB12CDE');
-   for(const call of calls.filter(c=>!c.path.endsWith('/booking')))assert.doesNotMatch(JSON.stringify(call),/11111111|AB12CDE|Example selected car/);
-   journeys.push({category,booking:booking.body,result:await ev('document.querySelector("#outcome").textContent'),requestCount:calls.length});console.log(category+' browser journey passed');
+   if(purchaseMode){for(const [key,value] of Object.entries(source))assert.equal(booking.body[key],value);const checks=calls.filter(c=>c.path.startsWith('/services/marketplace/purchases/context?'));assert.equal(checks.length,1);assert.equal(checks[0].body,undefined);}
+   for(const call of calls.filter(c=>!c.path.endsWith('/booking')&&!c.path.startsWith('/services/marketplace/purchases/context?')))assert.doesNotMatch(JSON.stringify(call),/11111111|AB12CDE|Example selected car/);
+   journeys.push({category,...source,booking:booking.body,result:await ev('document.querySelector("#outcome").textContent'),requestCount:calls.length});console.log(category+' browser journey passed');
   }
+  if(purchaseMode){await c('Page.navigate',{url:'http://127.0.0.1:3115/services/purchase-entry?kind=delivery&sourceAuctionId=22222222-2222-4222-8222-222222222222&qaExisting=1'});await until('document.body.textContent.includes("Find transport providers")');await click('Find transport providers');await until('!!document.querySelector("#outcome")');assert.equal(await ev('location.pathname'),'/services/jobs/44444444-4444-4444-8444-444444444444');assert.equal((await ev('window.qaCalls')).length,1);journeys.push({existingJobRecovery:true,readOnly:true});}
   assert.deepEqual(errors,[]);assert.ok(network.every(url=>(url.startsWith('http://127.0.0.1:3115/') || url.startsWith('data:image/'))),'Unexpected external request: '+JSON.stringify([...new Set(network.filter(url=>!(url.startsWith('http://127.0.0.1:3115/') || url.startsWith('data:image/'))))]));
   const manifest=await fetch('http://127.0.0.1:3115/manifest.json').then(r=>r.json());
-  fs.writeFileSync(path.join(out,'verification.json'),JSON.stringify({date:'2026-12-04',baseCommit:'e5b4d8900468521a37c0e9102ac7483a3e81d49a',scope:manifest.scope,sourceHashes:manifest.hashes,journeys,layouts,browserErrors:errors,externalRequests:network.filter(u=>!u.startsWith('http://127.0.0.1:3115/') && !u.startsWith('data:image/'))},null,2)+'\n');
+  fs.writeFileSync(path.join(out,'verification.json'),JSON.stringify({date:'2026-12-04',baseCommit:purchaseMode?'92e387c8d1942081c84fc913498efe931ccc3474':'e5b4d8900468521a37c0e9102ac7483a3e81d49a',scope:manifest.scope,sourceHashes:manifest.hashes,journeys,layouts,browserErrors:errors,externalRequests:network.filter(u=>!u.startsWith('http://127.0.0.1:3115/') && !u.startsWith('data:image/'))},null,2)+'\n');
  }finally{ws.close();await fetch('http://127.0.0.1:9223/json/close/'+target.id);fs.rmSync(path.join(out,'owned-tab.json'),{force:true});}
- console.log('All four browser journeys and nine layout cases passed; owned tab closed.');
+ console.log(purchaseMode?'Three purchase journeys, existing-job recovery and nine layout cases passed; owned tab closed.':'All four browser journeys and nine layout cases passed; owned tab closed.');
 })().catch(e=>{console.error(e);process.exitCode=1});

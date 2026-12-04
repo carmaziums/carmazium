@@ -120,3 +120,25 @@ export function discoveryLabel(provider: ProviderOffering): string {
         ? 'About ' + provider.discoveryDistanceMiles.toFixed(1) + ' miles from search location (straight line)' : ''
     return [distance, provider.discoveryDistrict || provider.discoveryCounty, provider.discoveryRegion].filter(Boolean).join(' · ')
 }
+
+export type PurchaseServiceSource = { listingId?: string; sourceAuctionId?: string; sourceOfferId?: string }
+export type PurchaseServiceContext = PurchaseServiceSource & {
+    listingId: string; vehicleRegistration: string; vehicleDetails: string;
+    existingJob: { id: string; href: string } | null;
+}
+/** Read-only, authenticated purchase check. No job, quote, hold or payment is created. */
+export async function purchaseServiceContext(category: ServiceCategory, source: PurchaseServiceSource): Promise<PurchaseServiceContext> {
+    const params = new URLSearchParams({ category })
+    for (const key of ['listingId', 'sourceAuctionId', 'sourceOfferId'] as const) if (source[key]) params.set(key, source[key]!)
+    const value = (await apiClient<{ data: PurchaseServiceContext }>('/services/marketplace/purchases/context?' + params.toString())).data
+    const uuid = (id: unknown) => typeof id === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)
+    if (!value || !uuid(value.listingId) || (!!value.sourceAuctionId === !!value.sourceOfferId) ||
+        (value.sourceAuctionId && !uuid(value.sourceAuctionId)) || (value.sourceOfferId && !uuid(value.sourceOfferId)) ||
+        (source.listingId && source.listingId !== value.listingId) || (source.sourceAuctionId && source.sourceAuctionId !== value.sourceAuctionId) ||
+        (source.sourceOfferId && source.sourceOfferId !== value.sourceOfferId) || (category === 'inspection' && !value.sourceAuctionId) ||
+        typeof value.vehicleRegistration !== 'string' || value.vehicleRegistration.length > 15 ||
+        typeof value.vehicleDetails !== 'string' || value.vehicleDetails.length > 120 ||
+        (value.existingJob !== null && (!value.existingJob || !uuid(value.existingJob.id) || value.existingJob.href !== '/services/jobs/' + value.existingJob.id)))
+        throw new Error('Purchase details could not be verified. Reopen the purchase and try again.')
+    return value
+}

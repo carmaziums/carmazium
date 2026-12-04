@@ -300,3 +300,10 @@ Three owned storage objects were removed, four successful temporary sessions sig
 The gated delivery/inspection entry pages now preserve the selected vehicle through browse/compare, provider quotation, address confirmation, capacity and direct booking. Four actual-component Chrome journeys and nine layout cases passed using synthetic in-memory APIs; 271 dashboard/service tests passed. [Evidence and limits](WEB_VEHICLE_HANDOFF_VERIFICATION.md).
 
 Purchase-specific ArrangeDelivery/ArrangeInspection routes require source-aware server validation before redirect. NAV-241/NAV-242 are corrected in the inventory to identify new-job creation/recovery, while preserving existing job details. In particular, generic listingId linkage does not establish sourceAuctionId or auction inspection/refusal eligibility. Full authenticated/native handoff and saved-provider/review scope remain open. #1054 stays 1/4; **55.21% component acceptance / 44.79% remaining**. No production, payment, store or merge action.
+
+
+## 4 December: purchase-linked service handoff
+
+The source-aware server check, gated website purchase actions, native purchase-detail delivery and auction inspection now preserve auction/accepted-offer identity through direct booking. Existing requests reopen, ownership and eligibility are rechecked, and source-changing retries fail closed. 296 dashboard/service tests, 36 purchase/legacy backend unit cases, three Chrome purchase journeys and existing-request recovery passed with the documented synthetic boundaries. [Evidence and outstanding scope](PURCHASE_SERVICE_HANDOFF_VERIFICATION.md). Exact-head database CI is recorded on PR #1061.
+
+Delegated staff purchases, native accepted-offer provider entry before Sale, full authenticated installed-app continuity and actual completion/refusal/cancellation remain open. #1054 is still 1/4; **55.21% verified / 44.79% remaining**. No production, live payment, store or main-merge action.

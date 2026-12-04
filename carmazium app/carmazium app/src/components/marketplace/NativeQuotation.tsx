@@ -4,6 +4,8 @@ import { apiClient } from '../../lib/apiClient';
 import { addressWithPostcode, money, type ProviderOffering, type Quotation } from '../../lib/tradeMarketplace';
 import { MarketButton, MarketChoice, MarketField, MarketError, marketStyles as s, useMarketRequest, liveUntil, safeId, verifiedQuote } from './MarketplaceFields';
 export type JourneyInput = {
+    sourceAuctionId?: string;
+    sourceOfferId?: string;
     listingId?: string;
     vehicleRegistration?: string;
     vehicleDetails?: string;
@@ -97,7 +99,7 @@ const time = (minute: number) => String(Math.floor(minute / 60)).padStart(2, '0'
 export function NativeCapacity({ quote, initialDate = '', vehicle = {}, onBooked }: {
     quote: Quotation;
     initialDate?: string;
-    vehicle?: Pick<JourneyInput, 'listingId' | 'vehicleRegistration' | 'vehicleDetails'>;
+    vehicle?: Pick<JourneyInput, 'sourceAuctionId' | 'sourceOfferId' | 'listingId' | 'vehicleRegistration' | 'vehicleDetails'>;
     onBooked: (jobId: string) => void;
 }) {
     const [date, setDate] = useState(initialDate), [windows, setWindows] = useState<Window[] | null>(null), [selected, setSelected] = useState(''), [accepted, setAccepted] = useState(false);
@@ -110,6 +112,8 @@ export function NativeCapacity({ quote, initialDate = '', vehicle = {}, onBooked
         acceptedGrossPence: number;
     } | null>(null);
     const bookingInput = useRef<{
+        sourceAuctionId?: string;
+        sourceOfferId?: string;
         listingId?: string;
         vehicleRegistration: string;
         vehicleDetails: string;
@@ -163,7 +167,7 @@ export function NativeCapacity({ quote, initialDate = '', vehicle = {}, onBooked
             request.setError('Enter a valid registration or at least five characters of identifying details.');
             return;
         }
-        bookingInput.current ??= { ...(vehicle.listingId ? { listingId: vehicle.listingId } : {}), vehicleRegistration: plate, vehicleDetails: details, acceptedGrossPence: quote.price.grossPence };
+        bookingInput.current ??= { ...(vehicle.listingId ? { listingId: vehicle.listingId, ...(vehicle.sourceAuctionId ? { sourceAuctionId: vehicle.sourceAuctionId } : {}), ...(vehicle.sourceOfferId ? { sourceOfferId: vehicle.sourceOfferId } : {}) } : {}), vehicleRegistration: plate, vehicleDetails: details, acceptedGrossPence: quote.price.grossPence };
         setBookingAttempted(true);
         void request.run(async () => {
             const value = (await apiClient<{

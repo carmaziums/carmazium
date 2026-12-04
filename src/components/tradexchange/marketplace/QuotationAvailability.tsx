@@ -30,7 +30,7 @@ function AvailabilityForm({ quote, selectedVehicle }: { quote: Quotation; select
     const [busy, setBusy] = useState(false), [error, setError] = useState(''), [hold, setHold] = useState<Hold | null>(null)
     const [now, setNow] = useState(Date.now()), [cancelled, setCancelled] = useState(false)
     const [holdAttempted, setHoldAttempted] = useState(false), [bookingAttempted, setBookingAttempted] = useState(false)
-    const bookingInput = useRef<{ listingId?: string; acceptedGrossPence: number; vehicleRegistration: string; vehicleDetails: string } | null>(null)
+    const bookingInput = useRef<{ sourceAuctionId?: string; sourceOfferId?: string; listingId?: string; acceptedGrossPence: number; vehicleRegistration: string; vehicleDetails: string } | null>(null)
     const scope = useRef({ active: true, busy: false, version: 0, finished: false, mutation: false })
     useEffect(() => {
         const current = { active: true, busy: false, version: 0, finished: false, mutation: false }
@@ -92,7 +92,7 @@ function AvailabilityForm({ quote, selectedVehicle }: { quote: Quotation; select
         }
         await run(async (current, version) => {
             current.mutation = true
-            bookingInput.current ??= { ...(selectedVehicle.listingId ? { listingId: selectedVehicle.listingId } : {}), acceptedGrossPence: quote.price.grossPence, vehicleRegistration: plate, vehicleDetails: description }
+            bookingInput.current ??= { ...(selectedVehicle.listingId ? { listingId: selectedVehicle.listingId, ...(selectedVehicle.sourceAuctionId ? { sourceAuctionId: selectedVehicle.sourceAuctionId } : {}), ...(selectedVehicle.sourceOfferId ? { sourceOfferId: selectedVehicle.sourceOfferId } : {}) } : {}), acceptedGrossPence: quote.price.grossPence, vehicleRegistration: plate, vehicleDetails: description }
             setBookingAttempted(true)
             const result = await apiClient<{ data: { jobId: string; href: string; viewer: string; grossPence: number } }>('/services/marketplace/holds/' + encodeURIComponent(hold.id) + '/booking', {
                 method: 'POST', body: JSON.stringify(bookingInput.current),

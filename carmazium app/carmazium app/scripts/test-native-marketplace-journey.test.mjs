@@ -175,7 +175,7 @@ test('clearing native location filters removes restrictions from the next search
  assert.doesNotMatch(h.calls.at(-1).path,/nearPostcode|radiusMiles|latitude|longitude/);
 });
 
-const selectedVehicle={listingId:'11111111-1111-4111-8111-111111111111',vehicleRegistration:'AB12CDE',vehicleDetails:'Example selected car'};
+const selectedVehicle={sourceAuctionId:'33333333-3333-4333-8333-333333333333',listingId:'11111111-1111-4111-8111-111111111111',vehicleRegistration:'AB12CDE',vehicleDetails:'Example selected car'};
 for(const category of categories)test(category+' retains selected listing across comparison, addresses and booking',async t=>{
  const h=await harness(t,{category,entry:selectedVehicle});await openQuote(h);await hold(h);
  assert.equal(h.field('Vehicle registration').props.value,'AB12CDE');

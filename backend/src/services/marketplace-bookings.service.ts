@@ -1,3 +1,4 @@
+import { purchaseSource, hasPurchaseSource, samePurchaseSource, resolveMarketplacePurchase, activePurchaseJob } from './marketplace-purchase';
 import { prepareServiceJobVehicles } from './service-job-vehicles';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -184,13 +185,40 @@ export class MarketplaceBookingsService {
         // Creation flags must not hide existing obligations from their participants.
         return this.db.$transaction(async tx => this.response(await this.record(tx, id, userId), userId));
     }
+    async purchaseContext(customerId: string, query: Record<string, unknown>) {
+        if (this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') !== 'true') throw new NotFoundException('Marketplace purchase checks are not available.');
+        if (Object.keys(query).some(k => !['category', 'listingId', 'sourceAuctionId', 'sourceOfferId'].includes(k)) ||
+            !['delivery', 'collection', 'recovery', 'inspection'].includes(String(query.category)))
+            throw new BadRequestException('Choose a valid purchase service.');
+        let source = purchaseSource(query);
+        const listingId = query.listingId;
+        if (listingId !== undefined && (typeof listingId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(listingId)))
+            throw new BadRequestException('Choose a valid listing.');
+        if (!hasPurchaseSource(source)) {
+            if (!listingId) throw new BadRequestException('Choose a purchase.');
+            const listing = await this.db.listing.findUnique({ where: { id: listingId }, select: {
+                auction: { select: { id: true, winnerId: true } },
+                offers: { where: { buyerId: customerId, status: 'ACCEPTED' }, select: { id: true }, take: 2 },
+            } });
+            if (listing?.auction?.winnerId === customerId) source = { sourceAuctionId: listing.auction.id };
+            else if (listing?.offers.length === 1) source = { sourceOfferId: listing.offers[0].id };
+            else throw new NotFoundException('No eligible purchase was found for this account.');
+        }
+        const serviceType = query.category === 'inspection' ? 'INSPECTION' : 'DELIVERY';
+        const vehicle = await resolveMarketplacePurchase(this.db, customerId, serviceType, source, listingId as string | undefined);
+        const existing = await activePurchaseJob(this.db, customerId, serviceType, source);
+        return { ...vehicle, existingJob: existing ? { id: existing.id, href: '/services/jobs/' + existing.id } : null };
+    }
+
     async create(customerId: string, holdId: string, body: unknown) {
         this.enabled();
         if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Confirm the vehicle and quoted price.');
         const input = body as Record<string, unknown>;
-        if (Object.keys(input).some(k => !['acceptedGrossPence', 'vehicleRegistration', 'vehicleDetails', 'listingId'].includes(k)) || !Number.isSafeInteger(input.acceptedGrossPence))
+        if (Object.keys(input).some(k => !['acceptedGrossPence', 'vehicleRegistration', 'vehicleDetails', 'listingId', 'sourceAuctionId', 'sourceOfferId'].includes(k)) || !Number.isSafeInteger(input.acceptedGrossPence))
             throw new BadRequestException('Confirm the vehicle and quoted price.');
+        const source = purchaseSource(input);
         const listingId = input.listingId === undefined ? null : input.listingId;
+        if (hasPurchaseSource(source) && !listingId) throw new BadRequestException('A purchase booking must retain its selected listing.');
         if (listingId !== null && (typeof listingId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(listingId)))
             throw new BadRequestException('Choose a valid CarMazium listing.');
         const registration = typeof input.vehicleRegistration === 'string' ? input.vehicleRegistration.trim().toUpperCase() : '';
@@ -208,10 +236,11 @@ export class MarketplaceBookingsService {
             if (original.booking) {
                 const existing = await this.record(tx, original.booking.jobId, customerId);
                 const vehicle = await tx.serviceJobVehicle.findFirst({ where: { jobId: existing.jobId } });
-                if (existing.job.agreedAmountPence !== input.acceptedGrossPence || !sameVehicle(vehicle) || existing.job.description !== vehicleDetails)
+                if (!samePurchaseSource(existing.job, source) || existing.job.agreedAmountPence !== input.acceptedGrossPence || !sameVehicle(vehicle) || existing.job.description !== vehicleDetails)
                     throw new ConflictException('The existing booking has different details.');
                 return this.response(existing, customerId);
             }
+            await tx.$queryRaw(Prisma.sql`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${'service-job:' + customerId}, 0))`);
             const active = await tx.serviceJob.count({ where: { customerId, status: { in: ['OPEN','ACCEPTED','PAID','IN_PROGRESS','COMPLETED','DISPUTED'] } } });
             if (active >= 10) throw new ConflictException('Complete or cancel an existing service booking before creating another.');
             const row = await this.catalogue.lockReservationRevision(tx, original.quotation.revisionId, true);
@@ -219,7 +248,7 @@ export class MarketplaceBookingsService {
             if (hold.booking) {
                 const b = await this.record(tx, hold.booking.jobId, customerId);
                 const vehicle = await tx.serviceJobVehicle.findFirst({ where: { jobId: b.jobId } });
-                if (b.job.agreedAmountPence !== input.acceptedGrossPence || !sameVehicle(vehicle) ||
+                if (!samePurchaseSource(b.job, source) || b.job.agreedAmountPence !== input.acceptedGrossPence || !sameVehicle(vehicle) ||
                     b.job.description !== vehicleDetails) throw new ConflictException('The existing booking has different details. Open its booking record.');
                 return this.response(b, customerId);
             }
@@ -234,13 +263,22 @@ export class MarketplaceBookingsService {
             const date = hold.serviceDate.toISOString().slice(0, 10), startsAt = londonMinuteToUtc(date, hold.startMinute)!;
             const capability = await tx.contractorCapability.findUniqueOrThrow({ where: { id: row.capabilityId } });
             const mode = row.configuration.availability!.bookingMode;
+            if (hasPurchaseSource(source)) {
+                await tx.$queryRaw(Prisma.sql`SELECT id FROM listings WHERE id = ${listingId} FOR UPDATE`);
+                if (source.sourceAuctionId) await tx.$queryRaw(Prisma.sql`SELECT id FROM auctions WHERE id = ${source.sourceAuctionId} FOR UPDATE`);
+                if (source.sourceOfferId) await tx.$queryRaw(Prisma.sql`SELECT id FROM offers WHERE id = ${source.sourceOfferId} FOR UPDATE`);
+                const serviceType = row.category === 'inspection' ? 'INSPECTION' : 'DELIVERY';
+                await resolveMarketplacePurchase(tx, customerId, serviceType, source, listingId as string);
+                if (await activePurchaseJob(tx, customerId, serviceType, source))
+                    throw new ConflictException('This purchase already has a service request. Reopen it from your purchase or Your Bookings.');
+            }
             const linkedVehicle = listingId ? (await prepareServiceJobVehicles(tx, customerId, row.category === 'inspection' ? 'INSPECTION' : 'DELIVERY', [{ listingId, registration }]))[0] : null;
             if (linkedVehicle && registration && linkedVehicle.registration !== registration.replace(/\s+/g, ''))
                 throw new ConflictException('The listing registration has changed. Reopen the listing before booking.');
             const job = await tx.serviceJob.create({ data: {
                 customerId, contractorId: capability.contractorId, serviceType: row.category === 'inspection' ? 'INSPECTION' : 'DELIVERY',
                 isRecovery: row.category === 'recovery', status: 'ACCEPTED', title: row.configuration.title,
-                description: vehicleDetails, requestedFor: startsAt,
+                description: vehicleDetails, requestedFor: startsAt, ...source,
                 expiresAt: new Date(Math.min(startsAt.getTime(), now.getTime() + (mode === 'INSTANT' ? 3600000 : 86400000))),
                 acceptedAt: mode === 'INSTANT' ? now : null, agreedAmountPence: price.grossPence,
                 platformFeeRate: new Prisma.Decimal('0.09'), platformFeePence: price.platformFeePence, contractorAmountPence: price.contractorPence,

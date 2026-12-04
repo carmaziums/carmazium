@@ -849,6 +849,93 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     }
     const vehicleBooking = { acceptedGrossPence: 5000, vehicleRegistration: 'TEST 123', vehicleDetails: 'Synthetic passenger car' };
 
+    async function selectedPurchase(kind: 'auction' | 'offer') {
+        const listing = await db.listing.create({ data: { sellerId: owner, title: 'Synthetic purchased vehicle', slug: randomUUID(),
+            price: 1000, images: [], videoUrls: [], vrm: 'TEST123', status: kind === 'auction' ? 'SOLD' : 'OFFER_ACCEPTED' } });
+        if (kind === 'offer') {
+            const offer = await db.offer.create({ data: { listingId: listing.id, buyerId: outsider, sellerId: owner, amount: 1000, status: 'ACCEPTED' } });
+            return { listingId: listing.id, sourceOfferId: offer.id };
+        }
+        await db.sale.create({ data: { listingId: listing.id, sellerId: owner, buyerId: outsider, soldPrice: 1000 } });
+        const auction = await db.auction.create({ data: { listingId: listing.id, startTime: new Date(Date.now() - 7200000), endTime: new Date(Date.now() - 3600000),
+            reservePrice: 1000, startingBid: 100, minIncrement: 10, status: 'ENDED', winnerId: outsider, buyerFeePaid: true } });
+        return { listingId: listing.id, sourceAuctionId: auction.id };
+    }
+
+    it.each(['auction', 'offer'] as const)('retains the %s purchase source and recovers the same booking after eligibility changes', async kind => {
+        const f = await reservationFixture(), bookings = bookingService(f), purchase = await selectedPurchase(kind);
+        const context = await bookings.purchaseContext(outsider, { category: 'delivery', listingId: purchase.listingId });
+        expect(context).toMatchObject({ ...purchase, vehicleRegistration: 'TEST123', existingJob: null });
+        const readOnly = new MarketplaceBookingsService(db, { get: (key: string) => key === 'TRADEXCHANGE_MARKETPLACE_ENABLED' ? 'true' : 'false' } as any, f.market, f.holds, {} as any, {} as any);
+        expect(await readOnly.purchaseContext(outsider, { category: 'delivery', ...purchase })).toEqual(context);
+        await expect(readOnly.create(outsider, randomUUID(), {})).rejects.toBeInstanceOf(NotFoundException);
+        await expect(bookings.purchaseContext(owner, { category: 'delivery', ...purchase })).rejects.toBeInstanceOf(ForbiddenException);
+        expect(await db.serviceJob.count({ where: { customerId: outsider } })).toBe(0);
+        const quote = await f.quote(), hold = await f.holds.reserve(outsider, quote.id, f.request);
+        const input = { ...vehicleBooking, ...purchase }, result = await bookings.create(outsider, hold.id, input);
+        expect(await db.serviceJob.findUnique({ where: { id: result.jobId } })).toMatchObject({
+            customerId: outsider, sourceAuctionId: purchase.sourceAuctionId ?? null, sourceOfferId: purchase.sourceOfferId ?? null,
+        });
+        expect((await bookings.purchaseContext(outsider, { category: 'delivery', ...purchase })).existingJob?.id).toBe(result.jobId);
+        await expect(bookings.create(outsider, hold.id, { ...vehicleBooking, listingId: purchase.listingId })).rejects.toBeInstanceOf(ConflictException);
+        if (purchase.sourceAuctionId) await db.auction.update({ where: { id: purchase.sourceAuctionId }, data: { buyerFeePaid: false } });
+        else await db.offer.update({ where: { id: purchase.sourceOfferId! }, data: { status: 'REJECTED' } });
+        expect((await bookings.create(outsider, hold.id, input)).jobId).toBe(result.jobId);
+        expect(await db.servicePayment.count({ where: { jobId: result.jobId } })).toBe(0);
+        expect(await db.serviceQuote.count({ where: { jobId: result.jobId } })).toBe(0);
+    });
+
+    it('serializes competing purchase bookings and preserves the unused hold', async () => {
+        const f = await reservationFixture(2), bookings = bookingService(f), purchase = await selectedPurchase('auction');
+        const q1 = await f.quote(), q2 = await f.quote();
+        const h1 = await f.holds.reserve(outsider, q1.id, f.request), h2 = await f.holds.reserve(outsider, q2.id, f.request);
+        const results = await Promise.allSettled([h1, h2].map(h => bookings.create(outsider, h.id, { ...vehicleBooking, ...purchase })));
+        expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+        const failed = results.find(r => r.status === 'rejected') as PromiseRejectedResult;
+        expect(failed.reason).toBeInstanceOf(ConflictException);
+        expect(await db.serviceJob.count({ where: { sourceAuctionId: purchase.sourceAuctionId } })).toBe(1);
+        const unused = results[0].status === 'rejected' ? h1 : h2;
+        expect((await f.holds.cancel(outsider, unused.id)).status).toBe('CANCELLED');
+    });
+
+    it('rechecks purchase state at conversion and does not bind a different listing', async () => {
+        const f = await reservationFixture(), bookings = bookingService(f), purchase = await selectedPurchase('auction');
+        const quote = await f.quote(), held = await f.holds.reserve(outsider, quote.id, f.request);
+        await expect(bookings.create(outsider, held.id, { ...vehicleBooking, ...purchase, listingId: randomUUID() })).rejects.toBeInstanceOf(ConflictException);
+        await db.auction.update({ where: { id: purchase.sourceAuctionId }, data: { buyerFeePaid: false } });
+        await expect(bookings.create(outsider, held.id, { ...vehicleBooking, ...purchase })).rejects.toBeInstanceOf(ConflictException);
+        expect(await db.marketplaceBooking.count({ where: { holdId: held.id } })).toBe(0);
+        expect((await f.holds.cancel(outsider, held.id)).status).toBe('CANCELLED');
+    });
+
+    it('retains auction inspection linkage for the existing refusal query and rejects approved handover', async () => {
+        const f = await reservationFixture(), purchase = await selectedPurchase('auction'), bookings = bookingService(f);
+        const transport = await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } });
+        const inspection = await db.contractorCapability.create({ data: { contractorId: transport.contractorId, serviceType: 'INSPECTION', status: 'APPROVED',
+            verificationStatus: 'VERIFIED', verificationExpiresAt: transport.verificationExpiresAt } });
+        const config = draftFixture(), pricing = { ...config.pricing!, model: { kind: 'FIXED' as const, pricePence: 20000 }, billableLegs: [] };
+        config.pricing = null; config.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] }; config.destinationCoverage = null;
+        config.inspectionPackages = [{ id: 'basic', name: 'Basic', description: 'Synthetic', includedChecks: ['Brakes'], durationMinutes: 60, vehicleTypes: ['CAR'], pricing }];
+        const revision = await service.save(owner, inspection.id, 'inspection', { expectedRevision: 0, configuration: config });
+        await f.market.publish(owner, revision.id, 'PUBLISH');
+        jest.spyOn((f.market as any).routing, 'verifyAddress').mockResolvedValue({ attribution: 'Synthetic address verification' });
+        const quote = await f.market.quote(outsider, revision.id, { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', packageId: 'basic', collectionAddress: '10 Synthetic Road B19 1ES' });
+        const held = await f.holds.reserve(outsider, quote.id, { ...f.request, acceptedGrossPence: 20000 });
+        await db.auction.update({ where: { id: purchase.sourceAuctionId }, data: { sellerBonusReleased: true } });
+        await expect(bookings.create(outsider, held.id, { ...vehicleBooking, ...purchase, acceptedGrossPence: 20000 })).rejects.toBeInstanceOf(ConflictException);
+        await db.auction.update({ where: { id: purchase.sourceAuctionId }, data: { sellerBonusReleased: false } });
+        const result = await bookings.create(outsider, held.id, { ...vehicleBooking, ...purchase, acceptedGrossPence: 20000 });
+        // Synthetic completed state only: verifies the unchanged refusal relation,
+        // not a real completed inspection, refund or buyer refusal.
+        await db.serviceJob.update({ where: { id: result.jobId }, data: { status: 'COMPLETED', inspectionOutcome: 'FAULTS_FOUND', completedAt: new Date() } });
+        const linked = await db.auction.findUniqueOrThrow({ where: { id: purchase.sourceAuctionId }, include: { serviceJobs: {
+            where: { customerId: outsider, serviceType: 'INSPECTION', status: { in: ['COMPLETED', 'RELEASED'] }, inspectionOutcome: 'FAULTS_FOUND' },
+        } } });
+        expect(linked.serviceJobs.map(j => j.id)).toEqual([result.jobId]);
+        expect(await db.servicePayment.count({ where: { jobId: result.jobId } })).toBe(0);
+    });
+
+
     it('links an authorised vehicle using server metadata and recovers one booking after the listing changes', async () => {
         const f = await reservationFixture(), q = await f.quote(), bookings = bookingService(f);
         const h = await f.holds.reserve(outsider, q.id, f.request);

@@ -61,6 +61,13 @@ export class MarketplaceCatalogueController {
         return new StandardResponse(await this.reservations.cancel(user.id, id));
     }
 
+    @Get('purchases/context')
+    @UseGuards(SessionAuthGuard)
+    @Header('Cache-Control', 'private, no-store')
+    async purchase(@CurrentUser() user: { id: string }, @Query() query: Record<string, unknown>) {
+        return new StandardResponse(await this.bookings.purchaseContext(user.id, query));
+    }
+
     @Post('holds/:id/booking')
     @UseGuards(SessionAuthGuard, PartnerAgreementGuard)
     @Header('Cache-Control', 'private, no-store')

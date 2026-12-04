@@ -16,12 +16,14 @@ const base = {
 };
 const text = tree => tree.root.findAllByType('Text').map(n => n.children.join('')).join('|');
 
-async function render(overrides = {}, deliveryAvailable = true) {
+async function render(overrides = {}, deliveryAvailable = true, marketplace = false) {
   let detail = { ...base, ...overrides };
   const calls = [];
   const navigations = [];
   const modules = {
     react: React,
+    '../../lib/tradeMarketplace': { marketplaceExperienceEnabled: marketplace },
+    '../../components/marketplace/usePurchaseService': { usePurchaseService: () => ({ busy: false, open: (category, source) => calls.push({ purchaseCheck: { category, source } }) }) },
     'react-native': {
       ...Object.fromEntries(['View', 'Text', 'ScrollView', 'TouchableOpacity', 'ActivityIndicator'].map(n => [n, n])),
       StyleSheet: { create: x => x }, Alert: { alert() {} }, Linking: { openURL: async () => {} },
@@ -61,6 +63,19 @@ async function render(overrides = {}, deliveryAvailable = true) {
   let tree;
   await act(async () => { tree = create(React.createElement(exports.DealerPurchaseDetailScreen)); });
   return { tree, calls, navigations, update: next => { detail = { ...detail, ...next }; } };
+}
+
+for (const [allowed,fee] of [[true,true],[false,true],[true,false]]) {
+  test('purchase transport adapter respects service and buyer-fee checks '+allowed+'/'+fee, async () => {
+    const {tree,calls}=await render({buyerFee:{required:true,settled:fee}},allowed,true);
+    const button=tree.root.findAllByType('TouchableOpacity').find(n=>n.findAllByType('Text').some(t=>t.children.join('')==='Book delivery'));
+    if(button && !button.props.disabled) await act(async()=>button.props.onPress());
+    const checks=calls.filter(c=>c.purchaseCheck);
+    assert.equal(checks.length,allowed&&fee?1:0);
+    if(checks.length) assert.equal(JSON.stringify(checks[0].purchaseCheck),JSON.stringify({category:'delivery',source:{listingId:'listing-1'}}));
+    assert.ok(calls.every(c=>!c.options?.method||c.options.method==='GET'));
+    await act(async()=>tree.unmount());
+  });
 }
 
 for (const status of ['AWAITING_CONFIRMATION', 'REVIEWING_DOCS']) {

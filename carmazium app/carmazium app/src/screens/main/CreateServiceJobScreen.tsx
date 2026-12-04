@@ -35,7 +35,7 @@ function MarketplaceJobEntry({ navigation, route }: Props) {
     const purchase = route.params.purchase;
     const params = new URLSearchParams();
     if (route.params.kind) params.set('kind', route.params.kind);
-    if (purchase) for (const [key, value] of Object.entries({ listingId: purchase.listingId, registration: purchase.registration, vehicleTitle: purchase.title, make: purchase.make, model: purchase.model, year: purchase.year })) {
+    if (purchase) for (const [key, value] of Object.entries({ listingId: purchase.listingId, sourceAuctionId: purchase.sourceAuctionId, sourceOfferId: purchase.sourceOfferId, registration: purchase.registration, vehicleTitle: purchase.title, make: purchase.make, model: purchase.model, year: purchase.year })) {
       if (value !== undefined) params.set(key, String(value));
     }
     const target = nativeContentTarget('/services/' + (route.params.serviceType === 'INSPECTION' ? 'inspection' : 'delivery') + '?' + params.toString());
