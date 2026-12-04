@@ -249,3 +249,12 @@ Complete capability activation, full authenticated app navigation/job completion
 ## 4 December: displayed evidence review versions
 
 The existing admin review screen now sends the displayed certificate revision and cannot silently restore an obsolete expiry. [Evidence](CAPABILITY_EVIDENCE_VERIFICATION.md) records the two reproduced PostgreSQL failures and correction, 11 passing database cases, 2,974 backend passes / 271 skipped and 471 rendered regression passes (overlapping subsets not added). Complete authenticated document activation remains open. **53.79% verified / 46.21% remaining; #1051 stays 6/7.** No production/store release or live payment activation.
+
+
+## Authenticated browser capability documents — 4 December 2026
+
+Actual provider, administrator and unrelated-user sign-ins exercised the existing upload/review screens, real bearer-authenticated Nest controllers, private Supabase PNG/PDF storage and rollback-only PostgreSQL. Three documents were uploaded and reviewed; signed browser downloads matched exact bytes. The provider saw approved/current evidence after signing in again. Unrelated reads/admin reads/uploads returned 403; anonymous reads returned 401. Both capabilities remained PENDING with payout readiness incomplete. Shared provider identity/core KYC stayed unchanged.
+
+Browser checks exposed and corrected light/dark status/action contrast and small evidence actions. Final 320 px/130%, 390 px and 1440 px checks passed both themes; minimum sampled contrast 5.29:1 and document actions at least 48 px. Six host rejection guards and eleven existing rendered interaction cases passed; web TypeScript and source CSS/bundle builds passed. The two runs removed their six owned objects, rolled back both transactions and locally signed out their twelve temporary sessions. No production account/profile/schema/configuration/payment or release change.
+
+This closes the real browser upload/document-review subtask, not full capability activation, normal app navigation or native/physical-device acceptance. **53.79% verified / 46.21% remaining**; #1051 6/7, #1052 4/7, #1053 uncredited. [Evidence and exact limits](AUTHENTICATED_CAPABILITY_DOCUMENTS_BROWSER_VERIFICATION.md).

@@ -40,3 +40,12 @@ Final local validation: **2,974 backend tests passed / 271 skipped** (220 suites
 The previous GitHub database job stalled during npm dependency installation. The disposable job now has a 20-minute limit, with an 8-minute dependency-install limit, so a stalled setup cannot occupy the PR validation queue indefinitely. Exact-head CI outcome belongs in PR #1061 and the parent tracker.
 
 Acceptance remains **53.79% / 46.21% remaining**. Production accounts, documents, schema, configuration, booking/payment activation and store releases remain unchanged.
+
+
+## Authenticated browser capability documents — 4 December 2026
+
+Actual provider, administrator and unrelated-user sign-ins exercised the existing upload/review screens, real bearer-authenticated Nest controllers, private Supabase PNG/PDF storage and rollback-only PostgreSQL. Three documents were uploaded and reviewed; signed browser downloads matched exact bytes. The provider saw approved/current evidence after signing in again. Unrelated reads/admin reads/uploads returned 403; anonymous reads returned 401. Both capabilities remained PENDING with payout readiness incomplete. Shared provider identity/core KYC stayed unchanged.
+
+Browser checks exposed and corrected light/dark status/action contrast and small evidence actions. Final 320 px/130%, 390 px and 1440 px checks passed both themes; minimum sampled contrast 5.29:1 and document actions at least 48 px. Six host rejection guards and eleven existing rendered interaction cases passed; web TypeScript and source CSS/bundle builds passed. The two runs removed their six owned objects, rolled back both transactions and locally signed out their twelve temporary sessions. No production account/profile/schema/configuration/payment or release change.
+
+This closes the real browser upload/document-review subtask, not full capability activation, normal app navigation or native/physical-device acceptance. **53.79% verified / 46.21% remaining**; #1051 6/7, #1052 4/7, #1053 uncredited. [Evidence and exact limits](AUTHENTICATED_CAPABILITY_DOCUMENTS_BROWSER_VERIFICATION.md).
