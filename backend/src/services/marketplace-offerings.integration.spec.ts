@@ -888,7 +888,12 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     it('serializes competing purchase bookings and preserves the unused hold', async () => {
         const f = await reservationFixture(2), bookings = bookingService(f), purchase = await selectedPurchase('auction');
         const q1 = await f.quote(), q2 = await f.quote();
-        const h1 = await f.holds.reserve(outsider, q1.id, f.request), h2 = await f.holds.reserve(outsider, q2.id, f.request);
+        const h1 = await f.holds.reserve(outsider, q1.id, f.request);
+        await expect(f.holds.reserve(outsider, q2.id, f.request)).rejects.toBeInstanceOf(ConflictException);
+        // Same-provider/day duplicate holds are already prohibited. Compete two
+        // legitimate dates to exercise the purchase-wide conversion guard.
+        const nextWeek = new Date(f.date); nextWeek.setUTCDate(nextWeek.getUTCDate() + 7);
+        const h2 = await f.holds.reserve(outsider, q2.id, { ...f.request, date: nextWeek.toISOString().slice(0, 10) });
         const results = await Promise.allSettled([h1, h2].map(h => bookings.create(outsider, h.id, { ...vehicleBooking, ...purchase })));
         expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
         const failed = results.find(r => r.status === 'rejected') as PromiseRejectedResult;
