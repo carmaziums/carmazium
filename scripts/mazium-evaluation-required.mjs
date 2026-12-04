@@ -228,6 +228,19 @@ export function reviewedAccountNoticeFiles(contentFor) {
 // Conservative exemption for disclosure-only plumbing. Every other backend,
 // dependency or model-runner change retains the existing paid evaluation gate.
 // Unit, PostgreSQL authorization, type and build gates always run.
+// Exact non-AI request-deadline change. All offline security and build gates remain required.
+const reviewedControlledTestDeadline = {
+  "backend/src/partner-api/simpledms.guard.ts": {
+    "before": "7a07108580e6a2a85eecbe0bee96c4e7997d55be1307173c68ffd2e64eea2021",
+    "after": "ef3a61270e822f37e9323a8705d798ab430bfc347a1ca512caccc183d351fa40"
+  }
+};
+export function reviewedControlledTestDeadlineFiles(contentFor) {
+  const digest = value => value === null ? null : createHash('sha256').update(value).digest('hex');
+  return new Set(Object.entries(reviewedControlledTestDeadline).filter(([file, expected]) =>
+    digest(contentFor('before', file)) === expected.before &&
+    digest(contentFor('after', file)) === expected.after).map(([file]) => file));
+}
 export function needsModelEvaluation(files, diffFor, reviewed = new Set()) {
   const modules = /^backend\/src\/(listings\/partner-disclosure(?:-receipt)?(?:\.spec)?\.ts|partner-api\/simpledms\.service(?:\.spec)?\.ts)$/;
   for (const file of files) {
@@ -276,6 +289,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
  const files=git('diff','--name-only',base,head).trim().split('\n').filter(Boolean);
  const changed=file=>git('diff','--unified=0',base,head,'--',file).split('\n').filter(line=>/^[+-]/.test(line)&&!/^---|^\+\+\+/.test(line));
  const content=(side,file)=>{try{return git('show',(side==='before'?base:head)+':'+file);}catch{return null;}};
- const reviewed=new Set([...reviewedSecurityFiles(content),...reviewedAccountPermissionFiles(content),...reviewedControlledInventoryFiles(content),...reviewedSourceNoticeFiles(content),...reviewedCommercialReportingFiles(content),...reviewedEmailDeliveryFiles(content),...reviewedAccountNoticeFiles(content)]);
+ const reviewed=new Set([...reviewedSecurityFiles(content),...reviewedAccountPermissionFiles(content),...reviewedControlledInventoryFiles(content),...reviewedSourceNoticeFiles(content),...reviewedCommercialReportingFiles(content),...reviewedEmailDeliveryFiles(content),...reviewedAccountNoticeFiles(content),...reviewedControlledTestDeadlineFiles(content)]);
  console.log('required='+needsModelEvaluation(files,changed,reviewed));
 }

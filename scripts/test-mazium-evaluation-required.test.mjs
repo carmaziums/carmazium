@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {needsModelEvaluation, reviewedSecurityFiles, reviewedAccountPermissionFiles, reviewedControlledInventoryFiles, reviewedSourceNoticeFiles, reviewedCommercialReportingFiles, reviewedEmailDeliveryFiles, reviewedAccountNoticeFiles} from './mazium-evaluation-required.mjs';
+import {needsModelEvaluation, reviewedSecurityFiles, reviewedAccountPermissionFiles, reviewedControlledInventoryFiles, reviewedSourceNoticeFiles, reviewedCommercialReportingFiles, reviewedEmailDeliveryFiles, reviewedAccountNoticeFiles, reviewedControlledTestDeadlineFiles} from './mazium-evaluation-required.mjs';
 import {execFileSync} from 'node:child_process';
 
 test('reviewed security exemption is bound to exact old and new file contents', () => {
@@ -128,4 +128,21 @@ test('approved account notice deployment leaves every other runtime change subje
  const changed=reviewedAccountNoticeFiles((side,path)=>side==='after'&&path===file?after.replace('MAZIUM_SUPPORT_MAX_DAILY_REPLIES = "200"','MAZIUM_SUPPORT_MAX_DAILY_REPLIES = "201"'):content(side,path));
  assert.equal(changed.has(file),false);
  assert.equal(needsModelEvaluation([file],()=>[],changed),true);
+});
+
+test('controlled-test deadline exemption rejects any unreviewed authentication change', () => {
+  const base = '6df4801f98384718f726e4b827a68cc6e778fdc4';
+  const head = 'a91170e532c07550e8cbc040fb34c9824f8d877d';
+  const file = 'backend/src/partner-api/simpledms.guard.ts';
+  const content = (side, path) => execFileSync('git', ['show', (side === 'before' ? base : head) + ':' + path], {encoding: 'utf8'});
+  const reviewed = reviewedControlledTestDeadlineFiles(content);
+  assert.deepEqual([...reviewed], [file]);
+  assert.equal(needsModelEvaluation([file], () => [], reviewed), false);
+  for (const sideToAlter of ['before', 'after']) {
+    const changed = reviewedControlledTestDeadlineFiles((side, path) =>
+      content(side, path) + (side === sideToAlter ? '// unreviewed authentication change' : ''));
+    assert.equal(changed.size, 0);
+    assert.equal(needsModelEvaluation([file], () => [], changed), true);
+  }
+  assert.equal(needsModelEvaluation(['backend/src/ai/ai.service.ts'], () => [], reviewed), true);
 });
