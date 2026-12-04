@@ -60,6 +60,8 @@ test('monitor and banner recover after a failed probe without leaking listeners'
 });
 function client(fetchImpl) {
   return load('apiClient', {
+    './nativeWorkspace': load('nativeWorkspace', {}),
+    './nativeWorkspaceCompatibility': load('nativeWorkspaceCompatibility', {}, fetchImpl),
     './supabase': { getAccessToken: async () => 'unit-test-token' },
     './authEvents': { emitAuthRedirect() { throw new Error('Unexpected auth redirect'); } },
     './network': { isOnline: () => false },
