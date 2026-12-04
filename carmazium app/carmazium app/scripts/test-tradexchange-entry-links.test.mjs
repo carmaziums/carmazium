@@ -199,3 +199,19 @@ test('enabled marketplace cold and warm links retain category and bounded inputs
  }
  assert.equal(content.nativeContentTarget('/profile/business-owner#service-unknown'),null);
 });
+
+test('enabled marketplace links keep bounded selected vehicle context through cold and warm navigation',()=>{
+ const enabledContent=compile('lib/nativeContentLinks.ts',{'../data/dashboardCards.json':JSON.parse(read('data/dashboardCards.json')),'./tradeMarketplace':{marketplaceExperienceEnabled:true,serviceCategories:['delivery','collection','recovery','inspection']}});
+ const {linking:enabled}=compile('navigation/linking.ts',{'@react-navigation/native':{getStateFromPath},'expo-linking':{createURL:()=> 'exp://127.0.0.1:8081/--/'},'../lib/nativeContentLinks':enabledContent});
+ for(const path of ['/services/delivery/new?kind=collection','/services/inspection/new?kind=mechanical','/profile/provider?category=ignored']){
+  const href=path+'&listingId=11111111-1111-4111-8111-111111111111&registration=ab12%20cde&vehicleTitle=Example%20car&collectionAddress=Private&grossPence=1'+(path.startsWith('/profile')?'#service-recovery':'');
+  const state=enabled.getStateFromPath(href,enabled.config),route=focused(state);
+  assert.equal(route.name,'Services');
+  assert.equal(route.params.marketplace.listingId,'11111111-1111-4111-8111-111111111111');
+  assert.equal(route.params.marketplace.vehicleRegistration,'AB12CDE');
+  assert.equal(route.params.marketplace.vehicleDetails,'Example car');
+  assert.equal(route.params.marketplace.collectionAddress,undefined);
+  assert.equal(route.params.marketplace.grossPence,undefined);
+  assert.deepEqual(plain(getActionFromState(state,enabled.config).payload.params.params),plain(route.params));
+ }
+});

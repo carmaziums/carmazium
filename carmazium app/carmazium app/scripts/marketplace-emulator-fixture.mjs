@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 const app=resolve(dirname(fileURLToPath(import.meta.url)),'..'),theme=process.argv.includes('--dark')?'dark':'light';
+const linkedVehicle=process.argv.includes('--linked-vehicle');
 const http=process.argv.includes('--http'),phone=process.argv.includes('--phone'),port=http?8091:8090;
 const target=mkdtempSync(join(tmpdir(),'carmazium-marketplace-emulator-')),hashes={};
 const files=['components/marketplace/NativeMarketplace.tsx','components/marketplace/ProviderLocationFilters.tsx','context/LocationContext.tsx','components/marketplace/NativeQuotation.tsx','components/marketplace/MarketplaceFields.tsx','components/Button.tsx','components/filters/ListPickerSheet.tsx','components/BrandIcon.tsx','components/ProfileImagePresentation.tsx','components/profile/ProfileReviewForm.tsx','components/SignInRequired.tsx','constants/colors.ts','constants/spacing.ts','constants/typography.ts','lib/profileImagePresentation.ts','lib/tradeMarketplace.ts'];
@@ -75,12 +76,12 @@ function Screen(){const [category,setCategory]=useState('delivery'),[job,setJob]
  <Text style={{color:Colors.textPrimary,fontSize:16,padding:8}}>ISOLATED QA · %SCOPE%</Text>
  {%HTTP%&&<Button label="Sign out" onPress={async()=>{await require("./src/lib/apiClient").logout();setSignedIn(false);setJob("");}}/>}
  {job?<View style={{padding:16,gap:16}}><Text style={{color:Colors.textPrimary,fontSize:22}}>Native booking completed: {job}</Text><Text style={{color:Colors.textPrimary,fontSize:16}}>%BOOKING% Categories completed: {fixture.booked.join(', ')}</Text><Button label="Next category" onPress={()=>{const next=['delivery','collection','recovery','inspection'][(['delivery','collection','recovery','inspection'].indexOf(category)+1)%4];fixture.category=next;setCategory(next);setJob('');}}/></View>:
- <NativeMarketplace key={category} signedIn initial={{category,collectionPostcode:'B19 1ES',destinationPostcode:'B1 1AA',vehicleType:'CAR',vehicleCondition:'RUNNING',preferredDate:'2026-12-14'}} onBooked={(id:string)=>{if(%HTTP%)fixture.booked.push(category);setJob(id);}} onSignIn={()=>{}} onClose={()=>{}}/>}
+ <NativeMarketplace key={category} signedIn initial={{category,collectionPostcode:'B19 1ES',destinationPostcode:'B1 1AA',vehicleType:'CAR',vehicleCondition:'RUNNING',preferredDate:'2026-12-14',...%VEHICLE%}} onBooked={(id:string)=>{if(%HTTP%)fixture.booked.push(category);setJob(id);}} onSignIn={()=>{}} onClose={()=>{}}/>}
  </SafeAreaView>;
 }
 function App(){return <SafeAreaProvider><NavigationContainer><Stack.Navigator screenOptions={{headerShown:false}}><Stack.Screen name="Fixture" component={Screen}/></Stack.Navigator></NavigationContainer></SafeAreaProvider>;}
 registerRootComponent(App);
-`.replaceAll('%THEME%',theme).replaceAll('%WIDTH%',phone?'390':'900').replaceAll('%HTTP%',String(http)).replaceAll('%SCOPE%',http?'real sign-in, local DB, synthetic route':'synthetic account and route').replaceAll('%BOOKING%',http?'Saved in separate local QA database. Payments disabled.':'No real booking or payment.'));
+`.replaceAll('%VEHICLE%',JSON.stringify(linkedVehicle?{listingId:'11111111-1111-4111-8111-111111111111',vehicleRegistration:'AB12CDE',vehicleDetails:'Example selected car'}:{})).replaceAll('%THEME%',theme).replaceAll('%WIDTH%',phone?'390':'900').replaceAll('%HTTP%',String(http)).replaceAll('%SCOPE%',http?'real sign-in, local DB, synthetic route':'synthetic account and route').replaceAll('%BOOKING%',http?'Saved in separate local QA database. Payments disabled.':'No real booking or payment.'));
 writeFileSync(join(target,'fixture-manifest.json'),JSON.stringify({theme,phone,hashes,scope:http?'actual native components; real bearer HTTP to isolated local host; synthetic routes; no payments':'actual native components; synthetic in-memory API; network disabled'},null,2));
 console.log(JSON.stringify({workspace:target,theme,phone,port,http,hashes}));
 const child=spawn(process.execPath,[join(app,'node_modules/expo/bin/cli'),'start','--go','--localhost','--port',String(port)],{cwd:target,env:{...process.env,EXPO_NO_DOTENV:'1',EXPO_OFFLINE:'1',CI:'1'},stdio:'inherit'});

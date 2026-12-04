@@ -4,7 +4,7 @@ import { PaymentsService } from '../payments/payments.service';
 import { ServicesService } from './services.service';
 import { assertServiceCheckoutReceipt } from '../payments/service-checkout-receipt';
 import { ServicesLifecycleService } from './services-lifecycle.service';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -848,6 +848,35 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         return new MarketplaceBookingsService(db, { get: () => 'true' } as any, f.market, f.holds, { isStripeInTestMode: () => false } as any, {} as any);
     }
     const vehicleBooking = { acceptedGrossPence: 5000, vehicleRegistration: 'TEST 123', vehicleDetails: 'Synthetic passenger car' };
+
+    it('links an authorised vehicle using server metadata and recovers one booking after the listing changes', async () => {
+        const f = await reservationFixture(), q = await f.quote(), bookings = bookingService(f);
+        const h = await f.holds.reserve(outsider, q.id, f.request);
+        const listing = await db.listing.create({ data: { sellerId: outsider, title: 'Synthetic linked vehicle', slug: randomUUID(), price: 1000, images: [], videoUrls: [], vrm: 'TEST123', make: 'Server make', model: 'Server model', year: 2020 } });
+        const input = { ...vehicleBooking, listingId: listing.id };
+        await expect(bookings.create(outsider, h.id, { ...input, vehicleRegistration: 'WRONG' })).rejects.toBeInstanceOf(ConflictException);
+        await expect(bookings.create(outsider, h.id, { ...input, listingId: 'invalid' })).rejects.toBeInstanceOf(BadRequestException);
+        const attempts = await Promise.all([bookings.create(outsider, h.id, input), bookings.create(outsider, h.id, input)]);
+        expect(attempts[0].jobId).toBe(attempts[1].jobId);
+        const jobId = attempts[0].jobId;
+        expect(await db.serviceJobVehicle.findFirst({ where: { jobId } })).toMatchObject({ listingId: listing.id, registration: 'TEST123', make: 'Server make', model: 'Server model', year: 2020 });
+        await db.listing.update({ where: { id: listing.id }, data: { deletedAt: new Date(), vrm: 'CHANGED' } });
+        expect((await bookings.create(outsider, h.id, input)).jobId).toBe(jobId);
+        await expect(bookings.create(outsider, h.id, vehicleBooking)).rejects.toBeInstanceOf(ConflictException);
+        await expect(bookings.create(outsider, h.id, { ...input, listingId: randomUUID() })).rejects.toBeInstanceOf(ConflictException);
+        expect(await db.marketplaceBookingEvent.count({ where: { jobId } })).toBe(1);
+        expect(await db.servicePayment.count({ where: { jobId } })).toBe(0);
+    });
+    it('rejects unrelated and deleted transport listing links without consuming the hold', async () => {
+        const f = await reservationFixture(), q = await f.quote(), bookings = bookingService(f);
+        const h = await f.holds.reserve(outsider, q.id, f.request);
+        const listing = await db.listing.create({ data: { sellerId: owner, title: 'Synthetic unrelated vehicle', slug: randomUUID(), price: 1000, images: [], videoUrls: [], vrm: 'TEST123', status: 'ACTIVE' } });
+        await expect(bookings.create(outsider, h.id, { ...vehicleBooking, listingId: listing.id })).rejects.toBeInstanceOf(ForbiddenException);
+        await db.listing.update({ where: { id: listing.id }, data: { deletedAt: new Date() } });
+        await expect(bookings.create(outsider, h.id, { ...vehicleBooking, listingId: listing.id })).rejects.toBeInstanceOf(BadRequestException);
+        expect(await db.marketplaceBooking.count({ where: { holdId: h.id } })).toBe(0);
+        expect((await bookings.create(outsider, h.id, vehicleBooking)).jobId).toBeTruthy();
+    });
     it('converts a hold into one existing job, confirms the provider, retains its snapshot and never creates a bid/payment', async () => {
         const f = await reservationFixture(), q = await f.quote();
         const h = await f.holds.reserve(outsider, q.id, f.request), bookings = bookingService(f);

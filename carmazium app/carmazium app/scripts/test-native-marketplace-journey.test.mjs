@@ -174,3 +174,33 @@ test('clearing native location filters removes restrictions from the next search
  await h.press('Clear location filters');await h.press('Find providers');
  assert.doesNotMatch(h.calls.at(-1).path,/nearPostcode|radiusMiles|latitude|longitude/);
 });
+
+const selectedVehicle={listingId:'11111111-1111-4111-8111-111111111111',vehicleRegistration:'AB12CDE',vehicleDetails:'Example selected car'};
+for(const category of categories)test(category+' retains selected listing across comparison, addresses and booking',async t=>{
+ const h=await harness(t,{category,entry:selectedVehicle});await openQuote(h);await hold(h);
+ assert.equal(h.field('Vehicle registration').props.value,'AB12CDE');
+ assert.equal(h.field('Vehicle details (required without registration)').props.value,'Example selected car');
+ await h.press('Create direct booking');
+ assert.deepEqual(h.calls.find(c=>c.path.endsWith('/booking')).body,{...selectedVehicle,acceptedGrossPence:category==='inspection'?20000:6250});
+ for(const c of h.calls.filter(c=>c.path.endsWith('/quotations')||c.path.endsWith('/comparison')||c.path.endsWith('/holds'))){
+  for(const key of Object.keys(selectedVehicle))assert.equal(key in c.body,false,'Private vehicle data excluded from '+c.path);
+ }
+});
+test('selected vehicle survives guest sign-in from directory and provider without entering shared profile URL',async t=>{
+ const h=await harness(t,{signedIn:false,entry:selectedVehicle});
+ await h.press('Sign in to compare prices');assert.equal(h.signins[0].listingId,selectedVehicle.listingId);
+ await h.press('View provider and get quote');await h.press('Share business profile');
+ assert.equal(h.shares[0].message,'https://www.carmazium.com/profile/business-owner#service-delivery');
+ await h.press('Sign in to calculate and book');
+ assert.equal(h.signins[1].vehicleRegistration,'AB12CDE');assert.equal(h.signins[1].listingId,selectedVehicle.listingId);
+});
+
+test('self-collection keeps the purchase action separate and creates no service booking',async t=>{
+ const h=await harness(t,{entry:selectedVehicle});
+ const before=h.calls.length;
+ await h.press("I'm collecting this car myself");
+ assert.match(h.text(),/does not mark the car collected/);
+ assert.equal(h.calls.length,before);assert.equal(h.bookings.length,0);
+ await h.press('Find a transport provider');
+ assert.ok(h.button('Compare journey prices'));
+});

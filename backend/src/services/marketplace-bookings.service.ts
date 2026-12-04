@@ -1,3 +1,4 @@
+import { prepareServiceJobVehicles } from './service-job-vehicles';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
@@ -187,12 +188,19 @@ export class MarketplaceBookingsService {
         this.enabled();
         if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Confirm the vehicle and quoted price.');
         const input = body as Record<string, unknown>;
-        if (Object.keys(input).some(k => !['acceptedGrossPence', 'vehicleRegistration', 'vehicleDetails'].includes(k)) || !Number.isSafeInteger(input.acceptedGrossPence))
+        if (Object.keys(input).some(k => !['acceptedGrossPence', 'vehicleRegistration', 'vehicleDetails', 'listingId'].includes(k)) || !Number.isSafeInteger(input.acceptedGrossPence))
             throw new BadRequestException('Confirm the vehicle and quoted price.');
+        const listingId = input.listingId === undefined ? null : input.listingId;
+        if (listingId !== null && (typeof listingId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(listingId)))
+            throw new BadRequestException('Choose a valid CarMazium listing.');
         const registration = typeof input.vehicleRegistration === 'string' ? input.vehicleRegistration.trim().toUpperCase() : '';
         const vehicleDetails = typeof input.vehicleDetails === 'string' ? input.vehicleDetails.trim() : '';
         if ((!registration && vehicleDetails.length < 5) || registration.length > 15 || (registration && !/^[A-Z0-9 -]{2,15}$/.test(registration)) || vehicleDetails.length > 300)
             throw new BadRequestException('Enter the vehicle registration or sufficient identifying details.');
+        const sameVehicle = (vehicle: { registration: string | null; listingId: string | null } | null) =>
+            (vehicle?.listingId ?? null) === listingId && (listingId
+                ? (!registration || vehicle?.registration === registration.replace(/\s+/g, ''))
+                : (vehicle?.registration ?? '') === registration);
         return this.db.$transaction(async tx => {
             await tx.$queryRaw(Prisma.sql`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${'marketplace-booking:' + customerId}, 0))`);
             const original = await tx.marketplaceCapacityHold.findFirst({ where: { id: holdId, quotation: { customerId } }, include: { quotation: true, booking: true } });
@@ -200,7 +208,7 @@ export class MarketplaceBookingsService {
             if (original.booking) {
                 const existing = await this.record(tx, original.booking.jobId, customerId);
                 const vehicle = await tx.serviceJobVehicle.findFirst({ where: { jobId: existing.jobId } });
-                if (existing.job.agreedAmountPence !== input.acceptedGrossPence || (vehicle?.registration ?? '') !== registration || existing.job.description !== vehicleDetails)
+                if (existing.job.agreedAmountPence !== input.acceptedGrossPence || !sameVehicle(vehicle) || existing.job.description !== vehicleDetails)
                     throw new ConflictException('The existing booking has different details.');
                 return this.response(existing, customerId);
             }
@@ -211,7 +219,7 @@ export class MarketplaceBookingsService {
             if (hold.booking) {
                 const b = await this.record(tx, hold.booking.jobId, customerId);
                 const vehicle = await tx.serviceJobVehicle.findFirst({ where: { jobId: b.jobId } });
-                if (b.job.agreedAmountPence !== input.acceptedGrossPence || (vehicle?.registration ?? '') !== registration ||
+                if (b.job.agreedAmountPence !== input.acceptedGrossPence || !sameVehicle(vehicle) ||
                     b.job.description !== vehicleDetails) throw new ConflictException('The existing booking has different details. Open its booking record.');
                 return this.response(b, customerId);
             }
@@ -226,6 +234,9 @@ export class MarketplaceBookingsService {
             const date = hold.serviceDate.toISOString().slice(0, 10), startsAt = londonMinuteToUtc(date, hold.startMinute)!;
             const capability = await tx.contractorCapability.findUniqueOrThrow({ where: { id: row.capabilityId } });
             const mode = row.configuration.availability!.bookingMode;
+            const linkedVehicle = listingId ? (await prepareServiceJobVehicles(tx, customerId, row.category === 'inspection' ? 'INSPECTION' : 'DELIVERY', [{ listingId, registration }]))[0] : null;
+            if (linkedVehicle && registration && linkedVehicle.registration !== registration.replace(/\s+/g, ''))
+                throw new ConflictException('The listing registration has changed. Reopen the listing before booking.');
             const job = await tx.serviceJob.create({ data: {
                 customerId, contractorId: capability.contractorId, serviceType: row.category === 'inspection' ? 'INSPECTION' : 'DELIVERY',
                 isRecovery: row.category === 'recovery', status: 'ACCEPTED', title: row.configuration.title,
@@ -236,7 +247,7 @@ export class MarketplaceBookingsService {
                 workPostcodeArea: postcodeArea(details.collectionPostcode),
                 ...(row.category === 'inspection' ? { servicePostcode: details.collectionPostcode, serviceAddress: details.collectionAddress } :
                     { pickupPostcode: details.collectionPostcode, pickupAddress: details.collectionAddress, deliveryPostcode: details.destinationPostcode, deliveryAddress: details.destinationAddress }),
-                vehicles: { create: { registration: registration || null, notes: [details.vehicleType, details.vehicleCondition, vehicleDetails].filter(Boolean).join(' · ') } },
+                vehicles: { create: { ...(linkedVehicle ?? { registration: registration || null }), notes: [details.vehicleType, details.vehicleCondition, vehicleDetails].filter(Boolean).join(' · ') } },
             } });
             await tx.marketplaceBooking.create({ data: { jobId: job.id, holdId, mode, createdAt: now, completionPolicyVersion: 1 } });
             await tx.marketplaceBookingEvent.create({ data: { jobId: job.id, actorUserId: customerId, action: mode === 'INSTANT' ? 'CONFIRMED' : 'REQUESTED' } });

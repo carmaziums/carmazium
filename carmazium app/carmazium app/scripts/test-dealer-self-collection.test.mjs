@@ -126,6 +126,8 @@ async function renderTransport({ serviceType = 'DELIVERY', stored = null, purcha
       ...Object.fromEntries(['View', 'Text', 'ScrollView', 'TouchableOpacity', 'ActivityIndicator', 'TextInput', 'Switch'].map(n => [n, n])),
       StyleSheet: { create: x => x }, Alert: { alert: (...args) => alerts.push(args) }, Platform: { OS: 'android' },
     },
+    '../../lib/tradeMarketplace': { marketplaceExperienceEnabled: false },
+    '../../lib/nativeContentLinks': { nativeContentTarget: () => { throw Error('Marketplace must not run while disabled'); } },
     '../../components/ScreenBackBar': { ScreenBackBar: 'BackBar' },
     '../../constants/colors': { Colors: {} }, '../../constants/spacing': { Elevation: {} },
     '../../store/authStore': { useAuthStore: select => select({ user: { id: 'buyer-1' } }) },

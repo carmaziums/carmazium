@@ -7,7 +7,21 @@ export function nativeContentTarget(href: string): { name: string; params?: obje
   if (url.protocol !== 'https:' || url.username || url.password || !['carmazium.com', 'www.carmazium.com'].includes(url.hostname)) return null;
   const path = url.pathname.replace(/\/$/, '') || '/';
   if (path === '/search' || path === '/used-cars') return { name: 'Tabs', params: { screen: 'Search', params: { ...Object.fromEntries(url.searchParams), _t: Date.now() } } };
-  const marketplaceInput = () => Object.fromEntries(['collectionPostcode','destinationPostcode','vehicleType','vehicleCondition','preferredDate','packageId'].flatMap(key=>{const value=url.searchParams.get(key)?.trim();return value&&value.length<=80?[[key,value]]:[];}));
+  // Match the website's bounded listing prefill. This carries context only;
+  // the existing service API still checks listing access and job eligibility.
+  const linkedVehicleParams = () => {
+    const field = (name: string, max: number) => url.searchParams.get(name)?.trim().slice(0, max) || undefined;
+    const listingId = field('listingId', 36);
+    if (!listingId) return {};
+    const yearText = url.searchParams.get('year')?.trim() || '';
+    const year = /^\d{4}$/.test(yearText) && Number(yearText) >= 1900 && Number(yearText) <= 2100 ? Number(yearText) : undefined;
+    return { purchase: { listingId, title: field('vehicleTitle', 120) || 'Selected vehicle',
+      registration: url.searchParams.get('registration')?.trim().toUpperCase().replace(/\s+/g, '').slice(0, 10) || undefined,
+      make: field('make', 60), model: field('model', 60), year } };
+  };
+  const marketplaceInput = () => ({ ...Object.fromEntries(['collectionPostcode','destinationPostcode','vehicleType','vehicleCondition','preferredDate','packageId'].flatMap(key=>{const value=url.searchParams.get(key)?.trim();return value&&value.length<=80?[[key,value]]:[];})),
+    ...(() => { const purchase = linkedVehicleParams().purchase; return purchase ? { listingId: purchase.listingId, vehicleRegistration: purchase.registration, vehicleDetails: purchase.title === 'Selected vehicle' ? [purchase.make, purchase.model, purchase.year].filter(Boolean).join(' ') : purchase.title } : {}; })(),
+  });
   if (marketplaceExperienceEnabled) {
     const business = path.match(/^\/profile\/([a-zA-Z0-9_-]+)$/);
     const category = url.hash.replace('#service-','') as ServiceCategory;
@@ -32,18 +46,6 @@ export function nativeContentTarget(href: string): { name: string; params?: obje
     return { name: 'Contact', params: ['finance-partnership', 'warranty-partnership', 'insurance-partnership'].includes(topic || '') ? { topic } : undefined };
   }
   if (path === '/services/warranty') return { name: 'Warranty', params: { listingId: url.searchParams.get('listingId') || undefined } };
-  // Match the website's bounded listing prefill. This carries context only;
-  // the existing service API still checks listing access and job eligibility.
-  const linkedVehicleParams = () => {
-    const field = (name: string, max: number) => url.searchParams.get(name)?.trim().slice(0, max) || undefined;
-    const listingId = field('listingId', 36);
-    if (!listingId) return {};
-    const yearText = url.searchParams.get('year')?.trim() || '';
-    const year = /^\d{4}$/.test(yearText) && Number(yearText) >= 1900 && Number(yearText) <= 2100 ? Number(yearText) : undefined;
-    return { purchase: { listingId, title: field('vehicleTitle', 120) || 'Selected vehicle',
-      registration: url.searchParams.get('registration')?.trim().toUpperCase().replace(/\s+/g, '').slice(0, 10) || undefined,
-      make: field('make', 60), model: field('model', 60), year } };
-  };
   if (path === '/services/delivery' || path === '/services/delivery/new') {
     const kind = url.searchParams.get('kind');
     return { name: 'CreateServiceJob', params: { serviceType: 'DELIVERY', ...linkedVehicleParams(), ...(['delivery', 'collection', 'recovery'].includes(kind || '') ? { kind } : {}) } };

@@ -12,7 +12,7 @@ function compile(path, modules) {
   modules={'./tradeMarketplace':{marketplaceExperienceEnabled:false,serviceCategories:['delivery','collection','recovery','inspection']},...modules};
   const exports = {};
   const code = ts.transpileModule(read(path), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2022 } }).outputText;
-  runInNewContext(code, { exports, URL, Date, require: name => { assert.ok(Object.hasOwn(modules, name), name); return modules[name]; } });
+  runInNewContext(code, { exports, URL, URLSearchParams, Date, require: name => { assert.ok(Object.hasOwn(modules, name), name); return modules[name]; } });
   return exports;
 }
 async function mount({ marketplaceEnabled = false, role = 'buyer', staff = false, hasDealerProfile = false, guest = false, width = 390, fontScale = 1, settings = { availability: { DELIVERY: true, INSPECTION: true, FINANCE: true, WARRANTY: true } }, fail = false } = {}) {
@@ -143,4 +143,29 @@ test('enabled marketplace opens in existing Services and hands the booking to th
   await act(async()=>market.props.onClose());await m.tap(m.card('Request an inspection'));
   market=m.renderer.root.findByType('NativeMarketplace');assert.equal(market.props.initial.category,'inspection');
  }finally{await m.close();}
+});
+
+test('existing purchase buttons open the enabled marketplace without restoring or posting a legacy draft',async()=>{
+ const market={marketplaceExperienceEnabled:true,serviceCategories:['delivery','collection','recovery','inspection']};
+ const links=compile('lib/nativeContentLinks.ts',{'./tradeMarketplace':market,'../data/dashboardCards.json':JSON.parse(read('data/dashboardCards.json'))});
+ const calls=[];
+ const {CreateServiceJobScreen}=compile('screens/main/CreateServiceJobScreen.tsx',{
+  react:React,'react-native':{...Object.fromEntries(['View','Text','ActivityIndicator','ScrollView','TextInput','TouchableOpacity','Switch'].map(n=>[n,n])),StyleSheet:{create:x=>x},Platform:{OS:'android'},Alert:{}},
+  '../../lib/tradeMarketplace':market,'../../lib/nativeContentLinks':links,
+  '../../components/ScreenBackBar':{ScreenBackBar:'Back'},
+  '../../constants/colors':{Colors:{}},'../../constants/spacing':{Elevation:{}},
+  '../../lib/apiClient':{apiClient:()=>{throw Error('Legacy API must not mount')}},
+  '@react-native-async-storage/async-storage':{getItem:()=>{throw Error('Legacy draft must not load')}},
+  '@react-native-community/datetimepicker':{default:'DatePicker'},
+  '../../lib/ukServiceDateTime':{},
+  '../../store/authStore':{useAuthStore:()=>{throw Error('Legacy screen must not mount')}},
+ });
+ for(const [serviceType,kind,category] of [['DELIVERY','collection','collection'],['INSPECTION','mechanical','inspection']]){
+  const props={route:{params:{serviceType,kind,purchase:{listingId:'11111111-1111-4111-8111-111111111111',registration:'ab12 cde',title:'Selected car'}}},navigation:{replace:(...args)=>calls.push(args)}};
+  let tree;await act(async()=>{tree=create(React.createElement(CreateServiceJobScreen,props))});
+  const [name,params]=calls.at(-1);assert.equal(name,'Services');assert.equal(params.marketplace.category,category);
+  assert.equal(params.marketplace.vehicleRegistration,'AB12CDE');assert.equal(params.marketplace.vehicleDetails,'Selected car');
+  assert.equal(params.marketplace.listingId,props.route.params.purchase.listingId);
+  await act(async()=>tree.unmount());
+ }
 });

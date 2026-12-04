@@ -26,10 +26,12 @@ export function NativeMarketplace({ initial = {}, signedIn, onSignIn, onClose, o
     onBooked: (jobId: string) => void;
 }) {
     const [entry, setEntry] = useState(initial);
+    const [selfCollection, setSelfCollection] = useState(false);
     const [geography, setGeography] = useState<DiscoveryFilters>({});
     const [selection, setSelection] = useState<Selection | null>(initial.businessUserId ? { businessUserId: initial.businessUserId, category: initial.category || 'delivery', journey: initial } : null);
+    if (selfCollection) return <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}><Text style={s.title}>Collect the vehicle yourself</Text><Text style={s.body}>Arrange a collection time and location directly with the seller. No TradeXchange booking or transport payment is needed.</Text><Text style={s.body}>This choice does not mark the car collected. After you have paid the seller and received the car, open your purchase and tap "I've collected this car".</Text><MarketButton label="Find a transport provider" onPress={() => setSelfCollection(false)}/><MarketButton label="Back" outline onPress={onClose}/></ScrollView>;
     return selection ? <NativeBusiness key={selection.businessUserId + selection.category} selection={selection} signedIn={signedIn} onSignIn={() => onSignIn({ ...selection.journey, businessUserId: selection.businessUserId, category: selection.category })} onBack={() => setSelection(null)} onBooked={onBooked}/> :
-        <NativeDirectory geography={geography} setGeography={setGeography} initial={entry} signedIn={signedIn} onSignIn={onSignIn} onClose={onClose} onSelect={value => { setEntry({ ...value.journey, category: value.category }); setSelection(value); }}/>;
+        <View style={{ flex: 1 }}>{entry.listingId && entry.category !== 'inspection' && <MarketButton label="I'm collecting this car myself" outline onPress={() => setSelfCollection(true)}/>}<NativeDirectory geography={geography} setGeography={setGeography} initial={entry} signedIn={signedIn} onSignIn={onSignIn} onClose={onClose} onSelect={value => { setEntry({ ...value.journey, category: value.category }); setSelection(value); }}/></View>;
 }
 function ProviderSummary({ provider }: {
     provider: ProviderOffering;
@@ -100,7 +102,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
     function select(provider: ProviderOffering, item?: ComparisonItem) {
         if (request.scope.current.pending || comparison && !liveUntil(comparison.expiresAt))
             return;
-        const journey = item && comparison ? Object.fromEntries(new URLSearchParams(comparisonJourney(comparison, item))) : details;
+        const journey = item && comparison ? { ...details, ...Object.fromEntries(new URLSearchParams(comparisonJourney(comparison, item))) } : details;
         onSelect({ businessUserId: provider.businessUserId, category: provider.category, revisionId: provider.id, journey });
     }
     return <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" style={s.page} contentContainerStyle={s.content}>

@@ -1,0 +1,69 @@
+{
+  "date": "2026-12-04",
+  "baseCommit": "0efee929377ab0fecd61f27198e62eef82c0fafd",
+  "sourceHashes": {
+    "backend/src/ai/mazium-platform-knowledge.ts": "4471a2ab05926b2a121eada97c699677a946bb23c4c32289207714efbe8911a6",
+    "backend/src/services/marketplace-bookings.service.ts": "7d0a32dbd7f456ff0bebfc3e32db3e5359b21ca8fec7a34684fe9478da4e5f4c",
+    "backend/src/services/marketplace-offerings.integration.spec.ts": "8374675f81d67ded448889c2b2b7f3432f0a1f5dbee74da3fc47a92aee33fc8f",
+    "backend/src/services/services.service.ts": "b08efebc2a61530d1a5790ae7256c06bbbe1bb54d1ca637831543b84d3ddae1d",
+    "carmazium app/carmazium app/scripts/marketplace-emulator-fixture.mjs": "29f85ba9f3fc67e441968a1f61a0ab65de682b4e4c10708dc661bd3c469f472e",
+    "carmazium app/carmazium app/scripts/test-dealer-self-collection.test.mjs": "0f7aecd3d443edca18b8f4e83e1dc7c2043f2587e426a12b4b17cb9e0175b8ca",
+    "carmazium app/carmazium app/scripts/test-native-marketplace-journey.test.mjs": "89cc8ac0ebe9faa76409c19abc2cbcfb69d2d947f521631d3bd132383141c1fe",
+    "carmazium app/carmazium app/scripts/test-tradexchange-directory-parity.test.mjs": "5c9c1910311317bcc5713340b4b9cb2abea95cac2bd097839653b6747ce86a3a",
+    "carmazium app/carmazium app/scripts/test-tradexchange-entry-links.test.mjs": "1bdab645368793f942dbeb7a27b2a4f937ebe0d949d1f458cdb88d05785c0e3f",
+    "carmazium app/carmazium app/src/components/marketplace/NativeMarketplace.tsx": "a73206bc87a0b626e47e1b669cca5d9cc9c72b6e480eef88436e7f6e1f27e7f0",
+    "carmazium app/carmazium app/src/components/marketplace/NativeQuotation.tsx": "8e6add408dec6e5d94e216b3951dd9df565af10fa0ad40c1b471e124bda2c396",
+    "carmazium app/carmazium app/src/lib/nativeContentLinks.ts": "efaf2a5630ccc92c1461b8487525298ecdd3146aabef10f62ef75e1c7372deef",
+    "carmazium app/carmazium app/src/screens/main/CreateServiceJobScreen.tsx": "11452f1e8bc7ac084bb839d4d0757076085ee21951ce657e54129918fe11ec43",
+    "backend/src/services/service-job-vehicles.ts": "e84bf046a8a6b846312e4531506a9c1667ff55dac231b80c25e0a0b2a248bcc9"
+  },
+  "checks": {
+    "native": 66,
+    "postgres": 99,
+    "postgresExternalSkipped": 12,
+    "serviceUnitAndRegression": 80,
+    "finalLinkedPostgresRerun": 2,
+    "nativeTypeScript": "passed",
+    "backendTypeScript": "passed",
+    "backendBuild": "passed",
+    "knowledgeFingerprints": 119
+  },
+  "android": {
+    "scope": "Actual native components in Expo Go with synthetic in-memory API; network disabled. No authenticated or production booking claimed.",
+    "category": "delivery",
+    "selectedVehicle": {
+      "registration": "AB12CDE",
+      "description": "Example selected car"
+    },
+    "result": "job-delivery",
+    "fixture": {
+      "theme": "light",
+      "phone": true,
+      "hashes": {
+        "src/components/marketplace/NativeMarketplace.tsx": "a73206bc87a0b626e47e1b669cca5d9cc9c72b6e480eef88436e7f6e1f27e7f0",
+        "src/components/marketplace/ProviderLocationFilters.tsx": "867efce9f8abd22b6edfb83bb8408db98f04ceb9970959695d918da4976d3c0e",
+        "src/context/LocationContext.tsx": "2897c4074bdf3e7be3d443c8f0139daecf51c86c82e895090d3858de76f2ff68",
+        "src/components/marketplace/NativeQuotation.tsx": "8e6add408dec6e5d94e216b3951dd9df565af10fa0ad40c1b471e124bda2c396",
+        "src/components/marketplace/MarketplaceFields.tsx": "365b6822ad9a1c5f0db41f7e506ef12d309951bc3a4a884970832591471fb5fe",
+        "src/components/Button.tsx": "f2599369fd09432f07dd19495c66b39e5850892bec6cda5727f801280a6a913e",
+        "src/components/filters/ListPickerSheet.tsx": "f36fd4ff528b102bf26906da3b053e01a08a077507b94235a51bfdb698a8e1cf",
+        "src/components/BrandIcon.tsx": "16fb14d1d2bbc3478b4682e29ceb490f0e54da5515bc01402eb5c91ab04640b7",
+        "src/components/ProfileImagePresentation.tsx": "f737f9c7baeaf47028c1e19104761fa0e2fe0ccce75de2495275b2d096df4716",
+        "src/components/profile/ProfileReviewForm.tsx": "62b635b7ebc2cedefc2527f6c796dd1533eebe0117d725d37f7783c54f1f44fe",
+        "src/components/SignInRequired.tsx": "b85c89bddad59bdd7cef466618520bcabbd177b5e47d903c62e45966d7d3b3dc",
+        "src/constants/colors.ts": "b35407fa1351766bad39d441901b08b06a4b015f0f04cdd4e10c3cf23d665669",
+        "src/constants/spacing.ts": "eed09331b482300cdb18120d93618fd07c90e0149bb68868c7ffd2cdbc3dcd23",
+        "src/constants/typography.ts": "fe761e496dec701018665c87231dfb954aa3d92461ad99373b801c4ef295637b",
+        "src/lib/profileImagePresentation.ts": "375ca8f423eb0bfde7c19ce947db2c5cb813b8eb1579a8b361b76ebfdb237cd5",
+        "src/lib/tradeMarketplace.ts": "ed9af0cf31ff7b5255198b78772e06e86ee2e2358ab00bf41ae3e8f8ea04d141"
+      },
+      "scope": "actual native components; synthetic in-memory API; network disabled"
+    }
+  },
+  "production": {
+    "deployed": false,
+    "paymentsActivated": false,
+    "bookingsActivated": false,
+    "storeReleased": false
+  }
+}

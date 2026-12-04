@@ -4,6 +4,9 @@ import { apiClient } from '../../lib/apiClient';
 import { addressWithPostcode, money, type ProviderOffering, type Quotation } from '../../lib/tradeMarketplace';
 import { MarketButton, MarketChoice, MarketField, MarketError, marketStyles as s, useMarketRequest, liveUntil, safeId, verifiedQuote } from './MarketplaceFields';
 export type JourneyInput = {
+    listingId?: string;
+    vehicleRegistration?: string;
+    vehicleDetails?: string;
     collectionPostcode?: string;
     destinationPostcode?: string;
     vehicleType?: string;
@@ -70,7 +73,7 @@ export function NativeQuotation({ provider, initial = {}, onBooked }: {
         <MarketButton label="Recalculate for these addresses" disabled={request.busy || !collectionAddress.trim() || (!inspection && !destinationAddress.trim())} onPress={() => calculate(true)}/>
         {addressQuote && base && <Text style={s.body}>{addressQuote.price.grossPence === base.price.grossPence ? 'The total is unchanged.' : 'The address total has ' + (addressQuote.price.grossPence > base.price.grossPence ? 'increased' : 'decreased') + ' by ' + money(Math.abs(addressQuote.price.grossPence - base.price.grossPence)) + '.'} Review the itemised total before continuing.</Text>}
       </>}
-      {addressQuote && addressQuote.reservationAvailable === true && !request.busy && <NativeCapacity key={addressQuote.id} quote={addressQuote} initialDate={details.preferredDate} onBooked={onBooked}/>}
+      {addressQuote && addressQuote.reservationAvailable === true && !request.busy && <NativeCapacity key={addressQuote.id} quote={addressQuote} initialDate={details.preferredDate} vehicle={details} onBooked={onBooked}/>}
     </View>}
   </View>;
 }
@@ -91,13 +94,14 @@ type Hold = {
     message: string;
 };
 const time = (minute: number) => String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
-export function NativeCapacity({ quote, initialDate = '', onBooked }: {
+export function NativeCapacity({ quote, initialDate = '', vehicle = {}, onBooked }: {
     quote: Quotation;
     initialDate?: string;
+    vehicle?: Pick<JourneyInput, 'listingId' | 'vehicleRegistration' | 'vehicleDetails'>;
     onBooked: (jobId: string) => void;
 }) {
     const [date, setDate] = useState(initialDate), [windows, setWindows] = useState<Window[] | null>(null), [selected, setSelected] = useState(''), [accepted, setAccepted] = useState(false);
-    const [hold, setHold] = useState<Hold | null>(null), [released, setReleased] = useState(false), [registration, setRegistration] = useState(''), [description, setDescription] = useState('');
+    const [hold, setHold] = useState<Hold | null>(null), [released, setReleased] = useState(false), [registration, setRegistration] = useState(vehicle.vehicleRegistration || ''), [description, setDescription] = useState(vehicle.vehicleDetails || '');
     const [now, setNow] = useState(Date.now()), [attempted, setAttempted] = useState(false), [bookingAttempted, setBookingAttempted] = useState(false), request = useMarketRequest();
     const holdInput = useRef<{
         date: string;
@@ -106,6 +110,7 @@ export function NativeCapacity({ quote, initialDate = '', onBooked }: {
         acceptedGrossPence: number;
     } | null>(null);
     const bookingInput = useRef<{
+        listingId?: string;
         vehicleRegistration: string;
         vehicleDetails: string;
         acceptedGrossPence: number;
@@ -158,7 +163,7 @@ export function NativeCapacity({ quote, initialDate = '', onBooked }: {
             request.setError('Enter a valid registration or at least five characters of identifying details.');
             return;
         }
-        bookingInput.current ??= { vehicleRegistration: plate, vehicleDetails: details, acceptedGrossPence: quote.price.grossPence };
+        bookingInput.current ??= { ...(vehicle.listingId ? { listingId: vehicle.listingId } : {}), vehicleRegistration: plate, vehicleDetails: details, acceptedGrossPence: quote.price.grossPence };
         setBookingAttempted(true);
         void request.run(async () => {
             const value = (await apiClient<{
@@ -194,6 +199,7 @@ export function NativeCapacity({ quote, initialDate = '', onBooked }: {
       <Text style={s.body}>{expired ? 'The quotation or hold expired. Only an existing booking can be recovered.' : 'Capacity held until ' + new Date(hold.expiresAt).toLocaleTimeString('en-GB', { timeZone: 'Europe/London' }) + ' (UK time).'}</Text>
       <Text style={s.body}>{hold.message}</Text><MarketButton label="Release hold" outline disabled={request.busy} onPress={release}/>
       {hold.bookingAvailable === true && (!expired || bookingAttempted) && <>
+        {vehicle.listingId && <Text style={s.body}>Selected CarMazium vehicle. Listing access and registration are checked when booking.</Text>}
         <MarketField label="Vehicle registration" value={registration} maxLength={15} disabled={request.busy || bookingAttempted} onChange={setRegistration}/>
         <MarketField label="Vehicle details (required without registration)" value={description} maxLength={300} disabled={request.busy || bookingAttempted} multiline onChange={setDescription}/>
         <Text style={s.body}>Create a direct booking for {money(quote.price.grossPence)} at the confirmed addresses and service time. Provider confirmation may be required. This does not take payment.</Text>

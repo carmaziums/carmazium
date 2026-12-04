@@ -1,3 +1,5 @@
+import { marketplaceExperienceEnabled } from '../../lib/tradeMarketplace';
+import { nativeContentTarget } from '../../lib/nativeContentLinks';
 import React, { useEffect, useRef, useState } from 'react';
 import { ScreenBackBar } from '../../components/ScreenBackBar';
 import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -23,7 +25,26 @@ const validYear = (year: string) => !year || (/^\d{4}$/.test(year) && Number(yea
 const safeText = (value: unknown, max: number) => typeof value === 'string' ? value.slice(0, max) : '';
 const postcodeValid = (value: string) => /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i.test(value.trim());
 
-export const CreateServiceJobScreen: React.FC<Props> = ({ navigation, route }) => {
+// Existing vehicle and purchase buttons use this route. The marketplace flag
+// must select the same native journey as web links without mounting legacy drafts.
+export const CreateServiceJobScreen: React.FC<Props> = props => marketplaceExperienceEnabled
+  ? <MarketplaceJobEntry {...props} /> : <LegacyCreateServiceJobScreen {...props} />;
+
+function MarketplaceJobEntry({ navigation, route }: Props) {
+  useEffect(() => {
+    const purchase = route.params.purchase;
+    const params = new URLSearchParams();
+    if (route.params.kind) params.set('kind', route.params.kind);
+    if (purchase) for (const [key, value] of Object.entries({ listingId: purchase.listingId, registration: purchase.registration, vehicleTitle: purchase.title, make: purchase.make, model: purchase.model, year: purchase.year })) {
+      if (value !== undefined) params.set(key, String(value));
+    }
+    const target = nativeContentTarget('/services/' + (route.params.serviceType === 'INSPECTION' ? 'inspection' : 'delivery') + '?' + params.toString());
+    if (target?.name === 'Services') navigation.replace('Services', target.params);
+  }, [navigation, route.params]);
+  return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: Colors.bgPrimary }}><ActivityIndicator accessibilityLabel="Opening service marketplace" color={Colors.accent} /></View>;
+}
+
+const LegacyCreateServiceJobScreen: React.FC<Props> = ({ navigation, route }) => {
   const serviceType: ServiceType = route.params.serviceType;
   const delivery = serviceType === 'DELIVERY';
   const purchase = route.params.purchase;
