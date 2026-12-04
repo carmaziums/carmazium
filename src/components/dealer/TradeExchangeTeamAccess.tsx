@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Loader2, RefreshCw, Save, ShieldCheck, Truck, Wrench } from "lucide-react"
 import { Button } from "@/components/ui/Button"
+import { validatedTradeApplication, validatedTradePermission, validatedTradeTeam } from "@/lib/tradeTeamResponses"
 import { apiClient } from "@/lib/apiClient"
 
 type TeamPerson = {
@@ -31,6 +32,7 @@ type Capability = {
 }
 
 type TeamStatus = {
+    dealerProfileId: string
     companyName: string
     stripeConnect: { connected: boolean; complete: boolean }
     capabilities: Capability[]
@@ -65,6 +67,7 @@ export function TradeExchangeTeamAccess({
     staff: TeamPerson[]
     pendingInvites: TeamPerson[]
 }) {
+    const scope = React.useRef({ active: true, read: 0, busy: false, ready: false })
     const [team, setTeam] = React.useState<TeamStatus | null>(null)
     const [drafts, setDrafts] = React.useState<Record<string, Draft>>({})
     const [loading, setLoading] = React.useState(true)
@@ -93,12 +96,17 @@ export function TradeExchangeTeamAccess({
         return [...active, ...pending]
     }, [staff, pendingInvites])
 
-    const load = React.useCallback(async () => {
+    const load = React.useCallback(async (afterWrite = false) => {
+        const current = scope.current
+        if (!current.active || (current.busy && !afterWrite)) return
+        const read = ++current.read
+        current.ready = false
         setLoading(true)
         setError("")
         try {
             const res = await apiClient<{ data: TeamStatus }>("/services/team")
-            const next = res?.data
+            if (!current.active || read !== current.read) return
+            const next = validatedTradeTeam(res?.data)
             setTeam(next)
             const byEmail = new Map((next?.permissions ?? []).map((permission) => [permission.email.toLowerCase(), permission]))
             const nextDrafts: Record<string, Draft> = {}
@@ -118,18 +126,26 @@ export function TradeExchangeTeamAccess({
                     : blankDraft(person.email)
             }
             setDrafts(nextDrafts)
+            current.ready = true
         } catch (err: any) {
+            if (!current.active || read !== current.read) return
+            setTeam(null); setDrafts({})
             setError(err?.message || "Unable to load TradeXchange team permissions.")
         } finally {
-            setLoading(false)
+            if (current.active && read === current.read) setLoading(false)
         }
     }, [people])
 
     React.useEffect(() => {
-        load()
+        const current = { active: true, read: 0, busy: false, ready: false }
+        scope.current = current
+        setSaving(null); setApplying(null)
+        void load()
+        return () => { current.active = false; current.read++ }
     }, [load])
 
     function update(email: string, field: keyof Omit<Draft, "email">, value: boolean) {
+        if (!scope.current.active || scope.current.busy || !scope.current.ready) return
         setDrafts((current) => {
             const base = current[email] ?? blankDraft(email)
             const next = { ...base, [field]: value }
@@ -154,39 +170,46 @@ export function TradeExchangeTeamAccess({
     }
 
     async function save(email: string) {
-        const draft = drafts[email]
-        if (!draft) return
-        setSaving(email)
-        setError("")
-        setMessage("")
+        const current = scope.current, draft = drafts[email]
+        if (!current.active || current.busy || !current.ready || !draft || !team) return
+        current.busy = true; current.read++
+        setSaving(email); setError(""); setMessage("")
         try {
-            await apiClient("/services/team/permissions", {
-                method: "PUT",
-                body: JSON.stringify(draft),
+            const response = await apiClient<{ data: Permission & { dealerProfileId: string } }>("/services/team/permissions", {
+                method: "PUT", body: JSON.stringify(draft),
             })
+            if (!current.active) return
+            validatedTradePermission(response?.data, draft, team.dealerProfileId)
             setMessage(`TradeXchange permissions saved for ${email}.`)
-            await load()
+            await load(true)
         } catch (err: any) {
-            setError(err?.message || "Unable to save TradeXchange permissions.")
+            if (current.active) { current.ready = false; setTeam(null); setMessage(""); setError(err?.message || "Unable to save TradeXchange permissions. Refresh to verify the saved state.") }
         } finally {
-            setSaving(null)
+            current.busy = false
+            if (current.active) setSaving(null)
         }
     }
 
     async function apply(serviceType: "DELIVERY" | "INSPECTION") {
-        setApplying(serviceType)
-        setError("")
-        setMessage("")
+        const current = scope.current
+        if (!current.active || current.busy || !current.ready || !team) return
+        current.busy = true; current.read++
+        setApplying(serviceType); setError(""); setMessage("")
         try {
-            await apiClient(`/services/team/capabilities/${serviceType}`, { method: "POST" })
-            setMessage(`${serviceType === "DELIVERY" ? "Delivery & Recovery" : "Vehicle Inspection"} application submitted for admin approval.`)
-            await load()
+            const response = await apiClient<{ data: Capability }>(`/services/team/capabilities/${serviceType}`, { method: "POST" })
+            if (!current.active) return
+            const capability = validatedTradeApplication(response?.data, serviceType)
+            setMessage(capability.status === "APPROVED" ? "This service is already approved." : `${serviceType === "DELIVERY" ? "Delivery & Recovery" : "Vehicle Inspection"} application submitted for admin approval.`)
+            await load(true)
         } catch (err: any) {
-            setError(err?.message || "Unable to submit the business service application.")
+            if (current.active) { current.ready = false; setTeam(null); setMessage(""); setError(err?.message || "Unable to submit the business service application. Refresh to verify its state.") }
         } finally {
-            setApplying(null)
+            current.busy = false
+            if (current.active) setApplying(null)
         }
     }
+
+    const locked = loading || saving !== null || applying !== null || !team
 
     const capabilityFor = (serviceType: "DELIVERY" | "INSPECTION") =>
         team?.capabilities.find((capability) => capability.serviceType === serviceType)
@@ -211,7 +234,7 @@ export function TradeExchangeTeamAccess({
                         Give selected staff precise Delivery & Recovery or Vehicle Inspection rights on behalf of {team?.companyName || "your business"}. Viewing jobs, customer chat, management and completion are controlled separately. Staff can never become the payout recipient.
                     </p>
                 </div>
-                <Button variant="ghost" size="sm" onClick={load} disabled={loading} className="gap-2 self-start disabled:opacity-100">
+                <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading || saving !== null || applying !== null} className="gap-2 self-start disabled:opacity-100">
                     <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
                 </Button>
             </div>
@@ -249,7 +272,7 @@ export function TradeExchangeTeamAccess({
                             {!approved && capability?.status !== "PENDING" && capability?.status !== "SUSPENDED" && (
                                 <Button
                                     onClick={() => apply(serviceType)}
-                                    disabled={applying === serviceType}
+                                    disabled={locked}
                                     className="mt-4 min-h-12 h-auto text-sm bg-[#b91c1c] border-[#b91c1c] hover:bg-[#991b1b] disabled:opacity-100"
                                 >
                                     {applying === serviceType && <Loader2 size={14} className="mr-2 animate-spin" />}
@@ -275,7 +298,7 @@ export function TradeExchangeTeamAccess({
                 <div className="space-y-4">
                     {people.map((person) => {
                         const draft = drafts[person.email] ?? blankDraft(person.email)
-                        const hasService = draft.deliveryEnabled || draft.inspectionEnabled
+                        const hasService = !locked && (draft.deliveryEnabled || draft.inspectionEnabled)
                         return (
                             <div key={`${person.pending ? "pending" : "active"}-${person.id}`} className="rounded-2xl border border-[var(--border-default)] p-5">
                                 <div className="flex flex-col xl:flex-row xl:items-center gap-5">
@@ -289,8 +312,8 @@ export function TradeExchangeTeamAccess({
                                     </div>
 
                                     <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2">
-                                        <PermissionToggle label="Delivery" checked={draft.deliveryEnabled} onChange={(value) => update(person.email, "deliveryEnabled", value)} />
-                                        <PermissionToggle label="Inspection" checked={draft.inspectionEnabled} onChange={(value) => update(person.email, "inspectionEnabled", value)} />
+                                        <PermissionToggle label="Delivery" disabled={locked} checked={draft.deliveryEnabled} onChange={(value) => update(person.email, "deliveryEnabled", value)} />
+                                        <PermissionToggle label="Inspection" disabled={locked} checked={draft.inspectionEnabled} onChange={(value) => update(person.email, "inspectionEnabled", value)} />
                                         <PermissionToggle label="View jobs" checked={draft.canView} disabled={!hasService} onChange={(value) => update(person.email, "canView", value)} />
                                         <PermissionToggle label="Job chat" checked={draft.canChat} disabled={!hasService || !draft.canView} onChange={(value) => update(person.email, "canChat", value)} />
                                         <PermissionToggle label="Legacy quotes" checked={draft.canQuote} disabled={!hasService || !draft.canView} onChange={(value) => update(person.email, "canQuote", value)} />
@@ -298,7 +321,7 @@ export function TradeExchangeTeamAccess({
                                         <PermissionToggle label="Complete job" checked={draft.canComplete} disabled={!hasService || !draft.canView} onChange={(value) => update(person.email, "canComplete", value)} />
                                     </div>
 
-                                    <Button onClick={() => save(person.email)} disabled={saving === person.email} className="min-h-12 h-auto gap-2 xl:w-28 bg-[#b91c1c] border-[#b91c1c] hover:bg-[#991b1b] disabled:opacity-100">
+                                    <Button onClick={() => save(person.email)} disabled={locked} className="min-h-12 h-auto gap-2 xl:w-28 bg-[#b91c1c] border-[#b91c1c] hover:bg-[#991b1b] disabled:opacity-100">
                                         {saving === person.email ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                                         Save
                                     </Button>

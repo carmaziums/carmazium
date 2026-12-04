@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@/components/BrandIcon';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useFocusEffect } from '@react-navigation/native';
+import { validatedTradeApplication, validatedTradePermission, validatedTradeTeam } from '../../lib/tradeTeamResponses';
 import { apiClient } from '../../lib/apiClient';
 import { PrimaryCTA } from '../../components/PrimaryCTA';
 import { BottomSheet } from '../../components/BottomSheet';
@@ -221,6 +223,7 @@ const StaffCard: React.FC<StaffCardProps> = React.memo(({ member, removing, onRe
 
 export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
 
+  const requestScope = useRef({ active: true, read: 0, busy: false, ready: false });
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
   const [loading, setLoading] = useState(true);
@@ -244,14 +247,19 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
   // Array.isArray(res.data) was always false and the whole team list silently
   // rendered empty for every dealer, not just missing the pending-invite
   // section (confirmed against dealers.service.ts's getStaff()).
-  const fetchStaff = async (isRefresh = false) => {
+  const fetchStaff = async (isRefresh = false, afterWrite = false) => {
+    const current = requestScope.current;
+    if (!current.active || (current.busy && !afterWrite)) return;
+    const read = ++current.read;
+    current.ready = false;
     if (isRefresh) setRefreshing(true);
     setStaffError(null); setTradeError(null);
     try {
       const [res, team] = await Promise.all([
         apiClient<{ success: boolean; data: { active: StaffMember[]; pending: PendingInvite[] } }>('/dealers/staff'),
-        getPartnerTeam().catch(() => { setTradeError('TradeXchange team permissions could not be loaded. Please refresh.'); return null; }),
+        getPartnerTeam().then(validatedTradeTeam).catch(() => { if (current.active && read === current.read) setTradeError('TradeXchange team permissions could not be loaded. Please refresh.'); return null; }),
       ]);
+      if (!current.active || read !== current.read) return;
       if (!res?.success || !Array.isArray(res.data?.active) || !Array.isArray(res.data?.pending)) throw Error('Team unavailable');
       if (res.success) {
         const active = Array.isArray(res.data?.active) ? res.data.active : [];
@@ -259,6 +267,7 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
         setStaff(active);
         setPendingInvites(pending);
         setTradeTeam(team);
+        if (!team) setTradeDrafts({});
         if (team) {
           const byEmail = new Map(team.permissions.map((permission) => [permission.email.toLowerCase(), permission]));
           const nextDrafts: Record<string, TradeTeamPermissionInput> = {};
@@ -282,19 +291,24 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
               : blankTradeDraft(email);
           }
           setTradeDrafts(nextDrafts);
+          current.ready = true;
         }
       }
     } catch {
-      setStaffError('Team members could not be loaded. Please refresh.');
+      if (current.active && read === current.read) { setTradeTeam(null); setTradeDrafts({}); setStaffError('Team members could not be loaded. Please refresh.'); }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (current.active && read === current.read) { setLoading(false); setRefreshing(false); }
     }
   };
 
-  useEffect(() => {
-    fetchStaff();
-  }, []);
+  useFocusEffect(useCallback(() => {
+    const current = { active: true, read: 0, busy: false, ready: false };
+    requestScope.current = current;
+    setLoading(true); setTradeTeam(null); setTradeDrafts({});
+    setTradeSaving(null); setApplying(null); setTradeMessage(null);
+    void fetchStaff();
+    return () => { current.active = false; current.read++; };
+  }, []));
 
   // ── Invite handler ──────────────────────────────────────────────────────────
   const handleInvite = async () => {
@@ -364,6 +378,7 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
     field: Exclude<keyof TradeTeamPermissionInput, 'email'>,
     value: boolean,
   ) => {
+    if (!requestScope.current.active || requestScope.current.busy || !requestScope.current.ready) return;
     setTradeDrafts((current) => {
       const key = email.trim().toLowerCase();
       const next = { ...(current[key] ?? blankTradeDraft(key)), [field]: value };
@@ -389,28 +404,44 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
   };
 
   const saveTradeAccess = async (email: string) => {
-    const key = email.trim().toLowerCase();
+    const current = requestScope.current, key = email.trim().toLowerCase();
+    if (!current.active || current.busy || !current.ready || !tradeTeam) return;
     const draft = tradeDrafts[key] ?? blankTradeDraft(key);
-    setTradeSaving(key);
-    setTradeError(null);
+    current.busy = true; current.read++;
+    setTradeSaving(key); setTradeError(null); setTradeMessage(null);
     try {
       const saved = await updatePartnerTeamPermissions(draft);
-      setTradeTeam((current) => current
-        ? {
-            ...current,
-            permissions: [
-              ...current.permissions.filter((permission) => permission.email.toLowerCase() !== key),
-              saved,
-            ],
-          }
-        : current);
-      Alert.alert('Saved', `TradeXchange access updated for ${key}.`);
+      if (!current.active) return;
+      validatedTradePermission(saved, draft, tradeTeam.dealerProfileId);
+      setTradeTeam((value) => value ? { ...value, permissions: [...value.permissions.filter(p => p.email.toLowerCase() !== key), saved] } : value);
+      setTradeMessage(`TradeXchange access updated for ${key}.`);
     } catch (err: any) {
-      setTradeError(err?.message || 'Could not save TradeXchange permissions.');
+      if (current.active) { current.ready = false; setTradeTeam(null); setTradeError(err?.message || 'Could not save TradeXchange permissions. Refresh to verify the saved state.'); }
     } finally {
-      setTradeSaving(null);
+      current.busy = false;
+      if (current.active) setTradeSaving(null);
     }
   };
+
+  const applyTradeCapability = async (serviceType: 'DELIVERY' | 'INSPECTION') => {
+    const current = requestScope.current;
+    if (!current.active || current.busy || !current.ready || !tradeTeam) return;
+    current.busy = true; current.read++;
+    setApplying(serviceType); setTradeError(null); setTradeMessage(null);
+    try {
+      const capability = validatedTradeApplication(await applyPartnerCapability(serviceType), serviceType);
+      if (!current.active) return;
+      setTradeMessage(capability.status === 'APPROVED' ? 'This service is already approved.' : `${serviceType === 'DELIVERY' ? 'Delivery & Recovery' : 'Vehicle Inspection'} application submitted for admin approval.`);
+      await fetchStaff(true, true);
+    } catch (err: any) {
+      if (current.active) { current.ready = false; setTradeTeam(null); setTradeError(err?.message || 'Unable to submit the business service application. Refresh to verify its state.'); }
+    } finally {
+      current.busy = false;
+      if (current.active) setApplying(null);
+    }
+  };
+
+  const tradeLocked = refreshing || loading || applying !== null || tradeSaving !== null || !tradeTeam;
 
   const renderTradeToggle = (
     email: string,
@@ -420,13 +451,15 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
   ) => {
     const draft = tradeDrafts[email] ?? blankTradeDraft(email);
     return (
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 7 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 7, minHeight: 48 }}>
         <Text style={{ color: disabled ? Colors.textMuted : Colors.textSecondary, fontFamily: FontFamily.medium, fontSize: FontSize.size12 }}>
           {label}
         </Text>
         <Switch
           value={Boolean(draft[field])}
-          disabled={disabled}
+          disabled={disabled || tradeLocked}
+          accessibilityLabel={label}
+          accessibilityState={{ disabled: disabled || tradeLocked, checked: Boolean(draft[field]) }}
           onValueChange={(value) => setTradeFlag(email, field, value)}
           trackColor={{ false: Colors.borderMuted, true: Colors.accent }}
           thumbColor={Colors.onAccent}
@@ -457,10 +490,10 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
         <View>
           <Text style={styles.pendingSectionTitle}>TRADEXCHANGE TEAM ACCESS</Text>
           <Text style={{ color: Colors.textMuted, fontFamily: FontFamily.regular, fontSize: FontSize.xs, lineHeight: 18 }}>
-            Give selected staff precise Delivery &amp; Recovery or Vehicle Inspection rights on behalf of {tradeTeam.companyName}. Viewing jobs, customer chat, bidding, management and completion are controlled separately. Staff can never become the payout recipient.
+            Give selected staff precise Delivery &amp; Recovery or Vehicle Inspection rights on behalf of {tradeTeam.companyName}. Viewing jobs, customer chat, management and completion are controlled separately. Staff can never become the payout recipient.
           </Text>
         </View>
-        <Button label="Refresh" variant="outline" size="sm" loading={refreshing} onPress={() => void fetchStaff(true)} />
+        <Button label="Refresh" variant="outline" size="sm" loading={refreshing} disabled={applying !== null || tradeSaving !== null} onPress={() => void fetchStaff(true)} />
         <View style={styles.serviceInfo}><Text style={styles.serviceTitle}>Payment rule</Text>
           <Text style={styles.pageBody}>{tradeTeam.payoutPolicy}</Text>
           <Text style={styles.serviceTitle}>Business Stripe Connect: {tradeTeam.stripeConnect.complete ? 'Ready for payouts' : tradeTeam.stripeConnect.connected ? 'Onboarding incomplete' : 'Not connected'}</Text>
@@ -472,18 +505,14 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
             <Text style={styles.pageBody}>Business-level approval required before staff can see these jobs.</Text>
             <Text style={styles.serviceTitle}>{capability?.status || 'Not applied'}</Text>
             {!!capability?.reviewNote && <Text style={styles.pageBody}>Admin note: {capability.reviewNote}</Text>}
-            {!['APPROVED', 'PENDING', 'SUSPENDED'].includes(capability?.status || '') && <Button label="Apply for approval" loading={applying === serviceType} disabled={applying !== null} onPress={async () => {
-              setApplying(serviceType); setTradeError(null); setTradeMessage(null);
-              try { await applyPartnerCapability(serviceType); setTradeMessage(`${serviceType === 'DELIVERY' ? 'Delivery & Recovery' : 'Vehicle Inspection'} application submitted for admin approval.`); await fetchStaff(true); }
-              catch (err) { setTradeError(err instanceof Error ? err.message : 'Unable to submit the business service application.'); }
-              finally { setApplying(null); }
-            }} />}
+            {!['APPROVED', 'PENDING', 'SUSPENDED'].includes(capability?.status || '') && <Button label="Apply for approval" loading={applying === serviceType} disabled={tradeLocked} onPress={() => void applyTradeCapability(serviceType)} />}
           </View>;
         })}
         {tradeMessage && <Text accessibilityRole="alert" style={styles.pageBody}>{tradeMessage}</Text>}
         {tradeError ? (
           <Text style={{ color: Colors.error, fontFamily: FontFamily.medium, fontSize: FontSize.xs }}>{tradeError}</Text>
         ) : null}
+        {people.length > 0 && <Text style={styles.pageBody}>Choose a service and enable View jobs before granting other permissions. Legacy quote access applies only to older quote-based requests.</Text>}
         {people.map((person) => {
           const draft = tradeDrafts[person.email] ?? blankTradeDraft(person.email);
           const hasService = draft.deliveryEnabled || draft.inspectionEnabled;
@@ -500,13 +529,15 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
               {renderTradeToggle(person.email, 'Vehicle Inspection', 'inspectionEnabled')}
               {renderTradeToggle(person.email, 'View jobs', 'canView', !hasService)}
               {renderTradeToggle(person.email, 'Job chat', 'canChat', !hasService || !draft.canView)}
-              {renderTradeToggle(person.email, 'Can bid / quote', 'canQuote', !hasService || !draft.canView)}
+              {renderTradeToggle(person.email, 'Legacy quotes', 'canQuote', !hasService || !draft.canView)}
               {renderTradeToggle(person.email, 'Manage job', 'canManage', !hasService || !draft.canView)}
               {renderTradeToggle(person.email, 'Complete job', 'canComplete', !hasService || !draft.canView)}
               <TouchableOpacity
-                style={[styles.inviteBtn, { width: '100%', borderRadius: 12, minHeight: 42, marginTop: 4 }]}
+                style={[styles.inviteBtn, { width: '100%', borderRadius: 12, minHeight: 48, marginTop: 4 }]}
                 onPress={() => saveTradeAccess(person.email)}
-                disabled={tradeSaving === person.email}
+                disabled={tradeLocked}
+                accessibilityLabel={'Save service permissions for ' + person.email}
+                accessibilityState={{ disabled: tradeLocked, busy: tradeSaving === person.email }}
                 accessibilityRole="button"
               >
                 {tradeSaving === person.email
