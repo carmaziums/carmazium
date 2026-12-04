@@ -38,7 +38,7 @@ async function harness(t,native,override){
  const nativeModules={
   'react-native':{...Object.fromEntries(['ActivityIndicator','View','Text','TextInput','TouchableOpacity','StatusBar','Switch','RefreshControl'].map(n=>[n,n])),
    StyleSheet:{create:x=>x,absoluteFillObject:{}},Dimensions:{get:()=>({width:390})},Alert:{alert:(...a)=>alerts.push(a)},
-   FlatList:p=>React.createElement('FlatList',{refreshControl:p.refreshControl},p.ListHeaderComponent,p.data.map((item,index)=>React.createElement(React.Fragment,{key:item.id},p.renderItem({item,index}))))},
+   FlatList:p=>React.createElement('FlatList',{refreshControl:p.refreshControl},p.ListHeaderComponent,p.data.length?p.data.map((item,index)=>React.createElement(React.Fragment,{key:item.id},p.renderItem({item,index}))):p.ListEmptyComponent?React.createElement(p.ListEmptyComponent):null,p.ListFooterComponent?React.createElement(p.ListFooterComponent):null)},
   '@react-navigation/native':{useFocusEffect:cb=>{focusCallback=cb;React.useEffect(()=>{focusCleanup=cb();return()=>focusCleanup?.()},[cb])}},
   'expo-linear-gradient':{LinearGradient:host('Gradient')},'@/components/BrandIcon':{Ionicons:host('Icon')},
   '../../lib/apiClient':{apiClient:api},'../../lib/tradeTeamResponses':guards,
@@ -135,4 +135,27 @@ test('native: blur invalidates an old application before a new focus',async t=>{
  const calls=h.calls.length;
  await act(async()=>pending.resolve({data:{id:'cap',serviceType:'DELIVERY',status:'PENDING'}}));
  assert.equal(h.calls.length,calls);assert.doesNotMatch(h.text(),/application submitted/);
+});
+
+test('native: denied staff read never invents empty counts or offers invitations',async t=>{
+ const h=await harness(t,true,path=>path==='/dealers/staff'?Promise.reject(Error('Forbidden')):undefined);
+ assert.match(h.text(),/Team members could not be loaded/);
+ assert.doesNotMatch(h.text(),/ACTIVE|TEAM ADMINS|SALES AGENTS|FINANCE MANAGERS/);
+ assert.equal(h.renderer.root.findAllByType('EmptyState').length,0);
+ assert.ok(!h.button('Invite team member'));assert.ok(h.button('Retry team'));
+});
+test('native: failed refresh hides previous staff and retry restores verified data',async t=>{
+ let reads=0;
+ const h=await harness(t,true,path=>path==='/dealers/staff'&&++reads===2?Promise.reject(Error('Offline')):undefined);
+ assert.match(h.text(),/Test Staff/);assert.ok(h.button('Invite team member'));
+ await act(async()=>h.press('Refresh'));
+ assert.doesNotMatch(h.text(),/Test Staff|TEAM ADMINS/);assert.ok(!h.button('Invite team member'));
+ assert.equal(h.renderer.root.findAllByType('EmptyState').length,0);
+ await act(async()=>h.press('Retry team'));
+ assert.match(h.text(),/Test Staff|TEAM ADMINS/);assert.ok(h.button('Invite team member'));
+});
+test('native: a successful empty staff response can show the empty state',async t=>{
+ const h=await harness(t,true,path=>path==='/dealers/staff'?{success:true,data:{active:[],pending:[]}}:undefined);
+ assert.equal(h.renderer.root.findAllByType('EmptyState').length,1);
+ assert.match(h.text(),/TEAM ADMINS/);assert.ok(h.button('Invite team member'));
 });

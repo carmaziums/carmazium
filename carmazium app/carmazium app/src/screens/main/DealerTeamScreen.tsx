@@ -238,6 +238,7 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
   const [tradeSaving, setTradeSaving] = useState<string | null>(null);
   const [tradeError, setTradeError] = useState<string | null>(null);
   const [staffError, setStaffError] = useState<string | null>(null);
+  const [staffAvailable, setStaffAvailable] = useState(false);
   const [applying, setApplying] = useState<string | null>(null);
   const [tradeMessage, setTradeMessage] = useState<string | null>(null);
 
@@ -252,6 +253,7 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
     if (!current.active || (current.busy && !afterWrite)) return;
     const read = ++current.read;
     current.ready = false;
+    setStaffAvailable(false);
     if (isRefresh) setRefreshing(true);
     setStaffError(null); setTradeError(null);
     try {
@@ -266,6 +268,7 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
         const pending = Array.isArray(res.data?.pending) ? res.data.pending : [];
         setStaff(active);
         setPendingInvites(pending);
+        setStaffAvailable(true);
         setTradeTeam(team);
         if (!team) setTradeDrafts({});
         if (team) {
@@ -295,7 +298,7 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
         }
       }
     } catch {
-      if (current.active && read === current.read) { setTradeTeam(null); setTradeDrafts({}); setStaffError('Team members could not be loaded. Please refresh.'); }
+      if (current.active && read === current.read) { setStaffAvailable(false); setTradeTeam(null); setTradeDrafts({}); setStaffError('Team members could not be loaded. Please refresh.'); }
     } finally {
       if (current.active && read === current.read) { setLoading(false); setRefreshing(false); }
     }
@@ -304,7 +307,7 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
   useFocusEffect(useCallback(() => {
     const current = { active: true, read: 0, busy: false, ready: false };
     requestScope.current = current;
-    setLoading(true); setTradeTeam(null); setTradeDrafts({});
+    setLoading(true); setStaffAvailable(false); setTradeTeam(null); setTradeDrafts({});
     setTradeSaving(null); setApplying(null); setTradeMessage(null);
     void fetchStaff();
     return () => { current.active = false; current.read++; };
@@ -312,6 +315,7 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
 
   // ── Invite handler ──────────────────────────────────────────────────────────
   const handleInvite = async () => {
+    if (!staffAvailable || refreshing || !requestScope.current.active) return;
     if (!inviteEmail.trim()) {
       Alert.alert('Email Required', 'Please enter an email address.');
       return;
@@ -340,6 +344,7 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
   // React.memo isn't busted by a fresh closure every render — identity only
   // changes when `staff` itself changes.
   const handleRemove = useCallback((id: string) => {
+    if (!staffAvailable || refreshing || !requestScope.current.active) return;
     const member = staff.find((s) => s.id === id);
     if (!member) return;
     const name =
@@ -364,7 +369,7 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
         },
       },
     ]);
-  }, [staff]);
+  }, [staff, staffAvailable, refreshing]);
 
   const renderStaffCard = useCallback(
     ({ item }: { item: StaffMember }) => (
@@ -610,16 +615,16 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
         </View>
       ) : (
         <FlatList
-          data={staff}
+          data={staffAvailable ? staff : []}
           ListHeaderComponent={<View style={{ gap: 24, marginBottom: 24 }}>
             <View style={styles.pageHeading}><Text accessibilityRole="header" style={styles.pageTitle}>Team</Text><Text style={styles.pageSubtitle}>Manage staff and permissions</Text>
-              <Button label="Invite team member" onPress={() => setInviteModalVisible(true)} />
+              {staffAvailable && <Button label="Invite team member" onPress={() => setInviteModalVisible(true)} />}
             </View>
             {staffError && <View accessibilityRole="alert"><Text style={styles.pageBody}>{staffError}</Text><Button label="Retry team" variant="outline" onPress={() => void fetchStaff(true)} /></View>}
             {renderTradeAccess()}
-            <View style={styles.roleSummary}>{(['ADMIN', 'SALES_AGENT', 'FINANCE_MANAGER'] as const).map(role => <View key={role} style={styles.roleSummaryCard}>
+            {staffAvailable && <View style={styles.roleSummary}>{(['ADMIN', 'SALES_AGENT', 'FINANCE_MANAGER'] as const).map(role => <View key={role} style={styles.roleSummaryCard}>
               <Text style={styles.pageBody}>ACTIVE</Text><Text style={styles.pageTitle}>{staff.filter(member => member.role === role).length}</Text><Text style={styles.serviceTitle}>{role === 'ADMIN' ? 'TEAM ADMINS' : role === 'SALES_AGENT' ? 'SALES AGENTS' : 'FINANCE MANAGERS'}</Text>
-            </View>)}</View>
+            </View>)}</View>}
           </View>}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[
@@ -627,10 +632,10 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
             staff.length === 0 && styles.listContentEmpty,
           ]}
           ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
-          ListEmptyComponent={renderEmpty}
+          ListEmptyComponent={staffAvailable ? renderEmpty : null}
           ListFooterComponent={() => (
             <>
-              {renderPendingInvites()}
+              {staffAvailable && renderPendingInvites()}
             </>
           )}
           showsVerticalScrollIndicator={false}
@@ -650,7 +655,7 @@ export const DealerTeamScreen: React.FC<{ navigation?: any }> = ({ navigation })
 
       {/* ── INVITE MODAL ─────────────────────────────────────────────────── */}
       <BottomSheet
-        visible={inviteModalVisible}
+        visible={inviteModalVisible && staffAvailable}
         onClose={() => !inviteLoading && setInviteModalVisible(false)}
         title="Invite Team Member"
         avoidKeyboard

@@ -14,8 +14,12 @@ for(const [name,env,message] of [
  ['duplicate accounts',{TRADE_TEAM_UI_QA:'1',DATABASE_URL:local,TRADE_TEAM_UI_EMAILS:'same@invalid.example,same@invalid.example'},'Two distinct authorised accounts'],
  ['wrong project',{TRADE_TEAM_UI_QA:'1',DATABASE_URL:local,TRADE_TEAM_UI_EMAILS:accounts,SUPABASE_URL:'https://example.supabase.co',SUPABASE_ANON_KEY:'fixture'},'Existing authorised public configuration'],
  ['missing prepared UI',{TRADE_TEAM_UI_QA:'1',DATABASE_URL:local,TRADE_TEAM_UI_EMAILS:accounts,...project},'Prepared isolated UI assets'],
-])test('team browser host rejects '+name+' before opening a database',()=>{
- const result=spawnSync(process.execPath,[host],{encoding:'utf8',timeout:5000,env:{...process.env,TRADE_TEAM_UI_QA:'',DATABASE_URL:'',TRADE_TEAM_UI_EMAILS:'',SUPABASE_URL:'',SUPABASE_ANON_KEY:'',TRADE_TEAM_UI_ASSETS:'',...env}});
+])for(const native of [false,true]){
+ if(native&&name==='missing prepared UI')continue;
+ test('team '+(native?'native':'browser')+' host rejects '+name+' before opening a database',()=>{
+ const result=spawnSync(process.execPath,[host],{encoding:'utf8',timeout:5000,env:{...process.env,TRADE_TEAM_UI_QA:'',DATABASE_URL:'',TRADE_TEAM_UI_EMAILS:'',SUPABASE_URL:'',SUPABASE_ANON_KEY:'',TRADE_TEAM_UI_ASSETS:'',TRADE_TEAM_UI_NATIVE:native?'1':'',...env}});
  assert.equal(result.status,1);assert.ok(result.stderr.includes(message),result.stderr);
  assert.equal(result.stdout,'');assert.ok(!result.stderr.includes('fixture:fixture'));
 });
+
+}
