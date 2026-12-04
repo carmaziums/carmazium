@@ -222,6 +222,14 @@ export function TradeExchangeTeamAccess({
         )
     }
 
+    if (!team) return (
+        <section className="dealer-glass-card bg-[var(--bg-card)] border-[var(--border-default)] p-6 space-y-4">
+            <h2 className="font-black text-lg">TradeXchange Team Access</h2>
+            <div role="alert" className="text-sm text-red-800 dark:text-red-300">{error || "Service setup is unavailable. Refresh to verify its current state."}</div>
+            <Button onClick={() => void load()} disabled={saving !== null || applying !== null} className="min-h-12 h-auto disabled:opacity-100">Refresh</Button>
+        </section>
+    )
+
     return (
         <section className="dealer-glass-card bg-[var(--bg-card)] border-[var(--border-default)] p-6 md:p-8 space-y-6">
             <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">

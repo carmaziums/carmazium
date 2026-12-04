@@ -59,6 +59,9 @@ on:
       - "src/components/tradexchange/marketplace/ProviderCard.tsx"
       - "carmazium app/carmazium app/scripts/test-provider-completed-stats.test.mjs"
       - "scripts/sync-native-trade-marketplace.mjs"
+      - "backend/scripts/team-onboarding-qa-host.cjs"
+      - "backend/scripts/test-team-onboarding-qa-host.test.mjs"
+      - "scripts/team-onboarding-browser-fixture.cjs"
       - "backend/scripts/native-marketplace-qa-host.cjs"
       - "backend/scripts/test-native-marketplace-qa-host.test.mjs"
       - "carmazium app/carmazium app/scripts/test-native-marketplace-journey.test.mjs"
@@ -154,7 +157,9 @@ jobs:
           node --check scripts/direct-booking-emulator-fixture.mjs
           node --check scripts/marketplace-emulator-fixture.mjs
           node --check ../../backend/scripts/native-marketplace-qa-host.cjs
-          node --test ../../backend/scripts/test-native-marketplace-qa-host.test.mjs
+          node --check ../../backend/scripts/team-onboarding-qa-host.cjs
+          node --check ../../scripts/team-onboarding-browser-fixture.cjs
+          node --test ../../backend/scripts/test-native-marketplace-qa-host.test.mjs ../../backend/scripts/test-team-onboarding-qa-host.test.mjs
 
       - name: Original Android update and TradeXchange menu navigation
         run: node --test scripts/test-app-updater.test.mjs scripts/test-app-update-prompt.test.mjs scripts/test-play-updater.test.mjs scripts/test-site-menu-auction.test.mjs

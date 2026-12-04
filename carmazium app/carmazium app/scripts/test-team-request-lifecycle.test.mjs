@@ -67,6 +67,11 @@ async function harness(t,native,override){
 }
 for(const native of [false,true]){
  const platform=native?'native':'web';
+ test(platform+': unavailable team never invents capability or payout state',async t=>{
+  const h=await harness(t,native,path=>path==='/services/team'?Promise.reject(Error('Owner-only service setup')):undefined);
+  assert.doesNotMatch(h.text(),/Not applied|NOT APPLIED|Not connected|Ready for payouts/);
+  assert.ok(!h.button('Apply for approval'));assert.ok(!h.button('Save'));
+ });
  test(platform+': immediate duplicate apply taps send one request',async t=>{
   const pending=deferred();const h=await harness(t,native,path=>path.includes('/capabilities/')?pending.promise:undefined);
   const action=h.button('Apply for approval').props[native?'onPress':'onClick'];

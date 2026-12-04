@@ -224,3 +224,12 @@ The associated staff-access panel now has theme-aware status/errors, readable di
 The existing web/native team screens now prevent immediate duplicate applications/saves, reject stale refreshes and malformed/mismatched responses, and require a fresh read after an unverified write. Native blur/unmount invalidates pending UI updates. Historical quote permissions remain explicitly labelled Legacy quotes, with accessible native control states and 48 dp row/save heights.
 
 All 238 current dashboard/service rendered regressions passed, including 18 new lifecycle/contract tests. Web/native TypeScript and 118 reviewed knowledge fingerprints passed. [Verification and limits](TEAM_REQUEST_LIFECYCLE_VERIFICATION.md). This synthetic rendered interaction run does not replace authenticated browser/native or physical-device journeys. **53.79% verified / 46.21% remaining**, unchanged; #1051 6/7, #1052 4/7, #1053 uncredited. No production deployment, migration, live activation or store release.
+
+
+## 4 December: actual authenticated browser team setup
+
+Two existing authorised Supabase accounts exercised the actual web team component against Nest authentication/guards/controllers and disposable PostgreSQL. The owner submitted delivery and inspection applications, saved precise staff permissions and verified them after refresh. The staff projection was denied owner-only setup. Both applications stayed pending; one shared profile and unchanged core KYC were independently verified.
+
+The denied-read journey exposed misleading default capability/Connect labels. The panel now shows only error/Refresh when authoritative team data is unavailable. A second authenticated run verified that correction, with actual light/dark 390 px evidence. Both transactions rolled back and all five temporary sign-in sessions were signed out locally. Seven host isolation guards and 462 rendered regressions passed; overlapping totals are not added. [Evidence and precise limits](AUTHENTICATED_TEAM_BROWSER_VERIFICATION.md).
+
+These are real browser component-to-HTTP journeys with synthetic local membership/KYC and an isolated login adapter. Full capability approval, native/staff job journeys, physical devices and commercial/release acceptance remain open. **53.79% verified / 46.21% remaining**, unchanged; #1051 6/7, #1052 4/7, #1053 uncredited. No production/store release or live activation.
