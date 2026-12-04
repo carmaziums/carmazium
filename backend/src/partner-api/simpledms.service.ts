@@ -480,6 +480,8 @@ export class SimpleDmsService {
         UPDATE public.simpledms_observation_states SET
           "outcomeId"=CASE WHEN "outcomeSignature" IS DISTINCT FROM ${signature}
             THEN gen_random_uuid() ELSE "outcomeId" END,
+          "outcomeRevision"=CASE WHEN "outcomeSignature" IS DISTINCT FROM ${signature}
+            THEN "outcomeRevision"+1 ELSE "outcomeRevision" END,
           "outcomeSignature"=${signature}, "outcomeStatus"=${outcome.status},
           "outcomeSourceUpdatedAt"=${outcome.sourceUpdatedAt},
           "outcomeEvidenceBasis"=${outcome.evidenceBasis}
@@ -491,6 +493,7 @@ export class SimpleDmsService {
           observedAt: observedAt.toISOString(),
           auctionOutcome: {
             outcomeId: rows[0].outcomeId,
+            revision: rows[0].outcomeRevision.toString(),
             status: outcome.status,
             sourceUpdatedAt: outcome.sourceUpdatedAt?.toISOString() ?? null,
             evidenceBasis: outcome.evidenceBasis,

@@ -9,6 +9,7 @@ CREATE TABLE public.simpledms_observation_states (
   "currentBidGbp" DECIMAL(12,2),
   "currentBidUpdatedAt" TIMESTAMP(3),
   "outcomeId" UUID NOT NULL DEFAULT gen_random_uuid(),
+  "outcomeRevision" BIGINT NOT NULL DEFAULT 0 CHECK ("outcomeRevision">=0),
   "outcomeSignature" TEXT NOT NULL DEFAULT '',
   "outcomeStatus" TEXT NOT NULL DEFAULT 'UNKNOWN',
   "outcomeSourceUpdatedAt" TIMESTAMP(3),
@@ -32,7 +33,7 @@ BEGIN
     UPDATE public.simpledms_observation_states SET
       "runStart"=a."startTime", "runListingId"=p_listing, "runId"=gen_random_uuid(),
       "observationId"=gen_random_uuid(), "currentBidGbp"=NULL, "currentBidUpdatedAt"=NULL,
-      "outcomeId"=gen_random_uuid(), "outcomeSignature"='', "outcomeStatus"='UNKNOWN',
+      "outcomeId"=gen_random_uuid(), "outcomeRevision"=0, "outcomeSignature"='', "outcomeStatus"='UNKNOWN',
       "outcomeSourceUpdatedAt"=NULL, "outcomeEvidenceBasis"='NOT_SUPPLIED'
       WHERE "auctionId"=a.id;
     SELECT * INTO s FROM public.simpledms_observation_states WHERE "auctionId"=a.id;

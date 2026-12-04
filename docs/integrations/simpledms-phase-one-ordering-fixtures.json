@@ -1,0 +1,42 @@
+{
+  "fixtureOnly": true,
+  "orderingIllustrationOnly": true,
+  "note": "These null-source-time AWARDED/SALE_CONFIRMED records illustrate consumer ordering. The current producer requires validated source times for these two states; UNKNOWN/WITHDRAWN can currently have null source time.",
+  "auctionRunId": "fictional-run-ordering",
+  "lateDelivery": [
+    {
+      "outcomeId": "fictional-award-1",
+      "revision": "1",
+      "status": "AWARDED",
+      "sourceUpdatedAt": null
+    },
+    {
+      "outcomeId": "fictional-sale-2",
+      "revision": "2",
+      "status": "SALE_CONFIRMED",
+      "sourceUpdatedAt": null
+    },
+    {
+      "outcomeId": "fictional-award-1",
+      "revision": "1",
+      "status": "AWARDED",
+      "sourceUpdatedAt": null
+    }
+  ],
+  "lateDeliveryExpected": "Keep SALE_CONFIRMED revision 2; ignore the delayed revision 1.",
+  "genuineCorrection": [
+    {
+      "outcomeId": "fictional-sale-2",
+      "revision": "2",
+      "status": "SALE_CONFIRMED",
+      "sourceUpdatedAt": null
+    },
+    {
+      "outcomeId": "fictional-correction-3",
+      "revision": "3",
+      "status": "AWARDED",
+      "sourceUpdatedAt": null
+    }
+  ],
+  "genuineCorrectionExpected": "Accept AWARDED revision 3 as a later explicit correction; never rank statuses by apparent finality."
+}

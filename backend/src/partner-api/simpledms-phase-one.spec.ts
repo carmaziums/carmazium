@@ -14,6 +14,7 @@ const state: any = {
   currentBidGbp: 2450,
   currentBidUpdatedAt: won,
   outcomeId: 'out-a',
+  outcomeRevision: 1n,
 };
 const source = {
   status: 'ENDED',
@@ -152,6 +153,7 @@ describe('Phase One outcome boundary', () => {
     expect(Object.keys(result.auctionOutcome).sort()).toEqual([
       'evidenceBasis',
       'outcomeId',
+      'revision',
       'sourceUpdatedAt',
       'status',
     ]);

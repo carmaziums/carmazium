@@ -8,6 +8,7 @@ export type PhaseOneState = {
   currentBidGbp: Prisma.Decimal | number | null;
   currentBidUpdatedAt: Date | null;
   outcomeId: string;
+  outcomeRevision: bigint;
   outcomeSignature: string;
   outcomeStatus: string;
   outcomeSourceUpdatedAt: Date | null;

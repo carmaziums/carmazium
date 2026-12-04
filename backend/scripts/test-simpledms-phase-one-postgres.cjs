@@ -248,6 +248,8 @@ async function state(id = 'a') {
     ['ENDED', 'buyer', ago(50000), 'a2'],
   );
   const award = await service.outcome('a2', run);
+  check(award.auctionOutcome.revision==='1','First observed outcome revision is one');
+  check((await service.outcome('a2',run)).auctionOutcome.revision==='1','Repeated outcome does not advance revision');
   check(
     award.auctionOutcome.status === 'AWARDED',
     'Award is not a completed sale',
@@ -267,6 +269,8 @@ async function state(id = 'a') {
     [ago(40000), ago(30000), ago(20000)],
   );
   const sold = await service.outcome('a2', run);
+  check(sold.auctionOutcome.revision==='2','Completion advances revision');
+  check(BigInt(award.auctionOutcome.revision)<BigInt(sold.auctionOutcome.revision),'Delayed award is older than completion');
   check(
     sold.auctionOutcome.status === 'SALE_CONFIRMED' &&
       sold.auctionOutcome.outcomeId !== award.auctionOutcome.outcomeId,
@@ -311,6 +315,14 @@ async function state(id = 'a') {
     (await service.outcome('a2', run)).auctionOutcome.status === 'UNKNOWN',
     'Ended alone does not imply unsold',
   );
+  await pool.query('UPDATE simpledms_observation_states SET "outcomeRevision"=9007199254740992 WHERE "auctionId"=$1',['a2']);
+  await pool.query("UPDATE auctions SET status='CANCELLED' WHERE id='a2'");
+  const large=await service.outcome('a2',run);
+  check(large.auctionOutcome.revision==='9007199254740993','Revision is lossless beyond JavaScript safe integer');
+  check(large.auctionOutcome.sourceUpdatedAt===null,'Null source time does not prevent revision ordering');
+  await pool.query("UPDATE auctions SET status='ENDED', \"winnerId\"='buyer' WHERE id='a2'");
+  const correction=await service.outcome('a2',run);
+  check(correction.auctionOutcome.status==='AWARDED' && BigInt(correction.auctionOutcome.revision)>BigInt(large.auctionOutcome.revision),'Genuine correction advances revision even when returning to an earlier status');
   console.log(
     JSON.stringify({ database: 'disposable-local', checks, passed: true }),
   );

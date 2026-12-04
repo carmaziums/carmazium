@@ -55,6 +55,7 @@ Response fields are limited to `version`, `auctionRunId`, `observedAt` and:
 {
   "auctionOutcome": {
     "outcomeId": "fictional-outcome-id",
+    "revision": "1",
     "status": "AWARDED",
     "sourceUpdatedAt": "2026-12-04T14:59:00.000Z",
     "evidenceBasis": "SOURCE_AWARD"
@@ -77,9 +78,9 @@ Response fields are limited to `version`, `auctionRunId`, `observedAt` and:
   does not establish a settled no-sale result while offers or corrections may exist.
 
 Outcome IDs remain stable for unchanged observed evidence and change on observed
-correction/transition. They are not ordered sequence numbers. Consumers must reject
-older observedAt responses from overwriting later state. Confirmed source times
-must remain distinct from observation/receipt times.
+correction/transition. Order outcomes using the per-run revision described below,
+not timestamps or opaque IDs. Confirmed source times remain distinct from
+observation/receipt times.
 
 This route is separate from live inventory: it never returns ended vehicle
 photos, registration or specification. Historical photographs/URLs remain excluded.
@@ -134,4 +135,39 @@ controlled-test expiry guard. No older implementation was substituted.
 
 ## Local verification checkpoint
 
-4 December: backend typecheck passed; 74 partner tests passed; 28 disposable PostgreSQL checks passed. A PostgreSQL stop/start also preserved the full observation-state rows unchanged. Production configuration and the withdrawn Railway fixture were not used.
+4 December: backend typecheck passed; 74 partner tests passed; 35 disposable PostgreSQL checks passed. A PostgreSQL stop/start also preserved the full observation-state rows unchanged. Production configuration and the withdrawn Railway fixture were not used.
+
+## Outcome ordering — SD-P1 revision refinement
+
+`auctionOutcome.revision` is a positive decimal string representing a persistent
+64-bit per-run counter. The first observed outcome is revision "1". Repeated reads
+of the same outcome ID and source evidence retain the same revision; a later
+observed correction/transition advances it even when the status returns to an
+earlier value. The counter and ID are updated atomically under a row lock.
+A new auctionRunId starts a new counter. Never compare counters across runs.
+
+Consumers must compare these strings as integers (for example BigInt), not
+lexicographically or as JavaScript Number:
+- greater revision: accept the explicit later outcome, including a correction;
+- same revision and same outcomeId: duplicate; no new event;
+- lower revision: delayed response; ignore for current state;
+- same revision with a different outcomeId: inconsistent data; fail closed and
+  request reconciliation rather than guessing.
+
+Source timestamps and observedAt remain descriptive timestamps, not ordering
+guarantees. Null source timestamps do not prevent correct revision comparison.
+Do not rank SALE_CONFIRMED above AWARDED: a later explicit correction can go back.
+
+See `simpledms-phase-one-ordering-fixtures.json` for the provider's requested
+delayed-AWARDED and genuine-correction examples. Those null-source-time records
+illustrate consumer ordering only. The current source mapper requires valid
+source times for AWARDED and SALE_CONFIRMED; UNKNOWN/WITHDRAWN may have null times.
+
+Revision continuity survives ordinary process/database restart. An older backup
+must remain quarantined: restoring stale counters is not permission to resume
+this stream. Restore/replay must preserve or reconcile the last issued revision
+high-water marks before any access. If continuity cannot be established, keep
+access disabled and agree an explicit stream reset with the recipient. Never
+silently reuse a lower revision or infer continuity from the source status alone.
+
+Knowledge-source review: the schema reference supports unchanged caravan/campervan listing facts. The new protected observation model changes no listing requirement, model prompt, AI tool selection or platform-knowledge fact. Only its reviewed schema fingerprint and review date were refreshed.

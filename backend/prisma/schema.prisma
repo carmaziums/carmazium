@@ -2676,6 +2676,7 @@ model SimpleDmsObservationState {
   currentBidGbp Decimal? @db.Decimal(12,2)
   currentBidUpdatedAt DateTime? @db.Timestamp(3)
   outcomeId String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  outcomeRevision BigInt @default(0)
   outcomeSignature String @default("")
   outcomeStatus String @default("UNKNOWN")
   outcomeSourceUpdatedAt DateTime? @db.Timestamp(3)
