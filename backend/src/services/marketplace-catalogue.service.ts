@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OfferingCategory, OfferingConfiguration, OFFERING_CATEGORIES, offeringMissingFields, parseOfferingConfiguration } from './marketplace-offering-config';
 import { calculateMarketplacePrice, createQuotationSnapshot, MILLIMETRES_PER_MILE } from './marketplace-pricing';
 import { coversLocation } from './marketplace-coverage';
+import { catalogueCoveragePredicate, catalogueVehiclePredicate } from './marketplace-catalogue-filters';
 import { MarketplaceRoadRouting } from './marketplace-road-routing';
 import { requireUkPostcode } from './service-validation';
 import { requireMarketplaceAddress } from './marketplace-address';
@@ -149,13 +150,18 @@ export class MarketplaceCatalogueService {
         if (!Number.isInteger(page) || page < 1 || page > 1000) throw new BadRequestException('Invalid page.');
         const collection = query.collectionPostcode ? requireUkPostcode(query.collectionPostcode, 'Collection postcode') : null;
         const destination = query.destinationPostcode ? requireUkPostcode(query.destinationPostcode, 'Destination postcode') : null;
-        // Eligibility is filtered before pagination. Scope is deliberately capped until spatial indexing is ready.
+        // Indexed coverage and vehicle candidates are filtered before the safety cap.
+        // Final eligibility remains checked below; radius matching still requires a verified base.
         const rows = await this.prisma.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} WHERE ${undeleted} AND ${published}
             AND c.status::text = 'APPROVED' AND c."verificationStatus" = 'VERIFIED' AND c."verificationExpiresAt" > CURRENT_TIMESTAMP
             AND b."isVerified" AND k.status::text = 'APPROVED' AND u."isEmailVerified"
             ${query.category ? Prisma.sql`AND r.category = ${query.category}` : Prisma.empty}
             ${query.businessUserId ? Prisma.sql`AND u.id = ${query.businessUserId}` : Prisma.empty}
             ${query.name ? Prisma.sql`AND POSITION(lower(${query.name.slice(0, 120)}) IN lower(b."companyName")) > 0` : Prisma.empty}
+            AND CASE WHEN r.category = 'inspection' THEN b."inspectionServicesEnabled" ELSE b."deliveryServicesEnabled" END
+            ${collection ? Prisma.sql`AND ${catalogueCoveragePredicate('collectionCoverage', collection)}` : Prisma.empty}
+            ${destination ? Prisma.sql`AND (r.category = 'inspection' OR ${catalogueCoveragePredicate('destinationCoverage', destination)})` : Prisma.empty}
+            ${query.vehicleType ? Prisma.sql`AND ${catalogueVehiclePredicate(query.vehicleType)}` : Prisma.empty}
             ORDER BY b."companyName", u.id, r.category LIMIT 501`);
         if (rows.length > 500) throw new BadRequestException('Narrow your service or business search.');
         const eligible = rows.filter(r => !marketplaceEligibility(r).length &&

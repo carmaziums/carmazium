@@ -15,6 +15,7 @@ import { MarketplaceBookingsService } from './marketplace-bookings.service';
 import { lockLegacyServiceCapacity } from './marketplace-legacy-capacity';
 import { MarketplaceReservationsService } from './marketplace-reservations.service';
 import { MarketplaceCatalogueService } from './marketplace-catalogue.service';
+import { catalogueCoveragePredicate, catalogueVehiclePredicate } from './marketplace-catalogue-filters';
 import { draftFixture } from './marketplace-offering.test-fixture';
 
 const integration = process.env.TRADE_POSTGRES_TEST === '1' ? describe : describe.skip;
@@ -60,6 +61,8 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS guard_completion_evidence_insert()');
         const completionSql = readFileSync(resolve(__dirname, '../../prisma/migrations/20261203024500_marketplace_completion_proofs/migration.sql'), 'utf8');
         for (const statement of completionSql.split('-- statement-break')) await db.$executeRawUnsafe(statement);
+        const coverageIndex = readFileSync(resolve(__dirname, '../../prisma/migrations/20261203235000_marketplace_coverage_index/migration.sql'), 'utf8');
+        await db.$executeRawUnsafe(coverageIndex);
         service = new MarketplaceOfferingsService(db, { get: () => 'true' } as any);
     });
     beforeEach(async () => {
@@ -168,6 +171,126 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await db.contractorCapability.update({ where: { id: cap }, data: { status: 'APPROVED', verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86_400_000) } });
     }
 
+
+    it('filters postcode coverage and vehicles before the safety cap and paginates only matching published providers', async () => {
+        const prefix = 'Coverage-scale-' + randomUUID();
+        const rollback = new Error('Rollback synthetic coverage fixtures');
+        await expect(db.$transaction(async tx => {
+            const providers = Array.from({ length: 532 }, (_, i) => ({
+                id: randomUUID(), businessId: randomUUID(), contractorId: randomUUID(), capId: randomUUID(),
+                revisionId: randomUUID(), i, name: prefix + (i < 501 ? '-A-' : '-Z-') + String(i).padStart(4, '0'),
+            }));
+            await tx.user.createMany({ data: providers.map(p => ({ id: p.id, email: p.id + '@invalid.example', passwordHash: 'synthetic', role: 'DEALER', isEmailVerified: true })) });
+            await tx.dealerProfile.createMany({ data: providers.map(p => ({ id: p.businessId, userId: p.id, companyName: p.name,
+                vatNumber: p.id, isVerified: true, businessAddress: 'Synthetic private street B19 1ES', deliveryServicesEnabled: p.i !== 530 })) });
+            await tx.dealerKyc.createMany({ data: providers.map(p => ({ dealerProfileId: p.businessId, status: 'APPROVED',
+                companyHouseName: 'Synthetic', representativeName: 'Synthetic', representativePosition: 'Director', vatNumber: p.id,
+                companyRegistrationNumber: p.id, personOfSignificantControl: 'Synthetic', directorName: 'Synthetic',
+                businessWebsite: 'https://example.invalid', businessRegisteredAddress: 'Synthetic' })) });
+            await tx.contractorProfile.createMany({ data: providers.map(p => ({ id: p.contractorId, userId: p.id, serviceTypes: [], certifications: [] })) });
+            await tx.contractorCapability.createMany({ data: providers.map(p => ({ id: p.capId, contractorId: p.contractorId,
+                serviceType: p.i === 531 ? 'INSPECTION' : 'DELIVERY', status: 'APPROVED', verificationStatus: 'VERIFIED',
+                verificationExpiresAt: new Date(Date.now() + 86_400_000) })) });
+            const configurations = providers.map(p => {
+                const c = draftFixture();
+                c.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: [p.i < 501 ? 'SW' : p.i === 529 ? 'BA' : 'B'] };
+                c.destinationCoverage = p.i < 501 || p.i === 526 ? { kind: 'UK_NATIONWIDE' } :
+                    { kind: 'POSTCODE_AREAS', areas: [p.i === 527 ? 'M' : 'SW'] };
+                c.vehicleTypes = p.i === 528 ? ['VAN'] : ['CAR'];
+                c.pricing!.billableLegs = [];
+                c.pricing!.model = { kind: 'FIXED', pricePence: p.i === 526 ? 9000 : p.i >= 501 && p.i <= 525 ? 8000 - (p.i - 501) * 100 : 6000 };
+                if (p.i === 526) c.collectionCoverage = { kind: 'UK_NATIONWIDE' };
+                if (p.i === 531) {
+                    c.inspectionPackages = [{ id: 'full', name: 'Synthetic inspection', description: '', includedChecks: ['Brakes'],
+                        durationMinutes: 60, vehicleTypes: ['CAR'], pricing: { ...c.pricing!, billableLegs: [] } }];
+                    c.pricing = null; c.destinationCoverage = null;
+                }
+                return c;
+            });
+            await tx.serviceOfferingRevision.createMany({ data: providers.map((p, i) => ({ id: p.revisionId,
+                capabilityId: p.capId, category: p.i === 531 ? 'inspection' : 'delivery', revision: 1,
+                configuration: configurations[i] as any, createdById: p.id })) });
+            await tx.serviceOfferingPublication.createMany({ data: providers.map(p => ({ revisionId: p.revisionId, actorUserId: p.id, action: 'PUBLISH' })) });
+            const market = new MarketplaceCatalogueService(tx as any, { get: (key: string) =>
+                ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any);
+            const route = jest.spyOn((market as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 1609344, attribution: 'Synthetic route' });
+            const filters = { name: prefix, category: 'delivery', collectionPostcode: 'b191es', destinationPostcode: 'sw1a1aa', vehicleType: 'CAR' };
+            const first = await market.list(filters), second = await market.list({ ...filters, page: '2' });
+            expect(first.total).toBe(26); expect(first.items).toHaveLength(20); expect(second.items).toHaveLength(6);
+            expect([...first.items, ...second.items].map(p => p.id)).toEqual(providers.slice(501, 527).map(p => p.revisionId));
+            expect(new Set([...first.items, ...second.items].map(p => p.id)).size).toBe(26);
+            expect((await market.list({ ...filters, page: '3' })).items).toEqual([]);
+            expect((await market.list({ ...filters, destinationPostcode: 'M1 1AE' })).items.map(p => p.id)).toEqual([providers[526].revisionId, providers[527].revisionId]);
+            expect((await market.list({ ...filters, vehicleType: 'VAN' })).items.map(p => p.id)).toEqual([providers[528].revisionId]);
+            expect((await market.list({ ...filters, category: 'inspection' })).items.map(p => p.id)).toEqual([providers[531].revisionId]);
+            expect((await market.list({ ...filters, name: prefix + "' OR 1=1 --" })).items).toEqual([]);
+            await expect(market.list({ name: prefix })).rejects.toThrow('Narrow your service or business search.');
+            const before = await tx.marketplaceQuotationSnapshot.count();
+            const comparison = await market.compare({ ...filters, vehicleCondition: 'RUNNING' });
+            const comparison2 = await market.compare({ ...filters, vehicleCondition: 'RUNNING', page: '2' });
+            expect(comparison.total).toBe(26);
+            expect([...comparison.items, ...comparison2.items].map(p => p.provider.id)).toEqual([
+                ...providers.slice(501, 526).reverse().map(p => p.revisionId), providers[526].revisionId,
+            ]);
+            expect(comparison.items[0].price.grossPence).toBe(5600);
+            expect(comparison2.items.at(-1)!.price.grossPence).toBe(9000);
+            expect(route).toHaveBeenCalledTimes(2);
+            expect(await tx.marketplaceQuotationSnapshot.count()).toBe(before);
+            expect(JSON.stringify(first)).not.toContain('Synthetic private street');
+            throw rollback;
+        }, { timeout: 120_000 })).rejects.toBe(rollback);
+        expect(await db.dealerProfile.count({ where: { companyName: { startsWith: prefix } } })).toBe(0);
+    }, 150_000);
+
+    it('uses exact postcode-area containment for both endpoints and never infers radius or incomplete coverage', async () => {
+        const coverages = [
+            { kind: 'UK_NATIONWIDE' }, { kind: 'POSTCODE_AREAS', areas: ['B', 'SW'] },
+            { kind: 'POSTCODE_AREAS', areas: ['BA', 'BR'] }, { kind: 'POSTCODE_AREAS', areas: [] },
+            { kind: 'BASE_RADIUS', miles: 100 }, null, { kind: 'POSTCODE_AREAS', areas: ['GIR'] },
+        ];
+        for (const field of ['collectionCoverage', 'destinationCoverage'] as const) {
+            for (const [postcode, expected] of [['B19 1ES', [0, 1]], ['BA1 1AA', [0, 2]], ['GIR 0AA', [0, 6]]] as const) {
+                const rows = await db.$queryRaw<{ id: number }[]>(Prisma.sql`
+                    SELECT r.id FROM jsonb_to_recordset(${JSON.stringify(coverages.map((c, id) => ({ id, configuration: { [field]: c } })))}::jsonb)
+                    AS r(id integer, configuration jsonb) WHERE ${catalogueCoveragePredicate(field, postcode)} ORDER BY r.id`);
+                expect(rows.map(r => r.id)).toEqual(expected);
+            }
+        }
+    });
+
+    it('builds a usable GIN coverage index without changing immutable configurations, RLS or grants', async () => {
+        await eligibleBusiness();
+        const rollback = new Error('Rollback synthetic index-plan fixtures');
+        await expect(db.$transaction(async tx => {
+            const common = draftFixture(); common.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['SW'] };
+            const rare = draftFixture(); rare.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['GIR'] };
+            const prefix = 'index-' + randomUUID();
+            await tx.$executeRaw(Prisma.sql`INSERT INTO service_offering_revisions
+                (id, "capabilityId", category, revision, configuration, "createdById")
+                SELECT ${prefix} || n::text, ${cap}, 'delivery', n,
+                    CASE WHEN n = 6000 THEN ${JSON.stringify(rare)}::jsonb ELSE ${JSON.stringify(common)}::jsonb END, ${owner}
+                FROM generate_series(1, 6000) n`);
+            // Flush this test's bulk-load pending list, as normal vacuum maintenance does.
+            // Do not force planner settings: the selective query must choose the index.
+            await tx.$queryRawUnsafe("SELECT gin_clean_pending_list('service_offering_revisions_coverage_gin_idx'::regclass)");
+            await tx.$executeRawUnsafe('ANALYZE service_offering_revisions');
+            const predicate = Prisma.sql`${catalogueCoveragePredicate('collectionCoverage', 'GIR 0AA')}
+                AND ${catalogueVehiclePredicate('CAR')}`;
+            const plan = await tx.$queryRaw<any[]>(Prisma.sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
+                SELECT r.id FROM service_offering_revisions r WHERE ${predicate}`);
+            expect(JSON.stringify(plan)).toContain('service_offering_revisions_coverage_gin_idx');
+            const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT r.id FROM service_offering_revisions r WHERE ${predicate}`);
+            expect(found.map(r => r.id)).toEqual([prefix + '6000']);
+            const [state] = await tx.$queryRaw<any[]>(Prisma.sql`SELECT c.relrowsecurity,
+                (SELECT count(*)::integer FROM pg_policy WHERE polrelid = c.oid) AS policies,
+                (SELECT count(*)::integer FROM information_schema.role_table_grants WHERE table_name = 'service_offering_revisions' AND grantee = 'PUBLIC') AS publicgrants
+                FROM pg_class c WHERE c.oid = 'service_offering_revisions'::regclass`);
+            expect(state).toMatchObject({ relrowsecurity: true, policies: 0, publicgrants: 0 });
+            await expect(tx.$executeRaw(Prisma.sql`UPDATE service_offering_revisions SET configuration = '{}'::jsonb WHERE id = ${prefix + '6000'}`)).rejects.toThrow('append-only');
+            throw rollback;
+        }, { timeout: 120_000 })).rejects.toBe(rollback);
+    }, 150_000);
+
     it('counts settled live-mode jobs once across services and excludes incomplete, sandbox, refunded and mismatched records', async () => {
         await eligibleBusiness();
         const configuration = draftFixture(); configuration.collectionCoverage = {kind:'POSTCODE_AREAS',areas:['B']};
@@ -204,7 +327,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await add({}, null);
         for (const patch of [{status:'PENDING'},{status:'PAID'},{status:'REFUNDED'},
             {stripeCheckoutSessionId:'cs_test_synthetic_'+randomUUID()},{stripeCheckoutSessionId:null},
-            {stripeCheckoutSessionId:'cs_live_'},{stripePaymentIntentId:null},{stripeTransferId:''},
+            {stripeCheckoutSessionId:'cs_live-invalid_'+randomUUID()},{stripePaymentIntentId:null},{stripeTransferId:'invalid_synthetic_'+randomUUID()},
             {paidAt:null},{releasedAt:null},{grossPence:0},{customerId:owner},
             {refundAmountPence:1},{stripeRefundId:'re_synthetic_'+randomUUID()},
             {stripeRefundStatus:'pending'},{externalDisputeId:'dp_synthetic_'+randomUUID()},

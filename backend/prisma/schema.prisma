@@ -2219,6 +2219,7 @@ model ServiceOfferingRevision {
 
   @@unique([capabilityId, category, revision])
   @@index([createdById])
+  @@index([configuration(ops: JsonbPathOps)], type: Gin, map: "service_offering_revisions_coverage_gin_idx")
   @@map("service_offering_revisions")
 }
 

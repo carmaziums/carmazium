@@ -172,3 +172,12 @@ A read-only production check found 10 job rows, zero payment rows and zero quali
 The current Routes API adapter passed four actual network cases: postcode driving route, full-property driving route, inspection property verification and wrong-postcode rejection. A one-metre discrepancy observed between the route and its single leg was corrected without changing the authoritative price input; 161 focused tests and backend TypeScript passed. Google confirmed 27 bounded calls across diagnosis and final runs. The restricted temporary key was deleted and the two newly enabled APIs restored disabled; production configuration and historical data were untouched.
 
 The existing real-road-routing criterion in #1049 now passes (3/6): +10/6 weighted points. **52.12% verified component acceptance / 47.88% remaining**. No extra credit for caching/commercial terms, full application road/address quotations, native/staff/physical-device or payment/release gates. [Evidence and precise limits](CURRENT_ROUTES_NETWORK_VERIFICATION.md).
+
+
+## Indexed postcode coverage candidate search
+
+Continuation from `f280bca6` in draft #1061: collection/destination postcode coverage, vehicle matching and the relevant business service switch now filter database candidates before the 500-offering safety cap. An additive GIN configuration index supports these predicates; no production migration was applied.
+
+Actual disposable PostgreSQL acceptance includes 532 synthetic providers, all 26 local matching offers across pages, global comparison ordering, exact B/BA/GIR boundaries and a 6,000-revision index plan. The large fixtures were rolled back; no real routing/payment request occurred. [Verification and scope](INDEXED_COVERAGE_VERIFICATION.md).
+
+**52.12% verified / 47.88% remaining**, unchanged. This is a completed search correction and postcode-index implementation, not full radius/region/spatial-index acceptance. No partial compound gate earns extra credit; #1049 stays 3/6. No production deployment, migration, live activation or store release.
