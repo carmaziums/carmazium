@@ -1,5 +1,5 @@
 import { assertServiceAcceptingNewRequests } from './service-availability';
-import { purchaseSource, hasPurchaseSource, samePurchaseSource, resolveMarketplacePurchase, activePurchaseJob } from './marketplace-purchase';
+import { purchaseSource, hasPurchaseSource, samePurchaseSource, assertMarketplaceJobPurchase, resolveMarketplacePurchase, activePurchaseJob } from './marketplace-purchase';
 import { prepareServiceJobVehicles } from './service-job-vehicles';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -45,6 +45,7 @@ export class MarketplaceBookingsService {
         if (before.job.customerId !== customerId) throw new NotFoundException('Booking not found.');
         if (before.job.status !== 'ACCEPTED' || !before.job.acceptedAt || before.events[0]?.action !== 'CONFIRMED')
             throw new ConflictException('The selected provider must confirm this booking before checkout.');
+        if (!before.job.payment) await assertMarketplaceJobPurchase(this.db, before.job);
         if (before.job.payment?.status === 'PENDING' && !before.job.payment.stripeCheckoutSessionId)
             await this.services.recoverDirectBookingCheckoutSession(id);
         const provider = await this.db.user.findUnique({ where: { id: before.job.contractor!.userId }, select: { stripeConnectAccountId: true } });
@@ -82,6 +83,7 @@ export class MarketplaceBookingsService {
                     throw new ConflictException('This payment requires reconciliation before checkout.');
                 return;
             }
+            await assertMarketplaceJobPurchase(tx, b.job);
             // Stripe requires a new session to last at least 30 minutes.
             // Leave a minute for the network call without extending agreed capacity.
             if (b.job.expiresAt.getTime() - now.getTime() < 31 * 60000)
@@ -310,6 +312,7 @@ export class MarketplaceBookingsService {
             const now = new Date();
             if (b.events[0]?.action === 'CONFIRMED') return this.response(b, userId);
             if (b.job.expiresAt <= now) throw new ConflictException('The confirmation deadline has passed.');
+            await assertMarketplaceJobPurchase(tx, b.job);
             const row = await this.catalogue.lockExistingBookingRevision(tx, b.hold.quotation.revisionId, provider);
             const date = b.hold.serviceDate.toISOString().slice(0, 10);
             if (!reservationWindows(row.configuration, date, row.verificationExpiresAt!, now).some(w => w.startMinute === b.hold.startMinute && w.endMinute === b.hold.endMinute))

@@ -1,3 +1,4 @@
+import { assertMarketplaceJobPurchase } from './marketplace-purchase';
 import { prepareServiceJobVehicles } from './service-job-vehicles';
 import { applyExistingProfileCapability } from './capability-application';
 import { findUnboundSandboxCheckout } from './marketplace-checkout-recovery';
@@ -1218,6 +1219,12 @@ export class ServicesService {
         return session.id;
     }
 
+    private async assertDirectPurchasePayable(jobId: string) {
+        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId } });
+        if (!job) throw new NotFoundException('Booking not found.');
+        await assertMarketplaceJobPurchase(this.prisma, job);
+    }
+
     private async freshCheckout(jobId: string, paymentId: string, grossPence: number, title: string, userId: string, checkoutDeadline?: Date) {
         const stripe = await this.payments.getStripeClient();
         const base = this.frontendUrl();
@@ -1242,6 +1249,7 @@ export class ServicesService {
 
             if (checkoutDeadline) assertServiceCheckoutBinding(existing, { id: paymentId, jobId, grossPence, stripeCheckoutSessionId: existingSessionId, job: { customerId: userId } }, true);
             if (existing.status === 'open') {
+                if (checkoutDeadline) await this.assertDirectPurchasePayable(jobId);
                 if (existing.url) return existing.url;
                 throw new BadRequestException('The existing checkout session is still open but Stripe returned no checkout URL.');
             }
@@ -1274,6 +1282,7 @@ export class ServicesService {
 
         if (checkoutDeadline && checkoutDeadline.getTime() - Date.now() < 30 * 60000)
             throw new ConflictException('The booking deadline is too close for a new checkout. Existing payment attempts require reconciliation.');
+        if (checkoutDeadline) await this.assertDirectPurchasePayable(jobId);
         const session = await stripe.checkout.sessions.create({
             ...(checkoutDeadline ? { expires_at: Math.floor(checkoutDeadline.getTime() / 1000), adaptive_pricing: { enabled: false } } : {}),
             // Stripe settings select eligible cards and bank payment methods.
@@ -1314,6 +1323,7 @@ export class ServicesService {
             });
         }
 
+        if (checkoutDeadline) await this.assertDirectPurchasePayable(jobId);
         if (!session.url) throw new BadRequestException('Stripe did not return a checkout URL');
         return session.url;
     }

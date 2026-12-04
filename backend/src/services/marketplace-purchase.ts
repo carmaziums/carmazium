@@ -45,6 +45,21 @@ export async function resolveMarketplacePurchase(db: Pick<Prisma.TransactionClie
         vehicleDetails: listing.title.slice(0, 120) };
 }
 
+/** Recheck a persisted purchase-linked job without trusting client vehicle data.
+ * Historical standalone jobs have no purchase source and keep their lifecycle. */
+export async function assertMarketplaceJobPurchase(
+    db: Pick<Prisma.TransactionClient, 'auction' | 'offer' | 'serviceJobVehicle'>,
+    job: { id: string; customerId: string; serviceType: ServiceType; sourceAuctionId?: string | null; sourceOfferId?: string | null },
+) {
+    const source = { ...(job.sourceAuctionId ? { sourceAuctionId: job.sourceAuctionId } : {}),
+        ...(job.sourceOfferId ? { sourceOfferId: job.sourceOfferId } : {}) };
+    if (!hasPurchaseSource(source)) return;
+    if (source.sourceAuctionId && source.sourceOfferId) throw new ConflictException('The booking purchase requires review.');
+    const vehicles = await db.serviceJobVehicle.findMany({ where: { jobId: job.id }, select: { listingId: true }, take: 2 });
+    if (vehicles.length !== 1 || !vehicles[0].listingId) throw new ConflictException('The booking purchase requires review.');
+    await resolveMarketplacePurchase(db, job.customerId, job.serviceType, source, vehicles[0].listingId);
+}
+
 export async function activePurchaseJob(db: Pick<Prisma.TransactionClient, 'serviceJob'>, customerId: string,
     serviceType: ServiceType, source: MarketplacePurchaseSource) {
     return db.serviceJob.findFirst({ where: { customerId, serviceType, ...source,

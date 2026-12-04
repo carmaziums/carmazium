@@ -1187,9 +1187,9 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect((await f.holds.availability(outsider, q.id, f.date)).windows[0].remaining).toBe(0);
     });
 
-    async function checkoutFixture(mode: 'INSTANT' | 'PROVIDER_CONFIRMED' = 'INSTANT', prepared?: any) {
+    async function checkoutFixture(mode: 'INSTANT' | 'PROVIDER_CONFIRMED' = 'INSTANT', prepared?: any, purchase: { listingId?: string; sourceAuctionId?: string; sourceOfferId?: string } = {}) {
         const f = prepared ?? await reservationFixture(1, mode), q = await f.quote(), h = await f.holds.reserve(outsider, q.id, f.request);
-        const b = await bookingService(f).create(outsider, h.id, { ...vehicleBooking, acceptedGrossPence: f.request.acceptedGrossPence });
+        const b = await bookingService(f).create(outsider, h.id, { ...vehicleBooking, acceptedGrossPence: f.request.acceptedGrossPence, ...purchase });
         await db.user.update({ where: { id: owner }, data: { stripeConnectAccountId: 'acct_synthetic_' + randomUUID() } });
         const created = new Map<string, any>(), sessionsById = new Map<string, any>();
         const sessions = {
@@ -1222,6 +1222,88 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         return { ...f, b, q, bookings, services, payments, stripe, created, sessionsById };
     }
 
+
+
+    it.each(['auction', 'offer'] as const)('rechecks %s purchase at provider confirmation and keeps cancellation available', async kind => {
+        const f = await reservationFixture(), purchase = await selectedPurchase(kind), bookings = bookingService(f);
+        const q = await f.quote(), h = await f.holds.reserve(outsider, q.id, f.request);
+        const b = await bookings.create(outsider, h.id, { ...vehicleBooking, ...purchase });
+        if (purchase.sourceAuctionId) await db.auction.update({ where: { id: purchase.sourceAuctionId }, data: { buyerRefusedAt: new Date() } });
+        else await db.offer.update({ where: { id: purchase.sourceOfferId! }, data: { status: 'CANCELLED' } });
+        await expect(bookings.act(owner, b.jobId, 'CONFIRM')).rejects.toBeInstanceOf(ConflictException);
+        expect(await db.marketplaceBookingEvent.count({ where: { jobId: b.jobId, action: 'CONFIRMED' } })).toBe(0);
+        expect((await bookings.get(outsider, b.jobId)).jobId).toBe(b.jobId);
+        expect((await bookings.act(outsider, b.jobId, 'CANCEL')).status).toBe('CANCELLED');
+        expect(await db.servicePayment.count({ where: { jobId: b.jobId } })).toBe(0);
+    });
+
+    it.each(['auction', 'offer'] as const)('blocks new checkout for changed %s purchase before creating a payment', async kind => {
+        const purchase = await selectedPurchase(kind), f = await checkoutFixture('INSTANT', undefined, purchase);
+        if (purchase.sourceAuctionId) await db.auction.update({ where: { id: purchase.sourceAuctionId }, data: { buyerFeePaid: false } });
+        else await db.offer.update({ where: { id: purchase.sourceOfferId! }, data: { status: 'CANCELLED' } });
+        await expect(f.bookings.checkout(outsider, f.b.jobId)).rejects.toBeInstanceOf(ConflictException);
+        expect(await db.servicePayment.count({ where: { jobId: f.b.jobId } })).toBe(0);
+        expect(f.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+        expect((await f.bookings.act(outsider, f.b.jobId, 'CANCEL')).status).toBe('CANCELLED');
+    });
+
+    it.each(['auction', 'offer'] as const)('allows an unchanged %s purchase to create one idempotent checkout', async kind => {
+        const purchase = await selectedPurchase(kind), f = await checkoutFixture('INSTANT', undefined, purchase);
+        const first = await f.bookings.checkout(outsider, f.b.jobId);
+        expect(await f.bookings.checkout(outsider, f.b.jobId)).toEqual(first);
+        expect(f.stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+        expect(await db.servicePayment.count({ where: { jobId: f.b.jobId } })).toBe(1);
+    });
+
+    it.each(['open', 'expired'] as const)('does not return or replace a %s session after the purchase is cancelled', async status => {
+        const purchase = await selectedPurchase('offer'), f = await checkoutFixture('INSTANT', undefined, purchase);
+        await f.bookings.checkout(outsider, f.b.jobId);
+        const payment = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+        f.sessionsById.get(payment.stripeCheckoutSessionId!).status = status;
+        await db.offer.update({ where: { id: purchase.sourceOfferId! }, data: { status: 'CANCELLED' } });
+        await expect(f.bookings.checkout(outsider, f.b.jobId)).rejects.toBeInstanceOf(ConflictException);
+        expect(f.stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+        expect((await f.bookings.act(outsider, f.b.jobId, 'CANCEL')).status).toBe('CANCELLED');
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } })).status).toBe('FAILED');
+    });
+
+    it('recovers a lost response after purchase cancellation without returning a payable link', async () => {
+        const purchase = await selectedPurchase('offer'), f = await checkoutFixture('INSTANT', undefined, purchase);
+        await loseCheckoutResponse(f);
+        await db.offer.update({ where: { id: purchase.sourceOfferId! }, data: { status: 'CANCELLED' } });
+        await expect(f.bookings.checkout(outsider, f.b.jobId)).rejects.toBeInstanceOf(ConflictException);
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } })).stripeCheckoutSessionId).toBeTruthy();
+        expect(f.stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+        expect((await f.bookings.act(outsider, f.b.jobId, 'CANCEL')).status).toBe('CANCELLED');
+    });
+
+    it('reconciles already received money after purchase cancellation instead of losing payment evidence', async () => {
+        const purchase = await selectedPurchase('offer'), f = await checkoutFixture('INSTANT', undefined, purchase);
+        await f.bookings.checkout(outsider, f.b.jobId);
+        const payment = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+        Object.assign(f.sessionsById.get(payment.stripeCheckoutSessionId!), { status: 'complete', payment_status: 'paid', payment_intent: 'pi_purchase_paid' });
+        await db.offer.update({ where: { id: purchase.sourceOfferId! }, data: { status: 'CANCELLED' } });
+        expect((await f.bookings.checkout(outsider, f.b.jobId)).checkoutUrl).toContain('?paid=1');
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } })).status).toBe('PAID');
+        expect(f.stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+        expect(f.stripe.checkout.sessions.expire).not.toHaveBeenCalled();
+    });
+
+    it('withholds a new checkout link if the purchase changes during Stripe creation and keeps recovery cancellable', async () => {
+        const purchase = await selectedPurchase('offer'), f = await checkoutFixture('INSTANT', undefined, purchase);
+        const create = f.stripe.checkout.sessions.create.getMockImplementation()!;
+        f.stripe.checkout.sessions.create.mockImplementationOnce(async (args: any, options: any) => {
+            const session = await create(args, options);
+            await db.offer.update({ where: { id: purchase.sourceOfferId! }, data: { status: 'CANCELLED' } });
+            return session;
+        });
+        await expect(f.bookings.checkout(outsider, f.b.jobId)).rejects.toBeInstanceOf(ConflictException);
+        const payment = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+        expect(payment.stripeCheckoutSessionId).toBeTruthy();
+        expect((await f.bookings.act(outsider, f.b.jobId, 'CANCEL')).status).toBe('CANCELLED');
+        expect(f.stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+        expect(f.stripe.checkout.sessions.expire).toHaveBeenCalledTimes(1);
+    });
 
     async function bindExistingSandboxProvider(provider: string) {
         // Repeated network fixtures share ONE existing Stripe sandbox account.

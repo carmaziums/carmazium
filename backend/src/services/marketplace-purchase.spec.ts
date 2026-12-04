@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { purchaseSource, resolveMarketplacePurchase, samePurchaseSource } from './marketplace-purchase';
+import { purchaseSource, resolveMarketplacePurchase, samePurchaseSource, assertMarketplaceJobPurchase } from './marketplace-purchase';
 const auctionId = '11111111-1111-4111-8111-111111111111', offerId = '22222222-2222-4222-8222-222222222222';
 const source = { sourceAuctionId: auctionId };
 const listing = () => ({ id: 'listing', title: 'Selected car', vrm: 'ab12 cde', deletedAt: null, status: 'SOLD', sale: { buyerId: 'buyer' }, vehicle: null });
@@ -54,5 +54,39 @@ describe('marketplace purchase identity', () => {
         await expect(resolveMarketplacePurchase(db, 'buyer', 'DELIVERY', retail)).rejects.toBeInstanceOf(ForbiddenException);
         row.listing.sale = null; row.status = 'REJECTED';
         await expect(resolveMarketplacePurchase(db, 'buyer', 'DELIVERY', retail)).rejects.toBeInstanceOf(ConflictException);
+    });
+});
+
+describe('persisted purchase-linked booking checks', () => {
+    const job = { id: 'job', customerId: 'buyer', serviceType: 'DELIVERY' as const, sourceAuctionId: auctionId, sourceOfferId: null };
+    const fixture = (vehicles: any[] = [{ listingId: 'listing' }]) => ({
+        auction: { findUnique: jest.fn().mockResolvedValue(auction()) },
+        serviceJobVehicle: { findMany: jest.fn().mockResolvedValue(vehicles) },
+    });
+    it('does not impose purchase rules on standalone or historical unlinked jobs', async () => {
+        const db = fixture();
+        await assertMarketplaceJobPurchase(db as any, { ...job, sourceAuctionId: null });
+        expect(db.serviceJobVehicle.findMany).not.toHaveBeenCalled();
+        expect(db.auction.findUnique).not.toHaveBeenCalled();
+    });
+    it.each([[], [{ listingId: null }], [{ listingId: 'listing' }, { listingId: 'other' }]].map(vehicles => ({ vehicles })))('rejects incomplete or ambiguous stored vehicles', async ({ vehicles }) => {
+        const db = fixture(vehicles);
+        await expect(assertMarketplaceJobPurchase(db as any, job)).rejects.toThrow(ConflictException);
+        expect(db.auction.findUnique).not.toHaveBeenCalled();
+    });
+    it('rechecks the stored source and vehicle against current purchase ownership', async () => {
+        const db = fixture();
+        await assertMarketplaceJobPurchase(db as any, job);
+        db.auction.findUnique.mockResolvedValue({ ...auction(), winnerId: 'someone-else' });
+        await expect(assertMarketplaceJobPurchase(db as any, job)).rejects.toThrow(ForbiddenException);
+    });
+    it('rejects mixed stored purchase sources', async () => {
+        const db = fixture();
+        await expect(assertMarketplaceJobPurchase(db as any, { ...job, sourceOfferId: offerId })).rejects.toThrow(ConflictException);
+        expect(db.serviceJobVehicle.findMany).not.toHaveBeenCalled();
+    });
+    it('propagates database failure instead of treating it as valid eligibility', async () => {
+        const db = fixture(); db.auction.findUnique.mockRejectedValue(Error('database unavailable'));
+        await expect(assertMarketplaceJobPurchase(db as any, job)).rejects.toThrow('database unavailable');
     });
 });

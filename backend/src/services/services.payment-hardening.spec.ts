@@ -83,6 +83,7 @@ describe('TradeXchange payment hardening', () => {
 
 
     it.each([ServicePaymentStatus.PAID, ServicePaymentStatus.RELEASED])('does not demote a %s payment when a concurrent checkout response arrives', async status => {
+        prisma.serviceJob.findUnique.mockResolvedValue({ id: 'job-1', customerId: 'customer-1', serviceType: 'DELIVERY', sourceAuctionId: null, sourceOfferId: null });
         prisma.servicePayment.findUnique
             .mockResolvedValueOnce({ stripeCheckoutSessionId: null })
             .mockResolvedValueOnce({ stripeCheckoutSessionId: 'cs_direct', status });
@@ -102,6 +103,7 @@ describe('TradeXchange payment hardening', () => {
     });
 
     it('does not return a new checkout URL after cancellation wins the payment update', async () => {
+        prisma.serviceJob.findUnique.mockResolvedValue({ id: 'job-1', customerId: 'customer-1', serviceType: 'DELIVERY', sourceAuctionId: null, sourceOfferId: null });
         prisma.servicePayment.findUnique
             .mockResolvedValueOnce({ stripeCheckoutSessionId: null })
             .mockResolvedValueOnce({ stripeCheckoutSessionId: null, status: ServicePaymentStatus.FAILED });
