@@ -79,6 +79,76 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     afterAll(async () => { await db?.$disconnect(); });
     const save = (expectedRevision = 0, configuration = draftFixture()) => service.save(owner, cap, 'delivery', { expectedRevision, configuration });
 
+
+    it('keeps concurrent first capability applications on one existing identity', async () => {
+        const { applyExistingProfileCapability } = await import('./capability-application');
+        const profile = await db.contractorProfile.findUniqueOrThrow({ where: { userId: owner } });
+        let reads = 0, release!: () => void;
+        const barrier = new Promise<void>(resolve => { release = resolve; });
+        const delegate = new Proxy(db.contractorCapability, { get(target, property) {
+            if (property === 'findUnique') return async (args: any) => {
+                const result = await target.findUnique(args);
+                if (++reads === 2) release();
+                if (reads <= 2) await barrier;
+                return result;
+            };
+            const value = Reflect.get(target, property); return typeof value === 'function' ? value.bind(target) : value;
+        } });
+        const client = { contractorCapability: delegate };
+        const results = await Promise.all([applyExistingProfileCapability(client, profile.id, 'INSPECTION'), applyExistingProfileCapability(client, profile.id, 'INSPECTION')]);
+        expect(new Set(results.map(r => r.capability.id)).size).toBe(1);
+        expect(results.filter(r => r.changed)).toHaveLength(1);
+        expect(await db.contractorCapability.count({ where: { contractorId: profile.id, serviceType: 'INSPECTION' } })).toBe(1);
+        expect(await db.contractorProfile.count({ where: { userId: owner } })).toBe(1);
+        expect(await db.dealerProfile.count({ where: { userId: owner } })).toBe(1);
+        expect((await db.user.findUniqueOrThrow({ where: { id: owner } })).role).toBe('DEALER');
+        expect(await db.dealerKyc.count({ where: { dealerProfile: { userId: owner } } })).toBe(0);
+    });
+
+    it('allows one concurrent rejected-to-pending transition and clears only service verification', async () => {
+        const { applyExistingProfileCapability } = await import('./capability-application');
+        await eligibleBusiness();
+        const profile = await db.contractorProfile.findUniqueOrThrow({ where: { userId: owner } });
+        await db.contractorCapability.update({ where: { id: cap }, data: { status: 'REJECTED', verificationStatus: 'VERIFIED', verificationCompletedAt: new Date(), verificationExpiresAt: new Date(Date.now() + 86400000), reviewNote: 'Historical rejection' } });
+        const kyc = await db.dealerKyc.findFirstOrThrow({ where: { dealerProfile: { userId: owner } } });
+        let reads = 0, release!: () => void; const barrier = new Promise<void>(resolve => { release = resolve; });
+        const delegate = new Proxy(db.contractorCapability, { get(target, property) {
+            if (property === 'findUnique') return async (args: any) => { const result = await target.findUnique(args); const n = ++reads; if (n === 2) release(); if (n <= 2) await barrier; return result; };
+            const value = Reflect.get(target, property); return typeof value === 'function' ? value.bind(target) : value;
+        } });
+        const results = await Promise.all([applyExistingProfileCapability({ contractorCapability: delegate }, profile.id, 'DELIVERY'), applyExistingProfileCapability({ contractorCapability: delegate }, profile.id, 'DELIVERY')]);
+        expect(results.filter(r => r.changed)).toHaveLength(1);
+        expect(results.every(r => r.capability.id === cap && r.capability.status === 'PENDING')).toBe(true);
+        expect(await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } })).toMatchObject({ verificationStatus: 'IN_REVIEW', verificationCompletedAt: null, verificationExpiresAt: null, reviewedAt: null, reviewNote: null });
+        expect(await db.dealerKyc.findUniqueOrThrow({ where: { id: kyc.id } })).toEqual(kyc);
+        expect((await catalogue().readiness(owner, (await save()).id)).eligible).toBe(false);
+    });
+
+    it.each(['APPROVED', 'SUSPENDED', 'REJECTED'] as const)('preserves a concurrent admin %s decision over an old reapplication', async status => {
+        const { applyExistingProfileCapability } = await import('./capability-application');
+        const profile = await db.contractorProfile.findUniqueOrThrow({ where: { userId: owner } });
+        const rejected = await db.contractorCapability.update({ where: { id: cap }, data: { status: 'REJECTED' } });
+        const delegate = new Proxy(db.contractorCapability, { get(target, property) {
+            if (property === 'updateMany') return async (args: any) => {
+                await db.contractorCapability.update({ where: { id: cap }, data: { status, reviewNote: 'Admin decision wins', updatedAt: new Date(rejected.updatedAt.getTime() + 1000) } });
+                return target.updateMany(args);
+            };
+            const value = Reflect.get(target, property); return typeof value === 'function' ? value.bind(target) : value;
+        } });
+        const request = applyExistingProfileCapability({ contractorCapability: delegate }, profile.id, 'DELIVERY');
+        if (status === 'APPROVED') expect(await request).toMatchObject({ changed: false, capability: { status: 'APPROVED' } });
+        else await expect(request).rejects.toThrow(status === 'SUSPENDED' ? 'suspended' : 'Reload before reapplying');
+        expect(await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } })).toMatchObject({ status, reviewNote: 'Admin decision wins' });
+    });
+
+    it('blocks suspended self-reactivation through the actual legacy provider service', async () => {
+        await db.user.update({ where: { id: owner }, data: { role: 'CONTRACTOR' } });
+        const suspended = await db.contractorCapability.update({ where: { id: cap }, data: { status: 'SUSPENDED', reviewNote: 'Suspended by administrator' } });
+        const services = new ServicesService(db, {} as any, {} as any, {} as any, { get: () => 'false' } as any);
+        await expect(services.applyCapability(owner, { serviceType: 'DELIVERY' })).rejects.toThrow('suspended');
+        expect(await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } })).toEqual(suspended);
+    });
+
     it('reuses the shared business and pending capability, saves a private draft and assigns its price version', async () => {
         const result = await save();
         expect(result).toMatchObject({ capabilityId: cap, revision: 1, status: 'DRAFT', published: false, missingFields: [] });

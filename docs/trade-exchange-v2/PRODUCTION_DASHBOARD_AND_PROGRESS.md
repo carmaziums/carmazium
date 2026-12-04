@@ -199,3 +199,12 @@ The optional database path now narrows radius/region/county candidates before th
 139 focused tests passed. The final real PostgreSQL/public-network run passed 92 tests with 11 unrelated external cases skipped: 532-provider catalogue continuity, 6,000-location unforced index plans, stale/missing/address-race rejection, privacy/RLS, and an actual B19 1ES lookup stored and queried only in a rolled-back QA transaction. Backend TypeScript, Prisma validation and 118 reviewed knowledge fingerprints passed. See [evidence and operating limits](INDEXED_DISCOVERY_VERIFICATION.md).
 
 The **geo indexes** criterion is now accepted: #1049 **4/6**, adding 10/6 weighted points using unrounded fractions. **53.79% verified component acceptance / 46.21% remaining**. Full geographical scope/operating-base coverage and routing retention/cost gates remain open. #1052 remains 4/7 and #1053 uncredited. Flags default off; no production deployment/migration, live activation or store release.
+
+
+## Capability application safety checkpoint — 4 December 2026
+
+Both existing provider-application paths now share a conditional state/version transition. Suspended services cannot self-reactivate, simultaneous applications retain one capability, and stale reapplication requests cannot overwrite concurrent administrator decisions. Legitimate reapplication clears service-verification expiry while retaining the same account, shared business and core KYC. No new identity or automatic approval is introduced.
+
+93 focused tests and 97 actual PostgreSQL tests passed (12 external skipped), including six new concurrency/preservation cases. Backend TypeScript and 118 reviewed knowledge fingerprints passed. [Evidence and exact scope](CAPABILITY_APPLICATION_VERIFICATION.md). Notifications were replaced in tests; no real messages or production writes occurred.
+
+Full authenticated browser/native capability onboarding and real staff/device acceptance remain open. #1051 stays 6/7 and weighted acceptance remains **53.79% verified / 46.21% remaining**. No deployment, migration, live activation or store release.

@@ -1,3 +1,4 @@
+import { applyExistingProfileCapability } from './capability-application';
 import { findUnboundSandboxCheckout } from './marketplace-checkout-recovery';
 import { completeWithProof, issueCompletionCode } from './marketplace-completion';
 import { assertServiceCheckoutBinding } from '../payments/service-checkout-receipt';
@@ -395,35 +396,8 @@ export class ServicesService {
             },
         });
 
-        const existing = await this.prisma.contractorCapability.findUnique({
-            where: { contractorId_serviceType: { contractorId: profile.id, serviceType: dto.serviceType } },
-        });
-
-        if (existing?.status === CapabilityStatus.APPROVED) {
-            throw new ConflictException('You are already approved for this service.');
-        }
-        if (existing?.status === CapabilityStatus.PENDING) {
-            return existing;
-        }
-
-        const capability = await this.prisma.contractorCapability.upsert({
-            where: { contractorId_serviceType: { contractorId: profile.id, serviceType: dto.serviceType } },
-            create: { contractorId: profile.id, serviceType: dto.serviceType },
-            update: {
-                status: CapabilityStatus.PENDING,
-                appliedAt: new Date(),
-                reviewedAt: null,
-                reviewedById: null,
-                reviewNote: null,
-                verificationCompletedAt: null,
-                verificationExpiresAt: null,
-                verificationReminder30SentAt: null,
-                verificationReminder7SentAt: null,
-                ...(existing?.verificationStatus === 'VERIFIED'
-                    ? { verificationStatus: 'IN_REVIEW' }
-                    : {}),
-            },
-        });
+        const { capability, changed } = await applyExistingProfileCapability(this.prisma, profile.id, dto.serviceType, true);
+        if (!changed) return capability;
 
         await this.notifyAdmins(
             'SERVICE_CAPABILITY_APPLIED',
