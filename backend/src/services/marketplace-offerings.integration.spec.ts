@@ -2027,7 +2027,8 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect((await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: q.id } })).customerId).toBe(outsider);
         const h = await staff.run(() => f.holds.reserve(staff.staff.id, q.id, f.request));
         const b = await staff.run(() => bookings.create(staff.staff.id, h.id, { ...vehicleBooking, ...purchase }));
-        expect(await db.serviceJob.findUniqueOrThrow({ where: { id: b.jobId } })).toMatchObject({ customerId: outsider, ...purchase });
+        expect(await db.serviceJob.findUniqueOrThrow({ where: { id: b.jobId } })).toMatchObject({ customerId: outsider, sourceAuctionId: purchase.sourceAuctionId ?? null, sourceOfferId: purchase.sourceOfferId ?? null });
+        expect((await db.serviceJobVehicle.findFirstOrThrow({ where: { jobId: b.jobId } })).listingId).toBe(purchase.listingId);
         expect(await db.serviceJob.count({ where: { customerId: staff.staff.id } })).toBe(0);
         expect((await db.marketplaceBookingEvent.findFirstOrThrow({ where: { jobId: b.jobId } })).actorUserId).toBe(staff.staff.id);
         expect((await staff.run(() => bookings.create(staff.staff.id, h.id, { ...vehicleBooking, ...purchase }))).jobId).toBe(b.jobId);
