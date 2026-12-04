@@ -9,8 +9,9 @@ import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
 type Grant = { staffId: string; canBook: boolean; canPay: boolean; revision: number; membershipUpdatedAt: Date };
 type Client = Pick<Prisma.TransactionClient, 'dealerProfile' | 'dealerStaff' | '$queryRaw' | '$executeRaw'>;
 export type CustomerAction = 'BOOK' | 'PAY';
+export type ServiceCustomerActor = { actingUserId: string; customerId: string } & ({ isStaff: false } | { isStaff: true; staffId: string; revision: number });
 
-/** Owner-approved permission preparation. This does not enable delegated booking endpoints. */
+/** Explicit owner grants. Runtime delegation requires its separate default-off flag. */
 @Injectable()
 export class ServiceCustomerPermissionsService {
     constructor(private readonly db: PrismaService, private readonly config: ConfigService) {}
@@ -72,10 +73,39 @@ export class ServiceCustomerPermissionsService {
             return { businessId: owner.id, staffId, canBook: input.canBook, canPay: input.canPay, revision, delegationActive: false };
         });
     }
-    /** Future delegated mutations must recheck this within their transaction.
-     * No controller currently substitutes this owner ID into a booking/payment call. */
-    async resolve(userId: string, action: CustomerAction, client: Client = this.db) {
-        this.enabled();
+    /** Runtime scope: explicit workspace only; never infer an employer from a role.
+     * Pass the existing transaction before taking capability/job locks.
+     * Membership/grant updates serialize against this membership row lock. */
+    async runtime(userId: string, action: CustomerAction, tx?: Prisma.TransactionClient, expectedCustomerId?: string): Promise<ServiceCustomerActor> {
+        if (!['BOOK', 'PAY'].includes(action)) throw new ForbiddenException('Unknown customer permission.');
+        const workspace = requestedDealerWorkspace(userId);
+        if (workspace === undefined || workspace === 'personal') {
+            if (expectedCustomerId && expectedCustomerId !== userId) throw new ForbiddenException('The purchasing account changed.');
+            return { actingUserId: userId, customerId: userId, isStaff: false };
+        }
+        if (!/^dealer:[a-zA-Z0-9_-]{1,128}$/.test(workspace)) throw new ForbiddenException('Choose a valid work account.');
+        const businessId = workspace.slice(7);
+        if (tx) {
+            await tx.$queryRaw(Prisma.sql`SELECT id FROM dealer_staff WHERE "userId" = ${userId} AND "dealerProfileId" = ${businessId} FOR UPDATE`);
+            await tx.$queryRaw(Prisma.sql`SELECT d.id FROM dealer_profiles d JOIN users u ON u.id = d."userId" WHERE d.id = ${businessId} FOR SHARE OF d, u`);
+            await tx.$queryRaw(Prisma.sql`SELECT id FROM users WHERE id = ${userId} FOR SHARE`);
+        }
+        const actor = await this.resolve(userId, action, tx ?? this.db, false);
+        if (actor.isStaff && this.config.get('TRADEXCHANGE_STAFF_PURCHASES_ENABLED') !== 'true')
+            throw new ForbiddenException('Staff service purchases are not active yet.');
+        if (expectedCustomerId && actor.customerId !== expectedCustomerId) throw new ForbiddenException('The purchasing account changed.');
+        return actor;
+    }
+    async audit(tx: Prisma.TransactionClient, actor: Awaited<ReturnType<ServiceCustomerPermissionsService['runtime']>>, action: string, resourceId: string) {
+        if (!actor.isStaff) return;
+        await tx.$executeRaw(Prisma.sql`INSERT INTO service_customer_action_events
+            (id, "businessOwnerUserId", "actorUserId", "staffId", "grantRevision", action, "resourceId")
+            VALUES (${randomUUID()}, ${actor.customerId}, ${actor.actingUserId}, ${actor.staffId}, ${actor.revision}, ${action}, ${resourceId})`);
+    }
+
+    /** Policy resolution for owner controls and runtime checks; mutations use runtime with their transaction. */
+    async resolve(userId: string, action: CustomerAction, client: Client = this.db, requirePreview = true): Promise<ServiceCustomerActor> {
+        if (requirePreview) this.enabled();
         if (!['BOOK', 'PAY'].includes(action)) throw new ForbiddenException('Unknown customer permission.');
         const workspace = requestedDealerWorkspace(userId);
         if (workspace === undefined || workspace === 'personal') return { actingUserId: userId, customerId: userId, isStaff: false };

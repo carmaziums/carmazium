@@ -1,3 +1,4 @@
+import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertServiceAcceptingNewRequests } from './service-availability';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -258,8 +259,10 @@ export class MarketplaceCatalogueService {
     private covered(coverage: OfferingConfiguration['collectionCoverage'], postcode: string) {
         return !!coverage && coverage.kind !== 'BASE_RADIUS' && coversLocation(coverage, { postcode });
     }
-    async quote(customerId: string, id: string, input: unknown) {
+    async quote(userId: string, id: string, input: unknown) {
         this.enabled();
+        const permissions = new ServiceCustomerPermissionsService(this.prisma, this.config);
+        const { customerId } = await permissions.runtime(userId, 'BOOK');
         if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(k => !['collectionPostcode', 'destinationPostcode', 'vehicleType', 'vehicleCondition', 'packageId', 'preferredDate', 'collectionAddress', 'destinationAddress'].includes(k))) throw new BadRequestException('Invalid quotation fields.');
         if (Object.entries(input).some(([key, v]) => typeof v !== 'string' || v.length > (key.endsWith('Address') ? 300 : 120))) throw new BadRequestException('Invalid quotation values.');
         const body = input as Record<string, string>;
@@ -296,10 +299,12 @@ export class MarketplaceCatalogueService {
             context: { routeLegs: route ? [{ leg: 'COLLECTION_TO_DESTINATION', distanceMillimetres: route.distanceMillimetres }] : [], chargeIds: [], discountIds: [] } });
         const details = { collectionPostcode: collection, destinationPostcode: destination, vehicleType: body.vehicleType, vehicleCondition: body.vehicleCondition ?? null, packageId: pkg?.id ?? null, preferredDate: body.preferredDate ?? null, collectionAddress, destinationAddress, precision: addressRequested ? 'ADDRESS_ESTIMATE' : 'POSTCODE_ESTIMATE' };
         await this.prisma.$transaction(async tx => {
+            const actor = await permissions.runtime(userId, 'BOOK', tx, customerId);
             const current = await this.lockedRow(tx, id);
             if (marketplaceEligibility(current).length) throw new ConflictException('The provider’s eligibility changed. Please search again.');
             if (Date.now() >= new Date(snapshot.expiresAt).getTime()) throw new ConflictException('This quotation expired. Please calculate the price again.');
             await tx.$executeRaw(Prisma.sql`INSERT INTO marketplace_quotation_snapshots (id, "customerId", "revisionId", snapshot, details, "expiresAt") VALUES (${snapshot.id}, ${customerId}, ${id}, ${JSON.stringify(snapshot)}::jsonb, ${JSON.stringify(details)}::jsonb, ${new Date(snapshot.expiresAt)})`);
+            await permissions.audit(tx, actor, 'QUOTATION_CREATED', snapshot.id);
         });
         return { ...snapshot, details, precision: details.precision, routeMiles: route ? route.distanceMillimetres / MILLIMETRES_PER_MILE : null,
             attribution: route?.attribution ?? inspectionAddress?.attribution ?? null, bookingAvailable: false,

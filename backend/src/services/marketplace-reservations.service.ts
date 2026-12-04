@@ -1,3 +1,4 @@
+import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
@@ -54,10 +55,13 @@ export class MarketplaceReservationsService {
             busy.count > Math.min(window.capacity, ...busy.holds.map(h => h.capacityLimit)))
             throw new ConflictException('Capacity changed. Choose another service date.');
     }
-    async availability(customerId: string, id: string, dateInput: unknown) {
+    async availability(userId: string, id: string, dateInput: unknown) {
         this.enabled();
         const date = requireReservationDate(dateInput);
         return this.db.$transaction(async tx => {
+            const permissions = new ServiceCustomerPermissionsService(this.db, this.config);
+            const actor = await permissions.runtime(userId, 'BOOK', tx);
+            const customerId = actor.customerId;
             const quote = await this.quotation(tx, customerId, id);
             const row = await this.catalogue.lockReservationRevision(tx, quote.revisionId);
             const now = new Date(); this.validateQuote(quote, now);
@@ -70,7 +74,7 @@ export class MarketplaceReservationsService {
                 bookingAvailable: false, message: 'Availability is checked again when capacity is held. A hold is not a confirmed booking.' };
         });
     }
-    async reserve(customerId: string, id: string, input: unknown) {
+    async reserve(userId: string, id: string, input: unknown) {
         this.enabled();
         if (!input || typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Choose a service window and accept the quoted price.');
         const b = input as Record<string, unknown>;
@@ -79,6 +83,9 @@ export class MarketplaceReservationsService {
             throw new BadRequestException('Choose a service window and accept the quoted price.');
         const date = requireReservationDate(b.date);
         return this.db.$transaction(async tx => {
+            const permissions = new ServiceCustomerPermissionsService(this.db, this.config);
+            const actor = await permissions.runtime(userId, 'BOOK', tx);
+            const customerId = actor.customerId;
             const quote = await this.quotation(tx, customerId, id);
             const row = await this.catalogue.lockReservationRevision(tx, quote.revisionId, true);
             const now = new Date(); this.validateQuote(quote, now);
@@ -108,6 +115,7 @@ export class MarketplaceReservationsService {
                 quotationId: id, serviceDate: new Date(date), startMinute: window.startMinute, endMinute: window.endMinute,
                 capacityLimit: window.capacity, expiresAt: new Date(Math.min(quote.expiresAt.getTime(), now.getTime() + 10 * 60_000)), createdAt: now,
             } });
+            await permissions.audit(tx, actor, 'CAPACITY_HELD', hold.id);
             return this.response(hold);
         });
     }
@@ -117,9 +125,12 @@ export class MarketplaceReservationsService {
             status: 'HELD', bookingAvailable: this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') === 'true', paymentAvailable: false,
             message: 'Capacity is held temporarily. This is not a confirmed booking and no payment has been taken.' };
     }
-    async cancel(customerId: string, id: string) {
+    async cancel(userId: string, id: string) {
         this.enabled();
         return this.db.$transaction(async tx => {
+            const permissions = new ServiceCustomerPermissionsService(this.db, this.config);
+            const actor = await permissions.runtime(userId, 'BOOK', tx);
+            const customerId = actor.customerId;
             const hold = await tx.marketplaceCapacityHold.findFirst({ where: { id, quotation: { customerId } } });
             if (!hold) throw new NotFoundException('Reservation not found.');
             if (await tx.marketplaceBooking.findUnique({ where: { holdId: id } })) throw new ConflictException('This hold is a booking. Cancel it from the booking details.');
@@ -130,6 +141,7 @@ export class MarketplaceReservationsService {
                 WHERE q.id = ${hold.quotationId} FOR UPDATE OF c`);
             if (await tx.marketplaceBooking.findUnique({ where: { holdId: id } })) throw new ConflictException('This hold is a booking. Cancel it from the booking details.');
             await tx.marketplaceCapacityCancellation.createMany({ data: [{ holdId: id }], skipDuplicates: true });
+            await permissions.audit(tx, actor, 'CAPACITY_CANCELLED', id);
             return { id, status: 'CANCELLED', bookingAvailable: false, paymentAvailable: false };
         });
     }

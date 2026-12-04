@@ -1,3 +1,5 @@
+import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
+import { dealerWorkspaceRequests } from '../dealers/dealer-workspace-context';
 import Stripe from 'stripe';
 import { issueCompletionCode } from './marketplace-completion';
 import { PaymentsService } from '../payments/payments.service';
@@ -66,6 +68,14 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_discovery_locations');
         const discoveryIndex = readFileSync(resolve(__dirname, '../../prisma/migrations/20261204090000_marketplace_discovery_index/migration.sql'), 'utf8');
         for (const statement of discoveryIndex.split('-- statement-break')) await db.$executeRawUnsafe(statement);
+        for (const [table, migration] of [
+            ['service_customer_permissions', '20261204210000_service_customer_permissions'],
+            ['service_customer_action_events', '20261204215000_service_customer_action_events'],
+        ]) {
+            const [exists] = await db.$queryRawUnsafe<any[]>('SELECT to_regclass($1) AS name', table);
+            if (!exists.name) for (const statement of readFileSync(resolve(__dirname, '../../prisma/migrations/' + migration + '/migration.sql'), 'utf8').split('-- statement-break'))
+                await db.$executeRawUnsafe(statement);
+        }
         service = new MarketplaceOfferingsService(db, { get: () => 'true' } as any);
     });
     beforeEach(async () => {
@@ -727,14 +737,14 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     });
 
 
-    async function reservationFixture(capacity = 1, bookingMode: 'INSTANT' | 'PROVIDER_CONFIRMED' = 'PROVIDER_CONFIRMED') {
+    async function reservationFixture(capacity = 1, bookingMode: 'INSTANT' | 'PROVIDER_CONFIRMED' = 'PROVIDER_CONFIRMED', staffEnabled = false) {
         await eligibleBusiness();
         await db.contractorCapability.update({ where: { id: cap }, data: { verificationExpiresAt: new Date(Date.now() + 365 * 86400000) } });
         const config = draftFixture(); config.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] };
         config.availability!.bookingMode = bookingMode;
         config.availability!.weekly = [{ day: 1, startMinute: 540, endMinute: 1020, capacity }];
         const revision = await save(0, config);
-        const flags = { get: (key: string) => ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_CAPACITY_HOLDS_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any;
+        const flags = { get: (key: string) => ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_CAPACITY_HOLDS_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED', ...(staffEnabled ? ['TRADEXCHANGE_STAFF_PURCHASES_ENABLED'] : [])].includes(key) ? 'true' : undefined } as any;
         const market = new MarketplaceCatalogueService(db, flags); await market.publish(owner, revision.id, 'PUBLISH');
         jest.spyOn((market as any).routing, 'addressRoute').mockResolvedValue({ distanceMillimetres: 2 * 1609344, attribution: 'Synthetic non-billable route' });
         const next = new Date(); next.setUTCDate(next.getUTCDate() + ((8 - next.getUTCDay()) % 7 || 7));
@@ -1187,9 +1197,9 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect((await f.holds.availability(outsider, q.id, f.date)).windows[0].remaining).toBe(0);
     });
 
-    async function checkoutFixture(mode: 'INSTANT' | 'PROVIDER_CONFIRMED' = 'INSTANT', prepared?: any, purchase: { listingId?: string; sourceAuctionId?: string; sourceOfferId?: string } = {}) {
-        const f = prepared ?? await reservationFixture(1, mode), q = await f.quote(), h = await f.holds.reserve(outsider, q.id, f.request);
-        const b = await bookingService(f).create(outsider, h.id, { ...vehicleBooking, acceptedGrossPence: f.request.acceptedGrossPence, ...purchase });
+    async function checkoutFixture(mode: 'INSTANT' | 'PROVIDER_CONFIRMED' = 'INSTANT', prepared?: any, purchase: { listingId?: string; sourceAuctionId?: string; sourceOfferId?: string } = {}, existing?: { q: any; b: any }) {
+        const f = prepared ?? await reservationFixture(1, mode), q = existing?.q ?? await f.quote();
+        const b = existing?.b ?? await bookingService(f).create(outsider, (await f.holds.reserve(outsider, q.id, f.request)).id, { ...vehicleBooking, acceptedGrossPence: f.request.acceptedGrossPence, ...purchase });
         await db.user.update({ where: { id: owner }, data: { stripeConnectAccountId: 'acct_synthetic_' + randomUUID() } });
         const created = new Map<string, any>(), sessionsById = new Map<string, any>();
         const sessions = {
@@ -1996,4 +2006,163 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             expect(row).toMatchObject({ relrowsecurity: true, policies: 0, publicgrants: 0 });
         }
     });
+    async function staffPurchaseFixture(canPay = false, purchasingOwner = outsider) {
+        await db.user.update({ where: { id: purchasingOwner }, data: { role: 'DEALER' } });
+        const business = await db.dealerProfile.findUnique({ where: { userId: purchasingOwner } }) ?? await db.dealerProfile.create({ data: { userId: purchasingOwner, companyName: 'Synthetic purchasing dealership', vatNumber: randomUUID() } });
+        const staff = await db.user.create({ data: { email: randomUUID() + '@invalid.example', passwordHash: 'synthetic', role: 'DEALER' } });
+        const member = await db.dealerStaff.create({ data: { userId: staff.id, dealerProfileId: business.id, role: 'ADMIN' } });
+        const permissions = new ServiceCustomerPermissionsService(db, { get: () => 'true' } as any);
+        const scoped = <T>(userId: string, workspace: string | undefined, fn: () => T) =>
+            dealerWorkspaceRequests.run({ user: { id: userId }, headers: workspace ? { 'x-carmazium-workspace': workspace } : {} }, fn);
+        const run = <T>(fn: () => T) => scoped(staff.id, 'dealer:' + business.id, fn);
+        const grant = (canBook: boolean, payment: boolean, revision: number) =>
+            scoped(purchasingOwner, 'dealer:' + business.id, () => permissions.update(purchasingOwner, member.id, { canBook, canPay: payment, expectedRevision: revision }));
+        await grant(true, canPay, 0);
+        return { business, staff, member, permissions, scoped, run, grant };
+    }
+    it.each(['auction', 'offer'] as const)('carries the purchasing business through staff %s quote, hold, booking and sandbox checkout', async kind => {
+        const f = await reservationFixture(2, 'INSTANT', true), staff = await staffPurchaseFixture(true), purchase = await selectedPurchase(kind);
+        const bookings = bookingService(f);
+        const q = await staff.run(() => f.quote(staff.staff.id));
+        expect((await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: q.id } })).customerId).toBe(outsider);
+        const h = await staff.run(() => f.holds.reserve(staff.staff.id, q.id, f.request));
+        const b = await staff.run(() => bookings.create(staff.staff.id, h.id, { ...vehicleBooking, ...purchase }));
+        expect(await db.serviceJob.findUniqueOrThrow({ where: { id: b.jobId } })).toMatchObject({ customerId: outsider, ...purchase });
+        expect(await db.serviceJob.count({ where: { customerId: staff.staff.id } })).toBe(0);
+        expect((await db.marketplaceBookingEvent.findFirstOrThrow({ where: { jobId: b.jobId } })).actorUserId).toBe(staff.staff.id);
+        expect((await staff.run(() => bookings.create(staff.staff.id, h.id, { ...vehicleBooking, ...purchase }))).jobId).toBe(b.jobId);
+        const pay = await checkoutFixture('INSTANT', f, purchase, { q, b });
+        expect((await staff.run(() => pay.bookings.get(staff.staff.id, b.jobId))).paymentAvailable).toBe(true);
+        expect((await staff.run(() => pay.bookings.checkout(staff.staff.id, b.jobId))).testMode).toBe(true);
+        const payment = await db.servicePayment.findUniqueOrThrow({ where: { jobId: b.jobId } });
+        expect(payment.customerId).toBe(outsider);
+        expect(pay.sessionsById.get(payment.stripeCheckoutSessionId!).metadata.userId).toBe(outsider);
+        const actions = await db.$queryRaw<any[]>(Prisma.sql`SELECT * FROM service_customer_action_events WHERE "staffId" = ${staff.member.id} ORDER BY "createdAt", id`);
+        expect(actions.map(a => a.action)).toEqual(expect.arrayContaining(['QUOTATION_CREATED', 'CAPACITY_HELD', 'BOOKING_CREATED', 'CHECKOUT_REQUESTED']));
+        expect(actions.every(a => a.actorUserId === staff.staff.id && a.businessOwnerUserId === outsider && a.grantRevision === 1)).toBe(true);
+        await expect(db.$executeRaw(Prisma.sql`DELETE FROM service_customer_action_events WHERE "staffId" = ${staff.member.id}`)).rejects.toThrow('append-only');
+        expect((await staff.run(() => pay.bookings.act(staff.staff.id, b.jobId, 'CANCEL'))).status).toBe('CANCELLED');
+    });
+    it('does not infer employer access from a staff role, personal scope or another owned business', async () => {
+        const f = await reservationFixture(2, 'INSTANT', true), staff = await staffPurchaseFixture(), q = await f.quote();
+        const own = await db.dealerProfile.create({ data: { userId: staff.staff.id, companyName: 'Independent business', vatNumber: randomUUID() } });
+        for (const workspace of [undefined, 'personal', 'dealer:' + own.id]) {
+            await expect(staff.scoped(staff.staff.id, workspace, () => f.holds.reserve(staff.staff.id, q.id, f.request))).rejects.toBeInstanceOf(NotFoundException);
+        }
+        await staff.grant(false, false, 1);
+        await expect(staff.run(() => f.holds.reserve(staff.staff.id, q.id, f.request))).rejects.toBeInstanceOf(ForbiddenException);
+        expect(await db.marketplaceCapacityHold.count({ where: { quotationId: q.id } })).toBe(0);
+    });
+    it('keeps the separate staff activation switch off even after an owner grant', async () => {
+        const f = await reservationFixture(), staff = await staffPurchaseFixture(true);
+        await expect(staff.run(() => f.quote(staff.staff.id))).rejects.toThrow('not active yet');
+        const q = await f.quote();
+        await expect(staff.run(() => f.holds.reserve(staff.staff.id, q.id, f.request))).rejects.toThrow('not active yet');
+        expect(await db.marketplaceCapacityHold.count({ where: { quotationId: q.id } })).toBe(0);
+    });
+    it('blocks checkout for a booking-only staff member while preserving booking visibility', async () => {
+        const f = await checkoutFixture(), staff = await staffPurchaseFixture(false);
+        expect((await staff.run(() => f.bookings.get(staff.staff.id, f.b.jobId))).paymentAvailable).toBe(false);
+        await expect(staff.run(() => f.bookings.checkout(staff.staff.id, f.b.jobId))).rejects.toBeInstanceOf(ForbiddenException);
+        expect(f.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+        expect(await db.servicePayment.count({ where: { jobId: f.b.jobId } })).toBe(0);
+        expect((await staff.run(() => f.bookings.act(staff.staff.id, f.b.jobId, 'CANCEL'))).status).toBe('CANCELLED');
+    });
+    it('rejects revocation during address routing before persisting a quotation', async () => {
+        const f = await reservationFixture(1, 'INSTANT', true), staff = await staffPurchaseFixture();
+        (f.market as any).routing.addressRoute.mockImplementationOnce(async () => {
+            await staff.grant(false, false, 1);
+            return { distanceMillimetres: 2 * 1609344, attribution: 'Synthetic route' };
+        });
+        await expect(staff.run(() => f.quote(staff.staff.id))).rejects.toBeInstanceOf(ForbiddenException);
+        expect(await db.marketplaceQuotationSnapshot.count({ where: { customerId: outsider } })).toBe(0);
+    });
+    it('rechecks grants before booking conversion and leaves the owner able to recover the hold', async () => {
+        const f = await reservationFixture(1, 'INSTANT', true), staff = await staffPurchaseFixture(), q = await staff.run(() => f.quote(staff.staff.id));
+        const h = await staff.run(() => f.holds.reserve(staff.staff.id, q.id, f.request));
+        await staff.grant(false, false, 1);
+        await expect(staff.run(() => bookingService(f).create(staff.staff.id, h.id, vehicleBooking))).rejects.toBeInstanceOf(ForbiddenException);
+        expect(await db.marketplaceBooking.count({ where: { holdId: h.id } })).toBe(0);
+        expect((await bookingService(f).create(outsider, h.id, vehicleBooking)).jobId).toBeTruthy();
+    });
+    it('rechecks payment grants after provider readiness before creating payment records', async () => {
+        const f = await checkoutFixture(), staff = await staffPurchaseFixture(true);
+        f.payments.refreshConnectAccountReadiness.mockImplementationOnce(async () => {
+            await staff.grant(true, false, 1); return { ready: true };
+        });
+        await expect(staff.run(() => f.bookings.checkout(staff.staff.id, f.b.jobId))).rejects.toBeInstanceOf(ForbiddenException);
+        expect(await db.servicePayment.count({ where: { jobId: f.b.jobId } })).toBe(0);
+        expect(f.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+    });
+    it('retains the Stripe binding but withholds its URL when a grant is revoked during session creation', async () => {
+        const f = await checkoutFixture(), staff = await staffPurchaseFixture(true);
+        const create = f.stripe.checkout.sessions.create.getMockImplementation()!;
+        f.stripe.checkout.sessions.create.mockImplementationOnce(async (args: any, options: any) => {
+            const session = await create(args, options);
+            await staff.grant(false, false, 1); return session;
+        });
+        await expect(staff.run(() => f.bookings.checkout(staff.staff.id, f.b.jobId))).rejects.toBeInstanceOf(ForbiddenException);
+        const payment = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
+        expect(payment).toMatchObject({ customerId: outsider, status: 'PENDING' });
+        expect(payment.stripeCheckoutSessionId).toBeTruthy();
+        expect(f.sessionsById.has(payment.stripeCheckoutSessionId!)).toBe(true);
+        await expect(staff.run(() => f.bookings.get(staff.staff.id, f.b.jobId))).rejects.toBeInstanceOf(ForbiddenException);
+        expect((await f.bookings.act(outsider, f.b.jobId, 'CANCEL')).status).toBe('CANCELLED');
+    });
+    it('does not reopen a checkout URL when payment access is revoked during Stripe retrieval', async () => {
+        const f = await checkoutFixture(), staff = await staffPurchaseFixture(true);
+        await f.bookings.checkout(outsider, f.b.jobId);
+        const retrieve = f.stripe.checkout.sessions.retrieve.getMockImplementation()!;
+        f.stripe.checkout.sessions.retrieve.mockImplementationOnce(async (id: string) => {
+            const session = await retrieve(id); await staff.grant(true, false, 1); return session;
+        });
+        await expect(staff.run(() => f.bookings.checkout(staff.staff.id, f.b.jobId))).rejects.toBeInstanceOf(ForbiddenException);
+        expect(f.stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+        expect((await f.bookings.act(outsider, f.b.jobId, 'CANCEL')).status).toBe('CANCELLED');
+    });
+    it('serializes a granted mutation with concurrent owner revocation at the membership row', async () => {
+        const staff = await staffPurchaseFixture();
+        let locked!: () => void, release!: () => void;
+        const acquired = new Promise<void>(r => { locked = r; }), proceed = new Promise<void>(r => { release = r; });
+        const mutation = staff.run(() => db.$transaction(async tx => {
+            const actor = await staff.permissions.runtime(staff.staff.id, 'BOOK', tx);
+            locked(); await proceed;
+            await staff.permissions.audit(tx, actor, 'CAPACITY_CANCELLED', 'synthetic-serialization-proof');
+        }));
+        await acquired;
+        let revoked = false;
+        const revocation = staff.grant(false, false, 1).then(() => { revoked = true; });
+        try {
+            let blocked = false;
+            for (let i = 0; i < 100 && !blocked; i++) {
+                const rows = await db.$queryRaw<any[]>(Prisma.sql`SELECT pid FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%dealer_staff%' AND pid <> pg_backend_pid()`);
+                blocked = rows.length > 0; if (!blocked) await new Promise(r => setTimeout(r, 10));
+            }
+            expect(blocked).toBe(true); expect(revoked).toBe(false);
+        } finally { release(); }
+        await mutation; await revocation;
+        await expect(staff.run(() => db.$transaction(tx => staff.permissions.runtime(staff.staff.id, 'BOOK', tx)))).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('never turns customer grants into provider job visibility or cancellation rights', async () => {
+        const f = await checkoutFixture(), staff = await staffPurchaseFixture(true, owner);
+        await expect(staff.run(() => f.bookings.get(staff.staff.id, f.b.jobId))).rejects.toBeInstanceOf(NotFoundException);
+        await expect(staff.run(() => f.bookings.act(staff.staff.id, f.b.jobId, 'CANCEL'))).rejects.toBeInstanceOf(NotFoundException);
+        await expect(staff.run(() => f.bookings.act(staff.staff.id, f.b.jobId, 'DECLINE'))).rejects.toBeInstanceOf(NotFoundException);
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } })).status).toBe('ACCEPTED');
+    });
+
+    it('rechecks management authority before expiring an externally open checkout', async () => {
+        const f = await checkoutFixture(), staff = await staffPurchaseFixture(true);
+        await f.bookings.checkout(outsider, f.b.jobId);
+        const retrieve = f.stripe.checkout.sessions.retrieve.getMockImplementation()!;
+        f.stripe.checkout.sessions.retrieve.mockImplementationOnce(async (id: string) => {
+            const session = await retrieve(id); await staff.grant(false, false, 1); return session;
+        });
+        await expect(staff.run(() => f.bookings.act(staff.staff.id, f.b.jobId, 'CANCEL'))).rejects.toBeInstanceOf(ForbiddenException);
+        expect(f.stripe.checkout.sessions.expire).not.toHaveBeenCalled();
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } })).status).toBe('ACCEPTED');
+        expect((await f.bookings.act(outsider, f.b.jobId, 'CANCEL')).status).toBe('CANCELLED');
+    });
+
 });
