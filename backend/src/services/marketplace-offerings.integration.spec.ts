@@ -72,7 +72,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             ['service_customer_permissions', '20261204210000_service_customer_permissions'],
             ['service_customer_action_events', '20261204215000_service_customer_action_events'],
         ]) {
-            const [exists] = await db.$queryRawUnsafe<any[]>('SELECT to_regclass($1) AS name', table);
+            const [exists] = await db.$queryRawUnsafe<any[]>('SELECT to_regclass($1)::text AS name', table);
             if (!exists.name) for (const statement of readFileSync(resolve(__dirname, '../../prisma/migrations/' + migration + '/migration.sql'), 'utf8').split('-- statement-break'))
                 await db.$executeRawUnsafe(statement);
         }
