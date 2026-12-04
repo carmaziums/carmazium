@@ -1,3 +1,4 @@
+import { clearWorkspace, hydrateWorkspaceProfile, getWorkspaceSnapshot, selectPreviewWorkspace, selectWorkspace } from '../lib/nativeWorkspace';
 import { create } from 'zustand';
 import { supabase, hybridStorageAdapter } from '../lib/supabase';
 import { subscribeDeferredAuthChanges } from '../lib/authSubscription';
@@ -111,6 +112,8 @@ interface UserProfileResponse {
     isAddressVerified?: boolean;
     isEmailVerified?: boolean;
     dealerProfile?: {
+      id?: string;
+      companyName?: string;
       isVerified?: boolean;
     };
     /** Active memberships only — the backend filters on isActive
@@ -169,6 +172,7 @@ interface AuthState {
   logout: () => Promise<void>;
   setLoading: (loading: boolean) => void;
   setRole: (role: PreviewRole) => void;
+  chooseWorkspace: (id: string) => void;
   updateUser: (updates: Partial<User>) => void;
 }
 
@@ -220,16 +224,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // to sign the user out is not.
     }
 
-    // Deliberately no POST /auth/logout: the session this would authenticate
-    // with is the one that just failed. Supabase signOut is still worth doing
-    // so the dead refresh token is cleared from SecureStore rather than being
-    // retried on next launch.
-    try {
-      await supabase.auth.signOut();
-    } catch {
-      // Offline or already invalid — the local reset below is what matters.
-    }
-    await detachSellWizardDraft().catch(error => console.warn('Seller draft detach failed:', error));
+    signingOutUntil = Date.now() + 15_000;
+    clearWorkspace();
 
     set({
       isAuthenticated: false,
@@ -241,6 +237,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isLoading: false,
       postLoginRedirect: target,
     });
+
+    // Deliberately no POST /auth/logout: the session this would authenticate
+    // with is the one that just failed. Supabase signOut is still worth doing
+    // so the dead refresh token is cleared from SecureStore rather than being
+    // retried on next launch.
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      // Offline or already invalid — the local reset above is what matters.
+    }
+    await detachSellWizardDraft().catch(error => console.warn('Seller draft detach failed:', error));
   },
 
   setPostLoginRedirect: (target) => set({ postLoginRedirect: target }),
@@ -302,7 +309,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   setLoading: (loading: boolean) => set({ isLoading: loading }),
-  setRole: (role: PreviewRole) => set({ role }),
+  setRole: (role: PreviewRole) => { selectPreviewWorkspace(role); set({ role }); },
+  chooseWorkspace: (id: string) => {
+    const user = get().user;
+    if (!user || !get().isAuthenticated) throw Error('Sign in before choosing an account.');
+    selectWorkspace(user.id, id);
+    set({ role: id.startsWith('dealer:') ? 'dealer' : get().accountRole === 'seller' ? 'seller' : 'buyer' });
+  },
   updateUser: (updates) => set((state) => ({ user: state.user ? { ...state.user, ...updates } : state.user })),
 
   initializeAuth: async (signupRole) => {
@@ -321,6 +334,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (!session.user.email_confirmed_at) {
           const pendingUser = session.user;
           await supabase.auth.signOut().catch(() => {});
+          clearWorkspace();
           set({
             isAuthenticated: false,
             pendingEmailVerification: true,
@@ -370,8 +384,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             }
           }
 
+          if (profile.id !== session.user.id || isSigningOut()) throw Error('WORKSPACE_CHANGED');
           const accountRole = mapAccountRole(profile.role);
-          const mappedRole = previewRoleForAccount(accountRole);
+          hydrateWorkspaceProfile(profile);
+          const selected = getWorkspaceSnapshot().selected;
+          const mappedRole = selected?.startsWith('dealer:') ? 'dealer' : selected === 'personal'
+            ? (accountRole === 'seller' ? 'seller' : 'buyer') : previewRoleForAccount(accountRole);
           const hasCompletedOnboarding = hasRequiredAccountDetails(profile);
 
           set({
@@ -398,13 +416,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           });
         }
       } else {
+        clearWorkspace();
         set({ isAuthenticated: false, pendingEmailVerification: false, user: null });
       }
     } catch (err) {
+      if (err instanceof Error && err.message === 'WORKSPACE_CHANGED') return;
       console.warn('Failed to initialize auth state:', err);
       // Also reset role: a failed init must never leave a stale 'dealer'
       // preview-toggle value in memory (it would otherwise survive into the
       // next login/signup attempt and contaminate persisted account data).
+      clearWorkspace();
       set({ isAuthenticated: false, user: null, role: 'buyer', accountRole: 'buyer' });
     } finally {
       // Always true afterwards, success or failure: the question this flag
@@ -425,6 +446,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       // Supabase rejects unverified logins when email confirmation is required
       if (error?.message?.toLowerCase().includes('email not confirmed')) {
+        clearWorkspace();
         set({
           isAuthenticated: false,
           pendingEmailVerification: true,
@@ -439,6 +461,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const supabaseUser = data.user;
       if (supabaseUser && !supabaseUser.email_confirmed_at) {
         await supabase.auth.signOut();
+        clearWorkspace();
         set({
           isAuthenticated: false,
           pendingEmailVerification: true,
@@ -465,8 +488,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const response = await apiClient<UserProfileResponse>('/users/me');
       if (response.success && response.data) {
         const profile = response.data;
+        if (profile.id !== supabaseUser?.id || isSigningOut()) throw Error('WORKSPACE_CHANGED');
         const accountRole = mapAccountRole(profile.role);
-        const mappedRole = previewRoleForAccount(accountRole);
+        hydrateWorkspaceProfile(profile);
+        const selected = getWorkspaceSnapshot().selected;
+        const mappedRole = selected?.startsWith('dealer:') ? 'dealer' : selected === 'personal'
+          ? (accountRole === 'seller' ? 'seller' : 'buyer') : previewRoleForAccount(accountRole);
         const hasCompletedOnboarding = hasRequiredAccountDetails(profile);
 
         // A fresh session — re-arm the 401 latch so a later expiry in this
@@ -495,9 +522,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         });
       }
     } catch (err) {
+      if (err instanceof Error && err.message === 'WORKSPACE_CHANGED') throw err;
       // Reset role on a failed login too — see comment in initializeAuth's
       // catch block: a stale 'dealer' preview-toggle value must never survive
       // an interrupted auth flow into the next login/signup attempt.
+      clearWorkspace();
       set({ isAuthenticated: false, user: null, role: 'buyer', accountRole: 'buyer' });
       throw err;
     } finally {
@@ -579,8 +608,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         const response = await apiClient<UserProfileResponse>('/users/me');
         if (response.success && response.data) {
           const profile = response.data;
+          if (profile.id !== user.id || isSigningOut()) throw Error('WORKSPACE_CHANGED');
           const accountRole = mapAccountRole(profile.role);
-          const mappedRole = previewRoleForAccount(accountRole);
+          hydrateWorkspaceProfile(profile);
+          const selected = getWorkspaceSnapshot().selected;
+          const mappedRole = selected?.startsWith('dealer:') ? 'dealer' : selected === 'personal'
+            ? (accountRole === 'seller' ? 'seller' : 'buyer') : previewRoleForAccount(accountRole);
           set({
             isAuthenticated: true,
             hasCompletedOnboarding: false,
@@ -609,6 +642,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // here; doing so causes ChatContext to fire API calls with no token,
         // producing 401 → AUTH_REDIRECT errors in the dev overlay.
         // Instead, route the user to the VerifyEmail screen and wait.
+        clearWorkspace();
         set({
           isAuthenticated: false,
           pendingEmailVerification: true,
@@ -629,9 +663,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         });
       }
     } catch (err) {
+      if (err instanceof Error && err.message === 'WORKSPACE_CHANGED') throw err;
       // Reset role on failure too — an interrupted signup must never leave a
       // stale 'dealer' preview-toggle value sitting in memory to leak into
       // whatever auth flow the user lands on next.
+      clearWorkspace();
       set({ isAuthenticated: false, user: null, role: 'buyer', accountRole: 'buyer' });
       throw err;
     } finally {
@@ -646,7 +682,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // until the app restarted (owner report). While `signingOutUntil` is in
     // the future, automatic re-authentication is ignored.
     signingOutUntil = Date.now() + 15_000;
-    await detachSellWizardDraft().catch(error => console.warn('Seller draft detach failed:', error));
+    clearWorkspace();
     set({
       isAuthenticated: false,
       pendingEmailVerification: false,
@@ -659,6 +695,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // destination to come back to.
       postLoginRedirect: null,
     });
+    await detachSellWizardDraft().catch(error => console.warn('Seller draft detach failed:', error));
     const withTimeout = <T,>(p: Promise<T>, ms: number) =>
       Promise.race([p, new Promise<void>((resolve) => setTimeout(resolve, ms))]);
     // Destroy the backend session (the stale "sid" cookie would otherwise let

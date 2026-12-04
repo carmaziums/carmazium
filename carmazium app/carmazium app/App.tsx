@@ -1,3 +1,4 @@
+import { useNativeWorkspace } from './src/lib/useNativeWorkspace';
 import React, { useEffect } from 'react';
 import { reportFirstOpenOnce, sendOnlineHeartbeat } from './src/lib/appInsights';
 import { AppUpdatePrompt } from './src/components/AppUpdatePrompt';
@@ -310,6 +311,7 @@ export default function App() {
   // mounted RootNavigator while initializeAuth was still running, with
   // isAuthenticated still at its initial false — so a signed-in user saw the
   // Login screen flash before their session was restored (AUTH-035).
+  const workspace = useNativeWorkspace();
   if (!fontAssetsSettled || !authInitialized) {
     return <AppSplashScreen />;
   }
@@ -346,7 +348,7 @@ export default function App() {
           } as any,
         }}
       >
-        <DrawerProvider>
+        <DrawerProvider key={workspace.version}>
           <LocationProvider>
             <ChatProvider>
               <GlobalToastProvider>

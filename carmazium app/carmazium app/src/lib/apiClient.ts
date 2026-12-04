@@ -1,3 +1,5 @@
+import { getWorkspaceSnapshot, workspaceHeaders, assertWorkspaceVersion } from './nativeWorkspace';
+import { ensureNativeWorkspace } from './nativeWorkspaceCompatibility';
 import { getAccessToken } from './supabase';
 import { emitAuthRedirect } from './authEvents';
 import { isOnline } from './network';
@@ -92,7 +94,12 @@ export async function apiClient<T>(
     }
   }
 
+  const bootstrap = endpoint === '/users/me' || endpoint.startsWith('/auth/') || endpoint === '/users/sync';
+  const workspace = getWorkspaceSnapshot();
+  const checkWorkspace = () => assertWorkspaceVersion(workspace.version);
   const token = await getAccessToken();
+  checkWorkspace();
+  const scopedHeaders = bootstrap ? {} : workspaceHeaders(token, workspace);
 
   // If there's no session and this isn't a public endpoint, bail out early
   // rather than firing an unauthenticated request that will return 401.
@@ -110,11 +117,11 @@ export async function apiClient<T>(
   // boundary, and overriding it makes the server unable to parse the body.
   const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
 
-  const headers = {
-    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-    ...(token && { 'Authorization': `Bearer ${token}` }),
-    ...fetchOptions.headers,
-  };
+  const headers = new Headers(fetchOptions.headers);
+  if (!isFormData && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  if (token) headers.set('Authorization', 'Bearer ' + token);
+  headers.delete('X-Carmazium-Workspace');
+  for (const [key, value] of Object.entries(scopedHeaders)) headers.set(key, value);
 
   const config = {
     ...fetchOptions,
@@ -128,9 +135,15 @@ export async function apiClient<T>(
 
   let response: Response;
   try {
+    if (token && scopedHeaders['X-Carmazium-Workspace']) {
+      await ensureNativeWorkspace(API_URL, token, scopedHeaders['X-Carmazium-Workspace'], controller.signal);
+      checkWorkspace();
+    }
     response = await fetch(`${API_URL}${endpoint}`, { ...config, signal: controller.signal });
   } catch (err: any) {
     clearTimeout(timeoutId);
+    checkWorkspace();
+    if (err?.message === 'WORKSPACE_SESSION_EXPIRED') { emitAuthRedirect(); throw new Error('AUTH_REDIRECT'); }
     if (err?.name === 'AbortError') throw new Error('REQUEST_TIMEOUT');
     // OFFLINE joins NO_SESSION / REQUEST_TIMEOUT / AUTH_REDIRECT as a
     // sentinel screens can branch on (CROSS-015). Checked here rather than
@@ -141,9 +154,11 @@ export async function apiClient<T>(
     throw err;
   }
   clearTimeout(timeoutId);
+  checkWorkspace();
 
   if (!response.ok) {
     const rawBody = await response.text().catch(() => '');
+    checkWorkspace();
     let parsedBody: any = rawBody;
     try {
       parsedBody = rawBody ? JSON.parse(rawBody) : null;
@@ -180,6 +195,7 @@ export async function apiClient<T>(
     return undefined as T;
   }
   const body = await response.text();
+  checkWorkspace();
   if (!body.trim()) return undefined as T;
   try {
     return JSON.parse(body) as T;

@@ -1,3 +1,5 @@
+import { NativeWorkspaceSelector } from './NativeWorkspaceSelector';
+import { useNativeWorkspace } from '../lib/useNativeWorkspace';
 import React from 'react';
 import { ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -57,10 +59,12 @@ export const DealerGate: React.FC<{
   const isDealerStaff = useAuthStore((s) => s.user?.isDealerStaff);
   const accountRole = useAuthStore((s) => s.accountRole);
 
+  const workspace = useNativeWorkspace();
+  const personal = workspace.selected === 'personal';
   const dealerIdentity = accountRole === 'dealer' || !!isDealerStaff;
   // Staff must resolve the business even for screens without a role-specific
   // permission so membership alone never stands in for dealership KYC.
-  const accessCheckEnabled = dealerIdentity && (!!isDealerStaff || !!requiredPermission);
+  const accessCheckEnabled = !personal && dealerIdentity && (!!isDealerStaff || !!requiredPermission);
   const {
     access,
     loading: permissionLoading,
@@ -68,6 +72,15 @@ export const DealerGate: React.FC<{
     hasPermission,
     refresh,
   } = useDealerAccess(accessCheckEnabled);
+
+  if (personal && dealerIdentity) return <View style={[styles.container, { paddingTop: insets.top + 24 }]}>
+    <Text style={styles.title}>Choose a business</Text>
+    <Text style={styles.blurb}>You are using your personal account. Select a business to open its tools.</Text>
+    <NativeWorkspaceSelector />
+    <TouchableOpacity style={{ minHeight: 52, padding: 16 }} onPress={() => navigation.goBack()} accessibilityRole="button">
+      <Text style={styles.blurb}>Go back</Text>
+    </TouchableOpacity>
+  </View>;
 
   const wrongAccountType = !dealerIdentity;
   const ownerVerified = allowUnverifiedOwner || !!isVerified;
