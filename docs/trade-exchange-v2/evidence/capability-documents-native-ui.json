@@ -1,0 +1,44 @@
+{
+  "verifiedAt": "2026-12-04T12:51:26.486Z",
+  "device": "BlueStacks emulator-5554",
+  "density": 1.5,
+  "nativeUploads": 3,
+  "pickerCacheCopiesRemoved": 3,
+  "finalLight": {
+    "fontScale": 1,
+    "inputsPhysicalHeight": 72,
+    "inputDp": 48,
+    "minimumFullyVisibleButtonPhysicalHeight": 78
+  },
+  "finalDark": {
+    "fontScale": 1.3,
+    "inputsPhysicalHeight": 77,
+    "inputDp": 51.333333333333336,
+    "minimumFullyVisibleButtonPhysicalHeight": 78
+  },
+  "observed": {
+    "deliveryApprovedCurrent": true,
+    "inspectionApprovedCurrent": true,
+    "outsiderNativeDenied": true,
+    "persistentDateLabels": true,
+    "disabledUploadExplanation": true,
+    "disabledUploadReadableOutline": true
+  },
+  "cleanup": {
+    "ownedObjectsRemoved": 3,
+    "rollbackVerified": true,
+    "temporarySessionsSignedOut": 8,
+    "ownedDownloadFilesRemoved": 2,
+    "fontScaleRestored": 1,
+    "originalAppIdentityPreserved": true,
+    "ownedReverseMappingsRemoved": 2,
+    "ownedAssetDirectoriesRemoved": 5,
+    "ownedHelpersRemoved": 11
+  },
+  "limits": [
+    "Isolated real-login/HTTP adapter; actual native component and Android picker",
+    "Synthetic local business/KYC/declarations/application rows",
+    "Final readability refinements checked without repeating the three uploads",
+    "No full app navigation, capability activation or physical-device acceptance"
+  ]
+}

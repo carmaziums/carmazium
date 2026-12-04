@@ -49,3 +49,12 @@ Actual provider, administrator and unrelated-user sign-ins exercised the existin
 Browser checks exposed and corrected light/dark status/action contrast and small evidence actions. Final 320 px/130%, 390 px and 1440 px checks passed both themes; minimum sampled contrast 5.29:1 and document actions at least 48 px. Six host rejection guards and eleven existing rendered interaction cases passed; web TypeScript and source CSS/bundle builds passed. The two runs removed their six owned objects, rolled back both transactions and locally signed out their twelve temporary sessions. No production account/profile/schema/configuration/payment or release change.
 
 This closes the real browser upload/document-review subtask, not full capability activation, normal app navigation or native/physical-device acceptance. **53.79% verified / 46.21% remaining**; #1051 6/7, #1052 4/7, #1053 uncredited. [Evidence and exact limits](AUTHENTICATED_CAPABILITY_DOCUMENTS_BROWSER_VERIFICATION.md).
+
+
+## Authenticated native capability documents — 4 December 2026
+
+Actual Android picker uploads now cover delivery Motor Trade, delivery Public Liability and inspection Public Liability. Real administrator sign-in/review and signed exact-byte downloads were followed by approved/current native displays. Actual unrelated native access was denied; separate outsider read/admin/upload probes returned 403 and anonymous reads 401. The same shared profile and core KYC were preserved; both capabilities stayed PENDING because payout readiness remained incomplete.
+
+Emulator checks corrected inputs below 48 dp, clipped date hints and faded disabled upload text. Final light and dark/130% forms passed visual inspection with measured controls. Three private test objects, three picker-cache copies and two owned Downloads files were removed; the local transaction rolled back and eight temporary login sessions signed out locally. Original app identity, font scale 1.0 and no owned reverse/Metro connections were verified. [Evidence and exact limits](AUTHENTICATED_CAPABILITY_DOCUMENTS_NATIVE_VERIFICATION.md).
+
+This verifies the native document subtask, not complete activation, normal application navigation or physical devices. **53.79% verified / 46.21% remaining; #1051 6/7, #1052 4/7, #1053 uncredited.** No production configuration/deployment/migration, live activation or store release.
