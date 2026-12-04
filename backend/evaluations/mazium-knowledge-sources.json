@@ -35,7 +35,7 @@
     "backend/src/services/marketplace-bookings.service.ts": "d2e71bc7084a1d6dcd0e96a3bcf055533b8bfa55a81150a7767f1ac55ead6194",
     "backend/src/services/marketplace-checkout-recovery.ts": "9d2fe1544583b6a6a34be76f456237671a19e9371bbf37a4c74c7a6689a4059c",
     "backend/src/services/marketplace-completion.ts": "7fdcb40b908439cee434e975beb276284cdb5b29b4a0f5ae85b5b0ad1b82f712",
-    "backend/src/services/services.service.ts": "7c0af540fde4f6d2429f9c3fcfc241d83681ca5af9ccb5823a42f8116d17ccfc",
+    "backend/src/services/services.service.ts": "6d43f509d8d4cc8116f5c02207a5afddede873d4d279430ebd4a10989b2bbcea",
     "backend/src/services/warranty-retail-tariff.ts": "f61a609b1a5fdaea532e92b4b9f0da0b17fd91f0d5ae1f4153ed39765aedbf10",
     "backend/src/tasks/unverified-account-cleanup.service.ts": "d56627c60be6ed21159fbdf6180f4417d2e67fd3b0d0f0a19646940b6d0f9318",
     "carmazium app/carmazium app/src/components/BusinessDashboardCards.tsx": "b838f3704fa3610793568d67ed911b38931b969bab98a4bfcc65ecb37da5c111",

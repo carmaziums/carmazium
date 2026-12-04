@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/tradexchange-provider-workflow-guards.yml'
       - 'scripts/test-capability-documents-host-guards.test.mjs'
+      - 'scripts/test-capability-activation-host-guards.test.mjs'
+      - 'backend/scripts/capability-activation-qa-host.cjs'
+      - 'scripts/capability-activation-browser-fixture.cjs'
       - 'backend/scripts/capability-documents-qa-host.cjs'
       - 'scripts/capability-documents-browser-fixture.cjs'
       - 'scripts/test-tradexchange-provider-continuity.test.mjs'
@@ -64,6 +67,7 @@ jobs:
         run: >-
           node --test
           scripts/test-capability-documents-host-guards.test.mjs
+          scripts/test-capability-activation-host-guards.test.mjs
           scripts/test-tradexchange-provider-continuity.test.mjs
           scripts/test-tradexchange-block2-post-job.test.mjs
           scripts/test-tradexchange-block2-stage2.test.mjs

@@ -32,21 +32,21 @@ The table is the current assessment; dated checkpoints below retain their histor
 | Marketplace/storefront #1048 | 15 | 6/6 | 15.00 |
 | Geography/routing #1049 | 10 | 4/6 | 6.67 |
 | Pricing/quotations #1050 | 15 | 3/5 | 9.00 |
-| Dashboard/service management #1051 | 10 | 6/7 | 8.57 |
+| Dashboard/service management #1051 | 10 | 7/7 | 10.00 |
 | Booking/completion #1052 | 10 | 4/7 | 5.71 |
 | Payments/payouts #1053 | 15 | 0/2 | 0.00 |
 | Web/native integration #1054 | 10 | 1/4 | 2.50 |
 | Security/release #1055 | 10 | 2/6 | 3.33 |
-| Total | 100 | | **53.79** |
+| Total | 100 | | **55.21** |
 
-Director update (4 December, indexed discovery checkpoint): **53.79% component acceptance; 46.21% remains**. This is a conservative assessment, not certification that 53.79% of the marketplace is live. Dealer pricing is outside these Trade Exchange weights; its named comparison remains pending.
+Director update (4 December, integrated capability activation): **55.21% component acceptance; 44.79% remains**. This is development acceptance, not certification that 55.21% of the marketplace is live. Dealer pricing is outside these Trade Exchange weights; its named comparison remains pending.
 
 ### Credited items and boundaries
 - #1047: source/navigation inventory, shared profile/KYC authority, historical preservation. Full role/device audit and complete click measurement remain open.
 - #1048: reused routes/logos/profile, eligible unique catalogue, grid/list/search, service anchors, privacy restrictions. Genuine statistics acceptance is now supported by the existing canonical review aggregate, a read-only production source check and the tested settled-job counter. Catalogue eligibility evidence uses isolated fixtures, not published production providers. See GENUINE_PROVIDER_STATISTICS_VERIFICATION.md.
 - #1049: separate collection/destination coverage; fail-closed routing; actual UK postcode/property road-routing acceptance through the current Google integration. Indexed postcode coverage plus radius/region discovery now has real PostgreSQL scale/query-plan/privacy and public-source ingestion evidence. Full geography, verified operating-base coverage and retention/cost terms remain open. See CURRENT_ROUTES_NETWORK_VERIFICATION.md and INDEXED_DISCOVERY_VERIFICATION.md. Full application geography/quotation continuity is not claimed.
 - #1050: authoritative expiring immutable snapshots, inspection packages, tampering rejection. Full advanced-price integration and universal comparison remain open.
-- #1051: existing workspace, independent eligibility, shared identity/logo/KYC, routine draft controls, advanced grouping, incomplete providers unpublished. Complete new capability activation remains open. Extra customization gates still include staff, financial and native-device acceptance.
+- #1051: existing workspace, independent eligibility, shared identity/logo/KYC, routine draft controls, advanced grouping, incomplete providers unpublished. Authorised add-capability reuse now has integrated real-authenticated UI/controller/private-storage/Stripe-sandbox acceptance through final approval, with Android document visibility and unchanged shared core KYC. See AUTHENTICATED_CAPABILITY_ACTIVATION_VERIFICATION.md. Normal installed-app navigation and production publication are not credited here. Extra customization gates still include staff, financial and native-device acceptance.
 - #1052 (updated 3 December): legacy obligation/self-collection preservation, instant/provider-confirmed booking, transactional capacity and idempotency are verified in development. Real PostgreSQL lock/concurrency/duplicate tests and the signed-in four-category sandbox checkout/completion/transfer journeys support this credit. Instant mode has PostgreSQL acceptance; provider-confirmed mode has browser acceptance. Full real-address routing/repricing acceptance, completion codes/evidence and complete cancellation/dispute requirements remain open.
 - #1053: neither compound commercial/payment gate has fully passed. The existing Mazium sandbox is accessible and all four hosted checkout-to-transfer happy paths are verified. Actual live fees, VAT/liability/net contribution and the complete failure/refund/chargeback/payout/reconciliation matrix remain open. No live payment was made or activated.
 - #1054: legacy entry-point inventory only. Complete cross-market/native handoff, device compatibility and current store release checks remain open.
@@ -284,3 +284,12 @@ Resumed existing draft #1061 from `eb47cb69f0ae7142474e2e6a5b3cecb6010efd0e`. Si
 No compound gate receives additional credit: **53.79% verified component acceptance / 46.21% remaining**. Complete activation, normal app/native continuity, advanced pricing/geography, full payment reconciliation/commercial decisions and release remain open. The connected Android emulator is available; this backend-only correction does not establish another native UI acceptance. Production bookings/payments and store release remain disabled.
 
 Android continuation follows the director's instruction to use the laptop emulator without requiring a physical phone. Lack of an attached Android handset is an evidence limitation, not a reason to stop emulator testing. Complete normal-app journeys on that emulator remain required; earlier component-only evidence does not establish them. iOS/Windows/store acceptance remains separately scoped.
+
+
+## 4 December: integrated authenticated capability activation
+
+Both delivery and inspection now pass the real-authenticated source-UI journey from add-service, declarations, coverage and private documents through administrator approval and actual Stripe sandbox readiness. Both ended APPROVED / VERIFIED with bounded expiry. Android displayed approved/current insurance for both services. Same-ID repeat application, one shared profile and unchanged paid core KYC were verified. Owner/outsider/anonymous administrator writes were denied; incomplete insurance blocked final approval despite ready payouts.
+
+Three owned storage objects were removed, four successful temporary sessions signed out, the local transaction rolled back, and its pre-existing sandbox account link restored. Business/paid KYC eligibility is synthetic; navigation/login adapters are isolated. No production provider activation, new Stripe account, money movement, deployment or store release occurred. Approval notices now direct providers to shared service settings without obsolete quoting language.
+
+[Evidence, reproducible host and precise boundaries](AUTHENTICATED_CAPABILITY_ACTIVATION_VERIFICATION.md). #1051 is now 7/7 scored components: **55.21% verified / 44.79% remaining** using unrounded weights. Full app/emulator continuity, other geography/pricing/booking/payment/commercial gates and release remain open. Additional dashboard addendum requirements remain separately tracked.

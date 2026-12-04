@@ -600,10 +600,10 @@ export class ServicesService {
         const label = this.label(cap.serviceType);
         if (dto.status === CapabilityStatus.APPROVED) {
             await this.notify(u.id, 'SERVICE_CAPABILITY_APPROVED', `Approved for ${label}`,
-                `You can now quote on ${label} jobs in TradeXchange.`, '/dashboard/service/jobs');
+                `Your ${label} service has been approved. Review your service settings and availability.`, '/dashboard/partner');
             this.sendEmail(u.email, u.firstName, `You're approved for ${label}`,
-                `Your application to provide <strong>${label}</strong> has been approved. Open jobs are waiting in your provider dashboard.`,
-                'See open jobs', '/dashboard/service/jobs');
+                `Your application to provide <strong>${label}</strong> has been approved. Review your service settings and availability in My Services.`,
+                'Manage services', '/dashboard/partner');
         } else {
             const verb = dto.status === CapabilityStatus.SUSPENDED ? 'suspended' : 'not approved';
             await this.notify(u.id, 'SERVICE_CAPABILITY_REJECTED', `${label} application ${verb}`,
