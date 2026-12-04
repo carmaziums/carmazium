@@ -132,11 +132,29 @@ export function capabilityEvidenceRequirement(
     return capabilityRequirements(serviceType).find((r) => r.type === evidenceType) ?? null;
 }
 
+/** Date bounds are inclusive at valid-from and exclusive at expiry. */
+export function capabilityEvidenceDateError(
+    validFrom: Date | string | null | undefined,
+    expiresAt: Date | string | null | undefined,
+    expiryRequired: boolean,
+    now = new Date(),
+): string | null {
+    const timestamp = (value: Date | string) => value instanceof Date ? value.getTime() : Date.parse(value);
+    const start = validFrom == null ? null : timestamp(validFrom);
+    const end = expiresAt == null ? null : timestamp(expiresAt);
+    if ((start !== null && !Number.isFinite(start)) || (end !== null && !Number.isFinite(end))) {
+        return 'Verification evidence dates are invalid.';
+    }
+    if (expiryRequired && end === null) return 'An expiry date is required before approval.';
+    if (start !== null && end !== null && start >= end) return 'Valid-from date must be before the expiry date.';
+    if (start !== null && start > now.getTime()) return 'Verification evidence cannot be approved before its valid-from date.';
+    if (end !== null && end <= now.getTime()) return 'Expired evidence cannot be approved.';
+    return null;
+}
+
 function validApprovedEvidence(row: any, requirement: CapabilityVerificationRequirement, now: Date): boolean {
-    if (row.evidenceStatus !== 'APPROVED') return false;
-    if (requirement.expiryRequired && !row.evidenceExpiresAt) return false;
-    if (row.evidenceExpiresAt && new Date(row.evidenceExpiresAt) <= now) return false;
-    return true;
+    return row.evidenceStatus === 'APPROVED'
+        && capabilityEvidenceDateError(row.evidenceValidFrom, row.evidenceExpiresAt, requirement.expiryRequired, now) === null;
 }
 
 export async function getCapabilityVerificationSummary(

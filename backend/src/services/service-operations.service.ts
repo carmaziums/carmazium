@@ -1,5 +1,6 @@
 import {
     BadRequestException,
+    ConflictException,
     ForbiddenException,
     Injectable,
     Logger,
@@ -17,6 +18,7 @@ import {
     CapabilityEvidenceStatus,
     CapabilityEvidenceType,
     capabilityEvidenceRequirement,
+    capabilityEvidenceDateError,
     getCapabilityVerificationSummary,
     pendingVerificationStatus,
 } from './capability-verification';
@@ -853,8 +855,8 @@ export class ServiceOperationsService {
 
         const rows = await this.prisma.$queryRaw<any[]>(Prisma.sql`
             SELECT
-                "id", "evidenceType", "evidenceStatus", "evidenceExpiresAt",
-                "submittedById", "kind"
+                "id", "evidenceType", "evidenceStatus", "evidenceValidFrom", "evidenceExpiresAt",
+                "submittedById", "kind", "evidenceIssuer", "evidenceReference"
             FROM "service_case_entries"
             WHERE "id" = ${entryId}
               AND "scope" = 'CAPABILITY'
@@ -874,17 +876,16 @@ export class ServiceOperationsService {
                 ? new Date(entry.evidenceExpiresAt)
                 : null;
 
+        const now = new Date();
         if (input.status === 'APPROVED') {
             if (requirement.expiryRequired && !reviewedExpiry) {
                 throw new BadRequestException(`${requirement.title} requires an expiry date before approval.`);
             }
-            if (reviewedExpiry && reviewedExpiry <= new Date()) {
-                throw new BadRequestException('Expired evidence cannot be approved.');
-            }
+            const dateError = capabilityEvidenceDateError(entry.evidenceValidFrom, reviewedExpiry, requirement.expiryRequired, now);
+            if (dateError) throw new BadRequestException(dateError);
         }
 
         const note = this.cleanText(input.reviewNote, 1000);
-        const now = new Date();
         await this.prisma.$transaction(async (tx) => {
             if (input.status === 'APPROVED') {
                 await tx.$executeRaw(Prisma.sql`
@@ -900,7 +901,7 @@ export class ServiceOperationsService {
                 `);
             }
 
-            await tx.$executeRaw(Prisma.sql`
+            const changed = await tx.$executeRaw(Prisma.sql`
                 UPDATE "service_case_entries"
                 SET
                     "evidenceStatus" = ${input.status},
@@ -911,7 +912,15 @@ export class ServiceOperationsService {
                 WHERE "id" = ${entryId}
                   AND "scope" = 'CAPABILITY'
                   AND "entityId" = ${capabilityId}
+                  AND "evidenceType" IS NOT DISTINCT FROM ${entry.evidenceType}
+                  AND "evidenceStatus" IS NOT DISTINCT FROM ${entry.evidenceStatus}
+                  AND "kind" IS NOT DISTINCT FROM ${entry.kind}
+                  AND "evidenceIssuer" IS NOT DISTINCT FROM ${entry.evidenceIssuer ?? null}
+                  AND "evidenceReference" IS NOT DISTINCT FROM ${entry.evidenceReference ?? null}
+                  AND "evidenceValidFrom" IS NOT DISTINCT FROM ${entry.evidenceValidFrom ?? null}::timestamp
+                  AND "evidenceExpiresAt" IS NOT DISTINCT FROM ${entry.evidenceExpiresAt ?? null}::timestamp
             `);
+            if (changed !== 1) throw new ConflictException('Verification evidence changed during review. Reload before approving or rejecting it.');
         });
 
         const summary = await getCapabilityVerificationSummary(this.prisma, capabilityId);

@@ -239,3 +239,8 @@ These are real browser component-to-HTTP journeys with synthetic local membershi
 Actual owner/staff Supabase sign-in now covers the native Team component, real staff-list and TradeXchange controllers, pending applications, permission save/refresh and owner-only access denial. The emulator exposed a false empty-team state after a denied read; the correction was verified in dark mode at 130% text. Light/dark screenshots, HTTP/SQL results, source manifests and cleanup evidence are retained. 467 native-directory regression tests, 13 browser/native isolated-host guards, native TypeScript, backend build and 118 knowledge fingerprints passed; subsets overlap. Both disposable transactions rolled back and six temporary sessions were signed out locally. [Evidence and limits](AUTHENTICATED_TEAM_NATIVE_VERIFICATION.md).
 
 Complete capability activation, full authenticated app navigation/job completion and physical-device acceptance remain open. **53.79% credited / 46.21% remaining; #1051 6/7, #1052 4/7, #1053 uncredited.** No production deployment, migration, live payment activation or store release.
+
+
+## 4 December: capability evidence approval safeguards
+
+[Capability evidence verification](CAPABILITY_EVIDENCE_VERIFICATION.md) records future/invalid-date rejection, pending advance renewals, stale-review rollback and the missing Public Liability constraint correction. Final local backend regression: 2,956 passed / 269 skipped; separate PostgreSQL: 9 passed. All database fixtures and DDL rolled back. Migration is development-only and not applied to production. This is synthetic metadata/service acceptance, not complete authenticated activation. **53.79% verified / 46.21% remaining; #1051 stays 6/7.**

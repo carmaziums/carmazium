@@ -368,4 +368,30 @@ describe('ServiceOperationsService', () => {
         expect(result.responseCount).toBe(1);
         expect(result.recipients[0].representativeApr).toBe(7.9);
     });
+
+    it.each([
+        { evidenceValidFrom: new Date(Date.now() + 86400000) },
+        { evidenceValidFrom: 'invalid' },
+        { evidenceExpiresAt: 'invalid' },
+    ])('rejects evidence approval outside a valid current window before any write: %j', async dates => {
+        prisma.contractorCapability.findUnique.mockResolvedValue({ id: 'cap-1', serviceType: 'INSPECTION', status: 'APPROVED' });
+        prisma.$queryRaw.mockResolvedValue([{ id: 'new-document', kind: 'DOCUMENT', evidenceType: 'INSPECTION_PUBLIC_LIABILITY', evidenceStatus: 'PENDING', evidenceExpiresAt: new Date(Date.now() + 365 * 86400000), ...dates }]);
+        prisma.$transaction = jest.fn();
+        await expect(service.adminReviewCapabilityEvidence('admin-1', 'cap-1', 'new-document', { status: 'APPROVED' })).rejects.toBeInstanceOf(BadRequestException);
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.$executeRaw).not.toHaveBeenCalled();
+        expect(prisma.contractorCapability.update).not.toHaveBeenCalled();
+    });
+
+    it('accepts advance renewal uploads as pending without replacing existing business approval', async () => {
+        prisma.contractorCapability.findUnique.mockResolvedValue({ id: 'cap-1', serviceType: 'DELIVERY', status: 'APPROVED', verificationStatus: 'VERIFIED', contractor: { userId: 'owner-1' } });
+        jest.spyOn(service as any, 'listCapabilityEvidence').mockResolvedValue([]);
+        const upload = jest.spyOn(service as any, 'uploadDocument').mockResolvedValue({ id: 'future-document' });
+        const validFrom = new Date(Date.now() + 86400000).toISOString();
+        const expiresAt = new Date(Date.now() + 365 * 86400000).toISOString();
+        await expect(service.uploadProviderCapabilityDocument('owner-1', 'cap-1', pdf, { evidenceType: 'DELIVERY_BUSINESS_INSURANCE', validFrom, expiresAt })).resolves.toEqual({ id: 'future-document' });
+        expect(upload.mock.calls[0][5]).toMatchObject({ status: 'PENDING', validFrom: new Date(validFrom), expiresAt: new Date(expiresAt) });
+        expect(prisma.contractorCapability.update).not.toHaveBeenCalled();
+    });
+
 });
