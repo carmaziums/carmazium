@@ -244,3 +244,8 @@ Complete capability activation, full authenticated app navigation/job completion
 ## 4 December: capability evidence approval safeguards
 
 [Capability evidence verification](CAPABILITY_EVIDENCE_VERIFICATION.md) records future/invalid-date rejection, pending advance renewals, stale-review rollback and the missing Public Liability constraint correction. Final local backend regression: 2,956 passed / 269 skipped; separate PostgreSQL: 9 passed. All database fixtures and DDL rolled back. Migration is development-only and not applied to production. This is synthetic metadata/service acceptance, not complete authenticated activation. **53.79% verified / 46.21% remaining; #1051 stays 6/7.**
+
+
+## 4 December: displayed evidence review versions
+
+The existing admin review screen now sends the displayed certificate revision and cannot silently restore an obsolete expiry. [Evidence](CAPABILITY_EVIDENCE_VERIFICATION.md) records the two reproduced PostgreSQL failures and correction, 11 passing database cases, 2,974 backend passes / 271 skipped and 471 rendered regression passes (overlapping subsets not added). Complete authenticated document activation remains open. **53.79% verified / 46.21% remaining; #1051 stays 6/7.** No production/store release or live payment activation.

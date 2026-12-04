@@ -11,6 +11,7 @@ import { CapabilityStatus, Prisma, ServiceJobStatus, ServicePaymentStatus, Servi
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { capabilityEvidenceVersion } from './capability-evidence-version';
 import { ServicesService } from './services.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
@@ -42,6 +43,7 @@ export interface CapabilityEvidenceUploadInput {
 }
 
 export interface CapabilityEvidenceReviewInput {
+    expectedVersion: string;
     status: Extract<CapabilityEvidenceStatus, 'APPROVED' | 'REJECTED'>;
     reviewNote?: string;
     expiresAt?: string;
@@ -197,6 +199,7 @@ export class ServiceOperationsService {
         const { storagePath, ...safeEntry } = entry;
         return {
             ...safeEntry,
+            ...(entry.scope === 'CAPABILITY' && entry.evidenceType ? { evidenceVersion: capabilityEvidenceVersion(entry) } : {}),
             url: storagePath ? await this.signStoragePath(storagePath) : null,
         };
     }
@@ -855,8 +858,9 @@ export class ServiceOperationsService {
 
         const rows = await this.prisma.$queryRaw<any[]>(Prisma.sql`
             SELECT
-                "id", "evidenceType", "evidenceStatus", "evidenceValidFrom", "evidenceExpiresAt",
-                "submittedById", "kind", "evidenceIssuer", "evidenceReference"
+                "id", "scope", "entityId", "evidenceType", "evidenceStatus", "evidenceValidFrom", "evidenceExpiresAt",
+                "submittedById", "kind", "evidenceIssuer", "evidenceReference", "storagePath",
+                "label", "note", "evidenceReviewedAt", "evidenceReviewedById", "evidenceReviewNote"
             FROM "service_case_entries"
             WHERE "id" = ${entryId}
               AND "scope" = 'CAPABILITY'
@@ -866,6 +870,9 @@ export class ServiceOperationsService {
         const entry = rows[0];
         if (!entry) throw new NotFoundException('Verification evidence not found.');
         if (!entry.evidenceType) throw new BadRequestException('This file is not classified verification evidence.');
+        if (typeof input.expectedVersion !== 'string' || input.expectedVersion !== capabilityEvidenceVersion(entry)) {
+            throw new ConflictException('Verification evidence changed or its review version is missing. Reload the page and review the current document.');
+        }
 
         const requirement = capabilityEvidenceRequirement(capability.serviceType, entry.evidenceType);
         if (!requirement) throw new BadRequestException('This evidence type does not belong to this service.');
@@ -919,6 +926,13 @@ export class ServiceOperationsService {
                   AND "evidenceReference" IS NOT DISTINCT FROM ${entry.evidenceReference ?? null}
                   AND "evidenceValidFrom" IS NOT DISTINCT FROM ${entry.evidenceValidFrom ?? null}::timestamp
                   AND "evidenceExpiresAt" IS NOT DISTINCT FROM ${entry.evidenceExpiresAt ?? null}::timestamp
+                  AND "storagePath" IS NOT DISTINCT FROM ${entry.storagePath ?? null}
+                  AND "submittedById" IS NOT DISTINCT FROM ${entry.submittedById ?? null}
+                  AND "label" IS NOT DISTINCT FROM ${entry.label ?? null}
+                  AND "note" IS NOT DISTINCT FROM ${entry.note ?? null}
+                  AND "evidenceReviewedAt" IS NOT DISTINCT FROM ${entry.evidenceReviewedAt ?? null}::timestamp
+                  AND "evidenceReviewedById" IS NOT DISTINCT FROM ${entry.evidenceReviewedById ?? null}
+                  AND "evidenceReviewNote" IS NOT DISTINCT FROM ${entry.evidenceReviewNote ?? null}
             `);
             if (changed !== 1) throw new ConflictException('Verification evidence changed during review. Reload before approving or rejecting it.');
         });

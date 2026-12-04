@@ -25,3 +25,18 @@ These are service/database checks, not real administrator sign-in, authenticated
 Weighted component acceptance remains **53.79%**, with **46.21% remaining**. #1051 remains **6/7**: complete new capability activation still needs its end-to-end acceptance. #1052 remains 4/7 and #1053 remains uncredited. This checkpoint fixes prerequisites and earns no partial compound-gate credit.
 
 Machine-readable record: [capability evidence](evidence/capability-evidence-verification.json).
+
+
+## Displayed-review version correction — 4 December 2026
+
+A separate browser-held stale-review regression reproduced two failures: after an administrator corrected a pending certificate's expiry, approval from an older displayed copy restored the old expiry and approved it. The preceding service read/write guard did not cover changes made before the request started.
+
+Capability evidence responses now include an opaque SHA-256 content revision, computed before the private storage path is removed and the preview URL is signed. Approval/rejection requires that displayed revision. Durable document metadata, file identity and review state participate; signed URL refreshes and profile-name changes do not. Atomic update conditions cover the same durable fields, preserving the earlier protection against changes during the request. Missing or stale revisions return 409 before approval. Existing administrator roles and access checks remain authoritative; the revision is a concurrency check, not an authentication credential.
+
+The existing admin page sends the displayed revision and no longer sends its old expiry as an implicit correction. Four rendered tests exercise the actual page and API module: approve, reject, missing-version reload and stale-error/no-false-success. Public Liability types are also included in the web API union. Older review clients without a revision fail closed and must reload the updated page; web/backend release must be coordinated. No release occurred.
+
+Final local validation: **2,974 backend tests passed / 271 skipped** (220 suites); **11 separate PostgreSQL cases passed**; **471 rendered regression tests passed**, including the four new page cases. The 64 focused backend results overlap the full run. Backend/web TypeScript, backend build and 118 knowledge fingerprints passed. PostgreSQL fixtures and migration rehearsals rolled back. No real sign-in, private upload, administrator account or full browser/native activation is claimed by this checkpoint.
+
+The previous GitHub database job stalled during npm dependency installation. The disposable job now has a 20-minute limit, with an 8-minute dependency-install limit, so a stalled setup cannot occupy the PR validation queue indefinitely. Exact-head CI outcome belongs in PR #1061 and the parent tracker.
+
+Acceptance remains **53.79% / 46.21% remaining**. Production accounts, documents, schema, configuration, booking/payment activation and store releases remain unchanged.

@@ -43,5 +43,33 @@
     "fullActivationJourney": false
   },
   "externalTraffic": false,
-  "productionChanged": false
+  "productionChanged": false,
+  "displayedReview": {
+    "baseHead": "db682091ef1590228ffbdbd095455d6fda7cbea2",
+    "date": "2026-12-04",
+    "redReproduction": {
+      "postgresFailed": 2,
+      "postgresPassed": 9
+    },
+    "final": {
+      "backendPassed": 2974,
+      "backendSkipped": 271,
+      "backendSuitesPassed": 220,
+      "postgresPassed": 11,
+      "renderedPassed": 471,
+      "focusedBackendPassed": 64,
+      "focusedOverlapsFull": true
+    },
+    "backendTypes": "passed",
+    "webTypes": "passed",
+    "backendBuild": "passed",
+    "knowledgeFingerprints": 118,
+    "realAuthentication": false,
+    "realPrivateUpload": false,
+    "databaseTransactionsRolledBack": true,
+    "productionChanged": false,
+    "olderClients": "Review requires displayed evidenceVersion; reload updated admin page",
+    "verifiedPercent": 53.79,
+    "remainingPercent": 46.21
+  }
 }

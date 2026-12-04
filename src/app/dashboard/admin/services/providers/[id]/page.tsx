@@ -106,6 +106,10 @@ export default function AdminProviderReviewPage() {
     }
 
     const reviewEvidence = async (entry: ServiceCaseEntry, status: "APPROVED" | "REJECTED") => {
+        if (!entry.evidenceVersion) {
+            setError("Reload this page before reviewing the current evidence.")
+            return
+        }
         const reviewNote = status === "REJECTED"
             ? (prompt("Reason this evidence is not acceptable:") ?? undefined)
             : undefined
@@ -116,7 +120,7 @@ export default function AdminProviderReviewPage() {
             await adminReviewCapabilityEvidence(id, entry.id, {
                 status,
                 reviewNote,
-                expiresAt: entry.evidenceExpiresAt || undefined,
+                expectedVersion: entry.evidenceVersion,
             })
             setNotice(status === "APPROVED" ? "Evidence approved." : "Evidence rejected.")
             await load()

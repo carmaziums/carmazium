@@ -22,6 +22,7 @@ export interface ServiceCaseEntry {
   submittedByLastName?: string | null;
   submittedByEmail?: string | null;
   submittedByRole?: string | null;
+  evidenceVersion?: string;
   evidenceType?: CapabilityEvidenceType | null;
   evidenceStatus?: CapabilityEvidenceStatus | null;
   evidenceIssuer?: string | null;
@@ -38,8 +39,10 @@ export interface ServiceCaseEntry {
 export type CapabilityEvidenceType =
   | 'BUSINESS_IDENTITY'
   | 'DELIVERY_BUSINESS_INSURANCE'
+  | 'DELIVERY_PUBLIC_LIABILITY'
   | 'DELIVERY_GOODS_IN_TRANSIT'
   | 'INSPECTION_BUSINESS_INSURANCE'
+  | 'INSPECTION_PUBLIC_LIABILITY'
   | 'INSPECTION_QUALIFICATION'
   | 'FINANCE_REGULATORY_AUTHORITY'
   | 'WARRANTY_REGULATORY_AUTHORITY'
@@ -288,7 +291,7 @@ export async function adminUpdateCapabilityEvidenceMetadata(
 export async function adminReviewCapabilityEvidence(
   capabilityId: string,
   entryId: string,
-  input: { status: 'APPROVED' | 'REJECTED'; reviewNote?: string; expiresAt?: string },
+  input: { status: 'APPROVED' | 'REJECTED'; expectedVersion: string; reviewNote?: string; expiresAt?: string },
 ): Promise<{ evidence: ServiceCaseEntry | null; verification: CapabilityVerificationSummary }> {
   const r = await apiClient<{ data: { evidence: ServiceCaseEntry | null; verification: CapabilityVerificationSummary } }>(
     `/admin/services/operations/capabilities/${capabilityId}/evidence/${entryId}`,

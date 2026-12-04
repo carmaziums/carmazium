@@ -1,9 +1,11 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import {
     ServiceOperationsService,
     TRADEXCHANGE_DOCUMENT_BUCKET,
     hasExpectedTradeXchangeDocumentSignature,
 } from './service-operations.service';
+
+import { capabilityEvidenceVersion } from './capability-evidence-version';
 
 describe('ServiceOperationsService', () => {
     let prisma: any;
@@ -377,12 +379,21 @@ describe('ServiceOperationsService', () => {
         prisma.contractorCapability.findUnique.mockResolvedValue({ id: 'cap-1', serviceType: 'INSPECTION', status: 'APPROVED' });
         prisma.$queryRaw.mockResolvedValue([{ id: 'new-document', kind: 'DOCUMENT', evidenceType: 'INSPECTION_PUBLIC_LIABILITY', evidenceStatus: 'PENDING', evidenceExpiresAt: new Date(Date.now() + 365 * 86400000), ...dates }]);
         prisma.$transaction = jest.fn();
-        await expect(service.adminReviewCapabilityEvidence('admin-1', 'cap-1', 'new-document', { status: 'APPROVED' })).rejects.toBeInstanceOf(BadRequestException);
+        const displayed = await prisma.$queryRaw();
+        await expect(service.adminReviewCapabilityEvidence('admin-1', 'cap-1', 'new-document', { status: 'APPROVED', expectedVersion: capabilityEvidenceVersion(displayed[0]) })).rejects.toBeInstanceOf(BadRequestException);
         expect(prisma.$transaction).not.toHaveBeenCalled();
         expect(prisma.$executeRaw).not.toHaveBeenCalled();
         expect(prisma.contractorCapability.update).not.toHaveBeenCalled();
     });
 
+    it.each(['APPROVED', 'REJECTED'] as const)('requires the displayed evidence version before %s', async status => {
+        prisma.contractorCapability.findUnique.mockResolvedValue({ id: 'cap-1', serviceType: 'INSPECTION', status: 'APPROVED' });
+        prisma.$queryRaw.mockResolvedValue([{ id: 'doc', kind: 'DOCUMENT', evidenceType: 'INSPECTION_PUBLIC_LIABILITY', evidenceStatus: 'PENDING' }]);
+        prisma.$transaction = jest.fn();
+        await expect(service.adminReviewCapabilityEvidence('admin', 'cap-1', 'doc', { status } as any)).rejects.toBeInstanceOf(ConflictException);
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.contractorCapability.update).not.toHaveBeenCalled();
+    });
     it('accepts advance renewal uploads as pending without replacing existing business approval', async () => {
         prisma.contractorCapability.findUnique.mockResolvedValue({ id: 'cap-1', serviceType: 'DELIVERY', status: 'APPROVED', verificationStatus: 'VERIFIED', contractor: { userId: 'owner-1' } });
         jest.spyOn(service as any, 'listCapabilityEvidence').mockResolvedValue([]);

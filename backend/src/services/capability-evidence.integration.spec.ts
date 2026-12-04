@@ -62,7 +62,8 @@ integration('Capability evidence: actual PostgreSQL dates and liability document
                 };
                 const client = new Proxy(tx, { get(target, key) { return key === '$transaction' ? nestedReview : Reflect.get(target, key); } });
                 const operations = new ServiceOperationsService(client as any, {} as any, { create: jest.fn() } as any);
-                await action({ tx, operations, beforeNextReview, owner, admin, capability, now, day, insert, required, oldIds });
+                const version = async (id: string) => (await (operations as any).listCapabilityEvidence(capability.id)).find((r: any) => r.id === id).evidenceVersion;
+                await action({ tx, operations, version, beforeNextReview, owner, admin, capability, now, day, insert, required, oldIds });
                 expect(await tx.dealerKyc.findUnique({ where: { id: kyc.id } })).toEqual(kyc);
                 expect(await tx.contractorProfile.count({ where: { userId: owner.id } })).toBe(1);
                 throw rollback;
@@ -74,7 +75,7 @@ integration('Capability evidence: actual PostgreSQL dates and liability document
     for (const serviceType of [ServiceType.DELIVERY, ServiceType.INSPECTION]) {
         it(serviceType + ': rejects early approval without superseding current cover or changing approval history', async () => isolated(serviceType, async f => {
             const id = await f.insert(f.required[0].type, 'PENDING', new Date(f.now.getTime() + f.day), new Date(f.now.getTime() + 30 * f.day));
-            await expect(f.operations.adminReviewCapabilityEvidence(f.admin.id, f.capability.id, id, { status: 'APPROVED' })).rejects.toBeInstanceOf(BadRequestException);
+            await expect(f.operations.adminReviewCapabilityEvidence(f.admin.id, f.capability.id, id, { status: 'APPROVED', expectedVersion: await f.version(id) })).rejects.toBeInstanceOf(BadRequestException);
             const rows = await f.tx.$queryRawUnsafe('SELECT id, "evidenceStatus" FROM service_case_entries WHERE "entityId"=$1', f.capability.id);
             expect(rows.find((r: any) => r.id === id).evidenceStatus).toBe('PENDING');
             for (const old of f.oldIds) expect(rows.find((r: any) => r.id === old).evidenceStatus).toBe('APPROVED');
@@ -92,7 +93,7 @@ integration('Capability evidence: actual PostgreSQL dates and liability document
 
         it(serviceType + ': current reviewed renewal supersedes only its own evidence type', async () => isolated(serviceType, async f => {
             const id = await f.insert(f.required[0].type, 'PENDING', new Date(f.now.getTime() - f.day), new Date(f.now.getTime() + 30 * f.day));
-            const result = await f.operations.adminReviewCapabilityEvidence(f.admin.id, f.capability.id, id, { status: 'APPROVED' });
+            const result = await f.operations.adminReviewCapabilityEvidence(f.admin.id, f.capability.id, id, { status: 'APPROVED', expectedVersion: await f.version(id) });
             expect(result.verification.ready).toBe(true);
             expect(result.evidence.evidenceStatus).toBe('APPROVED');
             const rows = await f.tx.$queryRawUnsafe('SELECT id, "evidenceStatus" FROM service_case_entries WHERE "entityId"=$1', f.capability.id);
@@ -101,11 +102,22 @@ integration('Capability evidence: actual PostgreSQL dates and liability document
             expect(await f.tx.contractorCapability.findUnique({ where: { id: f.capability.id } })).toMatchObject({ status: 'APPROVED', verificationStatus: 'VERIFIED' });
         }));
 
+        it(serviceType + ': rejects a review from an older displayed document without restoring its old expiry', async () => isolated(serviceType, async f => {
+            const id = await f.insert(f.required[0].type, 'PENDING', new Date(f.now.getTime() - f.day), new Date(f.now.getTime() + 30 * f.day));
+            const displayed = (await (f.operations as any).listCapabilityEvidence(f.capability.id)).find((r: any) => r.id === id);
+            const correctedExpiry = new Date(f.now.getTime() + 3 * f.day);
+            await f.tx.$executeRawUnsafe('UPDATE service_case_entries SET "evidenceExpiresAt"=$1 WHERE id=$2', correctedExpiry, id);
+            await expect(f.operations.adminReviewCapabilityEvidence(f.admin.id, f.capability.id, id, { status: 'APPROVED', expiresAt: displayed.evidenceExpiresAt.toISOString(), expectedVersion: displayed.evidenceVersion } as any)).rejects.toBeInstanceOf(ConflictException);
+            const rows = await f.tx.$queryRawUnsafe('SELECT id, "evidenceStatus", "evidenceExpiresAt" FROM service_case_entries WHERE "entityId"=$1', f.capability.id);
+            expect(rows.find((r: any) => r.id === id)).toMatchObject({ evidenceStatus: 'PENDING', evidenceExpiresAt: correctedExpiry });
+            for (const old of f.oldIds) expect(rows.find((r: any) => r.id === old).evidenceStatus).toBe('APPROVED');
+        }));
+
         it(serviceType + ': rejects changed evidence between read and approval and rolls back supersession', async () => isolated(serviceType, async f => {
             const id = await f.insert(f.required[0].type, 'PENDING', new Date(f.now.getTime() - f.day), new Date(f.now.getTime() + 30 * f.day));
             const changedStart = new Date(f.now.getTime() + f.day);
             f.beforeNextReview(async () => { await f.tx.$executeRawUnsafe('UPDATE service_case_entries SET "evidenceValidFrom"=$1 WHERE id=$2', changedStart, id); });
-            await expect(f.operations.adminReviewCapabilityEvidence(f.admin.id, f.capability.id, id, { status: 'APPROVED' })).rejects.toBeInstanceOf(ConflictException);
+            await expect(f.operations.adminReviewCapabilityEvidence(f.admin.id, f.capability.id, id, { status: 'APPROVED', expectedVersion: await f.version(id) })).rejects.toBeInstanceOf(ConflictException);
             const rows = await f.tx.$queryRawUnsafe('SELECT id, "evidenceStatus", "evidenceValidFrom", "evidenceReviewedAt" FROM service_case_entries WHERE "entityId"=$1', f.capability.id);
             expect(rows.find((r: any) => r.id === id)).toMatchObject({ evidenceStatus: 'PENDING', evidenceValidFrom: changedStart, evidenceReviewedAt: null });
             for (const old of f.oldIds) expect(rows.find((r: any) => r.id === old).evidenceStatus).toBe('APPROVED');
