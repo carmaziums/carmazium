@@ -58,3 +58,18 @@ Actual Android picker uploads now cover delivery Motor Trade, delivery Public Li
 Emulator checks corrected inputs below 48 dp, clipped date hints and faded disabled upload text. Final light and dark/130% forms passed visual inspection with measured controls. Three private test objects, three picker-cache copies and two owned Downloads files were removed; the local transaction rolled back and eight temporary login sessions signed out locally. Original app identity, font scale 1.0 and no owned reverse/Metro connections were verified. [Evidence and exact limits](AUTHENTICATED_CAPABILITY_DOCUMENTS_NATIVE_VERIFICATION.md).
 
 This verifies the native document subtask, not complete activation, normal application navigation or physical devices. **53.79% verified / 46.21% remaining; #1051 6/7, #1052 4/7, #1053 uncredited.** No production configuration/deployment/migration, live activation or store release.
+
+
+## 4 December continuation: stale final application decisions
+
+A final capability approval previously read the application, waited for Stripe readiness, then updated by ID alone. During that wait a newer suspension, rejection or revised pending decision could be overwritten and an incorrect approval notification emitted.
+
+The final write now matches the original capability status and `updatedAt` atomically. A lost match becomes HTTP 409 with a reload/review instruction; other database errors remain errors. Notifications run only after the guarded write succeeds. Existing payout/evidence/KYC requirements and API request shapes are preserved.
+
+Six deterministic PostgreSQL interleavings reproduced the defect before the correction: DELIVERY and INSPECTION, each with newer SUSPENDED, REJECTED and same-status PENDING decisions. All six subsequently passed, preserving the complete newer row and suppressing notification/email calls. Two positive controls verified unchanged ready applications still become APPROVED/VERIFIED with the reviewed insurance expiry, one capability, one notification/email call and unchanged shared KYC. These use simulated Stripe responses and mocked notifications; no real email or payout was sent. They are not two-connection or live-Stripe concurrency tests.
+
+Final capability-evidence database suite: **19 passed**, including the previous 11 evidence cases. The earlier affected service/database run passed 97 tests before adding the two positive controls; these counts overlap. All fixture identities, evidence and schema changes rolled back in the existing disposable local database. No retained production data was changed.
+
+The reviewed knowledge-source fingerprint was refreshed; customer-facing service facts are unchanged. Broader regression and exact-head CI results are recorded in PR #1061.
+
+This closes the reproduced in-flight final-review race. It does not certify full capability activation, normal application navigation, real payout readiness, all evidence-mutation concurrency or commercial release. **53.79% component acceptance / 46.21% remaining** is unchanged. No production deployment, migration, payment activation or store release.

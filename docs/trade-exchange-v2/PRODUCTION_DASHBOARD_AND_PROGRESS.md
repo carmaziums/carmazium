@@ -275,3 +275,12 @@ Four reproduced PostgreSQL defects are corrected: duplicate audit/alert writes, 
 Two actual Stripe sandbox API cases also passed (won/lost). Real events were retrieved, locally signed and posted through the actual Nest payment controller and reconciliation services. Duplicate/stale delivery preserved records, altered bytes returned 400, original allocations and customer reasons were retained, and no provider transfer was created. Windows application control blocked the existing CLI, so these cases do not claim Stripe-origin webhook delivery. Local fixtures were removed; tagged non-live Stripe histories are retained as test evidence.
 
 [Verification, evidence and remaining limits](BANK_DISPUTE_RECONCILIATION_VERIFICATION.md). #1053 remains open and uncredited; **53.79% verified / 46.21% remaining**. Full chargeback handling, post-transfer recovery, payouts and commercial/VAT/fee approval remain outstanding. No production deployment, migration, account change, live activation or store release. Exact-head CI is recorded in existing PR #1061.
+
+
+## 4 December: preserve newer final capability decisions
+
+Resumed existing draft #1061 from `eb47cb69f0ae7142474e2e6a5b3cecb6010efd0e`. Six PostgreSQL interleavings reproduced an in-flight approval overwriting a newer suspension/rejection/pending review during payout verification. The final write now atomically checks the original status/version and returns a reload conflict before any approval notification when the application changed. Two positive activation controls and all previous evidence cases passed: 19 database tests. [Evidence and precise limits](CAPABILITY_EVIDENCE_VERIFICATION.md).
+
+No compound gate receives additional credit: **53.79% verified component acceptance / 46.21% remaining**. Complete activation, normal app/native continuity, advanced pricing/geography, full payment reconciliation/commercial decisions and release remain open. The connected Android emulator is available; this backend-only correction does not establish another native UI acceptance. Production bookings/payments and store release remain disabled.
+
+Android continuation follows the director's instruction to use the laptop emulator without requiring a physical phone. Lack of an attached Android handset is an evidence limitation, not a reason to stop emulator testing. Complete normal-app journeys on that emulator remain required; earlier component-only evidence does not establish them. iOS/Windows/store acceptance remains separately scoped.

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
 import { ServiceOperationsService } from './service-operations.service';
+import { ServicesService } from './services.service';
 import { capabilityRequirements, getCapabilityVerificationSummary } from './capability-verification';
 
 const integration = process.env.TRADE_POSTGRES_TEST === '1' ? describe : describe.skip;
@@ -38,8 +39,8 @@ integration('Capability evidence: actual PostgreSQL dates and liability document
                 }
                 const owner = await tx.user.create({ data: { email: emails[0], passwordHash: 'synthetic', role: 'DEALER' } });
                 const admin = await tx.user.create({ data: { email: emails[1], passwordHash: 'synthetic', role: 'ADMIN' } });
-                const dealer = await tx.dealerProfile.create({ data: { userId: owner.id, companyName: 'Synthetic evidence QA', vatNumber: marker } });
-                const kyc = await tx.dealerKyc.create({ data: { dealerProfileId: dealer.id, status: 'APPROVED', companyHouseName: 'Synthetic', representativeName: 'Synthetic', representativePosition: 'Owner', vatNumber: marker, companyRegistrationNumber: 'SYNTHETIC', personOfSignificantControl: 'Synthetic', directorName: 'Synthetic', businessWebsite: 'https://example.invalid', businessRegisteredAddress: 'Synthetic' } });
+                const dealer = await tx.dealerProfile.create({ data: { userId: owner.id, companyName: 'Synthetic evidence QA', vatNumber: marker, isVerified: true, deliveryServicesEnabled: true, inspectionServicesEnabled: true } });
+                const kyc = await tx.dealerKyc.create({ data: { dealerProfileId: dealer.id, status: 'APPROVED', stripeChargedAt: new Date(), companyHouseName: 'Synthetic', representativeName: 'Synthetic', representativePosition: 'Owner', vatNumber: marker, companyRegistrationNumber: 'SYNTHETIC', personOfSignificantControl: 'Synthetic', directorName: 'Synthetic', businessWebsite: 'https://example.invalid', businessRegisteredAddress: 'Synthetic' } });
                 const provider = await tx.contractorProfile.create({ data: { userId: owner.id, serviceTypes: [], certifications: [] } });
                 const now = new Date(), day = 86400000;
                 const capability = await tx.contractorCapability.create({ data: { contractorId: provider.id, serviceType, status: 'APPROVED', verificationStatus: 'VERIFIED', verificationCompletedAt: now, verificationExpiresAt: new Date(now.getTime() + 7 * day), providerDeclaration: { version: 1, registeredBusiness: true, acceptedAt: now.toISOString() } } });
@@ -63,7 +64,7 @@ integration('Capability evidence: actual PostgreSQL dates and liability document
                 const client = new Proxy(tx, { get(target, key) { return key === '$transaction' ? nestedReview : Reflect.get(target, key); } });
                 const operations = new ServiceOperationsService(client as any, {} as any, { create: jest.fn() } as any);
                 const version = async (id: string) => (await (operations as any).listCapabilityEvidence(capability.id)).find((r: any) => r.id === id).evidenceVersion;
-                await action({ tx, operations, version, beforeNextReview, owner, admin, capability, now, day, insert, required, oldIds });
+                await action({ tx, client, operations, version, beforeNextReview, owner, admin, dealer, kyc, capability, now, day, insert, required, oldIds });
                 expect(await tx.dealerKyc.findUnique({ where: { id: kyc.id } })).toEqual(kyc);
                 expect(await tx.contractorProfile.count({ where: { userId: owner.id } })).toBe(1);
                 throw rollback;
@@ -124,6 +125,40 @@ integration('Capability evidence: actual PostgreSQL dates and liability document
             expect(await f.tx.contractorCapability.findUnique({ where: { id: f.capability.id } })).toEqual(f.capability);
         }));
     }
+
+    for (const type of [ServiceType.DELIVERY, ServiceType.INSPECTION]) {
+        it(type + ': unchanged ready application activates once with the reviewed expiry and shared identity', async () => isolated(type, async f => {
+            await f.tx.user.update({ where: { id: f.owner.id }, data: { stripeConnectAccountId: 'acct_synthetic_review' } });
+            await f.tx.contractorCapability.update({ where: { id: f.capability.id }, data: { status: 'PENDING', verificationStatus: 'READY', jobNationwide: true } });
+            const notify = jest.fn().mockResolvedValue(null), sendEmail = jest.fn().mockResolvedValue({});
+            const payments = { refreshConnectAccountReadiness: jest.fn().mockResolvedValue({ ready: true }) };
+            const service = new ServicesService(f.client, { create: notify } as any, { sendBrandedEmail: sendEmail } as any, payments as any, { get: () => undefined } as any);
+            const approved = await service.adminReviewCapability(f.admin.id, f.capability.id, { status: 'APPROVED' } as any);
+            expect(approved).toMatchObject({ status: 'APPROVED', verificationStatus: 'VERIFIED', reviewedById: f.admin.id, verificationExpiresAt: new Date(f.now.getTime() + 7 * f.day) });
+            expect(notify).toHaveBeenCalledTimes(1); expect(sendEmail).toHaveBeenCalledTimes(1);
+            expect(payments.refreshConnectAccountReadiness).toHaveBeenCalledWith('acct_synthetic_review');
+            expect(await f.tx.contractorCapability.count({ where: { contractorId: f.capability.contractorId, serviceType: type } })).toBe(1);
+        }));
+        for (const decision of ['SUSPENDED', 'REJECTED', 'PENDING'] as const) {
+            it(type + ': stale approval preserves a newer ' + decision + ' review during payout verification', async () => isolated(type, async f => {
+                await f.tx.user.update({ where: { id: f.owner.id }, data: { stripeConnectAccountId: 'acct_synthetic_review' } });
+                const kycBefore = await f.tx.dealerKyc.findUnique({ where: { id: f.kyc.id } });
+                await f.tx.contractorCapability.update({ where: { id: f.capability.id }, data: { status: 'PENDING', verificationStatus: 'READY', jobNationwide: true } });
+                const notify = jest.fn().mockResolvedValue(null), sendEmail = jest.fn().mockResolvedValue({});
+                let newer: any;
+                const payments = { refreshConnectAccountReadiness: jest.fn(async () => {
+                    newer = await f.tx.contractorCapability.update({ where: { id: f.capability.id }, data: { status: decision, reviewNote: 'Newer administrator decision', updatedAt: new Date(f.now.getTime() + 1000) } });
+                    return { ready: true };
+                }) };
+                const service = new ServicesService(f.client, { create: notify } as any, { sendBrandedEmail: sendEmail } as any, payments as any, { get: () => undefined } as any);
+                await expect(service.adminReviewCapability(f.admin.id, f.capability.id, { status: 'APPROVED' } as any)).rejects.toBeInstanceOf(ConflictException);
+                expect(await f.tx.contractorCapability.findUnique({ where: { id: f.capability.id } })).toEqual(newer);
+                expect(notify).not.toHaveBeenCalled(); expect(sendEmail).not.toHaveBeenCalled();
+                expect(await f.tx.dealerKyc.findUnique({ where: { id: f.kyc.id } })).toEqual(kycBefore);
+            }));
+        }
+    }
+
     it('expanded constraint retains every legacy type and rejects unknown evidence', async () => isolated(ServiceType.INSPECTION, async f => {
         for (const type of ['BUSINESS_IDENTITY', 'DELIVERY_BUSINESS_INSURANCE', 'DELIVERY_GOODS_IN_TRANSIT', 'INSPECTION_BUSINESS_INSURANCE', 'INSPECTION_QUALIFICATION', 'FINANCE_REGULATORY_AUTHORITY', 'WARRANTY_REGULATORY_AUTHORITY', 'WARRANTY_PRODUCT_AUTHORITY']) {
             await f.insert(type, 'PENDING', null, new Date(f.now.getTime() + f.day));

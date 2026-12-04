@@ -569,7 +569,9 @@ export class ServicesService {
 
         const now = new Date();
         const updated = await this.prisma.contractorCapability.update({
-            where: { id },
+            // Stripe verification can yield while another administrator changes this application.
+            // Atomically retain that newer decision, including edits that keep the same status.
+            where: { id, status: cap.status, updatedAt: cap.updatedAt },
             data: {
                 status: dto.status,
                 reviewedAt: now,
@@ -587,6 +589,11 @@ export class ServicesService {
                         ? { verificationStatus: 'REJECTED' }
                         : {}),
             },
+        }).catch((error: unknown) => {
+            if ((error as { code?: string })?.code === 'P2025') {
+                throw new ConflictException('The service application changed during review. Reload and review the current application before deciding.');
+            }
+            throw error;
         });
 
         const u = cap.contractor.user;
