@@ -14,7 +14,7 @@ async function harness(t,api) {
     let tick;
     const modules={react:React,'@/components/ui/Button':{Button:props=>React.createElement('button',props)},
         './ProviderCard':{ProviderCard:props=>React.createElement('a',{'data-provider':props.provider.id},props.provider.id)},
-        '@/lib/tradeMarketplace':{compareProviders:api,comparisonJourney:()=>'',money:p=>'£'+(p/100).toFixed(2),quotationErrorMessage:e=>e.message,serviceCategories:['delivery','collection','recovery','inspection'],serviceLabels:{delivery:'Delivery',collection:'Collection',recovery:'Recovery',inspection:'Inspection'},vehicleTypes:['CAR','VAN']}};
+        '@/lib/tradeMarketplace':{discoveryKeys:['nearPostcode','latitude','longitude','radiusMiles','region','county','sort'],compareProviders:api,comparisonJourney:()=>'',money:p=>'£'+(p/100).toFixed(2),quotationErrorMessage:e=>e.message,serviceCategories:['delivery','collection','recovery','inspection'],serviceLabels:{delivery:'Delivery',collection:'Collection',recovery:'Recovery',inspection:'Inspection'},vehicleTypes:['CAR','VAN']}};
     const exports={};runInNewContext(code,{exports,React,URLSearchParams,Date,setInterval:fn=>(tick=fn,1),clearInterval:()=>{},require:name=>{assert.ok(Object.hasOwn(modules,name),name);return modules[name];}});
     let query=new URLSearchParams({category:'delivery',collectionPostcode:'B19 1ES',destinationPostcode:'SW1A 1AA',vehicleType:'CAR'}),renderer;
     await act(async()=>{renderer=create(React.createElement(exports.MarketplaceComparison,{query}));});
@@ -67,4 +67,12 @@ test('unmounted comparison ignores a delayed response',async t=>{
     const pending=deferred(),h=await harness(t,()=>pending.promise);
     await act(async()=>h.submit());await h.unmount();await act(async()=>pending.resolve(result()));
     assert.equal(h.renderer.toJSON(),null);
+});
+
+test('comparison preserves geographic restrictions through pagination and still displays price order',async t=>{
+ const calls=[],h=await harness(t,async body=>(calls.push(body),result('Filtered',{total:21,page:Number(body.page)})));
+ await h.update({category:'delivery',collectionPostcode:'B19 1ES',destinationPostcode:'SW1A 1AA',vehicleType:'CAR',nearPostcode:'B19 1ES',radiusMiles:'25',region:'West Midlands',county:'Birmingham',sort:'nearest'});
+ await act(async()=>h.submit());await act(async()=>h.button('Next').props.onClick());
+ for(const body of calls){assert.equal(body.nearPostcode,'B19 1ES');assert.equal(body.radiusMiles,'25');assert.equal(body.region,'West Midlands');assert.equal(body.county,'Birmingham');assert.equal(body.sort,'nearest');}
+ assert.match(h.text(),/Lowest total first/);assert.equal(calls[1].page,'2');
 });

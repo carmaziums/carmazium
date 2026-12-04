@@ -7,12 +7,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OfferingCategory, OfferingConfiguration, OFFERING_CATEGORIES, offeringMissingFields, parseOfferingConfiguration } from './marketplace-offering-config';
 import { calculateMarketplacePrice, createQuotationSnapshot, MILLIMETRES_PER_MILE } from './marketplace-pricing';
 import { coversLocation } from './marketplace-coverage';
+import { MarketplaceDiscovery, DISCOVERY_KEYS, DISCOVERY_ATTRIBUTION, type DiscoveryQuery } from './marketplace-discovery';
 import { catalogueCoveragePredicate, catalogueVehiclePredicate } from './marketplace-catalogue-filters';
 import { MarketplaceRoadRouting } from './marketplace-road-routing';
 import { requireUkPostcode } from './service-validation';
 import { requireMarketplaceAddress } from './marketplace-address';
 
 export type CatalogueRow = {
+    discoveryDistanceMiles?: number | null; discoveryRegion?: string | null; discoveryCounty?: string | null; discoveryDistrict?: string | null;
     accountRating?: number | null; accountReviewCount?: number; completedJobs?: number;
     id: string; capabilityId: string; category: OfferingCategory; revision: number; configuration: OfferingConfiguration;
     businessUserId: string; businessId: string; companyName: string; logo: string | null; businessAddress: string | null;
@@ -74,7 +76,9 @@ const published = Prisma.sql`EXISTS (SELECT 1 FROM service_offering_publications
 @Injectable()
 export class MarketplaceCatalogueService {
     private readonly routing: MarketplaceRoadRouting;
+    private readonly discovery: MarketplaceDiscovery;
     constructor(private readonly prisma: PrismaService, private readonly config: ConfigService) {
+        this.discovery = new MarketplaceDiscovery(config.get('TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED') === 'true');
         this.routing = new MarketplaceRoadRouting(axios, { enabled: config.get('TRADEXCHANGE_ROAD_ROUTING_ENABLED') === 'true', googleMapsApiKey: config.get('GOOGLE_MAPS_API_KEY'), routingApi: config.get('TRADEXCHANGE_GOOGLE_ROUTING_API') });
     }
     private enabled() { if (this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') !== 'true') throw new NotFoundException('Service marketplace is not available.'); }
@@ -112,6 +116,8 @@ export class MarketplaceCatalogueService {
     private card(row: CatalogueRow) {
         const c = row.configuration;
         return { id: row.id, category: row.category, businessUserId: row.businessUserId, businessId: row.businessId,
+            discoveryDistanceMiles: row.discoveryDistanceMiles === undefined ? undefined : row.discoveryDistanceMiles === null ? null : Math.round(row.discoveryDistanceMiles * 10) / 10,
+            discoveryRegion: row.discoveryRegion, discoveryCounty: row.discoveryCounty, discoveryDistrict: row.discoveryDistrict,
             completedJobs: Number.isSafeInteger(row.completedJobs) && row.completedJobs! >= 0 ? row.completedJobs! : null,
             rating: { average: row.accountReviewCount ? row.accountRating : null, count: row.accountReviewCount ?? 0 },
             businessName: row.companyName, logo: row.logo, operatingArea: publicOperatingArea(row.businessAddress),
@@ -142,9 +148,10 @@ export class MarketplaceCatalogueService {
             return { revisionId: id, published: action === 'PUBLISH' };
         });
     }
-    private async eligibleRows(query: { category?: string; businessUserId?: string; name?: string; collectionPostcode?: string; destinationPostcode?: string; vehicleType?: string; page?: string }) {
+    private async eligibleRows(query: DiscoveryQuery & { category?: string; businessUserId?: string; name?: string; collectionPostcode?: string; destinationPostcode?: string; vehicleType?: string; page?: string }) {
         this.enabled();
-        if (Object.entries(query).some(([key, value]) => !['category', 'businessUserId', 'name', 'collectionPostcode', 'destinationPostcode', 'vehicleType', 'page'].includes(key) || typeof value !== 'string' || value.length > 120)) throw new BadRequestException('Invalid search filters.');
+        if (Object.entries(query).some(([key, value]) => !['category', 'businessUserId', 'name', 'collectionPostcode', 'destinationPostcode', 'vehicleType', 'page', ...DISCOVERY_KEYS].includes(key) || typeof value !== 'string' || value.length > 120)) throw new BadRequestException('Invalid search filters.');
+        this.discovery.parse(query);
         if (query.category && !OFFERING_CATEGORIES.includes(query.category as OfferingCategory)) throw new BadRequestException('Unsupported category.');
         const page = Number(query.page ?? 1);
         if (!Number.isInteger(page) || page < 1 || page > 1000) throw new BadRequestException('Invalid page.');
@@ -168,11 +175,11 @@ export class MarketplaceCatalogueService {
             (!query.vehicleType || r.configuration.vehicleTypes.includes(query.vehicleType)) &&
             (!collection || this.covered(r.configuration.collectionCoverage, collection)) &&
             (!destination || r.category === 'inspection' || this.covered(r.configuration.destinationCoverage, destination)));
-        return { eligible, page };
+        return { eligible: await this.discovery.filter(eligible, query), page };
     }
     async list(query: Parameters<MarketplaceCatalogueService['eligibleRows']>[0]) {
         const { eligible, page } = await this.eligibleRows(query);
-        return { items: eligible.slice((page - 1) * 20, page * 20).map(r => this.card(r)), total: eligible.length, page, pageSize: 20 };
+        return { items: eligible.slice((page - 1) * 20, page * 20).map(r => this.card(r)), total: eligible.length, page, pageSize: 20, discoveryAttribution: this.discovery.parse(query).active ? DISCOVERY_ATTRIBUTION : null };
     }
 
     /** Read-only comparison: one route, every eligible offer, global price order.
@@ -180,7 +187,7 @@ export class MarketplaceCatalogueService {
      */
     async compare(input: unknown) {
         this.enabled();
-        const allowed = ['category', 'name', 'collectionPostcode', 'destinationPostcode', 'vehicleType', 'vehicleCondition', 'preferredDate', 'page'];
+        const allowed = ['category', 'name', 'collectionPostcode', 'destinationPostcode', 'vehicleType', 'vehicleCondition', 'preferredDate', 'page', ...DISCOVERY_KEYS];
         if (!input || typeof input !== 'object' || Array.isArray(input) ||
             Object.entries(input).some(([key, value]) => !allowed.includes(key) || typeof value !== 'string' || value.length > 120)) {
             throw new BadRequestException('Invalid comparison fields.');
@@ -194,7 +201,7 @@ export class MarketplaceCatalogueService {
         if (category === 'inspection' && (body.destinationPostcode !== undefined || body.vehicleCondition !== undefined)) throw new BadRequestException('An inspection only needs the vehicle location and type.');
         if (category !== 'inspection' && body.vehicleCondition !== 'RUNNING') throw new BadRequestException('Automatic pricing for non-running or damaged vehicles is not ready. No payment has been requested.');
         this.validateDate(body.preferredDate);
-        const filters = { category, collectionPostcode, ...(destinationPostcode ? { destinationPostcode } : {}), vehicleType: body.vehicleType, ...(body.name ? { name: body.name } : {}), ...(body.page ? { page: body.page } : {}) };
+        const filters: Parameters<MarketplaceCatalogueService['eligibleRows']>[0] = { ...Object.fromEntries(DISCOVERY_KEYS.filter(key => body[key] !== undefined).map(key => [key, body[key]])), category, collectionPostcode, ...(destinationPostcode ? { destinationPostcode } : {}), vehicleType: body.vehicleType, ...(body.name ? { name: body.name } : {}), ...(body.page ? { page: body.page } : {}) };
         const first = await this.eligibleRows(filters);
         const works = (row: CatalogueRow) => this.worksOn(row.configuration, body.preferredDate);
         const candidates = first.eligible.filter(works);
@@ -217,6 +224,7 @@ export class MarketplaceCatalogueService {
             a.provider.id.localeCompare(b.provider.id) || (a.package?.id ?? '').localeCompare(b.package?.id ?? ''));
         const calculatedAt = new Date();
         return {
+            discoveryAttribution: this.discovery.parse(filters).active ? DISCOVERY_ATTRIBUTION : null,
             items: items.slice((first.page - 1) * 20, first.page * 20), total: items.length, page: first.page, pageSize: 20,
             details: { category, collectionPostcode, destinationPostcode, vehicleType: body.vehicleType, vehicleCondition: category === 'inspection' ? null : body.vehicleCondition, preferredDate: body.preferredDate ?? null },
             calculatedAt: calculatedAt.toISOString(), expiresAt: new Date(calculatedAt.getTime() + 15 * 60_000).toISOString(),

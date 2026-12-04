@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { Building2, ShieldCheck } from 'lucide-react'
 import { profileImageStyle } from '@/lib/profileImagePresentation'
-import { coverageLabel, completedJobsLabel, money, serviceLabels, type ProviderOffering } from '@/lib/tradeMarketplace'
+import { discoveryLabel, coverageLabel, completedJobsLabel, money, serviceLabels, type ProviderOffering } from '@/lib/tradeMarketplace'
 
 export function priceLabel(provider: ProviderOffering) {
     const model = provider.pricing?.model
@@ -15,6 +15,7 @@ export function ProviderCard({ provider, journey = '' }: { provider: ProviderOff
     const logo = provider.logo ? profileImageStyle(provider.logo, 'contain') : null
     return <Link href={`/profile/${provider.businessUserId}${journey ? `?${journey}` : ''}#service-${provider.category}`} className="group block shadow-sm transition-shadow hover:shadow-lg rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 hover:border-primary focus-visible:outline-2 focus-visible:outline-primary">
         <div className="flex gap-4 items-center">{logo ? <img src={logo.src} style={logo.style} alt={`${provider.businessName} logo`} loading="lazy" className="size-24 rounded-xl bg-white" /> : <span className="flex size-24 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-input)]"><Building2 aria-hidden="true" /></span>}<div><h3 className="text-xl font-bold group-hover:text-primary">{provider.businessName}</h3><p className="text-sm text-[var(--text-secondary)]">Operating postcode area: {provider.operatingArea || 'Not provided'}</p></div></div>
+        {discoveryLabel(provider) && <p className="mt-3 text-sm text-[var(--text-primary)]">{discoveryLabel(provider)}</p>}
         <p className="mt-4 font-semibold">{serviceLabels[provider.category]}</p><p className="mt-1 text-sm text-[var(--text-secondary)]">{provider.description}</p>
         <dl className="mt-4 space-y-2 text-sm"><div><dt className="font-semibold">{provider.category === 'inspection' ? 'Service coverage' : 'Collection coverage'}</dt><dd>{coverageLabel(provider.collectionCoverage)}</dd></div>{provider.category !== 'inspection' && <div><dt className="font-semibold">Destination coverage</dt><dd>{coverageLabel(provider.destinationCoverage)}</dd></div>}</dl>
         <p className="mt-4 text-xl font-bold">{priceLabel(provider)}</p>{provider.pricing && <p className="text-sm">Minimum {money(provider.pricing.minimumPence)} · Base charge {money(provider.pricing.basePence)} · {provider.pricing.tax.mode === 'NONE' ? 'No provider VAT' : provider.pricing.tax.mode === 'INCLUSIVE' ? 'VAT included' : 'VAT added at calculation'}</p>}

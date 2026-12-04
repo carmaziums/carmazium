@@ -15,7 +15,7 @@ const price=(gross=6250)=>({currency:'GBP',pricingVersion:'v1',servicePence:gros
 const rule={model:{kind:'MILEAGE',pencePerMile:125},minimumPence:5000,basePence:0,tax:{mode:'NONE'}};
 const provider=category=>({id:'revision-'+category,businessUserId:'business-owner',businessId:'business-1',businessName:'Existing business',logo:null,operatingArea:'B19',category,title:category,description:'Published service',vehicleTypes:['CAR'],collectionCoverage:{kind:'UK_NATIONWIDE'},destinationCoverage:{kind:'UK_NATIONWIDE'},pricing:category==='inspection'?null:rule,inspectionPackages:category==='inspection'?[{id:'package-full',name:'Full inspection',description:'Mechanical checks',includedChecks:['Brakes','Engine'],durationMinutes:90,vehicleTypes:['CAR'],pricing:{...rule,model:{kind:'FIXED',pricePence:20000}}}]:[],rating:{average:4.7,count:3},verified:true});
 const categories=['delivery','collection','recovery','inspection'];
-async function harness(t,{category='delivery',signedIn=true,override,component='NativeMarketplace',props={},entry={}}={}){
+async function harness(t,{category='delivery',signedIn=true,override,component='NativeMarketplace',props={},entry={},geography=false}={}){
  let clock=Date.now(),renderer,owner='customer',q,held;const calls=[],bookings=[],signins=[],shares=[],timers=[],cache=new Map();
  class Clock extends Date{static now(){return clock;}}
  const api=async(path,options={})=>{
@@ -40,8 +40,10 @@ async function harness(t,{category='delivery',signedIn=true,override,component='
   const exports={};cache.set(file,exports);
   const modules={react:React,'react-native':{...natives,StyleSheet:{create:x=>x},useWindowDimensions:()=>({width:390,fontScale:1}),Share:{share:async x=>shares.push(x)}}};
   const code=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
-  runInNewContext(code,{exports,React,Error,Date:Clock,URL,URLSearchParams,process:{env:{}},setInterval:fn=>(timers.push(fn),timers.length),clearInterval(){},require:name=>{
+  runInNewContext(code,{exports,React,Error,Date:Clock,URL,URLSearchParams,process:{env:{EXPO_PUBLIC_TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED:geography?'true':'false'}},setInterval:fn=>(timers.push(fn),timers.length),clearInterval(){},require:name=>{
    if(name in modules)return modules[name];
+   if(name==='expo-location')return {requestForegroundPermissionsAsync:async()=>({status:'denied'})};
+   if(name.endsWith('/context/LocationContext'))return {useLocation:()=>({postcode:'B19 1ES'})};
    if(name.endsWith('/apiClient'))return {apiClient:api};
    if(name.endsWith('/colors'))return {Colors:{}};
    if(name.endsWith('/Button'))return {Button:p=>React.createElement('Button',p)};
@@ -153,4 +155,22 @@ for (const completedJobs of [0, 1, 12, undefined, -1]) test('native provider sum
  assert.ok(h.text().includes(completedJobs===undefined||completedJobs<0?'Completed service count unavailable':completedJobs+' completed paid service '+(completedJobs===1?'job':'jobs')));
  assert.ok(h.text().includes('Overall account rating 4.7/5'));
  assert.ok(h.text().includes('Across all services.'));
+});
+
+test('native discovery reuses saved postcode and carries radius/region into comparison but never into quotation',async t=>{
+ const h=await harness(t,{geography:true});
+ await h.press('Use saved retail postcode');await h.choose('Provider radius','25 miles');await h.choose('Provider region','West Midlands');
+ await h.set('County or council area (full name, optional)','Birmingham');await h.choose('Provider order','Nearest first');
+ await h.press('Find providers');let path=h.calls.at(-1).path;assert.match(path,/nearPostcode=B19\+1ES/);assert.match(path,/radiusMiles=25/);
+ await h.press('Compare journey prices');const comparison=h.calls.find(c=>c.path.endsWith('/comparison')).body;
+ assert.equal(comparison.region,'West Midlands');assert.equal(comparison.county,'Birmingham');assert.equal(comparison.sort,'nearest');
+ await h.press('View provider and get quote');await h.press('Calculate price');
+ const quote=h.calls.find(c=>c.path.endsWith('/quotations')).body;
+ for(const key of ['nearPostcode','radiusMiles','region','county','sort','latitude','longitude'])assert.equal(quote[key],undefined);
+ await h.press('Back to providers');assert.equal(h.field('Search near postcode').props.value,'B19 1ES');await h.press('Find providers');assert.match(h.calls.at(-1).path,/radiusMiles=25/);
+});
+test('clearing native location filters removes restrictions from the next search',async t=>{
+ const h=await harness(t,{geography:true});await h.press('Use saved retail postcode');await h.choose('Provider radius','10 miles');
+ await h.press('Clear location filters');await h.press('Find providers');
+ assert.doesNotMatch(h.calls.at(-1).path,/nearPostcode|radiusMiles|latitude|longitude/);
 });

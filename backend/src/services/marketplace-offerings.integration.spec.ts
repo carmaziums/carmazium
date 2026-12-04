@@ -237,6 +237,32 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             expect(route).toHaveBeenCalledTimes(2);
             expect(await tx.marketplaceQuotationSnapshot.count()).toBe(before);
             expect(JSON.stringify(first)).not.toContain('Synthetic private street');
+            // Retail/Postcodes.io discovery operates on existing shared addresses.
+            // Synthetic coordinates here; the public network smoke test is separate.
+            await tx.dealerProfile.update({ where: { id: providers[526].businessId }, data: { businessAddress: 'Synthetic private street SW1A 1AA' } });
+            const geographical = new MarketplaceCatalogueService(tx as any, { get: (key: string) =>
+                ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any);
+            const { MarketplaceDiscovery } = await import('./marketplace-discovery');
+            (geographical as any).discovery = new MarketplaceDiscovery(true, { post: jest.fn(async (_url, body: any) => ({
+                data: { status: 200, result: body.postcodes.map((query: string) => ({ query, result: {
+                    postcode: query, latitude: query === 'B19 1ES' ? 52.5 : 51.5, longitude: query === 'B19 1ES' ? -1.9 : -0.14,
+                    region: query === 'B19 1ES' ? 'West Midlands' : 'London', admin_county: null,
+                    admin_district: query === 'B19 1ES' ? 'Birmingham' : 'Westminster', country: 'England',
+                } })) },
+            })) } as any);
+            jest.spyOn((geographical as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 1609344, attribution: 'Synthetic route' });
+            const near = { ...filters, nearPostcode: 'B19 1ES', radiusMiles: '5', region: 'West Midlands', county: 'Birmingham', sort: 'nearest' };
+            const near1 = await geographical.list(near), near2 = await geographical.list({ ...near, page: '2' });
+            expect(near1.total).toBe(25); expect(near1.items).toHaveLength(20); expect(near2.items).toHaveLength(5);
+            expect([...near1.items, ...near2.items].map(p => p.id)).toEqual(providers.slice(501, 526).map(p => p.revisionId));
+            expect((await geographical.list({ ...filters, region: 'London' })).items.map(p => p.id)).toEqual([providers[526].revisionId]);
+            const nearPrices1 = await geographical.compare({ ...near, vehicleCondition: 'RUNNING' });
+            const nearPrices2 = await geographical.compare({ ...near, vehicleCondition: 'RUNNING', page: '2' });
+            expect([...nearPrices1.items, ...nearPrices2.items].map(p => p.provider.id)).toEqual(providers.slice(501, 526).reverse().map(p => p.revisionId));
+            expect(nearPrices1.items[0].price.grossPence).toBe(5600);
+            expect(await tx.marketplaceQuotationSnapshot.count()).toBe(before);
+            expect(JSON.stringify(near1)).not.toMatch(/Synthetic private street|latitude|longitude|B19 1ES/);
+
             throw rollback;
         }, { timeout: 120_000 })).rejects.toBe(rollback);
         expect(await db.dealerProfile.count({ where: { companyName: { startsWith: prefix } } })).toBe(0);

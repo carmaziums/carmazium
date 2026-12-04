@@ -3,9 +3,11 @@ import { ScrollView, Share, Text, View, useWindowDimensions } from 'react-native
 import { PresentedProfileImage } from '../ProfileImagePresentation';
 import { ProfileReviewForm } from '../profile/ProfileReviewForm';
 import { apiClient } from '../../lib/apiClient';
-import { findProviders, compareProviders, comparisonJourney, coverageLabel, completedJobsLabel, money, serviceCategories, serviceLabels, vehicleTypes, type ProviderOffering, type ComparisonResult, type ComparisonItem, type ServiceCategory } from '../../lib/tradeMarketplace';
+import { discoveryLabel, discoveryParams, type DiscoveryFilters, findProviders, compareProviders, comparisonJourney, coverageLabel, completedJobsLabel, money, serviceCategories, serviceLabels, vehicleTypes, type ProviderOffering, type ComparisonResult, type ComparisonItem, type ServiceCategory } from '../../lib/tradeMarketplace';
+import { ProviderLocationFilters } from './ProviderLocationFilters';
 import { NativeQuotation, type JourneyInput } from './NativeQuotation';
 import { MarketButton, MarketChoice, MarketField, MarketError, marketStyles as s, useMarketRequest, liveUntil, safeId } from './MarketplaceFields';
+const geographyEnabled = process.env.EXPO_PUBLIC_TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED === 'true';
 export type NativeMarketplaceEntry = JourneyInput & {
     category?: ServiceCategory;
     businessUserId?: string;
@@ -24,9 +26,10 @@ export function NativeMarketplace({ initial = {}, signedIn, onSignIn, onClose, o
     onBooked: (jobId: string) => void;
 }) {
     const [entry, setEntry] = useState(initial);
+    const [geography, setGeography] = useState<DiscoveryFilters>({});
     const [selection, setSelection] = useState<Selection | null>(initial.businessUserId ? { businessUserId: initial.businessUserId, category: initial.category || 'delivery', journey: initial } : null);
     return selection ? <NativeBusiness key={selection.businessUserId + selection.category} selection={selection} signedIn={signedIn} onSignIn={() => onSignIn({ ...selection.journey, businessUserId: selection.businessUserId, category: selection.category })} onBack={() => setSelection(null)} onBooked={onBooked}/> :
-        <NativeDirectory initial={entry} signedIn={signedIn} onSignIn={onSignIn} onClose={onClose} onSelect={value => { setEntry({ ...value.journey, category: value.category }); setSelection(value); }}/>;
+        <NativeDirectory geography={geography} setGeography={setGeography} initial={entry} signedIn={signedIn} onSignIn={onSignIn} onClose={onClose} onSelect={value => { setEntry({ ...value.journey, category: value.category }); setSelection(value); }}/>;
 }
 function ProviderSummary({ provider }: {
     provider: ProviderOffering;
@@ -36,6 +39,7 @@ function ProviderSummary({ provider }: {
     {provider.logo && <PresentedProfileImage uri={provider.logo} fallbackFit="contain" style={{ width: 88, height: 88, backgroundColor: '#fff', borderRadius: 12 }}/>}
     <Text style={s.title}>{provider.businessName}</Text><Text style={s.body}>{serviceLabels[provider.category]}</Text>
     <Text style={s.body}>Operating postcode area: {provider.operatingArea || 'Not supplied'}</Text>
+    {!!discoveryLabel(provider) && <Text style={s.body}>{discoveryLabel(provider)}</Text>}
     <Text style={s.body}>{provider.description}</Text>
     <Text style={s.body}>{provider.category === 'inspection' ? 'Service' : 'Collection'} coverage: {coverageLabel(provider.collectionCoverage)}</Text>
     {provider.category !== 'inspection' && <Text style={s.body}>Destination coverage: {coverageLabel(provider.destinationCoverage)}</Text>}
@@ -48,7 +52,9 @@ function ProviderSummary({ provider }: {
     <Text style={s.body}>Choose a date to check current capacity.</Text>
   </View>;
 }
-function NativeDirectory({ initial, signedIn, onSignIn, onClose, onSelect }: {
+function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn, onClose, onSelect }: {
+    geography: DiscoveryFilters;
+    setGeography: (value: DiscoveryFilters) => void;
     initial: NativeMarketplaceEntry;
     signedIn: boolean;
     onSignIn: (entry: NativeMarketplaceEntry) => void;
@@ -74,6 +80,7 @@ function NativeDirectory({ initial, signedIn, onSignIn, onClose, onSelect }: {
         for (const key of ['collectionPostcode', 'destinationPostcode', 'vehicleType'] as const)
             if (details[key] && (key !== 'destinationPostcode' || category !== 'inspection'))
                 params.set(key, details[key]!);
+        if (geographyEnabled) for (const [key, value] of Object.entries(discoveryParams(geography))) params.set(key, value);
         void request.run(() => findProviders(params), setCatalogue);
     }
     function compare(page = 1) {
@@ -81,7 +88,7 @@ function NativeDirectory({ initial, signedIn, onSignIn, onClose, onSelect }: {
             return;
         setCatalogue(null);
         setComparison(null);
-        void request.run(() => compareProviders({ category, collectionPostcode: details.collectionPostcode!, vehicleType: details.vehicleType!,
+        void request.run(() => compareProviders({ ...(geographyEnabled ? discoveryParams(geography) : {}), category, collectionPostcode: details.collectionPostcode!, vehicleType: details.vehicleType!,
             ...(category === 'inspection' ? {} : { destinationPostcode: details.destinationPostcode, vehicleCondition: details.vehicleCondition }),
             ...(details.preferredDate ? { preferredDate: details.preferredDate } : {}), ...(name.trim() ? { name: name.trim() } : {}), page: String(page) }), value => { setComparison(value); setNow(Date.now()); });
     }
@@ -109,9 +116,12 @@ function NativeDirectory({ initial, signedIn, onSignIn, onClose, onSelect }: {
       <MarketChoice label="Vehicle type" value={details.vehicleType || ''} options={vehicleTypes.map(value => ({ value, label: value.toLowerCase().replaceAll('_', ' ') }))} onChange={v => change('vehicleType', v)}/>
       {category !== 'inspection' && <MarketChoice label="Vehicle condition" value={details.vehicleCondition || 'RUNNING'} options={[{ value: 'RUNNING', label: 'Running and driveable' }, { value: 'NON_RUNNING', label: 'Non-running' }, { value: 'DAMAGED', label: 'Damaged' }]} onChange={v => change('vehicleCondition', v)}/>}
       <MarketField label="Preferred date (YYYY-MM-DD, optional)" value={details.preferredDate || ''} maxLength={10} onChange={v => change('preferredDate', v)}/>
+      {geographyEnabled && <ProviderLocationFilters value={geography} onChange={v => { invalidate(); setGeography(v); }} />}
       <MarketButton label="Find providers" disabled={request.busy} onPress={() => browse()}/>
       {signedIn ? <><MarketButton label="Compare journey prices" disabled={request.busy || !valid} onPress={() => compare()}/>{!valid && <Text style={s.body}>Enter the journey postcodes and vehicle type to compare calculated totals.</Text>}</> : <MarketButton label="Sign in to compare prices" onPress={() => onSignIn({ ...details, category })}/>}
     </View>
+    {!!result?.discoveryAttribution && <Text style={s.body}>{result.discoveryAttribution}</Text>}
+    {comparison && <Text style={s.body}>Provider location filters apply. Comparison remains lowest total first.</Text>}
     <MarketError message={request.error}/>{request.busy && <Text style={s.body}>Checking current providers and prices…</Text>}
     <MarketButton label={list ? 'Show grid' : 'Show list'} outline onPress={() => setList(v => !v)}/>
     {comparison && <Text style={s.body}>{expired ? 'Comparison expired. Compare again before selecting a price.' : comparison.message}</Text>}

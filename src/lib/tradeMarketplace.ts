@@ -51,6 +51,7 @@ export const completedJobsLabel = (value?: number | null) => Number.isSafeIntege
     ? value!.toLocaleString('en-GB') + ' completed paid service ' + (value === 1 ? 'job' : 'jobs')
     : 'Completed service count unavailable'
 export type ProviderOffering = {
+    discoveryDistanceMiles?: number | null; discoveryRegion?: string | null; discoveryCounty?: string | null; discoveryDistrict?: string | null
     completedJobs?: number | null
     rating?: { average: number | null; count: number }
     id: string; category: ServiceCategory; businessUserId: string; businessId: string; businessName: string; logo: string | null; operatingArea: string | null; profileHref: string
@@ -62,7 +63,7 @@ export type Quotation = {
     price: { currency: 'GBP'; pricingVersion: string; servicePence: number; basePence: number; minimumAdjustmentPence: number; subtotalPence: number; tax: { mode: string }; taxPence: number; grossPence: number; platformFeePence: number; contractorPence: number; billableMillimetres: number }
 }
 export async function findProviders(params: URLSearchParams) {
-    return (await apiClient<{ data: { items: ProviderOffering[]; total: number; page: number; pageSize: number } }>(`/services/marketplace/providers?${params}`)).data
+    return (await apiClient<{ data: { items: ProviderOffering[]; total: number; page: number; pageSize: number; discoveryAttribution?: string | null } }>(`/services/marketplace/providers?${params}`)).data
 }
 
 export function quotationErrorMessage(error: unknown): string {
@@ -77,7 +78,7 @@ export function addressWithPostcode(address: string, postcode: string): string {
     return /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i.test(text) ? text : `${text}, ${postcode}`
 }
 
-export type ComparisonRequest = {
+export type ComparisonRequest = DiscoveryFilters & {
     category: ServiceCategory; collectionPostcode: string; destinationPostcode?: string;
     vehicleType: string; vehicleCondition?: string; preferredDate?: string; name?: string; page?: string
 }
@@ -86,6 +87,7 @@ export type ComparisonItem = {
     package: Pick<OfferingConfiguration['inspectionPackages'][number], 'id' | 'name' | 'description' | 'includedChecks' | 'durationMinutes'> | null
 }
 export type ComparisonResult = {
+    discoveryAttribution?: string | null
     items: ComparisonItem[]; total: number; page: number; pageSize: number; expiresAt: string;
     routeMiles: number | null; attribution: string | null; message: string;
     details: { category: ServiceCategory; collectionPostcode: string; destinationPostcode: string | null; vehicleType: string; vehicleCondition: string | null; preferredDate: string | null }
@@ -102,4 +104,18 @@ export function comparisonJourney(result: ComparisonResult, item: ComparisonItem
     }
     if (item.package) params.set('packageId', item.package.id)
     return params.toString()
+}
+
+/** Provider discovery reuses retail location; never carried into a booking quotation. */
+export const discoveryKeys = ['nearPostcode', 'latitude', 'longitude', 'radiusMiles', 'region', 'county', 'sort'] as const
+export type DiscoveryFilters = Partial<Record<typeof discoveryKeys[number], string>>
+export const discoveryRegions = ['North East', 'North West', 'Yorkshire and The Humber', 'East Midlands', 'West Midlands', 'East of England', 'London', 'South East', 'South West', 'Scotland', 'Wales']
+export const discoveryRadii = ['5', '10', '25', '50', '100', 'unlimited']
+export function discoveryParams(value: DiscoveryFilters): DiscoveryFilters {
+    return Object.fromEntries(discoveryKeys.filter(key => value[key]?.trim() && !(key === 'sort' && value[key] === 'name') && !(key === 'radiusMiles' && value[key] === 'unlimited')).map(key => [key, value[key]!.trim()]))
+}
+export function discoveryLabel(provider: ProviderOffering): string {
+    const distance = typeof provider.discoveryDistanceMiles === 'number' && Number.isFinite(provider.discoveryDistanceMiles)
+        ? 'About ' + provider.discoveryDistanceMiles.toFixed(1) + ' miles from search location (straight line)' : ''
+    return [distance, provider.discoveryDistrict || provider.discoveryCounty, provider.discoveryRegion].filter(Boolean).join(' · ')
 }

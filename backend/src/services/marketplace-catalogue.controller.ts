@@ -6,6 +6,7 @@ import { PartnerAgreementGuard } from '../partner-agreement/partner-agreement.gu
 import { StandardResponse } from '../listings/dto/response.dto';
 import { MarketplaceBookingsService } from './marketplace-bookings.service';
 import { MarketplaceReservationsService } from './marketplace-reservations.service';
+import { DiscoveryQuery } from './marketplace-discovery';
 import { MarketplaceCatalogueService } from './marketplace-catalogue.service';
 
 @Controller('services/marketplace')
@@ -14,7 +15,7 @@ export class MarketplaceCatalogueController {
     constructor(private readonly catalogue: MarketplaceCatalogueService, private readonly reservations: MarketplaceReservationsService, private readonly bookings: MarketplaceBookingsService) {}
     @Get('providers')
     @Header('Cache-Control', 'no-store')
-    async list(@Query() query: { category?: string; businessUserId?: string; name?: string; collectionPostcode?: string; destinationPostcode?: string; vehicleType?: string; page?: string }) {
+    async list(@Query() query: DiscoveryQuery & { category?: string; businessUserId?: string; name?: string; collectionPostcode?: string; destinationPostcode?: string; vehicleType?: string; page?: string }) {
         return new StandardResponse(await this.catalogue.list(query));
     }
     @Post('comparison')

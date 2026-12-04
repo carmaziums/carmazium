@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { ProviderCard } from './ProviderCard'
-import { compareProviders, comparisonJourney, money, quotationErrorMessage, serviceCategories, serviceLabels, vehicleTypes, type ComparisonRequest, type ComparisonResult, type ServiceCategory } from '@/lib/tradeMarketplace'
+import { discoveryKeys, compareProviders, comparisonJourney, money, quotationErrorMessage, serviceCategories, serviceLabels, vehicleTypes, type ComparisonRequest, type ComparisonResult, type ServiceCategory } from '@/lib/tradeMarketplace'
 
 const field = 'mt-1 min-h-12 w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-3 text-[var(--text-primary)]'
 export function MarketplaceComparison({ query }: { query: URLSearchParams }) {
@@ -26,6 +26,7 @@ export function MarketplaceComparison({ query }: { query: URLSearchParams }) {
         event?.preventDefault()
         if (inFlight.current) return
         const body: ComparisonRequest = page > 1 && submitted.current ? { ...submitted.current, page: String(page) } : {
+            ...Object.fromEntries(discoveryKeys.filter(key => query.has(key)).map(key => [key, query.get(key)!])),
             category, collectionPostcode: collection, vehicleType: vehicle,
             ...(category !== 'inspection' ? { destinationPostcode: destination, vehicleCondition: condition } : {}),
             ...(date ? { preferredDate: date } : {}), ...(query.get('name') ? { name: query.get('name')! } : {}), page: String(page),
@@ -42,6 +43,7 @@ export function MarketplaceComparison({ query }: { query: URLSearchParams }) {
     return <section aria-labelledby="compare-service-prices" className="space-y-5 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 text-[var(--text-primary)]">
         <div><h2 id="compare-service-prices" className="text-2xl font-bold">Compare prices for your journey</h2>
             <p className="mt-2 text-base">Enter the details once to compare published prices from eligible businesses. Sign in to calculate. No booking or payment is made.</p>
+            {discoveryKeys.some(key => query.has(key)) && <p className="mt-2 font-semibold">Provider location filters apply. Comparison remains lowest total first.</p>}
             {query.get('name') && <p className="mt-2 font-semibold">Business filter: {query.get('name')}</p>}
         </div>
         <form onSubmit={event => void calculate(event)} onChange={invalidate} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -58,6 +60,7 @@ export function MarketplaceComparison({ query }: { query: URLSearchParams }) {
         {result && <div className="space-y-5">
             <div role="status"><h3 className="text-xl font-bold">{expired ? 'Comparison expired — calculate again' : result.total + (result.details.category === 'inspection' ? ' package prices' : ' provider prices') + ' · Lowest total first'}</h3>
                 <p className="mt-2">{result.message}</p>
+                {result.discoveryAttribution && <p className="mt-2 text-sm">{result.discoveryAttribution}</p>}
                 <p className="mt-2">{result.details.collectionPostcode}{result.details.destinationPostcode ? ' to ' + result.details.destinationPostcode : ''} · {result.details.vehicleType.toLowerCase().replaceAll('_', ' ')}</p>
                 {result.routeMiles !== null && <p className="mt-2">Road distance: {result.routeMiles.toFixed(1)} miles ({result.attribution}). Postcode estimate; full addresses may change the price.</p>}
                 {result.details.category === 'inspection' && <p className="mt-2 font-semibold">Package scope varies. Compare the included checks and duration before choosing.</p>}

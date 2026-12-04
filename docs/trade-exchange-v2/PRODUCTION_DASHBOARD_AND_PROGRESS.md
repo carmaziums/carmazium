@@ -181,3 +181,12 @@ Continuation from `f280bca6` in draft #1061: collection/destination postcode cov
 Actual disposable PostgreSQL acceptance includes 532 synthetic providers, all 26 local matching offers across pages, global comparison ordering, exact B/BA/GIR boundaries and a 6,000-revision index plan. The large fixtures were rolled back; no real routing/payment request occurred. [Verification and scope](INDEXED_COVERAGE_VERIFICATION.md).
 
 **52.12% verified / 47.88% remaining**, unchanged. This is a completed search correction and postcode-index implementation, not full radius/region/spatial-index acceptance. No partial compound gate earns extra credit; #1049 stays 3/6. No production deployment, migration, live activation or store release.
+
+
+## 4 December: reuse retail location for geographical provider discovery
+
+The existing web/native retail LocationContext uses Postcodes.io, and the existing backend distance helper is reusable. Provider discovery now supports postcode/current/saved location, 5–100 mile radius, nearest-first, region and county/council-area matching. Geographical restrictions survive pagination and price comparison; discovery never replaces road mileage or booking eligibility.
+
+129 focused backend tests, 89 local PostgreSQL tests (11 external skipped), an actual public Postcodes.io network case and 220 rendered/component regressions passed. Chrome light/dark and Android light/enlarged dark component evidence is saved. [Implementation, evidence and limitations](RETAIL_GEOGRAPHY_DISCOVERY_VERIFICATION.md).
+
+**52.12% verified / 47.88% remaining**, unchanged. GB discovery is implemented and tested; Northern Ireland commercial data, operational-base coverage, full spatial indexing/scale and retention/cost acceptance remain open. The new flags default off, no partial compound gate is credited, and production/store activation remains disabled.
