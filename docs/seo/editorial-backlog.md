@@ -115,3 +115,6 @@ CMS readiness: eight equal checks in BlogPostForm.tsx: final rendered title 30�
 | 50 | How to cancel a car insurance policy after a sale | cancel car insurance after sale | Proposed | — |
 
 The below-reserve topic is conditional on checking existing auction articles and current production rules, including recorded offer timestamp; do not alter auction rules. Other private topics similarly require checking general buyer guides for overlap. For dealer topics prioritise acquisition and advertising economics; cite exact current platform terms and avoid unverified competitor rates.
+
+### 4 December 2026 — morning follow-through
+Production rechecked: 123 active unique slugs (122 published, one draft). Existing `used-car-dealer-handover-checklist-complete-sales-uk` remains DRAFT, no publication date, four tags, author CarMazium Team, noIndex=false; cover field is still empty. Original 1600×900 JPEG verified locally. Connected laptop Chrome and Edge redirected the admin editor to `/auth/login`; authenticated CMS media upload and saved preview could not be completed. Keep this draft as the priority; no new dealer topic consumed, no publication. Retain the 3 December CMS baseline of 942/984 (95.73%) until remeasured; the handover draft remains 7/8 with cover missing. No Search Console or ranking claims.
