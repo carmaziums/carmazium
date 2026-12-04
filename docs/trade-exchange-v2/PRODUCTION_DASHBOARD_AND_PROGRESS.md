@@ -30,21 +30,21 @@ The table is the current assessment; dated checkpoints below retain their histor
 |---|---:|---:|---:|
 | Audit/navigation #1047 | 5 | 3/5 | 3.00 |
 | Marketplace/storefront #1048 | 15 | 6/6 | 15.00 |
-| Geography/routing #1049 | 10 | 3/6 | 5.00 |
+| Geography/routing #1049 | 10 | 4/6 | 6.67 |
 | Pricing/quotations #1050 | 15 | 3/5 | 9.00 |
 | Dashboard/service management #1051 | 10 | 6/7 | 8.57 |
 | Booking/completion #1052 | 10 | 4/7 | 5.71 |
 | Payments/payouts #1053 | 15 | 0/2 | 0.00 |
 | Web/native integration #1054 | 10 | 1/4 | 2.50 |
 | Security/release #1055 | 10 | 2/6 | 3.33 |
-| Total | 100 | | **52.12** |
+| Total | 100 | | **53.79** |
 
-Director update (3 December, actual road-routing checkpoint): **52.12% component acceptance; 47.88% remains**. This is a conservative assessment, not certification that 52.12% of the marketplace is live. Dealer pricing is outside these Trade Exchange weights; its named comparison remains pending.
+Director update (4 December, indexed discovery checkpoint): **53.79% component acceptance; 46.21% remains**. This is a conservative assessment, not certification that 53.79% of the marketplace is live. Dealer pricing is outside these Trade Exchange weights; its named comparison remains pending.
 
 ### Credited items and boundaries
 - #1047: source/navigation inventory, shared profile/KYC authority, historical preservation. Full role/device audit and complete click measurement remain open.
 - #1048: reused routes/logos/profile, eligible unique catalogue, grid/list/search, service anchors, privacy restrictions. Genuine statistics acceptance is now supported by the existing canonical review aggregate, a read-only production source check and the tested settled-job counter. Catalogue eligibility evidence uses isolated fixtures, not published production providers. See GENUINE_PROVIDER_STATISTICS_VERIFICATION.md.
-- #1049: separate collection/destination coverage; fail-closed routing; actual UK postcode/property road-routing acceptance through the current Google integration. Spatial filters/indexes and retention/cost terms remain open. See CURRENT_ROUTES_NETWORK_VERIFICATION.md. Full application geography/quotation continuity is not claimed.
+- #1049: separate collection/destination coverage; fail-closed routing; actual UK postcode/property road-routing acceptance through the current Google integration. Indexed postcode coverage plus radius/region discovery now has real PostgreSQL scale/query-plan/privacy and public-source ingestion evidence. Full geography, verified operating-base coverage and retention/cost terms remain open. See CURRENT_ROUTES_NETWORK_VERIFICATION.md and INDEXED_DISCOVERY_VERIFICATION.md. Full application geography/quotation continuity is not claimed.
 - #1050: authoritative expiring immutable snapshots, inspection packages, tampering rejection. Full advanced-price integration and universal comparison remain open.
 - #1051: existing workspace, independent eligibility, shared identity/logo/KYC, routine draft controls, advanced grouping, incomplete providers unpublished. Complete new capability activation remains open. Extra customization gates still include staff, financial and native-device acceptance.
 - #1052 (updated 3 December): legacy obligation/self-collection preservation, instant/provider-confirmed booking, transactional capacity and idempotency are verified in development. Real PostgreSQL lock/concurrency/duplicate tests and the signed-in four-category sandbox checkout/completion/transfer journeys support this credit. Instant mode has PostgreSQL acceptance; provider-confirmed mode has browser acceptance. Full real-address routing/repricing acceptance, completion codes/evidence and complete cancellation/dispute requirements remain open.
@@ -190,3 +190,12 @@ The existing web/native retail LocationContext uses Postcodes.io, and the existi
 129 focused backend tests, 89 local PostgreSQL tests (11 external skipped), an actual public Postcodes.io network case and 220 rendered/component regressions passed. Chrome light/dark and Android light/enlarged dark component evidence is saved. [Implementation, evidence and limitations](RETAIL_GEOGRAPHY_DISCOVERY_VERIFICATION.md).
 
 **52.12% verified / 47.88% remaining**, unchanged. GB discovery is implemented and tested; Northern Ireland commercial data, operational-base coverage, full spatial indexing/scale and retention/cost acceptance remain open. The new flags default off, no partial compound gate is credited, and production/store activation remains disabled.
+
+
+## Indexed discovery checkpoint — 4 December 2026
+
+The optional database path now narrows radius/region/county candidates before the 500-match guard. Existing retail bounds/haversine and Postcodes.io are reused in a private shared-profile cache, with source-change/expiry guards and explicitly bounded refresh. No new profile, rating, KYC or operating-depot authority was created.
+
+139 focused tests passed. The final real PostgreSQL/public-network run passed 92 tests with 11 unrelated external cases skipped: 532-provider catalogue continuity, 6,000-location unforced index plans, stale/missing/address-race rejection, privacy/RLS, and an actual B19 1ES lookup stored and queried only in a rolled-back QA transaction. Backend TypeScript, Prisma validation and 118 reviewed knowledge fingerprints passed. See [evidence and operating limits](INDEXED_DISCOVERY_VERIFICATION.md).
+
+The **geo indexes** criterion is now accepted: #1049 **4/6**, adding 10/6 weighted points using unrounded fractions. **53.79% verified component acceptance / 46.21% remaining**. Full geographical scope/operating-base coverage and routing retention/cost gates remain open. #1052 remains 4/7 and #1053 uncredited. Flags default off; no production deployment/migration, live activation or store release.

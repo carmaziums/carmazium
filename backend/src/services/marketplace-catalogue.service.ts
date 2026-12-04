@@ -8,6 +8,7 @@ import { OfferingCategory, OfferingConfiguration, OFFERING_CATEGORIES, offeringM
 import { calculateMarketplacePrice, createQuotationSnapshot, MILLIMETRES_PER_MILE } from './marketplace-pricing';
 import { coversLocation } from './marketplace-coverage';
 import { MarketplaceDiscovery, DISCOVERY_KEYS, DISCOVERY_ATTRIBUTION, type DiscoveryQuery } from './marketplace-discovery';
+import { indexedDiscoveryRows } from './marketplace-discovery-index';
 import { catalogueCoveragePredicate, catalogueVehiclePredicate } from './marketplace-catalogue-filters';
 import { MarketplaceRoadRouting } from './marketplace-road-routing';
 import { requireUkPostcode } from './service-validation';
@@ -59,8 +60,8 @@ const selection = Prisma.sql`SELECT r.id, r."capabilityId", r.category, r.revisi
     u.id AS "businessUserId", b.id AS "businessId", b."companyName", b.logo, b."businessAddress",
     c.status::text AS "capabilityStatus", c."verificationStatus", c."verificationExpiresAt",
     b."isVerified" AS "businessVerified", k.status::text AS "kycStatus", u."isEmailVerified" AS "emailVerified",
-    CASE WHEN r.category = 'inspection' THEN b."inspectionServicesEnabled" ELSE b."deliveryServicesEnabled" END AS "serviceEnabled"
-    FROM service_offering_revisions r
+    CASE WHEN r.category = 'inspection' THEN b."inspectionServicesEnabled" ELSE b."deliveryServicesEnabled" END AS "serviceEnabled"`;
+const catalogueFrom = Prisma.sql`FROM service_offering_revisions r
     JOIN contractor_capabilities c ON c.id = r."capabilityId"
     JOIN contractor_profiles p ON p.id = c."contractorId"
     JOIN users u ON u.id = p."userId"
@@ -83,7 +84,7 @@ export class MarketplaceCatalogueService {
     }
     private enabled() { if (this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') !== 'true') throw new NotFoundException('Service marketplace is not available.'); }
     private async row(id: string, userId?: string, db: Pick<Prisma.TransactionClient, '$queryRaw'> = this.prisma): Promise<CatalogueRow> {
-        const rows = await db.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} WHERE r.id = ${id} AND ${undeleted} AND ${userId ? Prisma.sql`u.id = ${userId}` : published}`);
+        const rows = await db.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} ${catalogueFrom} WHERE r.id = ${id} AND ${undeleted} AND ${userId ? Prisma.sql`u.id = ${userId}` : published}`);
         if (!rows[0]) throw new NotFoundException('Service not found.');
         return rows[0];
     }
@@ -92,7 +93,7 @@ export class MarketplaceCatalogueService {
      * database locks during the external routing request.
      */
     private async lockedRow(tx: Prisma.TransactionClient, id: string, ownerId?: string, exclusive = false): Promise<CatalogueRow> {
-        const rows = await tx.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} WHERE r.id = ${id} AND ${undeleted}
+        const rows = await tx.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} ${catalogueFrom} WHERE r.id = ${id} AND ${undeleted}
             ${ownerId ? Prisma.sql`AND u.id = ${ownerId}` : Prisma.empty}
             ${ownerId || exclusive ? Prisma.sql`FOR UPDATE OF c` : Prisma.sql`FOR SHARE OF c`} FOR SHARE OF p, u, b`);
         if (!rows[0]) throw new NotFoundException('Service not found.');
@@ -158,8 +159,8 @@ export class MarketplaceCatalogueService {
         const collection = query.collectionPostcode ? requireUkPostcode(query.collectionPostcode, 'Collection postcode') : null;
         const destination = query.destinationPostcode ? requireUkPostcode(query.destinationPostcode, 'Destination postcode') : null;
         // Indexed coverage and vehicle candidates are filtered before the safety cap.
-        // Final eligibility remains checked below; radius matching still requires a verified base.
-        const rows = await this.prisma.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} WHERE ${undeleted} AND ${published}
+        // Final eligibility remains checked below; booking-radius coverage still requires a verified base.
+        const where = Prisma.sql`${undeleted} AND ${published}
             AND c.status::text = 'APPROVED' AND c."verificationStatus" = 'VERIFIED' AND c."verificationExpiresAt" > CURRENT_TIMESTAMP
             AND b."isVerified" AND k.status::text = 'APPROVED' AND u."isEmailVerified"
             ${query.category ? Prisma.sql`AND r.category = ${query.category}` : Prisma.empty}
@@ -169,13 +170,20 @@ export class MarketplaceCatalogueService {
             ${collection ? Prisma.sql`AND ${catalogueCoveragePredicate('collectionCoverage', collection)}` : Prisma.empty}
             ${destination ? Prisma.sql`AND (r.category = 'inspection' OR ${catalogueCoveragePredicate('destinationCoverage', destination)})` : Prisma.empty}
             ${query.vehicleType ? Prisma.sql`AND ${catalogueVehiclePredicate(query.vehicleType)}` : Prisma.empty}
-            ORDER BY b."companyName", u.id, r.category LIMIT 501`);
+            `;
+        const indexed = this.config.get('TRADEXCHANGE_DISCOVERY_INDEX_ENABLED') === 'true' && this.discovery.parse(query).active;
+        const rows = indexed
+            ? await indexedDiscoveryRows<CatalogueRow>(this.prisma, this.discovery, query, selection, catalogueFrom, where)
+            : await this.prisma.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} ${catalogueFrom} WHERE ${where}
+                ORDER BY b."companyName", u.id, r.category LIMIT 501`);
         if (rows.length > 500) throw new BadRequestException('Narrow your service or business search.');
         const eligible = rows.filter(r => !marketplaceEligibility(r).length &&
             (!query.vehicleType || r.configuration.vehicleTypes.includes(query.vehicleType)) &&
             (!collection || this.covered(r.configuration.collectionCoverage, collection)) &&
             (!destination || r.category === 'inspection' || this.covered(r.configuration.destinationCoverage, destination)));
-        return { eligible: await this.discovery.filter(eligible, query), page };
+        if (indexed && this.discovery.parse(query).nearest) eligible.sort((a, b) => a.discoveryDistanceMiles! - b.discoveryDistanceMiles! ||
+            a.companyName.localeCompare(b.companyName) || a.businessUserId.localeCompare(b.businessUserId) || a.category.localeCompare(b.category));
+        return { eligible: indexed ? eligible : await this.discovery.filter(eligible, query), page };
     }
     async list(query: Parameters<MarketplaceCatalogueService['eligibleRows']>[0]) {
         const { eligible, page } = await this.eligibleRows(query);

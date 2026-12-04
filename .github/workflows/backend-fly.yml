@@ -141,7 +141,7 @@ jobs:
           docker exec "$PG_CONTAINER" pg_dump -U qa -d carmazium_damage_qa -Fc > "$RUNNER_TEMP/trade-synthetic.dump"
           docker exec "$PG_CONTAINER" createdb -U qa carmazium_trade_restore
           docker exec -i "$PG_CONTAINER" pg_restore -U qa -d carmazium_trade_restore --exit-on-error < "$RUNNER_TEMP/trade-synthetic.dump"
-          for table in service_offering_revisions service_offering_publications marketplace_quotation_snapshots marketplace_capacity_holds marketplace_capacity_cancellations marketplace_bookings marketplace_booking_events marketplace_completion_challenges marketplace_completion_proofs; do
+          for table in service_offering_revisions service_offering_publications marketplace_quotation_snapshots marketplace_capacity_holds marketplace_capacity_cancellations marketplace_bookings marketplace_booking_events marketplace_completion_challenges marketplace_completion_proofs marketplace_discovery_locations; do
             query="SELECT count(*)::text || ':' || md5(COALESCE(string_agg(row_to_json(t)::text, ',' ORDER BY row_to_json(t)::text), '')) FROM $table t"
             original=$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_damage_qa -Atc "$query")
             restored=$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "$query")

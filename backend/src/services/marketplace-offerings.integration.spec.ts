@@ -63,6 +63,9 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         for (const statement of completionSql.split('-- statement-break')) await db.$executeRawUnsafe(statement);
         const coverageIndex = readFileSync(resolve(__dirname, '../../prisma/migrations/20261203235000_marketplace_coverage_index/migration.sql'), 'utf8');
         await db.$executeRawUnsafe(coverageIndex);
+        await db.$executeRawUnsafe('DROP TABLE IF EXISTS marketplace_discovery_locations');
+        const discoveryIndex = readFileSync(resolve(__dirname, '../../prisma/migrations/20261204090000_marketplace_discovery_index/migration.sql'), 'utf8');
+        for (const statement of discoveryIndex.split('-- statement-break')) await db.$executeRawUnsafe(statement);
         service = new MarketplaceOfferingsService(db, { get: () => 'true' } as any);
     });
     beforeEach(async () => {
@@ -262,11 +265,140 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             expect(nearPrices1.items[0].price.grossPence).toBe(5600);
             expect(await tx.marketplaceQuotationSnapshot.count()).toBe(before);
             expect(JSON.stringify(near1)).not.toMatch(/Synthetic private street|latitude|longitude|B19 1ES/);
+            // Indexed path must narrow BEFORE the 500-candidate cap, without provider HTTP lookups.
+            await tx.dealerProfile.updateMany({ where: { id: { in: providers.filter(p => p.i < 501).map(p => p.businessId) } }, data: { businessAddress: 'Synthetic private street SW1A 1AA' } });
+            await tx.$executeRaw(Prisma.sql`INSERT INTO marketplace_discovery_locations
+                ("businessId", "sourceHash", postcode, latitude, longitude, region, county, district, country, "fetchedAt", "expiresAt")
+                SELECT id, md5(COALESCE("businessAddress", '')), CASE WHEN "businessAddress" LIKE '%B19 1ES' THEN 'B19 1ES' ELSE 'SW1A 1AA' END,
+                    CASE WHEN "businessAddress" LIKE '%B19 1ES' THEN 52.5 ELSE 51.5 END,
+                    CASE WHEN "businessAddress" LIKE '%B19 1ES' THEN -1.9 ELSE -0.14 END,
+                    CASE WHEN "businessAddress" LIKE '%B19 1ES' THEN 'West Midlands' ELSE 'London' END, NULL,
+                    CASE WHEN "businessAddress" LIKE '%B19 1ES' THEN 'Birmingham' ELSE 'Westminster' END, 'England', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '15 minutes'
+                FROM dealer_profiles WHERE "companyName" LIKE ${prefix + '%'} `);
+            const indexed = new MarketplaceCatalogueService(tx as any, { get: (key: string) =>
+                ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED', 'TRADEXCHANGE_DISCOVERY_INDEX_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any);
+            const forbiddenLookup = jest.spyOn((indexed as any).discovery, 'resolvePostcodes').mockRejectedValue(new Error('No provider lookup in indexed requests'));
+            jest.spyOn((indexed as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 1609344, attribution: 'Synthetic route' });
+            const indexedFilters = { name: prefix, category: 'delivery', latitude: '52.5', longitude: '-1.9', radiusMiles: '5', region: 'west MIDLANDS', county: 'birmingham', sort: 'nearest' };
+            const indexed1 = await indexed.list(indexedFilters), indexed2 = await indexed.list({ ...indexedFilters, page: '2' });
+            expect(indexed1.total).toBe(28); expect(indexed1.items).toHaveLength(20); expect(indexed2.items).toHaveLength(8);
+            expect(new Set([...indexed1.items, ...indexed2.items].map(p => p.id)).size).toBe(28);
+            expect([...indexed1.items, ...indexed2.items].map(p => p.id)).not.toContain(providers[526].revisionId);
+            const prices = await indexed.compare({ ...filters, ...indexedFilters, vehicleCondition: 'RUNNING' });
+            expect(prices.total).toBe(25); expect(prices.items[0].price.grossPence).toBe(5600);
+            expect(forbiddenLookup).not.toHaveBeenCalled();
+            expect(await tx.marketplaceQuotationSnapshot.count()).toBe(before);
+            expect(JSON.stringify(indexed1)).not.toMatch(/sourceHash|latitude|longitude|B19 1ES|Synthetic private street/);
+            // Even a changed OUTSIDE-radius candidate must not silently disappear as stale data.
+            await tx.dealerProfile.update({ where: { id: providers[0].businessId }, data: { businessAddress: 'Changed B19 1ES' } });
+            await expect(indexed.list(indexedFilters)).rejects.toThrow('location index needs refreshing');
+            await tx.dealerProfile.update({ where: { id: providers[0].businessId }, data: { businessAddress: 'Synthetic private street SW1A 1AA' } });
+            await tx.$executeRaw(Prisma.sql`UPDATE marketplace_discovery_locations SET "fetchedAt" = CURRENT_TIMESTAMP - INTERVAL '20 minutes', "expiresAt" = CURRENT_TIMESTAMP - INTERVAL '5 minutes' WHERE "businessId" = ${providers[0].businessId}`);
+            await expect(indexed.list(indexedFilters)).rejects.toThrow('location index needs refreshing');
+            await tx.$executeRaw(Prisma.sql`DELETE FROM marketplace_discovery_locations WHERE "businessId" = ${providers[0].businessId}`);
+            await expect(indexed.list(indexedFilters)).rejects.toThrow('location index needs refreshing');
+
 
             throw rollback;
         }, { timeout: 120_000 })).rejects.toBe(rollback);
         expect(await db.dealerProfile.count({ where: { companyName: { startsWith: prefix } } })).toBe(0);
     }, 150_000);
+
+
+    it('refreshes the same profile with bounded cursors and rejects address changes during external lookup', async () => {
+        const { MarketplaceDiscovery } = await import('./marketplace-discovery');
+        const { refreshDiscoveryIndex } = await import('./marketplace-discovery-index');
+        const rollback = new Error('Rollback cache-refresh fixtures');
+        await expect(db.$transaction(async tx => {
+            const prefix = 'zz-geoidx-' + randomUUID(), id = prefix + '-a';
+            await tx.dealerProfile.update({ where: { userId: owner }, data: { id, businessAddress: 'Original B19 1ES' } });
+            const d = new MarketplaceDiscovery(true);
+            const located = new Map([['B19 1ES', { postcode: 'B19 1ES', latitude: 52.5, longitude: -1.9, region: 'West Midlands', county: null, district: 'Birmingham', country: 'England' }]]);
+            const lookup = jest.spyOn(d, 'resolvePostcodes').mockResolvedValue(located);
+            expect(await refreshDiscoveryIndex(tx, d, prefix, 1)).toEqual({ scanned: 1, written: 1, nextCursor: id });
+            const [cached] = await tx.$queryRaw<any[]>(Prisma.sql`SELECT * FROM marketplace_discovery_locations WHERE "businessId" = ${id}`);
+            expect(cached).toMatchObject({ postcode: 'B19 1ES', latitude: 52.5, district: 'Birmingham' });
+            expect(new Date(cached.expiresAt).getTime() - new Date(cached.fetchedAt).getTime()).toBe(900000);
+            lookup.mockImplementationOnce(async () => { await tx.dealerProfile.update({ where: { id }, data: { businessAddress: 'Edited SW1A 1AA' } }); return located; });
+            expect(await refreshDiscoveryIndex(tx, d, prefix, 1)).toMatchObject({ written: 0 });
+            const [stale] = await tx.$queryRaw<any[]>(Prisma.sql`SELECT g."sourceHash" = md5(b."businessAddress") AS current FROM marketplace_discovery_locations g JOIN dealer_profiles b ON b.id = g."businessId" WHERE b.id = ${id}`);
+            expect(stale.current).toBe(false);
+            await tx.dealerProfile.update({ where: { id }, data: { businessAddress: 'Unsupported BT1 1AA' } });
+            lookup.mockResolvedValue(new Map());
+            expect(await refreshDiscoveryIndex(tx, d, prefix, 1)).toMatchObject({ written: 1 });
+            expect(lookup).toHaveBeenLastCalledWith([]);
+            const [negative] = await tx.$queryRaw<any[]>(Prisma.sql`SELECT * FROM marketplace_discovery_locations WHERE "businessId" = ${id}`);
+            expect(negative).toMatchObject({ postcode: null, latitude: null, region: null });
+            expect(new Date(negative.expiresAt).getTime() - new Date(negative.fetchedAt).getTime()).toBe(120000);
+            expect(await refreshDiscoveryIndex(tx, d, id, 1)).toEqual({ scanned: 0, written: 0, nextCursor: null });
+            throw rollback;
+        }, { timeout: 30000 })).rejects.toBe(rollback);
+    });
+
+    it('uses location/region indexes at scale, matches retail distances and preserves private grants', async () => {
+        const { discoveryLocationPredicate, discoveryDistanceSql } = await import('./marketplace-discovery-index');
+        const { MarketplaceDiscovery } = await import('./marketplace-discovery');
+        const { providerDiscoveryMiles } = await import('./marketplace-coverage');
+        const rollback = new Error('Rollback location-index plan fixtures');
+        await expect(db.$transaction(async tx => {
+            const prefix = 'geo-plan-' + randomUUID();
+            const ids = Array.from({ length: 6000 }, (_, n) => prefix + '-' + n);
+            await tx.user.createMany({ data: ids.map(id => ({ id, email: id + '@invalid.example', passwordHash: 'synthetic', role: 'DEALER' })) });
+            await tx.dealerProfile.createMany({ data: ids.map(id => ({ id, userId: id, vatNumber: id, companyName: prefix, businessAddress: 'Synthetic B19 1ES' })) });
+            await tx.$executeRaw(Prisma.sql`INSERT INTO marketplace_discovery_locations
+                ("businessId", "sourceHash", postcode, latitude, longitude, region, county, district, country, "fetchedAt", "expiresAt")
+                SELECT id, md5("businessAddress"), 'B19 1ES', CASE WHEN id = ${ids[0]} THEN 52.5 ELSE 55.0 END, -1.9,
+                    CASE WHEN id = ${ids[0]} THEN 'West Midlands' ELSE 'North East' END, NULL, 'Synthetic council', 'England', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '15 minutes'
+                FROM dealer_profiles WHERE "companyName" = ${prefix}`);
+            await tx.$executeRawUnsafe('ANALYZE marketplace_discovery_locations');
+            const d = new MarketplaceDiscovery(true), centre = { latitude: 52.5, longitude: -1.9 };
+            const predicate = discoveryLocationPredicate(d.parse({ latitude: '52.5', longitude: '-1.9', radiusMiles: '5' }), centre);
+            const plan = await tx.$queryRaw<any[]>(Prisma.sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT g."businessId" FROM marketplace_discovery_locations g WHERE ${predicate}`);
+            expect(JSON.stringify(plan)).toContain('marketplace_discovery_locations_lat_lon_idx');
+            const regionPlan = await tx.$queryRaw<any[]>(Prisma.sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT g."businessId" FROM marketplace_discovery_locations g WHERE ${discoveryLocationPredicate(d.parse({ region: 'WEST MIDLANDS' }), null)}`);
+            expect(JSON.stringify(regionPlan)).toContain('marketplace_discovery_locations_region_idx');
+            const found = await tx.$queryRaw<any[]>(Prisma.sql`SELECT g."businessId" FROM marketplace_discovery_locations g WHERE ${predicate}`);
+            expect(found.map(r => r.businessId)).toEqual([ids[0]]);
+            // Conservative box contains this corner, but its actual distance is outside five miles.
+            await tx.$executeRaw(Prisma.sql`UPDATE marketplace_discovery_locations SET latitude = 52.56, longitude = -1.8 WHERE "businessId" = ${ids[0]}`);
+            expect(await tx.$queryRaw(Prisma.sql`SELECT g."businessId" FROM marketplace_discovery_locations g WHERE ${predicate}`)).toEqual([]);
+            const [distance] = await tx.$queryRaw<any[]>(Prisma.sql`SELECT ${discoveryDistanceSql(centre)} AS miles FROM marketplace_discovery_locations g WHERE g."businessId" = ${ids[0]}`);
+            expect(distance.miles).toBeCloseTo(providerDiscoveryMiles(centre, { latitude: 52.56, longitude: -1.8 }), 10);
+            const [security] = await tx.$queryRaw<any[]>(Prisma.sql`SELECT relrowsecurity,
+                (SELECT COUNT(*)::int FROM pg_policy WHERE polrelid = c.oid) AS policies,
+                (SELECT COUNT(*)::int FROM information_schema.role_table_grants WHERE table_name = 'marketplace_discovery_locations' AND grantee IN ('PUBLIC', 'anon', 'authenticated')) AS publicgrants
+                FROM pg_class c WHERE c.oid = 'marketplace_discovery_locations'::regclass`);
+            expect(security).toMatchObject({ relrowsecurity: true, policies: 0, publicgrants: 0 });
+            throw rollback;
+        }, { timeout: 120000 })).rejects.toBe(rollback);
+    }, 150000);
+
+
+    (process.env.TRADE_DISCOVERY_NETWORK_TEST === '1' ? it : it.skip)('indexes an actual GB postcode response and uses it for a private local catalogue query', async () => {
+        await eligibleBusiness();
+        const { MarketplaceDiscovery } = await import('./marketplace-discovery');
+        const { refreshDiscoveryIndex } = await import('./marketplace-discovery-index');
+        const rollback = new Error('Rollback real-postcode isolated fixture');
+        await expect(db.$transaction(async tx => {
+            const prefix = 'zzz-geoidx-network-' + randomUUID(), id = prefix + '-a';
+            await tx.dealerProfile.update({ where: { userId: owner }, data: { id, businessAddress: 'Synthetic test business B19 1ES' } });
+            const discovery = new MarketplaceDiscovery(true);
+            expect(await refreshDiscoveryIndex(tx, discovery, prefix, 1)).toMatchObject({ scanned: 1, written: 1 });
+            const [cached] = await tx.$queryRaw<any[]>(Prisma.sql`SELECT postcode, country, region, latitude, longitude FROM marketplace_discovery_locations WHERE "businessId" = ${id}`);
+            expect(cached).toMatchObject({ postcode: 'B19 1ES', country: 'England', region: 'West Midlands' });
+            expect(cached.latitude).toBeGreaterThan(52); expect(cached.latitude).toBeLessThan(53);
+            const configuration = draftFixture(); configuration.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] };
+            const revisionId = randomUUID();
+            await tx.serviceOfferingRevision.create({ data: { id: revisionId, capabilityId: cap, category: 'delivery', revision: 1, configuration: configuration as any, createdById: owner } });
+            await tx.serviceOfferingPublication.create({ data: { revisionId, actorUserId: owner, action: 'PUBLISH' } });
+            const market = new MarketplaceCatalogueService(tx as any, { get: (key: string) => ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED', 'TRADEXCHANGE_DISCOVERY_INDEX_ENABLED'].includes(key) ? 'true' : undefined } as any);
+            (market as any).discovery = discovery;
+            const result = await market.list({ businessUserId: owner, nearPostcode: 'B19 1ES', radiusMiles: '5', region: 'West Midlands' });
+            expect(result.total).toBe(1); expect(result.items[0]).toMatchObject({ id: revisionId, discoveryDistanceMiles: 0, discoveryDistrict: 'Birmingham' });
+            expect(JSON.stringify(result)).not.toMatch(/latitude|longitude|sourceHash|B19 1ES|Synthetic test business/);
+            throw rollback;
+        }, { timeout: 30000 })).rejects.toBe(rollback);
+    }, 45000);
 
     it('uses exact postcode-area containment for both endpoints and never infers radius or incomplete coverage', async () => {
         const coverages = [

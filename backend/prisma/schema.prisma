@@ -524,6 +524,7 @@ model SellerReview {
 }
 
 model DealerProfile {
+  discoveryLocation MarketplaceDiscoveryLocation?
   id                 String    @id @default(uuid())
   userId             String    @unique
   companyName        String
@@ -2715,4 +2716,24 @@ model AccountPartnerNotice {
  @@unique([userId, version])
  @@unique([userId, id])
  @@map("account_partner_notices")
+}
+
+/// Private, replaceable postcode-centre cache of the shared profile. Never booking authority.
+/// Case-insensitive region/county/district expression indexes are maintained by SQL migration.
+model MarketplaceDiscoveryLocation {
+  businessId String @id
+  sourceHash String
+  postcode String?
+  latitude Float?
+  longitude Float?
+  region String?
+  county String?
+  district String?
+  country String?
+  fetchedAt DateTime @db.Timestamp(3)
+  expiresAt DateTime @db.Timestamp(3)
+  business DealerProfile @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([latitude, longitude], map: "marketplace_discovery_locations_lat_lon_idx")
+  @@map("marketplace_discovery_locations")
 }

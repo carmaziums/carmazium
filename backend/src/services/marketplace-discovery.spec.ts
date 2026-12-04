@@ -125,7 +125,7 @@ describe('Retail postcode provider discovery', () => {
     });
     it('keeps the candidate safety cap and rejects invalid filters before database access', async () => {
         const db = { $queryRaw: jest.fn().mockResolvedValue(Array.from({ length: 501 }, (_, i) => row(String(i)))) };
-        const service = new MarketplaceCatalogueService(db as any, { get: () => 'true' } as any);
+        const service = new MarketplaceCatalogueService(db as any, { get: (key: string) => key === 'TRADEXCHANGE_DISCOVERY_INDEX_ENABLED' ? undefined : 'true' } as any);
         await expect(service.list({ radiusMiles: '25' })).rejects.toThrow('Enter a postcode'); expect(db.$queryRaw).not.toHaveBeenCalled();
         await expect(service.list({ region: 'London' })).rejects.toThrow('Narrow your service');
     });

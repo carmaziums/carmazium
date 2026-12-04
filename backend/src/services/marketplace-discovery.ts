@@ -41,8 +41,9 @@ export class MarketplaceDiscovery {
         if (query.region && !region || query.county && !county) throw new BadRequestException('Enter a valid provider region or county/council area.');
         return { postcode, point, radius, region, county, nearest, active };
     }
-    private async lookup(postcodes: string[]): Promise<Map<string, PostcodeLocation | null>> {
+    async resolvePostcodes(postcodes: string[]): Promise<Map<string, PostcodeLocation | null>> {
         const unique = [...new Set(postcodes)];
+        if (unique.some(p => normaliseUkPostcode(p) !== p || p.startsWith('BT'))) throw unavailable();
         if (unique.length > 501) throw unavailable();
         const now = Date.now();
         const missing = unique.filter(p => !this.cache.has(p) || this.cache.get(p)!.expires <= now);
@@ -83,7 +84,7 @@ export class MarketplaceDiscovery {
         const bases = new Map(rows.map(row => [row.id, operatingPostcode(row.businessAddress)]));
         const postcodes = [...bases.values()].filter((p): p is string => !!p && !p.startsWith('BT'));
         if (search.postcode) postcodes.push(search.postcode);
-        const locations = await this.lookup(postcodes);
+        const locations = await this.resolvePostcodes(postcodes);
         const centre = search.postcode ? locations.get(search.postcode) : search.point;
         if (search.postcode && !centre) throw new BadRequestException('The search postcode could not be located. Check it and try again.');
         const result = rows.flatMap(row => {
