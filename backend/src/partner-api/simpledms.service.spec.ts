@@ -1,10 +1,14 @@
 import { partnerPermissionWhere } from '../listings/account-partner-permission';
-import { PARTNER_DISCLOSURE, PARTNER_DISCLOSURE_SHA256 } from '../listings/partner-disclosure';
+import {
+  PARTNER_DISCLOSURE,
+  PARTNER_DISCLOSURE_SHA256,
+} from '../listings/partner-disclosure';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { SimpleDmsService } from './simpledms.service';
 
 const PUBLIC_IMAGE = 'https://assets.carmazium.com/auctions/vehicle-1.jpg';
-const SUPABASE_LISTING_IMAGE = 'https://bwtnzmevjlowwronylxm.supabase.co/storage/v1/object/public/listings/owner/exterior/photo.jpg';
+const SUPABASE_LISTING_IMAGE =
+  'https://bwtnzmevjlowwronylxm.supabase.co/storage/v1/object/public/listings/owner/exterior/photo.jpg';
 const SAMPLE: any = {
   id: 'auction-1',
   listingId: 'listing-1',
@@ -64,14 +68,28 @@ describe('SimpleDmsService partner data boundary', () => {
   it('exports only approved live-auction fields and excludes private data', async () => {
     const { service, prisma } = harness();
     const result = await service.list(1, 25);
-    expect(result.pagination).toEqual({ page: 1, limit: 25, total: 1, hasMore: false });
-    expect(result.auctions[0].url).toBe('https://carmazium.com/auctions/live/auction-1?utm_source=simpledms&utm_medium=partner_api');
+    expect(result.pagination).toEqual({
+      page: 1,
+      limit: 25,
+      total: 1,
+      hasMore: false,
+    });
+    expect(result.auctions[0].url).toBe(
+      'https://carmazium.com/auctions/live/auction-1?utm_source=simpledms&utm_medium=partner_api',
+    );
     expect(result.auctions[0].images).toEqual([]);
     expect(result.auctions[0].vehicle).not.toHaveProperty('registration');
     expect(result.auctions[0].auction).not.toHaveProperty('currentBidGbp');
     const raw = JSON.stringify(result);
-    for (const secret of ['12000', 'PRIVATE_REG', 'PRIVATE_SELLER', '07111111111',
-      'secret-private-document', 'secret-winner', 'PRIVATE_ADDRESS']) {
+    for (const secret of [
+      '12000',
+      'PRIVATE_REG',
+      'PRIVATE_SELLER',
+      '07111111111',
+      'secret-private-document',
+      'secret-winner',
+      'PRIVATE_ADDRESS',
+    ]) {
       expect(raw).not.toContain(secret);
     }
     const where = prisma.auction.findMany.mock.calls[0][0].where;
@@ -92,28 +110,43 @@ describe('SimpleDmsService partner data boundary', () => {
     const { service } = harness({
       PARTNER_API_SIMPLEDMS_SHARE_REGISTRATION: 'true',
       PARTNER_API_SIMPLEDMS_SHARE_IMAGES: 'true',
-      PARTNER_API_PUBLIC_IMAGE_HOSTS: 'assets.carmazium.com,bwtnzmevjlowwronylxm.supabase.co',
+      PARTNER_API_PUBLIC_IMAGE_HOSTS:
+        'assets.carmazium.com,bwtnzmevjlowwronylxm.supabase.co',
     });
     const result = await service.detail('auction-1');
-    expect(result.auction.vehicle).toHaveProperty('registration', 'PRIVATE_REG');
-    expect(result.auction.images).toEqual([PUBLIC_IMAGE, PUBLIC_IMAGE, SUPABASE_LISTING_IMAGE]);
+    expect(result.auction.vehicle).toHaveProperty(
+      'registration',
+      'PRIVATE_REG',
+    );
+    expect(result.auction.images).toEqual([
+      PUBLIC_IMAGE,
+      PUBLIC_IMAGE,
+      SUPABASE_LISTING_IMAGE,
+    ]);
     expect(JSON.stringify(result)).not.toContain('seller@private.invalid');
   });
 
   it('only discloses an explicitly allowlisted town, never arbitrary seller locations', async () => {
-    const approved = harness({PARTNER_API_SIMPLEDMS_SHARE_REGION: 'true', PARTNER_API_SIMPLEDMS_ALLOWED_REGIONS: 'Birmingham,Leeds'});
+    const approved = harness({
+      PARTNER_API_SIMPLEDMS_SHARE_REGION: 'true',
+      PARTNER_API_SIMPLEDMS_ALLOWED_REGIONS: 'Birmingham,Leeds',
+    });
     const unknown = await approved.service.detail('auction-1');
     expect(unknown.auction.region).toBeNull();
-    approved.prisma.auction.findFirst.mockResolvedValue({...SAMPLE, listing: {...SAMPLE.listing, location: 'Birmingham'}});
+    approved.prisma.auction.findFirst.mockResolvedValue({
+      ...SAMPLE,
+      listing: { ...SAMPLE.listing, location: 'Birmingham' },
+    });
     const known = await approved.service.detail('auction-1');
     expect(known.auction.region).toBe('Birmingham');
   });
 
   it('only advertises signed referral links when the backend secret and feature are enabled', async () => {
-    const {service} = harness({
+    const { service } = harness({
       PARTNER_API_SIMPLEDMS_REFERRALS_ENABLED: 'true',
       PARTNER_API_REFERRAL_BACKEND_URL: 'https://api.carmazium.com',
-      PARTNER_API_REFERRAL_SIGNING_SECRET: 'test-referral-signing-secret-with-32-characters',
+      PARTNER_API_REFERRAL_SIGNING_SECRET:
+        'test-referral-signing-secret-with-32-characters',
     });
     const response = await service.detail('auction-1');
     const url = new URL(response.auction.referralUrl as string);
@@ -124,11 +157,33 @@ describe('SimpleDmsService partner data boundary', () => {
 
   it('never advertises an untrackable or misconfigured direct URL as a signed referral', async () => {
     const cases: Record<string, string>[] = [
-      { PARTNER_API_SIMPLEDMS_REFERRALS_ENABLED: 'true', PARTNER_API_REFERRAL_BACKEND_URL: 'https://api.carmazium.com' },
-      { PARTNER_API_SIMPLEDMS_REFERRALS_ENABLED: 'true', PARTNER_API_REFERRAL_BACKEND_URL: 'https://api.carmazium.com', PARTNER_API_REFERRAL_SIGNING_SECRET: 'short' },
-      { PARTNER_API_SIMPLEDMS_REFERRALS_ENABLED: 'true', PARTNER_API_REFERRAL_BACKEND_URL: 'https://outside.example', PARTNER_API_REFERRAL_SIGNING_SECRET: 'test-referral-signing-secret-with-32-characters' },
-      { PARTNER_API_SIMPLEDMS_REFERRALS_ENABLED: 'true', PARTNER_API_REFERRAL_BACKEND_URL: 'https://api.carmazium.com:8443', PARTNER_API_REFERRAL_SIGNING_SECRET: 'test-referral-signing-secret-with-32-characters' },
-      { PARTNER_API_SIMPLEDMS_REFERRALS_ENABLED: 'false', PARTNER_API_REFERRAL_BACKEND_URL: 'https://api.carmazium.com', PARTNER_API_REFERRAL_SIGNING_SECRET: 'test-referral-signing-secret-with-32-characters' },
+      {
+        PARTNER_API_SIMPLEDMS_REFERRALS_ENABLED: 'true',
+        PARTNER_API_REFERRAL_BACKEND_URL: 'https://api.carmazium.com',
+      },
+      {
+        PARTNER_API_SIMPLEDMS_REFERRALS_ENABLED: 'true',
+        PARTNER_API_REFERRAL_BACKEND_URL: 'https://api.carmazium.com',
+        PARTNER_API_REFERRAL_SIGNING_SECRET: 'short',
+      },
+      {
+        PARTNER_API_SIMPLEDMS_REFERRALS_ENABLED: 'true',
+        PARTNER_API_REFERRAL_BACKEND_URL: 'https://outside.example',
+        PARTNER_API_REFERRAL_SIGNING_SECRET:
+          'test-referral-signing-secret-with-32-characters',
+      },
+      {
+        PARTNER_API_SIMPLEDMS_REFERRALS_ENABLED: 'true',
+        PARTNER_API_REFERRAL_BACKEND_URL: 'https://api.carmazium.com:8443',
+        PARTNER_API_REFERRAL_SIGNING_SECRET:
+          'test-referral-signing-secret-with-32-characters',
+      },
+      {
+        PARTNER_API_SIMPLEDMS_REFERRALS_ENABLED: 'false',
+        PARTNER_API_REFERRAL_BACKEND_URL: 'https://api.carmazium.com',
+        PARTNER_API_REFERRAL_SIGNING_SECRET:
+          'test-referral-signing-secret-with-32-characters',
+      },
     ];
     for (const env of cases) {
       const { service } = harness(env);
@@ -139,7 +194,9 @@ describe('SimpleDmsService partner data boundary', () => {
   });
 
   it('exposes current bid only when opted in and queries current-run non-cancelled bids', async () => {
-    const { service, prisma } = harness({ PARTNER_API_SIMPLEDMS_SHARE_CURRENT_BID: 'true' });
+    const { service, prisma } = harness({
+      PARTNER_API_SIMPLEDMS_SHARE_CURRENT_BID: 'true',
+    });
     const result = await service.detail('auction-1');
     expect(result.auction.auction).toHaveProperty('currentBidGbp', 5200);
     const query = prisma.bid.findFirst.mock.calls[0][0];
@@ -147,23 +204,39 @@ describe('SimpleDmsService partner data boundary', () => {
     expect(query.where.createdAt.gte).toEqual(SAMPLE.startTime);
     expect(query.where.createdAt.lte).toBeInstanceOf(Date);
     expect(query.where.createdAt.lte.getTime()).toBeLessThanOrEqual(Date.now());
-    expect(query.where).toMatchObject({ cancelledAt: null, archivedAt: null, deletedAt: null });
+    expect(query.where).toMatchObject({
+      cancelledAt: null,
+      archivedAt: null,
+      deletedAt: null,
+    });
   });
 
   it('enforces strict bounded pagination', async () => {
     const { service } = harness();
-    for (const [page, limit] of [[0, 25], [1, 0], [1, 51], [1001, 25], [1.5, 25]]) {
-      await expect(service.list(page, limit)).rejects.toThrow(BadRequestException);
+    for (const [page, limit] of [
+      [0, 25],
+      [1, 0],
+      [1, 51],
+      [1001, 25],
+      [1.5, 25],
+    ]) {
+      await expect(service.list(page, limit)).rejects.toThrow(
+        BadRequestException,
+      );
     }
   });
 
   it('never returns a non-live or unapproved record in detail', async () => {
     const { service, prisma } = harness();
     prisma.auction.findFirst.mockResolvedValue(null);
-    await expect(service.detail('auction-1')).rejects.toThrow(NotFoundException);
+    await expect(service.detail('auction-1')).rejects.toThrow(
+      NotFoundException,
+    );
     const detailWhere = prisma.auction.findFirst.mock.calls[0][0].where;
     expect(detailWhere.listing.is.status).toBe('ACTIVE');
-    expect(detailWhere.listing.is.partnerDistributionAcceptedAt).toEqual({ not: null });
+    expect(detailWhere.listing.is.partnerDistributionAcceptedAt).toEqual({
+      not: null,
+    });
   });
 
   it('applies the same fail-closed seller acknowledgement gate to all pages and detail', async () => {
@@ -172,23 +245,90 @@ describe('SimpleDmsService partner data boundary', () => {
     await service.list(2, 25);
     await service.detail('auction-1');
     for (const [params] of prisma.auction.findMany.mock.calls) {
-      expect(params.where.listing.is.partnerDistributionAcceptedAt).toEqual({ not: null });
+      expect(params.where.listing.is.partnerDistributionAcceptedAt).toEqual({
+        not: null,
+      });
     }
     for (const [params] of prisma.auction.count.mock.calls) {
-      expect(params.where.listing.is.partnerDistributionAcceptedAt).toEqual({ not: null });
+      expect(params.where.listing.is.partnerDistributionAcceptedAt).toEqual({
+        not: null,
+      });
     }
     for (const [params] of prisma.auction.findFirst.mock.calls) {
-      expect(params.where.listing.is.partnerDistributionAcceptedAt).toEqual({ not: null });
+      expect(params.where.listing.is.partnerDistributionAcceptedAt).toEqual({
+        not: null,
+      });
     }
   });
 });
 
-
 it('uses the approved inventory for list, count and detail', async () => {
- const id='11111111-1111-4111-8111-111111111111';
- const {service,prisma}=harness({PARTNER_API_SIMPLEDMS_LISTING_IDS:id});
- await service.list(1,25); await service.detail('auction-1');
- for(const method of [prisma.auction.findMany,prisma.auction.count,prisma.auction.findFirst]) {
-  expect(method.mock.calls[0][0].where.listingId).toEqual({in:[id]});
- }
+  const id = '11111111-1111-4111-8111-111111111111';
+  const { service, prisma } = harness({
+    PARTNER_API_SIMPLEDMS_LISTING_IDS: id,
+  });
+  await service.list(1, 25);
+  await service.detail('auction-1');
+  for (const method of [
+    prisma.auction.findMany,
+    prisma.auction.count,
+    prisma.auction.findFirst,
+  ]) {
+    expect(method.mock.calls[0][0].where.listingId).toEqual({ in: [id] });
+  }
+});
+
+describe('Phase One live snapshot boundary', () => {
+  function phaseHarness(extra: Record<string, string> = {}) {
+    const h = harness({
+      PARTNER_API_SIMPLEDMS_PHASE_ONE_ENABLED: 'true',
+      PARTNER_API_SIMPLEDMS_SHARE_CURRENT_BID: 'true',
+      ...extra,
+    });
+    h.prisma.$transaction = jest.fn((fn) => fn(h.prisma));
+    h.prisma.$queryRaw = jest.fn().mockResolvedValue([
+      {
+        runStart: SAMPLE.startTime,
+        runId: 'run-1',
+        observationId: 'observation-1',
+        currentBidGbp: '5200.00',
+        currentBidUpdatedAt: null,
+        privatePoison: 'PRIVATE_PHASE_ONE',
+      },
+    ]);
+    return h;
+  }
+  it('uses the durable state on both list and detail without leaking internal columns', async () => {
+    const { service, prisma } = phaseHarness();
+    const list = await service.list(1, 25),
+      detail = await service.detail('auction-1');
+    for (const item of [list.auctions[0], detail.auction]) {
+      expect(item.auctionRunId).toBe('run-1');
+      expect(item.auction).toHaveProperty('currentBidGbp', 5200);
+      expect(item.bidObservation).toMatchObject({
+        observationId: 'observation-1',
+        currentBidUpdatedAt: null,
+      });
+      expect(JSON.stringify(item)).not.toContain('PRIVATE_PHASE_ONE');
+      expect(item).not.toHaveProperty('auctionOutcome');
+    }
+    expect(prisma.bid.findFirst).not.toHaveBeenCalled();
+    expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+  });
+  it('leaves old optional-bid behaviour unchanged while Phase One is off', async () => {
+    const { service, prisma } = phaseHarness({
+      PARTNER_API_SIMPLEDMS_PHASE_ONE_ENABLED: 'false',
+    });
+    const { auction } = await service.detail('auction-1');
+    expect(auction).not.toHaveProperty('auctionRunId');
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+  it('rejects a mismatched run snapshot instead of mixing relistings', async () => {
+    const { service, prisma } = phaseHarness();
+    prisma.$queryRaw.mockResolvedValue([{ runStart: new Date('2030-01-01') }]);
+    await expect(service.detail('auction-1')).rejects.toThrow(
+      NotFoundException,
+    );
+  });
 });

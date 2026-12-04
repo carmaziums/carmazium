@@ -1,4 +1,14 @@
-import { Controller, DefaultValuePipe, Get, Header, Param, ParseIntPipe, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  DefaultValuePipe,
+  Get,
+  Header,
+  Param,
+  ParseIntPipe,
+  ParseUUIDPipe,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { SimpleDmsGuard } from './simpledms.guard';
@@ -30,5 +40,14 @@ export class SimpleDmsController {
   @Header('X-Robots-Tag', 'noindex')
   detail(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.detail(id);
+  }
+  @Get('auctions/:id/runs/:runId/outcome')
+  @Header('Cache-Control', 'private, no-store, max-age=0')
+  @Header('X-Robots-Tag', 'noindex')
+  outcome(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('runId', ParseUUIDPipe) runId: string,
+  ) {
+    return this.service.outcome(id, runId);
   }
 }

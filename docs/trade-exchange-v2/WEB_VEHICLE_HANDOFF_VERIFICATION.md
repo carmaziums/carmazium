@@ -37,3 +37,9 @@ Source review found a separate route not covered by generic listing hints:
 The direct marketplace booking API currently accepts listingId, not a purchase source. Generic vehicle linking does not establish the auction inspection contract. These two purchase components are deliberately unchanged until a source-aware backend and web/native adapter pass joint tests. The baseline inventory's NAV-241/NAV-242 classifications are corrected: these are new-job creation/recovery entry points, not merely historical notifications. Existing job detail URLs still need preservation.
 
 Full authenticated installed-app/web continuity, purchase-source handoff, saved providers/reviews and the complete #1054 compound criterion remain open. This checkpoint adds no acceptance credit: **55.21% verified component acceptance / 44.79% remaining**. Emulator checks remain permitted; no physical handset is required to continue development. No merge, deployment, production migration, store release, live booking/payment activation or account change occurred.
+
+## Main-branch preservation
+
+Main advanced to 2a474f2000fc3bc4e403033ef605ee9ab20f575f with controlled SimpleDMS access deadlines and default-off Phase One observations. The development branch incorporates those changes. The schema merge retains both independent MarketplaceDiscoveryLocation and SimpleDmsObservationState models and their relations; the reviewed schema fingerprint reflects both. No migration or partner activation was run. Final merge-head CI is recorded on PR #1061.
+
+Merged-source checks passed: Prisma schema validation/client generation, backend TypeScript, 123 affected partner/discovery tests (one credential-dependent external test skipped), 15 evaluation-classification guards and all 119 knowledge fingerprints. Schema tooling used a synthetic non-listening localhost URL and made no database change.

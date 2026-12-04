@@ -1069,6 +1069,7 @@ enum HpiEmailDeliveryStatus {
 // ============================================================================
 
 model Auction {
+  simpleDmsObservationState SimpleDmsObservationState?
   id               String        @id @default(uuid())
   listingId        String        @unique
   startTime        DateTime
@@ -2736,4 +2737,22 @@ model MarketplaceDiscoveryLocation {
 
   @@index([latitude, longitude], map: "marketplace_discovery_locations_lat_lon_idx")
   @@map("marketplace_discovery_locations")
+}
+
+model SimpleDmsObservationState {
+  auctionId String @id
+  runStart DateTime @db.Timestamp(3)
+  runListingId String
+  runId String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  observationId String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  currentBidGbp Decimal? @db.Decimal(12,2)
+  currentBidUpdatedAt DateTime? @db.Timestamp(3)
+  outcomeId String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  outcomeRevision BigInt @default(0)
+  outcomeSignature String @default("")
+  outcomeStatus String @default("UNKNOWN")
+  outcomeSourceUpdatedAt DateTime? @db.Timestamp(3)
+  outcomeEvidenceBasis String @default("NOT_SUPPLIED")
+  auction Auction @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  @@map("simpledms_observation_states")
 }

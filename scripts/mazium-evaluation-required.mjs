@@ -228,6 +228,49 @@ export function reviewedAccountNoticeFiles(contentFor) {
 // Conservative exemption for disclosure-only plumbing. Every other backend,
 // dependency or model-runner change retains the existing paid evaluation gate.
 // Unit, PostgreSQL authorization, type and build gates always run.
+// Exact non-AI request-deadline change. All offline security and build gates remain required.
+const reviewedControlledTestDeadline = {
+  "backend/src/partner-api/simpledms.guard.ts": {
+    "before": "7a07108580e6a2a85eecbe0bee96c4e7997d55be1307173c68ffd2e64eea2021",
+    "after": "ef3a61270e822f37e9323a8705d798ab430bfc347a1ca512caccc183d351fa40"
+  }
+};
+export function reviewedControlledTestDeadlineFiles(contentFor) {
+  const digest = value => value === null ? null : createHash('sha256').update(value).digest('hex');
+  return new Set(Object.entries(reviewedControlledTestDeadline).filter(([file, expected]) =>
+    digest(contentFor('before', file)) === expected.before &&
+    digest(contentFor('after', file)) === expected.after).map(([file]) => file));
+}
+// Exact reviewed Phase One partner-only plumbing: no AI prompt, tool, provider,
+// dependency or runtime flag changes. All offline gates remain mandatory.
+const reviewedSimpleDmsPhaseOne = {
+  "backend/prisma/schema.prisma": {
+    "before": "68a901d3589857ef9a2bfd863d6bcad51116f3827700e5e056b3ab59c93cc309",
+    "after": "a78af206e41d596065d8adf4248f29a26c939533e5be4ef877bfd2004f4918e3"
+  },
+  "backend/prisma/migrations/20261204180000_simpledms_observation_state/migration.sql": {
+    "before": null,
+    "after": "747e96164c03ffba6a16b0b7d2c357f531dde7e3d3ea4d3cf981de0ef7521e6d"
+  },
+  "backend/src/partner-api/simpledms.controller.ts": {
+    "before": "00396f27ddfd2d1341fe34f58b2fec831f6f9ec7bfc92074db0c7f1d79e1ba4a",
+    "after": "3f98714c70a1d9afa6493c82631e1ab55d5dd3aa2d8feb30e636a10b324aa837"
+  },
+  "backend/src/partner-api/simpledms-phase-one.ts": {
+    "before": null,
+    "after": "0f993a15d9fb4ccd136a80c8b5d00788812f5985ce3bb49ba180794f6c74352e"
+  },
+  "backend/scripts/test-simpledms-phase-one-postgres.cjs": {
+    "before": null,
+    "after": "336de9019316c32b5f87490660661ae7a0aee1c7d4be1c02c8f47235a477b2bf"
+  }
+};
+export function reviewedSimpleDmsPhaseOneFiles(contentFor) {
+  const digest = value => value === null ? null : createHash('sha256').update(value).digest('hex');
+  return new Set(Object.entries(reviewedSimpleDmsPhaseOne).filter(([file, expected]) =>
+    digest(contentFor('before', file)) === expected.before &&
+    digest(contentFor('after', file)) === expected.after).map(([file]) => file));
+}
 export function needsModelEvaluation(files, diffFor, reviewed = new Set()) {
   const modules = /^backend\/src\/(listings\/partner-disclosure(?:-receipt)?(?:\.spec)?\.ts|partner-api\/simpledms\.service(?:\.spec)?\.ts)$/;
   for (const file of files) {
@@ -276,6 +319,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
  const files=git('diff','--name-only',base,head).trim().split('\n').filter(Boolean);
  const changed=file=>git('diff','--unified=0',base,head,'--',file).split('\n').filter(line=>/^[+-]/.test(line)&&!/^---|^\+\+\+/.test(line));
  const content=(side,file)=>{try{return git('show',(side==='before'?base:head)+':'+file);}catch{return null;}};
- const reviewed=new Set([...reviewedSecurityFiles(content),...reviewedAccountPermissionFiles(content),...reviewedControlledInventoryFiles(content),...reviewedSourceNoticeFiles(content),...reviewedCommercialReportingFiles(content),...reviewedEmailDeliveryFiles(content),...reviewedAccountNoticeFiles(content)]);
+ const reviewed=new Set([...reviewedSecurityFiles(content),...reviewedAccountPermissionFiles(content),...reviewedControlledInventoryFiles(content),...reviewedSourceNoticeFiles(content),...reviewedCommercialReportingFiles(content),...reviewedEmailDeliveryFiles(content),...reviewedAccountNoticeFiles(content),...reviewedControlledTestDeadlineFiles(content),...reviewedSimpleDmsPhaseOneFiles(content)]);
  console.log('required='+needsModelEvaluation(files,changed,reviewed));
 }

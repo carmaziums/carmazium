@@ -20,6 +20,24 @@ export class SimpleDmsGuard implements CanActivate {
       throw new NotFoundException();
     }
 
+    // Optional, paired UTC bounds for separately authorised controlled tests.
+    // Check every request: expiry does not depend on a timer or laptop connection.
+    const notBefore = this.config.get<string>('PARTNER_API_SIMPLEDMS_ACCESS_NOT_BEFORE');
+    const expiresAt = this.config.get<string>('PARTNER_API_SIMPLEDMS_ACCESS_EXPIRES_AT');
+    if (notBefore !== undefined || expiresAt !== undefined) {
+      const parseUtc = (value: unknown): number => {
+        if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return NaN;
+        const timestamp = Date.parse(value);
+        return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value ? timestamp : NaN;
+      };
+      const start = parseUtc(notBefore);
+      const end = parseUtc(expiresAt);
+      const now = Date.now();
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || now < start || now >= end) {
+        throw new NotFoundException();
+      }
+    }
+
     // Store only SHA-256 digests in server-side secret management. A comma-
     // separated overlap permits credential rotation without interruption.
     const hashes = (this.config.get<string>('PARTNER_API_SIMPLEDMS_KEY_SHA256') || '')

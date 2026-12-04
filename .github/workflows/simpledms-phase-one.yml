@@ -1,0 +1,46 @@
+name: SimpleDMS Phase One fictional acceptance
+on:
+  pull_request:
+    paths:
+      - 'backend/src/partner-api/**'
+      - 'backend/prisma/migrations/20261204180000_simpledms_observation_state/**'
+      - 'backend/scripts/test-simpledms-phase-one-postgres.cjs'
+      - '.github/workflows/simpledms-phase-one.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fictional-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: simpledms_phase_one_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55434:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test -- --runInBand --testPathPatterns=partner-api
+      - name: Real PostgreSQL, fictional records only
+        env:
+          SIMPLEDMS_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:55434/simpledms_phase_one_test
+        run: node scripts/test-simpledms-phase-one-postgres.cjs
