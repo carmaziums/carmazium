@@ -33,3 +33,12 @@ This supersedes the claim that all staff HTTP authorization evidence uses synthe
 Full authenticated capability onboarding UI, staff UI and completion-evidence/code journeys, full native continuity and physical devices remain open. No compound criterion is newly credited: **53.79% verified weighted component acceptance / 46.21% remaining**; #1051 6/7, #1052 4/7, #1053 uncredited.
 
 No production migration, deployment, marketplace/payment activation or store release. Exact-head CI results are recorded in the existing PR/tracker.
+
+
+## Staff-panel readability continuation
+
+The existing web TradeExchangeTeamAccess component used pale status/error text in both themes and reduced disabled controls to 40% opacity. It now uses darker text in light mode and lighter text in dark mode, retains full opacity for disabled controls, explains their prerequisites, enlarges small status labels and wraps status headers. Permission labels and actions have at least 48 px touch height. Error/success messages expose alert/status roles. The historical canQuote field is preserved and labelled Legacy quotes, with an explicit older-request explanation; no new bidding or navigation path is introduced.
+
+Actual Chrome checks of the server-rendered component, shared Button and application CSS passed **12 combinations**: light/dark, 320/390/1440 px, and busy/suspended-rejected states. The 320 px checks used 130% text. Every sampled text contrast was at least **5.28:1**; no faded labels, controls below 48 px or horizontal document overflow were found. Four 390 px screenshots and [measured results](evidence/team-access-readability.json) are saved. These are isolated synthetic component states, not authenticated interactive UI or native-device acceptance. Light and dark blocked-state screenshots were visually inspected.
+
+Web TypeScript passed after regenerating current Next route types and clearing stale generated development types that referred to a previously removed local QA page. No source page was removed. Four existing dashboard regression checks and 118 reviewed knowledge fingerprints passed. This readability correction adds no compound-gate credit.

@@ -52,9 +52,9 @@ const blankDraft = (email: string): Draft => ({
 })
 
 function statusClass(status?: string) {
-    if (status === "APPROVED") return "text-emerald-400 border-emerald-500/30 bg-emerald-500/10"
-    if (status === "PENDING") return "text-amber-400 border-amber-500/30 bg-amber-500/10"
-    if (status === "SUSPENDED" || status === "REJECTED") return "text-red-400 border-red-500/30 bg-red-500/10"
+    if (status === "APPROVED") return "text-emerald-800 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/10"
+    if (status === "PENDING") return "text-amber-800 dark:text-amber-300 border-amber-500/30 bg-amber-500/10"
+    if (status === "SUSPENDED" || status === "REJECTED") return "text-red-800 dark:text-red-300 border-red-500/30 bg-red-500/10"
     return "text-[var(--text-muted)] border-[var(--border-default)] bg-[var(--bg-input)]"
 }
 
@@ -208,10 +208,10 @@ export function TradeExchangeTeamAccess({
                         <h2 className="font-black text-lg tracking-tight">TradeXchange Team Access</h2>
                     </div>
                     <p className="text-sm text-[var(--text-muted)] max-w-3xl">
-                        Give selected staff precise Delivery & Recovery or Vehicle Inspection rights on behalf of {team?.companyName || "your business"}. Viewing jobs, customer chat, bidding, management and completion are controlled separately. Staff can never become the payout recipient.
+                        Give selected staff precise Delivery & Recovery or Vehicle Inspection rights on behalf of {team?.companyName || "your business"}. Viewing jobs, customer chat, management and completion are controlled separately. Staff can never become the payout recipient.
                     </p>
                 </div>
-                <Button variant="ghost" size="sm" onClick={load} disabled={loading} className="gap-2 self-start">
+                <Button variant="ghost" size="sm" onClick={load} disabled={loading} className="gap-2 self-start disabled:opacity-100">
                     <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
                 </Button>
             </div>
@@ -232,7 +232,7 @@ export function TradeExchangeTeamAccess({
                     const approved = capability?.status === "APPROVED"
                     return (
                         <div key={serviceType} className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-input)] p-5">
-                            <div className="flex items-start justify-between gap-3">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div className="flex gap-3">
                                     <div className="p-2 rounded-xl bg-[var(--bg-card)] border border-[var(--border-default)]">
                                         {serviceType === "DELIVERY" ? <Truck size={18} /> : <Wrench size={18} />}
@@ -242,7 +242,7 @@ export function TradeExchangeTeamAccess({
                                         <p className="text-xs text-[var(--text-muted)] mt-1">Business-level approval required before staff can see these jobs.</p>
                                     </div>
                                 </div>
-                                <span className={`px-2 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider ${statusClass(capability?.status)}`}>
+                                <span className={`px-2 py-1 rounded-lg border text-xs font-black uppercase tracking-wider ${statusClass(capability?.status)}`}>
                                     {capability?.status || "Not applied"}
                                 </span>
                             </div>
@@ -250,7 +250,7 @@ export function TradeExchangeTeamAccess({
                                 <Button
                                     onClick={() => apply(serviceType)}
                                     disabled={applying === serviceType}
-                                    className="mt-4 h-9 text-xs"
+                                    className="mt-4 min-h-12 h-auto text-sm bg-[#b91c1c] border-[#b91c1c] hover:bg-[#991b1b] disabled:opacity-100"
                                 >
                                     {applying === serviceType && <Loader2 size={14} className="mr-2 animate-spin" />}
                                     Apply for approval
@@ -262,8 +262,10 @@ export function TradeExchangeTeamAccess({
                 })}
             </div>
 
-            {error && <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</div>}
-            {message && <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">{message}</div>}
+            {error && <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-800 dark:text-red-300">{error}</div>}
+            {message && <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-300">{message}</div>}
+
+            {people.length > 0 && <p className="text-sm text-[var(--text-muted)]">Choose a service to enable job access. Enable View jobs before granting chat, management or completion permissions. Legacy quotes applies only to older quote-based requests.</p>}
 
             {!people.length ? (
                 <div className="rounded-2xl border border-dashed border-[var(--border-default)] p-6 text-center text-sm text-[var(--text-muted)]">
@@ -280,10 +282,10 @@ export function TradeExchangeTeamAccess({
                                     <div className="xl:w-64 min-w-0">
                                         <div className="flex items-center gap-2">
                                             <p className="font-black text-sm truncate">{person.name}</p>
-                                            {person.pending && <span className="text-[9px] uppercase tracking-wider font-black text-amber-400">Pending</span>}
+                                            {person.pending && <span className="text-xs uppercase tracking-wider font-black text-amber-800 dark:text-amber-300">Pending</span>}
                                         </div>
                                         <p className="text-xs text-[var(--text-muted)] truncate mt-1">{person.email}</p>
-                                        {person.pending && <p className="text-[10px] text-[var(--text-muted)] mt-1">Permissions activate only after this invitation is accepted.</p>}
+                                        {person.pending && <p className="text-xs text-[var(--text-muted)] mt-1">Permissions activate only after this invitation is accepted.</p>}
                                     </div>
 
                                     <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2">
@@ -291,12 +293,12 @@ export function TradeExchangeTeamAccess({
                                         <PermissionToggle label="Inspection" checked={draft.inspectionEnabled} onChange={(value) => update(person.email, "inspectionEnabled", value)} />
                                         <PermissionToggle label="View jobs" checked={draft.canView} disabled={!hasService} onChange={(value) => update(person.email, "canView", value)} />
                                         <PermissionToggle label="Job chat" checked={draft.canChat} disabled={!hasService || !draft.canView} onChange={(value) => update(person.email, "canChat", value)} />
-                                        <PermissionToggle label="Can bid" checked={draft.canQuote} disabled={!hasService || !draft.canView} onChange={(value) => update(person.email, "canQuote", value)} />
+                                        <PermissionToggle label="Legacy quotes" checked={draft.canQuote} disabled={!hasService || !draft.canView} onChange={(value) => update(person.email, "canQuote", value)} />
                                         <PermissionToggle label="Manage job" checked={draft.canManage} disabled={!hasService || !draft.canView} onChange={(value) => update(person.email, "canManage", value)} />
                                         <PermissionToggle label="Complete job" checked={draft.canComplete} disabled={!hasService || !draft.canView} onChange={(value) => update(person.email, "canComplete", value)} />
                                     </div>
 
-                                    <Button onClick={() => save(person.email)} disabled={saving === person.email} className="h-10 gap-2 xl:w-28">
+                                    <Button onClick={() => save(person.email)} disabled={saving === person.email} className="min-h-12 h-auto gap-2 xl:w-28 bg-[#b91c1c] border-[#b91c1c] hover:bg-[#991b1b] disabled:opacity-100">
                                         {saving === person.email ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                                         Save
                                     </Button>
@@ -322,13 +324,13 @@ function PermissionToggle({
     onChange: (checked: boolean) => void
 }) {
     return (
-        <label className={`rounded-xl border p-3 flex items-center gap-2 text-xs font-bold cursor-pointer ${disabled ? "opacity-40 cursor-not-allowed" : "border-[var(--border-default)] hover:border-primary/30"}`}>
+        <label className={`rounded-xl border min-h-12 p-3 flex items-center gap-2 text-sm font-bold cursor-pointer ${disabled ? "border-[var(--border-default)] bg-[var(--bg-input)] text-[var(--text-muted)] cursor-not-allowed" : "border-[var(--border-default)] hover:border-primary/30"}`}>
             <input
                 type="checkbox"
                 checked={checked}
                 disabled={disabled}
                 onChange={(event) => onChange(event.target.checked)}
-                className="h-4 w-4 accent-red-600"
+                className="h-4 w-4 shrink-0 accent-red-700"
             />
             <span>{label}</span>
         </label>
