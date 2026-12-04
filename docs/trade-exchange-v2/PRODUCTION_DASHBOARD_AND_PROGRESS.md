@@ -208,3 +208,10 @@ Both existing provider-application paths now share a conditional state/version t
 93 focused tests and 97 actual PostgreSQL tests passed (12 external skipped), including six new concurrency/preservation cases. Backend TypeScript and 118 reviewed knowledge fingerprints passed. [Evidence and exact scope](CAPABILITY_APPLICATION_VERIFICATION.md). Notifications were replaced in tests; no real messages or production writes occurred.
 
 Full authenticated browser/native capability onboarding and real staff/device acceptance remain open. #1051 stays 6/7 and weighted acceptance remains **53.79% verified / 46.21% remaining**. No deployment, migration, live activation or store release.
+
+
+## 4 December: actual account authentication for capability/staff HTTP acceptance
+
+Three HTTP scenarios passed with two distinct existing Supabase sign-ins, real application bearer verification, Nest controllers/guards/workspace middleware/DTO validation and disposable PostgreSQL. They verify capability ownership/shared identity, staff action permissions and employer scope, pending/suspended and disallowed-category denial, audit identity, immediate permission/membership revocation, and the existing unsigned-agreement guard. All scenario writes rolled back; temporary login sessions signed out locally. No external messages, money or production changes.
+
+The same scenarios run with synthetic sessions in ordinary PostgreSQL CI. [Evidence and precise limits](AUTHENTICATED_TEAM_HTTP_VERIFICATION.md). Real account authentication is now established for this staff HTTP scope; business membership/permissions/job states remain local synthetic fixtures. Browser/native staff onboarding/completion and physical-device journeys remain open. #1051 stays 6/7, #1052 4/7, #1053 uncredited: **53.79% verified / 46.21% remaining**. No production/store release or marketplace activation.
