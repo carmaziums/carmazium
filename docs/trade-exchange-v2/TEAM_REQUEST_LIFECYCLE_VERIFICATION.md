@@ -32,3 +32,9 @@ General staff invitation/removal flows are outside this correction. The native s
 No account, profile, production schema/configuration, historical record or external notification was changed. No credentials, private storage, Stripe or routing network call was needed. No deployment, migration, marketplace activation or store release.
 
 Full authenticated capability/staff UI, completion continuity and physical-device acceptance remain open. #1051 stays 6/7, #1052 4/7 and #1053 uncredited: **53.79% verified weighted component acceptance / 46.21% remaining**.
+
+## Release-suite compatibility correction
+
+Initial head `1adce442cad9214b7fde84a3d5bb00f648e1bff7` passed ten workflows but failed Release Certification: the older dealer-business rendered fixture did not register the newly imported real response validator, and its synthetic team omitted existing API fields (business/capability IDs and Connect connected state). The fixture now executes the actual validator with a complete representative response; no application guard or assertion was removed. The empty-team business approval/payout test remains intact.
+
+After correction, the complete `node --test scripts/*.test.mjs` native interaction suite passed **460 tests, zero failures or skips**. This includes the 238-test dashboard/service subset, so totals are not added. Exact final-head CI is recorded in the existing PR and acceptance trackers.
