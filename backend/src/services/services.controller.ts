@@ -222,7 +222,7 @@ export class ServicesController {
             quoteAllowedByActor: actor ? (!actor.isStaff || actor.canQuote) : false,
             businessOwnerUserId: actor?.businessOwnerUserId ?? null,
         }, id);
-        if (actor?.isStaff && contractorProfileId) {
+        if (actor?.isStaff && contractorProfileId && result.viewerRole !== 'customer') {
             await this.tradeTeam.logAction(actor, id, 'JOB_VIEWED');
         }
         return new StandardResponse(result);

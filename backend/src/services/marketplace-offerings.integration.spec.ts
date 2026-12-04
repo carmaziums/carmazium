@@ -58,6 +58,11 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             if (statement && !/^(BEGIN|COMMIT|REVOKE)\b/i.test(statement)) await db.$executeRawUnsafe(statement);
         }
         await db.$executeRawUnsafe('ALTER TABLE service_case_entries ADD COLUMN IF NOT EXISTS "storagePath" TEXT');
+        // Exercise actual evidence readers/writers without depending on another suite's schema setup.
+        const evidenceSql = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260919_tradexchange_provider_verification.sql'), 'utf8');
+        const evidenceColumns = evidenceSql.indexOf('alter table public.service_case_entries');
+        if (evidenceColumns < 0) throw new Error('Missing production evidence schema');
+        await db.$executeRawUnsafe(evidenceSql.slice(evidenceColumns, evidenceSql.indexOf(';', evidenceColumns) + 1));
         await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS service_completion_evidence_immutable ON service_case_entries');
         await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS retain_completion_evidence()');
         await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS service_completion_evidence_insert_guard ON service_case_entries');

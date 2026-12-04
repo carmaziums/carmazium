@@ -19,6 +19,8 @@ Membership locks serialize permission changes against the creation of a settleme
 
 The change adds 13 PostgreSQL lifecycle cases to the existing disposable-database suite: canonical job history/detail, primary BUYER staff identity, Personal/other-business isolation, read-time revocation, completion-code identity/audit, dispute notes, signed-evidence revocation, upload cleanup, payment-only release, shared review identity, charge-lookup revocation, settlement reconciliation, provider separation, default-off execution and legacy reschedule boundaries. Some cases cover multiple assertions.
 
+Four controller tests verify customer/provider routing and actual actor identity, including mixed-role audit separation.
+
 Two actual native component tests check the payment permission in both the rendered button and its handler. A website workspace test checks selected business propagation on history/detail and rejects mismatched token identity.
 
 Database/CI results and exact head are recorded in PR #1061 and issue #1054. These synthetic tests do not constitute authenticated normal-app staff or real Stripe end-to-end acceptance.
