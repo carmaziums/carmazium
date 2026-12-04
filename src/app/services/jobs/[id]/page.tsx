@@ -317,13 +317,15 @@ function JobDetail({ id }: { id: string }) {
 
                         {job.status === "COMPLETED" && (
                             <>
-                                <Button className="w-full" disabled={busy !== null || !completionReview}
+                                <Button className="w-full" disabled={busy !== null || !completionReview || job.customerPermissions?.canPay === false}
                                     onClick={() => {
+                                        if (job.customerPermissions?.canPay === false) return
                                         if (!window.confirm(`Confirm this ${completionLabel} is complete and release the recorded provider payment? Only confirm after reviewing the work. If something is wrong, raise a dispute instead.`)) return
                                         void run("confirm", () => confirmCompletion(job.id), `Completion confirmed. Provider payout recorded.`)
                                     }}>
                                     {busy === "confirm" ? <Loader2 className="animate-spin" size={16} /> : <><CheckCircle size={16} className="mr-2" /> Confirm {completionLabel}</>}
                                 </Button>
+                                {job.customerPermissions?.canPay === false && <p role="status" className="text-sm text-center">The owner must grant payment access before you can release the provider payout.</p>}
                                 <p className="text-[11px] text-[var(--text-muted)] text-center">
                                     {completionReview
                                         ? completionReview.elapsed

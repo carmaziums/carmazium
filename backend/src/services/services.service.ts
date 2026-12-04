@@ -1,4 +1,4 @@
-import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
+import { CustomerAction, ServiceCustomerActor, ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertMarketplaceJobPurchase } from './marketplace-purchase';
 import { prepareServiceJobVehicles } from './service-job-vehicles';
 import { applyExistingProfileCapability } from './capability-application';
@@ -988,9 +988,11 @@ export class ServicesService {
     }
 
     async myJobsPage(
-        customerId: string,
+        userId: string,
         options: { limit?: number; cursor?: string } = {},
     ) {
+        const permissions = this.customerPermissions();
+        const { customerId } = await permissions.runtime(userId, 'BOOK');
         const limit = boundedServiceLimit(options.limit);
         const cursor = decodeServiceCursor(options.cursor);
         const cursorDate = cursor ? new Date(cursor.at) : null;
@@ -1012,10 +1014,12 @@ export class ServicesService {
                 _count: { select: { quotes: { where: { status: ServiceQuoteStatus.ACTIVE } } } },
             },
         });
-        return makeServicePage(await this.directBookingMetadata(jobs), limit, (job) => ({
+        const page = makeServicePage(await this.directBookingMetadata(jobs), limit, (job) => ({
             at: job.createdAt.toISOString(),
             id: job.id,
         }));
+        await permissions.runtime(userId, 'BOOK', undefined, customerId);
+        return page;
     }
 
     /** Compatibility helper for internal/tests; HTTP routes use cursor pages. */
@@ -1023,7 +1027,9 @@ export class ServicesService {
         return (await this.myJobsPage(customerId, { limit: 50 })).items;
     }
 
-    async cancelJob(customerId: string, jobId: string, dto: CancelJobDto) {
+    async cancelJob(userId: string, jobId: string, dto: CancelJobDto) {
+        const permissions = this.customerPermissions();
+        const { customerId } = await permissions.runtime(userId, 'BOOK');
         const job = await this.ownJob(customerId, jobId);
         if (job.status !== ServiceJobStatus.OPEN) {
             throw new BadRequestException(
@@ -1039,6 +1045,7 @@ export class ServicesService {
         });
 
         await this.prisma.$transaction(async (tx) => {
+            const actor = await permissions.runtime(userId, 'BOOK', tx, customerId);
             const cancelled = await tx.serviceJob.updateMany({
                 where: { id: jobId, customerId, status: ServiceJobStatus.OPEN },
                 data: { status: ServiceJobStatus.CANCELLED, cancelledAt: new Date(), cancelReason: dto.reason?.trim() || null },
@@ -1050,6 +1057,7 @@ export class ServicesService {
                 where: { jobId, status: ServiceQuoteStatus.ACTIVE },
                 data: { status: ServiceQuoteStatus.EXPIRED },
             });
+            await permissions.audit(tx, actor, 'CUSTOMER_JOB_CANCELLED', jobId);
         });
 
         for (const q of quotes) {
@@ -1409,9 +1417,12 @@ export class ServicesService {
             'View the job', `/services/jobs/${jobId}`);
     }
 
-    issueCompletionCode(customerId: string, jobId: string) { return issueCompletionCode(this.prisma, customerId, jobId); }
+    issueCompletionCode(userId: string, jobId: string) {
+        return issueCompletionCode(this.prisma, userId, jobId, this.customerPermissions());
+    }
 
-    async confirmCompletion(customerId: string, jobId: string) {
+    async confirmCompletion(userId: string, jobId: string) {
+        const { customerId } = await this.customerPermissions().runtime(userId, 'PAY');
         const job = await this.ownJob(customerId, jobId);
         if (
             job.status !== ServiceJobStatus.COMPLETED ||
@@ -1421,10 +1432,12 @@ export class ServicesService {
         ) {
             throw new BadRequestException('The provider has not completed the required job lifecycle yet.');
         }
-        return this.release(jobId, 'customer confirmed');
+        return this.release(jobId, 'customer confirmed', false, { userId, customerId });
     }
 
-    async openDispute(customerId: string, jobId: string, reason?: string) {
+    async openDispute(userId: string, jobId: string, reason?: string) {
+        const permissions = this.customerPermissions();
+        const { customerId } = await permissions.runtime(userId, 'BOOK');
         const job = await this.ownJob(customerId, jobId);
         const disputable: ServiceJobStatus[] = [ServiceJobStatus.PAID, ServiceJobStatus.IN_PROGRESS, ServiceJobStatus.COMPLETED, ServiceJobStatus.RELEASED];
         if (!disputable.includes(job.status)) {
@@ -1437,6 +1450,7 @@ export class ServicesService {
         // requiring it to be null makes dispute vs payout/refund races fail
         // closed instead of allowing both external money operations to run.
         await this.prisma.$transaction(async tx => {
+            const actor = await permissions.runtime(userId, 'BOOK', tx, customerId);
             const locked = await tx.serviceJob.updateMany({
                 where: { id: jobId, customerId, status: { in: disputable } }, data: { updatedAt: new Date() },
             });
@@ -1450,6 +1464,7 @@ export class ServicesService {
                 where: { id: jobId, customerId, status: { in: disputable } },
                 data: { status: ServiceJobStatus.DISPUTED, cancelReason: reason?.trim() || null },
             });
+            await permissions.audit(tx, actor, 'CUSTOMER_DISPUTE_OPENED', jobId);
         });
 
         await this.notifyAdmins('SERVICE_JOB_DISPUTED', 'Service job disputed',
@@ -1460,7 +1475,8 @@ export class ServicesService {
     async requestJobChange(userId: string, contractorId: string | null, jobId: string, dto: ServiceJobChangeDto) {
         const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: { payment: true, contractor: true } });
         if (!job) throw new NotFoundException('Job not found.');
-        const customer = job.customerId === userId;
+        const customerActor = await this.customerActorForJob(userId, job.customerId);
+        const customer = !!customerActor;
         if (!customer && (!contractorId || contractorId !== job.contractorId)) throw new ForbiddenException('Not a participant in this job.');
         // Existing direct booking history remains protected when new bookings are disabled.
         if (await this.prisma.marketplaceBooking.findUnique({ where: { jobId }, select: { jobId: true } })) {
@@ -1469,7 +1485,7 @@ export class ServicesService {
         const reason = dto.reason?.trim();
         if (!reason || reason.length < 3) throw new BadRequestException('Explain what needs to change.');
         if (job.status === ServiceJobStatus.ACCEPTED && ['CANCEL', 'CANNOT_ATTEND'].includes(dto.kind)) {
-            return this.cancelUnpaidAcceptance(job, customer, reason);
+            return this.cancelUnpaidAcceptance(job, customer, reason, customer ? userId : undefined);
         }
         if (![ServiceJobStatus.PAID, ServiceJobStatus.IN_PROGRESS, ServiceJobStatus.COMPLETED, ServiceJobStatus.RELEASED].includes(job.status as any)) {
             throw new BadRequestException('This job already has a case open or is not eligible. Add evidence to an open case instead.');
@@ -1486,11 +1502,13 @@ export class ServicesService {
             requestedById: userId, requestedByRole: customer ? 'customer' : 'provider', previousStatus: job.status,
             createdAt: new Date().toISOString(), resolved: false };
         await this.prisma.$transaction(async tx => {
+            const actor = customer ? await this.customerPermissions().runtime(userId, 'BOOK', tx, job.customerId) : null;
             const locked = await tx.serviceJob.updateMany({ where: { id: jobId, status: job.status }, data: { updatedAt: new Date() } });
             if (locked.count !== 1) throw new ConflictException('Job state changed. Reload and try again.');
             const payment = await tx.servicePayment.findUnique({ where: { jobId } });
             if (!payment || payment.stripeTransferId?.startsWith('claim:')) throw new ConflictException('Payment settlement is in progress. Contact support for review.');
             await tx.serviceJob.update({ where: { id: jobId }, data: { status: ServiceJobStatus.DISPUTED, cancelReason: reason, changeRequest: change } });
+            if (actor) await this.customerPermissions().audit(tx, actor, 'CUSTOMER_CHANGE_REQUESTED', jobId);
         });
         await this.notifyAdmins('SERVICE_JOB_CHANGE_REQUESTED', 'Service job needs review',
             `${job.title}: ${dto.kind}. ${reason}`, '/dashboard/admin/services?tab=disputes');
@@ -1501,13 +1519,17 @@ export class ServicesService {
     }
 
     async acceptReschedule(userId: string, contractorId: string | null, jobId: string) {
+        const current = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, select: { customerId: true } });
+        if (!current) throw new NotFoundException('Job not found.');
+        const customer = await this.customerActorForJob(userId, current.customerId);
         await this.prisma.$transaction(async tx => {
+            const actor = customer ? await this.customerPermissions().runtime(userId, 'BOOK', tx, current.customerId) : null;
             const locked = await tx.serviceJob.updateMany({ where: { id: jobId, status: ServiceJobStatus.DISPUTED }, data: { updatedAt: new Date() } });
             if (locked.count !== 1) throw new ConflictException('No open change request.');
             const job = await tx.serviceJob.findUnique({ where: { id: jobId }, include: { payment: true } });
             const request = job?.changeRequest as any;
-            if (!job || (job.customerId !== userId && (!contractorId || contractorId !== job.contractorId))) throw new ForbiddenException('Not your job.');
-            const role = job.customerId === userId ? 'customer' : 'provider';
+            if (!job || (actor ? job.customerId !== actor.customerId : !contractorId || contractorId !== job.contractorId)) throw new ForbiddenException('Not your job.');
+            const role = actor ? 'customer' : 'provider';
             if (!request || request.kind !== 'RESCHEDULE' || request.resolved || request.requestedByRole === role) throw new BadRequestException('Only the other party can accept this reschedule.');
             if (![ServiceJobStatus.PAID, ServiceJobStatus.IN_PROGRESS].includes(request.previousStatus)
                 || job.completedAt || job.confirmedAt) {
@@ -1520,6 +1542,7 @@ export class ServicesService {
                 completedAt: null, confirmedAt: null, requestedFor: date,
                 changeRequest: { ...request, resolved: true, acceptedById: userId, acceptedAt: new Date().toISOString() },
             } });
+            if (actor) await this.customerPermissions().audit(tx, actor, 'CUSTOMER_RESCHEDULE_ACCEPTED', jobId);
         });
         const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: { contractor: true } });
         for (const id of [job?.customerId, job?.contractor?.userId].filter(Boolean) as string[]) {
@@ -1529,7 +1552,8 @@ export class ServicesService {
         return { success: true };
     }
 
-    private async cancelUnpaidAcceptance(job: any, customer: boolean, reason: string) {
+    private async cancelUnpaidAcceptance(job: any, customer: boolean, reason: string, customerUserId?: string) {
+        const authorize = async () => { if (customerUserId) await this.customerPermissions().runtime(customerUserId, 'BOOK', undefined, job.customerId); };
         if (!job.payment || job.payment.status !== ServicePaymentStatus.PENDING) throw new ConflictException('Payment state changed. Reload the job.');
         const stripe = await this.payments.getStripeClient();
         if (!job.payment.stripeCheckoutSessionId) throw new ConflictException('Checkout creation is in progress. Try again shortly.');
@@ -1539,11 +1563,13 @@ export class ServicesService {
             await this.markPaid(job.id, job.payment.id, typeof session.payment_intent === 'string' ? session.payment_intent : null);
             throw new ConflictException('Payment was received. Reload and report the problem so the funds can be held for review.');
         }
+        await authorize();
         if (session.status === 'open') {
             const expired = await stripe.checkout.sessions.expire(session.id);
             if (expired.status !== 'expired') throw new ConflictException('Payment is processing. Please wait for confirmation.');
         } else if (session.status !== 'expired') throw new ConflictException('Payment is processing. Please wait for confirmation.');
         await this.prisma.$transaction(async tx => {
+            const actor = customerUserId ? await this.customerPermissions().runtime(customerUserId, 'BOOK', tx, job.customerId) : null;
             const locked = await tx.serviceJob.updateMany({ where: { id: job.id, status: ServiceJobStatus.ACCEPTED }, data: { updatedAt: new Date() } });
             if (locked.count !== 1) throw new ConflictException('Job state changed.');
             const payment = await tx.servicePayment.findUnique({ where: { id: job.payment.id } });
@@ -1559,6 +1585,7 @@ export class ServicesService {
             if (!customer) await tx.serviceQuote.updateMany({ where: { jobId: job.id, status: ServiceQuoteStatus.DECLINED,
                 OR: [{ validUntil: null }, { validUntil: { gt: new Date() } }] }, data: { status: ServiceQuoteStatus.ACTIVE } });
             await tx.servicePayment.delete({ where: { id: payment!.id } });
+            if (actor) await this.customerPermissions().audit(tx, actor, 'CUSTOMER_UNPAID_JOB_CANCELLED', job.id);
         });
         await this.notify(job.customerId, 'SERVICE_JOB_CHANGED', customer ? 'Unpaid job cancelled' : 'Provider cannot attend',
             customer ? reason : `${reason}. Your unpaid job is open again for another provider.`, `/services/jobs/${job.id}`);
@@ -1933,7 +1960,8 @@ export class ServicesService {
         });
         if (!job) throw new NotFoundException('Job not found');
 
-        const isCustomer = job.customerId === viewer.userId;
+        const customerActor = viewer.role === UserRole.ADMIN ? null : await this.customerActorForJob(viewer.userId, job.customerId);
+        const isCustomer = !!customerActor;
         const isAdmin = viewer.role === UserRole.ADMIN;
         const isAccepted = !!viewer.contractorProfileId && job.contractorId === viewer.contractorProfileId;
         const hasQuoted = !!viewer.contractorProfileId && job.quotes.some((q) => q.contractorId === viewer.contractorProfileId);
@@ -1999,10 +2027,13 @@ export class ServicesService {
 
         const bookingPolicy = await this.prisma.marketplaceBooking.findUnique({ where: { jobId }, select: { jobId: true, completionPolicyVersion: true } });
         const directBooking = !!bookingPolicy;
+        const canPay = isCustomer && !!await this.customerActorForJob(viewer.userId, job.customerId, 'PAY');
+        if (isCustomer) await this.customerPermissions().runtime(viewer.userId, 'BOOK', undefined, job.customerId);
         return {
             ...shaped,
             directBooking,
             requiresCompletionProof: bookingPolicy?.completionPolicyVersion === 1,
+            customerPermissions: { canBook: isCustomer, canPay },
             canQuote,
             canWithdrawQuote,
             review,
@@ -2012,11 +2043,14 @@ export class ServicesService {
         };
     }
 
-    async createServiceReview(customerId: string, jobId: string, dto: CreateServiceReviewDto) {
+    async createServiceReview(userId: string, jobId: string, dto: CreateServiceReviewDto) {
         const comment = dto.comment?.trim().slice(0, 2000) || null;
 
         try {
             return await this.prisma.$transaction(async (tx) => {
+                const permissions = this.customerPermissions();
+                const actor = await permissions.runtime(userId, 'BOOK', tx);
+                const customerId = actor.customerId;
                 const job = await tx.serviceJob.findUnique({
                     where: { id: jobId },
                     select: {
@@ -2052,6 +2086,7 @@ export class ServicesService {
                         "id", "jobId", "customerId", "contractorId",
                         "rating", "comment", "createdAt", "updatedAt"
                 `);
+                await permissions.audit(tx, actor, 'CUSTOMER_REVIEW_CREATED', jobId);
                 return created[0];
             });
         } catch (error: any) {
@@ -2345,7 +2380,7 @@ export class ServicesService {
         return released;
     }
 
-    private async release(jobId: string, why: string, adminResolution = false) {
+    private async release(jobId: string, why: string, adminResolution = false, customer?: { userId: string; customerId: string }) {
         const job = await this.prisma.serviceJob.findUnique({
             where: { id: jobId },
             include: { payment: true, contractor: { include: { user: true } }, customer: true },
@@ -2375,6 +2410,8 @@ export class ServicesService {
         }
         if (!job.payment.stripeTransferId) {
             await this.prisma.$transaction(async tx => {
+                const actor = customer ? await this.customerPermissions().runtime(customer.userId, 'PAY', tx, customer.customerId) : null;
+                if (actor && actor.customerId !== job.customerId) throw new ForbiddenException('Not your job.');
                 const locked = await tx.serviceJob.updateMany({
                     where: { id: jobId, status: job.status }, data: { updatedAt: new Date() },
                 });
@@ -2384,10 +2421,15 @@ export class ServicesService {
                     data: { stripeTransferId: claimToken, settlementStartedAt: new Date() },
                 });
                 if (claimed.count !== 1) throw new ConflictException('Payment already has a settlement in progress.');
+                if (actor) await this.customerPermissions().audit(tx, actor, 'CUSTOMER_PAYOUT_REQUESTED', jobId);
             });
         } else {
             if (!job.payment.settlementStartedAt) throw new ConflictException('Legacy settlement requires reconciliation.');
             if (!job.payment.settlementTransferId) this.assertSettlementRetryWindow(job.payment.settlementStartedAt);
+            if (customer) await this.prisma.$transaction(async tx => {
+                const actor = await this.customerPermissions().runtime(customer.userId, 'PAY', tx, job.customerId);
+                await this.customerPermissions().audit(tx, actor, 'CUSTOMER_PAYOUT_RETRY_REQUESTED', jobId);
+            });
         }
 
         const stripe = await this.payments.getStripeClient();
@@ -2406,6 +2448,10 @@ export class ServicesService {
             if (!sourceTransaction) {
                 throw new BadRequestException('This service payment has no verifiable Stripe charge. Contact CarMazium support before releasing funds.');
             }
+            // Authority can change while Stripe charge lookup is in flight. Once an
+            // authorised settlement claim exists, reconciliation must retain it even
+            // if permission later changes or the remote outcome is uncertain.
+            if (customer) await this.customerPermissions().runtime(customer.userId, 'PAY', undefined, job.customerId);
             transfer = job.payment.settlementTransferId
                 ? await stripe.transfers.retrieve(job.payment.settlementTransferId)
                 : await stripe.transfers.create(
@@ -2584,6 +2630,14 @@ export class ServicesService {
         const charge = intent?.latest_charge;
         if (typeof charge === 'string') return charge;
         return typeof charge?.id === 'string' ? charge.id : null;
+    }
+
+    private customerPermissions() { return new ServiceCustomerPermissionsService(this.prisma, this.config); }
+
+    /** Customer and provider are separate authorities; a failed customer grant never creates provider rights. */
+    private async customerActorForJob(userId: string, customerId: string, action: CustomerAction = 'BOOK'): Promise<ServiceCustomerActor | null> {
+        try { return await this.customerPermissions().runtime(userId, action, undefined, customerId); }
+        catch (error) { if (error instanceof ForbiddenException) return null; throw error; }
     }
 
     private async ownJob(customerId: string, jobId: string, include?: Prisma.ServiceJobInclude) {

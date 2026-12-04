@@ -1,3 +1,4 @@
+import { ServiceOperationsService } from './service-operations.service';
 import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { dealerWorkspaceRequests } from '../dealers/dealer-workspace-context';
 import Stripe from 'stripe';
@@ -76,6 +77,13 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             if (!exists.name) for (const statement of readFileSync(resolve(__dirname, '../../prisma/migrations/' + migration + '/migration.sql'), 'utf8').split('-- statement-break'))
                 await db.$executeRawUnsafe(statement);
         }
+        // Prepare only the production review table/validation; preserve unified rating triggers.
+        const reviewSql = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260919_tradexchange_admin_disputes_reviews_ops.sql'), 'utf8');
+        await db.$executeRawUnsafe(reviewSql.slice(reviewSql.indexOf('create table if not exists public.service_reviews'), reviewSql.indexOf('create index if not exists service_reviews_contractor')));
+        await db.$executeRawUnsafe(reviewSql.slice(reviewSql.indexOf('create or replace function public.tradexchange_validate_service_review'), reviewSql.indexOf('drop trigger if exists service_reviews_validate')));
+        await db.$executeRawUnsafe('drop trigger if exists service_reviews_validate on public.service_reviews');
+        await db.$executeRawUnsafe(reviewSql.slice(reviewSql.indexOf('create trigger service_reviews_validate'), reviewSql.indexOf('create or replace function public.tradexchange_refresh_contractor_rating')));
+        await db.$executeRawUnsafe(readFileSync(resolve(__dirname, '../../prisma/migrations/20261204223000_service_customer_lifecycle_actions/migration.sql'), 'utf8'));
         service = new MarketplaceOfferingsService(db, { get: () => 'true' } as any);
     });
     beforeEach(async () => {
@@ -2164,6 +2172,145 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(f.stripe.checkout.sessions.expire).not.toHaveBeenCalled();
         expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } })).status).toBe('ACCEPTED');
         expect((await f.bookings.act(outsider, f.b.jobId, 'CANCEL')).status).toBe('CANCELLED');
+    });
+
+    // Customer lifecycle tests use real PostgreSQL and synthetic Stripe/storage.
+    const staffViewer = (staff: any) => ({ userId: staff.staff.id, role: 'BUYER' as const });
+    const lifecycleActions = (staff: any) => db.$queryRaw<any[]>(Prisma.sql`SELECT * FROM service_customer_action_events WHERE "staffId" = ${staff.member.id}`);
+    const operationsFor = (f: any) => new ServiceOperationsService(db, f.services, {} as any, { get: () => 'true' } as any);
+    function payoutStripe(f: any) {
+        const stripe = f.stripe as any;
+        stripe.paymentIntents = { retrieve: jest.fn().mockResolvedValue({ latest_charge: 'ch_synthetic_customer' }) };
+        stripe.transfers = { create: jest.fn().mockResolvedValue({ id: 'tr_synthetic_' + randomUUID() }), retrieve: jest.fn() };
+        return stripe;
+    }
+    it('shows a BUYER employee selected business history and detail, never personal or unrelated jobs', async () => {
+        const f = await checkoutFixture(), staff = await staffPurchaseFixture();
+        await db.user.update({ where: { id: staff.staff.id }, data: { role: 'BUYER' } });
+        expect((await staff.run(() => f.services.myJobsPage(staff.staff.id))).items.map(j => j.id)).toEqual([f.b.jobId]);
+        expect(await staff.run(() => f.services.getJob(staffViewer(staff), f.b.jobId))).toMatchObject({
+            customerId: outsider, viewerRole: 'customer', customerPermissions: { canBook: true, canPay: false } });
+        for (const workspace of [undefined, 'personal', 'dealer:unrelated'])
+            await expect(staff.scoped(staff.staff.id, workspace, () => f.services.getJob(staffViewer(staff), f.b.jobId))).rejects.toBeInstanceOf(ForbiddenException);
+        expect((await staff.scoped(staff.staff.id, 'personal', () => f.services.myJobsPage(staff.staff.id))).items).toEqual([]);
+        await staff.grant(false, false, 1);
+        await expect(staff.run(() => f.services.myJobsPage(staff.staff.id))).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(staff.run(() => f.services.getJob(staffViewer(staff), f.b.jobId))).rejects.toBeInstanceOf(ForbiddenException);
+    });
+    it('withholds already-read history after revocation before return', async () => {
+        const f = await checkoutFixture(), staff = await staffPurchaseFixture();
+        const original = db.serviceJob.findMany.bind(db.serviceJob);
+        const spy = jest.spyOn(db.serviceJob as any, 'findMany').mockImplementationOnce(async (args: any) => {
+            const jobs = await original(args); await staff.grant(false, false, 1); return jobs as any;
+        });
+        try { await expect(staff.run(() => f.services.myJobsPage(staff.staff.id))).rejects.toBeInstanceOf(ForbiddenException); }
+        finally { spy.mockRestore(); }
+    });
+    it('keeps the business customer on completion codes and audits the actual staff issuer', async () => {
+        const f = await completionFixture(), staff = await staffPurchaseFixture();
+        await db.$executeRaw(Prisma.sql`UPDATE marketplace_completion_challenges SET "createdAt" = "createdAt" - INTERVAL '61 seconds' WHERE "jobId" = ${f.job.id}`);
+        const code = await staff.run(() => f.services.issueCompletionCode(staff.staff.id, f.job.id));
+        const rows = await db.$queryRaw<any[]>(Prisma.sql`SELECT "customerId", hash FROM marketplace_completion_challenges WHERE "jobId" = ${f.job.id}`);
+        expect(rows.every(row => row.customerId === outsider && !row.hash.includes(code.code))).toBe(true);
+        expect(await lifecycleActions(staff)).toEqual(expect.arrayContaining([expect.objectContaining({
+            action: 'CUSTOMER_COMPLETION_CODE_ISSUED', actorUserId: staff.staff.id, businessOwnerUserId: outsider, grantRevision: 1 })]));
+        await staff.grant(false, false, 1);
+        await expect(staff.run(() => f.services.issueCompletionCode(staff.staff.id, f.job.id))).rejects.toBeInstanceOf(ForbiddenException);
+        await f.complete({ ...f.input, completionCode: code.code });
+    });
+    it('lets booking-only staff open a dispute and add an auditable customer note', async () => {
+        const f = await completionFixture(), staff = await staffPurchaseFixture(), ops = operationsFor(f);
+        await staff.run(() => f.services.openDispute(staff.staff.id, f.job.id, 'Synthetic customer disagreement'));
+        const note = await staff.run(() => ops.customerAddDisputeEntry(staff.staff.id, f.job.id, { kind: 'NOTE', note: 'Synthetic evidence from authorised staff.' }));
+        expect(note.submittedById).toBe(staff.staff.id);
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.job.id } })).status).toBe('DISPUTED');
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { id: f.payment.id } })).status).toBe('PAID');
+        expect((await lifecycleActions(staff)).map(a => a.action)).toEqual(expect.arrayContaining(['CUSTOMER_DISPUTE_OPENED', 'CUSTOMER_CASE_NOTE_ADDED']));
+        await staff.grant(false, false, 1);
+        await expect(staff.run(() => ops.customerAddDisputeEntry(staff.staff.id, f.job.id, { kind: 'NOTE', note: 'Revoked note' }))).rejects.toBeInstanceOf(ForbiddenException);
+    });
+    it('returns private completion evidence only while the customer grant remains current', async () => {
+        const f = await completionFixture(), staff = await staffPurchaseFixture(), ops = operationsFor(f);
+        const sign = jest.fn().mockResolvedValue({ data: { signedUrl: 'https://private.invalid/synthetic' }, error: null });
+        (ops as any).supabase = { storage: { from: () => ({ createSignedUrl: sign }) } };
+        const evidence = await staff.run(() => ops.customerCompletionEvidence(staff.staff.id, f.job.id));
+        expect(evidence.entries[0].id).toBe(f.evidenceId); expect(evidence.entries[0]).not.toHaveProperty('storagePath');
+        sign.mockImplementationOnce(async () => { await staff.grant(false, false, 1); return { data: { signedUrl: 'https://private.invalid/synthetic' }, error: null }; });
+        await expect(staff.run(() => ops.customerCompletionEvidence(staff.staff.id, f.job.id))).rejects.toBeInstanceOf(ForbiddenException);
+    });
+    it('removes uploaded private files when access is revoked before case attachment persistence', async () => {
+        const f = await completionFixture(), staff = await staffPurchaseFixture(), ops = operationsFor(f);
+        await staff.run(() => f.services.openDispute(staff.staff.id, f.job.id, 'Synthetic upload race'));
+        const remove = jest.fn().mockResolvedValue({ error: null });
+        const upload = jest.fn(async (_path: string) => { await staff.grant(false, false, 1); return { error: null }; });
+        (ops as any).supabase = { storage: { from: () => ({ upload, remove }) } };
+        const file = { originalname: 'evidence.jpg', mimetype: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0]), size: 4 };
+        await expect(staff.run(() => ops.customerUploadDisputeDocument(staff.staff.id, f.job.id, file))).rejects.toBeInstanceOf(ForbiddenException);
+        expect(remove).toHaveBeenCalledWith([upload.mock.calls[0][0]]);
+        expect(await db.$queryRaw(Prisma.sql`SELECT id FROM service_case_entries WHERE scope = 'DISPUTE' AND "entityId" = ${f.job.id}`)).toEqual([]);
+    });
+    it('blocks booking-only staff payout before claiming payment or contacting Stripe', async () => {
+        const f = await completionFixture(), staff = await staffPurchaseFixture(), stripe = payoutStripe(f);
+        await f.complete();
+        await expect(staff.run(() => f.services.confirmCompletion(staff.staff.id, f.job.id))).rejects.toBeInstanceOf(ForbiddenException);
+        expect(stripe.paymentIntents.retrieve).not.toHaveBeenCalled(); expect(stripe.transfers.create).not.toHaveBeenCalled();
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { id: f.payment.id } })).stripeTransferId).toBeNull();
+    });
+    it('requires PAY for release and preserves one canonical review with actual reviewer audit', async () => {
+        const f = await completionFixture(), staff = await staffPurchaseFixture(true), stripe = payoutStripe(f);
+        await f.complete(); await staff.run(() => f.services.confirmCompletion(staff.staff.id, f.job.id));
+        expect(stripe.transfers.create).toHaveBeenCalledWith(expect.objectContaining({ amount: f.payment.contractorPence, source_transaction: 'ch_synthetic_customer' }), { idempotencyKey: 'service-job-release-' + f.payment.id });
+        const review = await staff.run(() => f.services.createServiceReview(staff.staff.id, f.job.id, { rating: 5, comment: 'Synthetic completed job review' }));
+        expect(review.customerId).toBe(outsider);
+        await expect(f.services.createServiceReview(outsider, f.job.id, { rating: 4 })).rejects.toBeInstanceOf(ConflictException);
+        const events = await lifecycleActions(staff);
+        expect(events.map(e => e.action)).toEqual(expect.arrayContaining(['CUSTOMER_PAYOUT_REQUESTED', 'CUSTOMER_REVIEW_CREATED']));
+        expect(events.every(e => e.actorUserId === staff.staff.id && e.businessOwnerUserId === outsider)).toBe(true);
+    });
+    it('rechecks PAY after charge lookup and preserves the claim for owner recovery', async () => {
+        const f = await completionFixture(), staff = await staffPurchaseFixture(true), stripe = payoutStripe(f);
+        await f.complete();
+        stripe.paymentIntents.retrieve.mockImplementationOnce(async () => { await staff.grant(true, false, 1); return { latest_charge: 'ch_synthetic_customer' }; });
+        await expect(staff.run(() => f.services.confirmCompletion(staff.staff.id, f.job.id))).rejects.toBeInstanceOf(ForbiddenException);
+        expect(stripe.transfers.create).not.toHaveBeenCalled();
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { id: f.payment.id } })).stripeTransferId).toBe('claim:release:' + f.payment.id);
+        await f.services.confirmCompletion(outsider, f.job.id); expect(stripe.transfers.create).toHaveBeenCalledTimes(1);
+    });
+    it('finishes authorised external payout reconciliation after revocation during the Stripe response', async () => {
+        const f = await completionFixture(), staff = await staffPurchaseFixture(true), stripe = payoutStripe(f);
+        await f.complete();
+        stripe.transfers.create.mockImplementationOnce(async () => { await staff.grant(false, false, 1); return { id: 'tr_synthetic_' + randomUUID() }; });
+        await staff.run(() => f.services.confirmCompletion(staff.staff.id, f.job.id));
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { id: f.payment.id } })).status).toBe('RELEASED');
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.job.id } })).status).toBe('RELEASED');
+        await expect(staff.run(() => f.services.getJob(staffViewer(staff), f.job.id))).rejects.toBeInstanceOf(ForbiddenException);
+    });
+    it('never turns customer grants into provider completion or evidence rights', async () => {
+        const f = await completionFixture(), staff = await staffPurchaseFixture(true, owner);
+        await expect(staff.run(() => f.services.getJob(staffViewer(staff), f.job.id))).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(staff.run(() => f.services.issueCompletionCode(staff.staff.id, f.job.id))).rejects.toThrow();
+        await expect(staff.run(() => operationsFor(f).customerCompletionEvidence(staff.staff.id, f.job.id))).rejects.toBeInstanceOf(ForbiddenException);
+    });
+    it('retains default-off staff execution for history and lifecycle despite saved owner grants', async () => {
+        const f = await completionFixture(), staff = await staffPurchaseFixture(true);
+        const disabled = new ServicesService(db, {} as any, {} as any, f.payments as any, { get: () => 'false' } as any);
+        await expect(staff.run(() => disabled.myJobsPage(staff.staff.id))).rejects.toThrow('not active');
+        await expect(staff.run(() => disabled.issueCompletionCode(staff.staff.id, f.job.id))).rejects.toThrow('not active');
+        await expect(staff.run(() => disabled.confirmCompletion(staff.staff.id, f.job.id))).rejects.toThrow('not active');
+    });
+    it('accepts only the other party legacy reschedule, records staff identity and keeps direct availability checks', async () => {
+        const f = await completionFixture(), staff = await staffPurchaseFixture();
+        const date = new Date(Date.now() + 7 * 86400000).toISOString();
+        const job = await db.serviceJob.create({ data: { customerId: outsider, contractorId: f.job.contractorId, serviceType: 'DELIVERY', title: 'Synthetic legacy reschedule', status: 'DISPUTED', expiresAt: new Date(Date.now() + 86400000),
+            changeRequest: { kind: 'RESCHEDULE', previousStatus: 'PAID', requestedByRole: 'provider', requestedById: owner, requestedFor: date, resolved: false } } });
+        await db.servicePayment.create({ data: { jobId: job.id, customerId: outsider, contractorId: f.job.contractorId!, grossPence: 10000, platformFeeRate: 0.09, platformFeePence: 900, contractorPence: 9100, status: 'PAID' } });
+        await staff.run(() => f.services.acceptReschedule(staff.staff.id, null, job.id));
+        const changed = await db.serviceJob.findUniqueOrThrow({ where: { id: job.id } });
+        expect(changed).toMatchObject({ customerId: outsider, status: 'PAID', changeRequest: { acceptedById: staff.staff.id, resolved: true } });
+        expect(changed.requestedFor?.toISOString()).toBe(date);
+        await staff.run(() => f.services.requestJobChange(staff.staff.id, null, job.id, { kind: 'RESCHEDULE', reason: 'Synthetic later date', requestedFor: new Date(Date.now() + 8 * 86400000).toISOString() }));
+        await expect(staff.run(() => f.services.acceptReschedule(staff.staff.id, null, job.id))).rejects.toThrow('other party');
+        await expect(staff.run(() => f.services.requestJobChange(staff.staff.id, null, f.job.id, { kind: 'RESCHEDULE', reason: 'Direct booking availability', requestedFor: date }))).rejects.toThrow('availability check');
     });
 
 });

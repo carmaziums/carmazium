@@ -31,9 +31,10 @@ export class ServiceOperationsController {
     private async assertParticipant(user: any, id: string) {
         const actor = await this.tradeTeam.tryResolveActor(user.id);
         const job = await this.services.getJob({ userId: user.id, role: user.role, contractorProfileId: actor?.contractorProfileId }, id);
-        if (job.customerId === user.id) return;
+        if (job.viewerRole === 'customer') return 'customer';
         if (!actor || job.contractorId !== actor.contractorProfileId) throw new ForbiddenException('Only the customer or assigned provider can add case evidence.');
         await this.tradeTeam.assertJobPermission(actor, id, 'manage');
+        return 'provider';
     }
 
     @Get('jobs/:id/completion-evidence')
@@ -41,7 +42,8 @@ export class ServiceOperationsController {
     async completionEvidence(@CurrentUser() user: any, @Param('id') id: string) {
         const actor = await this.tradeTeam.tryResolveActor(user.id);
         const job = await this.services.getJob({ userId: user.id, role: user.role, contractorProfileId: actor?.contractorProfileId }, id);
-        if (job.customerId !== user.id && user.role !== 'ADMIN') {
+        if (job.viewerRole === 'customer') return new StandardResponse(await this.operations.customerCompletionEvidence(user.id, id));
+        if (user.role !== 'ADMIN') {
             if (!actor || job.contractorId !== actor.contractorProfileId) throw new ForbiddenException('Not a booking participant.');
             await this.tradeTeam.assertJobPermission(actor, id, 'view');
         }
@@ -62,14 +64,16 @@ export class ServiceOperationsController {
 
     @Post('jobs/:id/case-note')
     async addCaseNote(@CurrentUser() user: any, @Param('id') id: string, @Body() body: { note: string }) {
-        await this.assertParticipant(user, id);
+        const participant = await this.assertParticipant(user, id);
+        if (participant === 'customer') return new StandardResponse(await this.operations.customerAddDisputeEntry(user.id, id, { kind: 'NOTE', note: body.note }));
         return new StandardResponse(await this.operations.adminAddDisputeEntry(user.id, id, { kind: 'NOTE', note: body.note }));
     }
 
     @Post('jobs/:id/evidence')
     @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
     async addCaseEvidence(@CurrentUser() user: any, @Param('id') id: string, @UploadedFile() file: any, @Body() body: { label?: string }) {
-        await this.assertParticipant(user, id);
+        const participant = await this.assertParticipant(user, id);
+        if (participant === 'customer') return new StandardResponse(await this.operations.customerUploadDisputeDocument(user.id, id, file, body?.label));
         return new StandardResponse(await this.operations.adminUploadDisputeDocument(user.id, id, file, body?.label));
     }
 

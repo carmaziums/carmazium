@@ -92,6 +92,7 @@ export interface ServiceJobChange {
 
 export interface ServiceJob {
   requiresCompletionProof?: boolean;
+  customerPermissions?: { canBook: boolean; canPay: boolean };
     directBookingStatus?: "AWAITING_PROVIDER" | "AWAITING_PAYMENT"
     directBooking?: boolean
   changeRequest?: ServiceJobChange | null;

@@ -2,16 +2,19 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { Prisma } from '@prisma/client';
 import { randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 
 const TTL_MS = 15 * 60_000;
 const codeHash = (code: string, salt: string) => scryptSync(code, salt, 32).toString('hex');
 const lockJob = (tx: Prisma.TransactionClient, jobId: string) => tx.$queryRaw(Prisma.sql`SELECT id FROM service_jobs WHERE id = ${jobId} FOR UPDATE`);
 
 /** Return a fresh code only to the customer. Never persist or log its plaintext. */
-export async function issueCompletionCode(db: PrismaService, customerId: string, jobId: string) {
+export async function issueCompletionCode(db: PrismaService, userId: string, jobId: string, permissions?: ServiceCustomerPermissionsService) {
     const code = String(randomInt(10_000_000, 100_000_000)), salt = randomBytes(16).toString('hex');
     const hash = codeHash(code, salt);
     const expiresAt = await db.$transaction(async tx => {
+        const actor = permissions ? await permissions.runtime(userId, 'BOOK', tx) : null;
+        const customerId = actor?.customerId ?? userId;
         await lockJob(tx, jobId);
         const job = await tx.serviceJob.findUnique({ where: { id: jobId }, include: { marketplaceBooking: true, payment: true } });
         if (!job || job.customerId !== customerId) throw new NotFoundException('Booking not found.');
@@ -29,6 +32,7 @@ export async function issueCompletionCode(db: PrismaService, customerId: string,
         await tx.$executeRaw(Prisma.sql`INSERT INTO marketplace_completion_challenges
             (id, "jobId", "customerId", salt, hash, "expiresAt", "createdAt")
             VALUES (${randomUUID()}, ${jobId}, ${customerId}, ${salt}, ${hash}, ${expiry}, ${now})`);
+        if (actor) await permissions!.audit(tx, actor, 'CUSTOMER_COMPLETION_CODE_ISSUED', jobId);
         return expiry;
     });
     return { code, expiresAt: expiresAt.toISOString() };

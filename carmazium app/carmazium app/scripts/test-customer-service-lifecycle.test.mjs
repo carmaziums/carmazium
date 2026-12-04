@@ -297,3 +297,27 @@ test('legacy native jobs do not request completion-code evidence or add a new co
   assert.equal(h.button('Generate completion code'), undefined);
   assert.equal(h.requests.some(r => r.path.includes('/completion-')), false);
 });
+
+for (const canPay of [false, true]) test('native completion respects explicit customer payment access: ' + canPay, async t => {
+  let job = { ...jobFixture('COMPLETED'), customerPermissions: { canBook: true, canPay },
+    payment: { ...jobFixture().payment, status: 'PAID', releasedAt: null } };
+  const h = await mount(async ({path, options}) => {
+    if (!options.method) return {data: copy(job)};
+    assert.equal(path, '/services/jobs/job-1/confirm'); assert.equal(canPay, true);
+    job = { ...job, status: 'RELEASED', confirmedAt: new Date().toISOString() };
+    return {data: {success: true}};
+  });
+  t.after(h.close);
+  const button = h.button('CONFIRM COMPLETION');
+  assert.equal(button.props.disabled, !canPay);
+  // Invoke the handler too: disabled presentation alone must not be the guard.
+  await act(async () => button.props.onPress());
+  if (!canPay) {
+    assert.match(h.text(), /owner must grant payment access/);
+    assert.equal(h.alerts.length, 0); assert.equal(h.requests.filter(r => r.options.method).length, 0);
+  } else {
+    const approve = h.alerts[0][2].find(a => a.text === 'Confirm and release payout');
+    await act(async () => approve.onPress());
+    assert.equal(h.requests.filter(r => r.path.endsWith('/confirm')).length, 1);
+  }
+});

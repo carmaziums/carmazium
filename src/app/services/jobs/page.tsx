@@ -18,7 +18,7 @@ function RequestActions() {
     </div>
 }
 
-// Only the authenticated customer's own jobs are returned by this API.
+// The API resolves the authenticated customer's selected Personal/business scope.
 function MyJobsList() {
     const [jobs,setJobs] = React.useState<ServiceJob[] | null>(null)
     const [filter,setFilter] = React.useState<RequestFilter>("all")

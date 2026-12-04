@@ -10,6 +10,8 @@ import {
 import { CapabilityStatus, Prisma, ServiceJobStatus, ServicePaymentStatus, ServiceType } from '@prisma/client';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
+import { ConfigService } from '@nestjs/config';
+import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { capabilityEvidenceVersion } from './capability-evidence-version';
 import { ServicesService } from './services.service';
@@ -104,6 +106,7 @@ export class ServiceOperationsService {
         private readonly prisma: PrismaService,
         private readonly services: ServicesService,
         private readonly notifications: NotificationsService,
+        private readonly config: ConfigService = new ConfigService(),
     ) {
         const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
         const serviceKey = process.env.SUPABASE_SERVICE_KEY;
@@ -261,6 +264,7 @@ export class ServiceOperationsService {
             validFrom: Date | null;
             expiresAt: Date | null;
         },
+        client: Pick<Prisma.TransactionClient, '$queryRaw'> = this.prisma,
     ) {
         const rawInput = input as ServiceCaseEntryInput & { url?: unknown; storagePath?: unknown };
         if (rawInput.url != null || rawInput.storagePath != null) {
@@ -284,7 +288,7 @@ export class ServiceOperationsService {
             throw new BadRequestException('This entry requires an uploaded file.');
         }
 
-        const rows = await this.prisma.$queryRaw<any[]>(Prisma.sql`
+        const rows = await client.$queryRaw<any[]>(Prisma.sql`
             INSERT INTO "service_case_entries" (
                 "id", "scope", "entityId", "submittedById", "kind", "label",
                 "storagePath", "url", "note",
@@ -316,6 +320,7 @@ export class ServiceOperationsService {
             validFrom: Date | null;
             expiresAt: Date | null;
         },
+        persist?: (input: ServiceCaseEntryInput, kind: ServiceCaseEntryKind, path: string) => Promise<any>,
     ) {
         const mime = this.validateDocumentFile(file);
         const kind: ServiceCaseEntryKind = mime === 'application/pdf' ? 'DOCUMENT' : 'PHOTO';
@@ -334,7 +339,7 @@ export class ServiceOperationsService {
         }
 
         try {
-            const entry = await this.insertEntry(
+            const entry = persist ? await persist({ kind, label: this.cleanText(label, 160) || file.originalname }, kind, path) : await this.insertEntry(
                 scope,
                 entityId,
                 submittedById,
@@ -1080,6 +1085,43 @@ export class ServiceOperationsService {
                 representativeApr: r.representativeApr == null ? null : Number(r.representativeApr),
             })),
         };
+    }
+
+    private customerPermissions() { return new ServiceCustomerPermissionsService(this.prisma, this.config); }
+
+    async customerCompletionEvidence(userId: string, jobId: string) {
+        const permissions = this.customerPermissions();
+        const { customerId } = await permissions.runtime(userId, 'BOOK');
+        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, select: { customerId: true } });
+        if (!job || job.customerId !== customerId) throw new ForbiddenException('Not a booking customer.');
+        const evidence = await this.completionEvidence(jobId);
+        await permissions.runtime(userId, 'BOOK', undefined, customerId);
+        return evidence;
+    }
+
+    async customerAddDisputeEntry(userId: string, jobId: string, input: ServiceCaseEntryInput, path: string | null = null, kind: ServiceCaseEntryKind = 'NOTE') {
+        return this.prisma.$transaction(async tx => {
+            const permissions = this.customerPermissions();
+            const actor = await permissions.runtime(userId, 'BOOK', tx);
+            await tx.$queryRaw(Prisma.sql`SELECT id FROM service_jobs WHERE id = ${jobId} FOR UPDATE`);
+            const job = await tx.serviceJob.findUnique({ where: { id: jobId }, select: { customerId: true, status: true } });
+            if (!job || job.customerId !== actor.customerId) throw new ForbiddenException('Not a booking customer.');
+            if (job.status !== ServiceJobStatus.DISPUTED) throw new BadRequestException('Case evidence requires an open dispute.');
+            const entry = await this.insertEntry('DISPUTE', jobId, userId, input, [kind], path, undefined, tx);
+            await permissions.audit(tx, actor, path ? 'CUSTOMER_CASE_FILE_ADDED' : 'CUSTOMER_CASE_NOTE_ADDED', jobId);
+            return entry;
+        });
+    }
+
+    async customerUploadDisputeDocument(userId: string, jobId: string, file: any, label?: string) {
+        const { customerId } = await this.customerPermissions().runtime(userId, 'BOOK');
+        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, select: { customerId: true, status: true } });
+        if (!job || job.customerId !== customerId) throw new ForbiddenException('Not a booking customer.');
+        if (job.status !== ServiceJobStatus.DISPUTED) throw new BadRequestException('Case evidence requires an open dispute.');
+        // Upload is private. Recheck and lock authority/status before linking it;
+        // uploadDocument removes the unlinked file if that check loses a race.
+        return this.uploadDocument('DISPUTE', jobId, userId, file, label, undefined,
+            (input, kind, path) => this.customerAddDisputeEntry(userId, jobId, input, path, kind));
     }
 
     async completionEvidence(jobId: string) {

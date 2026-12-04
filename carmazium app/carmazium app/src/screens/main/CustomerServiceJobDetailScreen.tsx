@@ -245,7 +245,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
   };
 
   const confirmJob = () => {
-    if (!job || !serviceCompletionReview(job) || actionPending.current || checkoutPending.current || busy !== null) return;
+    if (!job || job.customerPermissions?.canPay === false || !serviceCompletionReview(job) || actionPending.current || checkoutPending.current || busy !== null) return;
     Alert.alert(
       'Confirm service completion?',
       'Only confirm after checking the completed work. This releases the provider payout through the existing payment process. If something is wrong, raise a dispute instead.',
@@ -545,13 +545,14 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
             </Text>
             <TouchableOpacity
               style={[styles.primaryButton, busy === 'confirm' && styles.disabled]}
-              disabled={busy !== null || !completionReview}
+              disabled={busy !== null || !completionReview || job.customerPermissions?.canPay === false}
               onPress={confirmJob}
             >
               {busy === 'confirm'
                 ? <ActivityIndicator size="small" color={Colors.onAccent} />
                 : <Text style={styles.primaryText}>CONFIRM COMPLETION</Text>}
             </TouchableOpacity>
+            {job.customerPermissions?.canPay === false && <Text style={styles.bodyText}>The owner must grant payment access before you can release the provider payout.</Text>}
           </View>
         ) : null}
 

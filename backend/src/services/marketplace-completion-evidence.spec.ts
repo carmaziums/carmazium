@@ -48,15 +48,16 @@ describe('Direct booking private completion evidence', () => {
 describe('Completion evidence participant and staff boundaries', () => {
     let operations: any, services: any, team: any, controller: ServiceOperationsController;
     beforeEach(() => {
-        operations = { completionEvidence: jest.fn(), uploadCompletionEvidence: jest.fn() };
+        operations = { completionEvidence: jest.fn(), customerCompletionEvidence: jest.fn(), uploadCompletionEvidence: jest.fn() };
         services = { getJob: jest.fn().mockResolvedValue({ customerId: 'customer', contractorId: 'assigned' }) };
         team = { tryResolveActor: jest.fn().mockResolvedValue({ contractorProfileId: 'assigned' }), assertJobPermission: jest.fn() };
         controller = new ServiceOperationsController(operations, services, team);
     });
     it('allows the customer read-only evidence access without requiring provider roles', async () => {
         team.tryResolveActor.mockResolvedValue(null);
+        services.getJob.mockResolvedValue({ customerId: 'customer', viewerRole: 'customer' });
         await controller.completionEvidence({ id: 'customer', role: 'BUYER' }, 'job');
-        expect(operations.completionEvidence).toHaveBeenCalledWith('job'); expect(team.assertJobPermission).not.toHaveBeenCalled();
+        expect(operations.customerCompletionEvidence).toHaveBeenCalledWith('customer', 'job'); expect(team.assertJobPermission).not.toHaveBeenCalled();
     });
     it('requires provider completion permission before uploads and forwards the resolved business identity', async () => {
         await controller.uploadCompletionEvidence({ id: 'staff' }, 'job', {}, {});

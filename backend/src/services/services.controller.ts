@@ -263,7 +263,7 @@ export class ServicesController {
     async requestChange(@CurrentUser() user: any, @Param('id') id: string, @Body() dto: ServiceJobChangeDto) {
         const actor = await this.tradeTeam.tryResolveActor(user.id);
         const job = await this.services.getJob({ userId: user.id, role: user.role, contractorProfileId: actor?.contractorProfileId }, id);
-        if (job.customerId !== user.id && actor) await this.tradeTeam.assertJobPermission(actor, id, 'manage');
+        if (job.viewerRole !== 'customer' && actor) await this.tradeTeam.assertJobPermission(actor, id, 'manage');
         return new StandardResponse(await this.services.requestJobChange(user.id, actor?.contractorProfileId ?? null, id, dto));
     }
 
@@ -271,7 +271,7 @@ export class ServicesController {
     async acceptReschedule(@CurrentUser() user: any, @Param('id') id: string) {
         const actor = await this.tradeTeam.tryResolveActor(user.id);
         const job = await this.services.getJob({ userId: user.id, role: user.role, contractorProfileId: actor?.contractorProfileId }, id);
-        if (job.customerId !== user.id && actor) await this.tradeTeam.assertJobPermission(actor, id, 'manage');
+        if (job.viewerRole !== 'customer' && actor) await this.tradeTeam.assertJobPermission(actor, id, 'manage');
         return new StandardResponse(await this.services.acceptReschedule(user.id, actor?.contractorProfileId ?? null, id));
     }
 
