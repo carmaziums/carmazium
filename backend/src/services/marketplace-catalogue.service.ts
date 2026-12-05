@@ -132,18 +132,48 @@ export class MarketplaceCatalogueService {
         if (!rows[0]) throw new NotFoundException('Service not found.');
         return rows[0];
     }
-    /** Lock eligibility through commit. Re-read after waiting: publication/KYC may
-     * have changed while a concurrent transaction owned these rows. Never hold
-     * database locks during the external routing request.
+    /** Lock all eligibility authority through commit; no external calls here.
+     * KYC invalidation locks KYC then the business. Other writers and booking
+     * callers can already own user/provider/capability rows, so every acquisition
+     * is NOWAIT: a concurrent edit intentionally returns 409 instead of creating
+     * a wait cycle while holding a partial authority set. Never retry inside tx.
      */
     private async lockedRow(tx: Prisma.TransactionClient, id: string, ownerId?: string, exclusive = false): Promise<CatalogueRow> {
-        const rows = await tx.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} ${catalogueFrom} WHERE r.id = ${id} AND ${undeleted}
-            ${ownerId ? Prisma.sql`AND u.id = ${ownerId}` : Prisma.empty}
-            ${ownerId || exclusive ? Prisma.sql`FOR UPDATE OF c` : Prisma.sql`FOR SHARE OF c`} FOR SHARE OF p, u, b`);
-        if (!rows[0]) throw new NotFoundException('Service not found.');
-        // The KYC join is nullable, so PostgreSQL cannot lock it in the outer
-        // SELECT. Lock its actual row separately, then refresh all eligibility.
-        await tx.$queryRaw(Prisma.sql`SELECT id FROM dealer_kycs WHERE "dealerProfileId" = ${rows[0].businessId} FOR SHARE`);
+        type Binding = { capabilityId: string; contractorId: string; businessUserId: string; businessId: string; kycId: string | null };
+        const identity = Prisma.sql`SELECT c.id AS "capabilityId", p.id AS "contractorId", u.id AS "businessUserId",
+            b.id AS "businessId", k.id AS "kycId"`;
+        const scope = Prisma.sql`${catalogueFrom} WHERE r.id = ${id} AND ${undeleted}
+            ${ownerId ? Prisma.sql`AND u.id = ${ownerId}` : Prisma.empty}`;
+        const [candidate] = await tx.$queryRaw<Binding[]>(Prisma.sql`${identity} ${scope}`);
+        if (!candidate) throw new NotFoundException('Service not found.');
+        const changed = () => new ConflictException('The provider’s details are changing. Refresh and try again.');
+        let locked: Binding | undefined;
+        try {
+            // The nullable KYC join cannot be locked by the outer SELECT. Lock
+            // this exact candidate first; replacement/absence is checked below.
+            const kycs = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM dealer_kycs WHERE id = ${candidate.kycId ?? null}
+                AND "dealerProfileId" = ${candidate.businessId} FOR SHARE NOWAIT`);
+            if (candidate.kycId != null && (kycs.length !== 1 || kycs[0].id !== candidate.kycId)) throw changed();
+            [locked] = await tx.$queryRaw<Binding[]>(Prisma.sql`${identity} ${scope}
+                ${ownerId || exclusive ? Prisma.sql`FOR UPDATE OF c NOWAIT` : Prisma.sql`FOR SHARE OF c NOWAIT`}
+                FOR SHARE OF p, u, b NOWAIT`);
+        } catch (error) {
+            // Prisma wraps raw SQL lock_not_available in P2010/meta.code.
+            // Propagate immediately so every caller rolls back its entire tx.
+            const code = (error as { code?: string; meta?: { code?: string } })?.code;
+            if (code === '55P03' || (code === 'P2010' && (error as { meta?: { code?: string } }).meta?.code === '55P03')) throw changed();
+            throw error;
+        }
+        const sameBinding = (value: Binding | undefined) => !!value &&
+            (['capabilityId', 'contractorId', 'businessUserId', 'businessId', 'kycId'] as const)
+                .every(key => candidate[key] === value[key]);
+        if (!sameBinding(locked)) throw changed();
+        // A locking join can re-evaluate tuples changed after its statement
+        // snapshot. Independently recapture the canonical graph under the locks.
+        const [current] = await tx.$queryRaw<Binding[]>(Prisma.sql`${identity} ${scope}`);
+        if (!sameBinding(current)) throw changed();
+        // The pre-lock candidate is never eligibility authority. All canonical
+        // rows (including whole-KYC status) are stable for this fresh read.
         return this.row(id, ownerId, tx);
     }
     /** Capacity operations share publication/insurance/KYC locks; no external calls here. */

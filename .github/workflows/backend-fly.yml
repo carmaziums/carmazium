@@ -89,6 +89,9 @@ jobs:
       - name: Build backend
         run: npm run build
 
+      - name: Test isolated normal-app host and identity boundaries
+        run: node --test scripts/test-native-marketplace-qa-host.test.mjs scripts/test-native-marketplace-normal-app-qa-host.test.mjs scripts/test-native-marketplace-normal-app-qa-identities.test.mjs scripts/test-native-marketplace-normal-app-qa-fixtures.test.mjs
+
   integration-security:
     name: Disposable PostgreSQL authorization and TradeXchange payments
     runs-on: ubuntu-latest
@@ -144,6 +147,9 @@ jobs:
       - name: Test customer staff chat against the prepared disposable database
         run: npm test -- --runInBand src/chat/service-customer-chat.integration.spec.ts
 
+      - name: Test private operating-base evidence against disposable PostgreSQL
+        run: npm test -- --runInBand src/services/business-operating-base.integration.spec.ts src/services/marketplace-catalogue-locking.integration.spec.ts
+
       - name: Test shared routing quota against disposable Redis
         env:
           TRADE_ROUTING_REDIS_TEST: '1'
@@ -158,7 +164,7 @@ jobs:
           docker exec "$PG_CONTAINER" pg_dump -U qa -d carmazium_damage_qa -Fc > "$RUNNER_TEMP/trade-synthetic.dump"
           docker exec "$PG_CONTAINER" createdb -U qa carmazium_trade_restore
           docker exec -i "$PG_CONTAINER" pg_restore -U qa -d carmazium_trade_restore --exit-on-error < "$RUNNER_TEMP/trade-synthetic.dump"
-          for table in service_offering_revisions service_offering_publications marketplace_quotation_snapshots marketplace_capacity_holds marketplace_capacity_cancellations marketplace_bookings marketplace_booking_events marketplace_completion_challenges marketplace_completion_proofs marketplace_discovery_locations service_customer_permissions service_customer_permission_events service_customer_action_events; do
+          for table in service_offering_revisions service_offering_publications marketplace_quotation_snapshots marketplace_capacity_holds marketplace_capacity_cancellations marketplace_bookings marketplace_booking_events marketplace_completion_challenges marketplace_completion_proofs marketplace_discovery_locations service_customer_permissions service_customer_permission_events service_customer_action_events business_operating_base_submissions business_operating_base_reviews business_operating_base_withdrawals; do
             query="SELECT count(*)::text || ':' || md5(COALESCE(string_agg(row_to_json(t)::text, ',' ORDER BY row_to_json(t)::text), '')) FROM $table t"
             original=$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_damage_qa -Atc "$query")
             restored=$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "$query")
@@ -166,7 +172,7 @@ jobs:
             test "$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "SELECT relrowsecurity FROM pg_class WHERE oid = '$table'::regclass")" = 't'
             echo "$table: restored rows/checksum and RLS match"
           done
-          test "$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "SELECT count(*) FROM pg_trigger WHERE tgname IN ('service_offering_revision_immutable','service_offering_publication_immutable','marketplace_quotation_snapshot_immutable','marketplace_capacity_hold_immutable','marketplace_capacity_cancellation_immutable','marketplace_booking_immutable','marketplace_booking_event_immutable','marketplace_completion_proof_immutable','service_completion_evidence_immutable','service_completion_evidence_insert_guard')")" = '10'
+          test "$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "SELECT count(*) FROM pg_trigger WHERE tgname IN ('service_offering_revision_immutable','service_offering_publication_immutable','marketplace_quotation_snapshot_immutable','marketplace_capacity_hold_immutable','marketplace_capacity_cancellation_immutable','marketplace_booking_immutable','marketplace_booking_event_immutable','marketplace_completion_proof_immutable','service_completion_evidence_immutable','service_completion_evidence_insert_guard','business_operating_base_submissions_immutable','business_operating_base_reviews_immutable','business_operating_base_withdrawals_immutable','business_operating_base_profile_invalidation','business_operating_base_kyc_invalidation')")" = '15'
 
   runtime-security:
     name: Verify actual runtime image security and compatibility

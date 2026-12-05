@@ -3,6 +3,8 @@ import { ServiceCustomerPermissionsService } from './service-customer-permission
 import { ServiceCustomerPermissionsController } from './service-customer-permissions.controller';
 import { ServiceJobAlertsService } from './service-job-alerts.service';
 import { Module } from '@nestjs/common';
+import { DealersModule } from '../dealers/dealers.module';
+import { BusinessOperatingBaseService } from './business-operating-base.service';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
@@ -38,6 +40,7 @@ import { MarketplaceOfferingsService } from './marketplace-offerings.service';
  */
 @Module({
     imports: [
+        DealersModule,
         PrismaModule,
         ConfigModule,
         AuthModule,
@@ -62,6 +65,7 @@ import { MarketplaceOfferingsService } from './marketplace-offerings.service';
         MarketplaceCatalogueController,
     ],
     providers: [
+        BusinessOperatingBaseService,
         ServicesService,
         ServiceLeadsService,
         ServiceOperationsService,

@@ -524,6 +524,8 @@ model SellerReview {
 }
 
 model DealerProfile {
+  operatingBaseRevision Int @default(0)
+  operatingBaseSubmissions BusinessOperatingBaseSubmission[]
   discoveryLocation MarketplaceDiscoveryLocation?
   id                 String    @id @default(uuid())
   userId             String    @unique
@@ -2755,4 +2757,61 @@ model SimpleDmsObservationState {
   outcomeEvidenceBasis String @default("NOT_SUPPLIED")
   auction Auction @relation(fields: [auctionId], references: [id], onDelete: Cascade)
   @@map("simpledms_observation_states")
+}
+
+/// Private first-party operating-base evidence on the existing shared business.
+/// Phase 1 only: approval does not enable radius coverage or publish services.
+model BusinessOperatingBaseSubmission {
+  id String @id @default(uuid())
+  dealerProfileId String
+  revision Int
+  addressSource String
+  sourceAddressHash String
+  latitude Decimal @db.Decimal(9,6)
+  longitude Decimal @db.Decimal(9,6)
+  accuracyMetres Decimal @db.Decimal(6,2)
+  capturedAt DateTime @db.Timestamp(3)
+  submittedById String
+  submittedAt DateTime @default(now()) @db.Timestamp(3)
+  pointSource String @default("FIRST_PARTY_DEVICE")
+  declarationVersion Int @default(1)
+  /// Private immutable KYC object reference. Never serialize this field.
+  evidencePath String
+  evidenceVersion String
+  dealerProfile DealerProfile @relation(fields: [dealerProfileId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  review BusinessOperatingBaseReview?
+  withdrawal BusinessOperatingBaseWithdrawal?
+
+  @@unique([id, revision], map: "operating_base_submission_id_revision")
+  @@unique([dealerProfileId, revision])
+  @@map("business_operating_base_submissions")
+}
+
+model BusinessOperatingBaseReview {
+  id String @id @default(uuid())
+  submissionId String @unique
+  decision String
+  reviewedById String
+  reviewedAt DateTime @default(now()) @db.Timestamp(3)
+  note String
+  submission BusinessOperatingBaseSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@map("business_operating_base_reviews")
+}
+
+
+/// Explicit administrative withdrawal never changes the original evidence/review.
+model BusinessOperatingBaseWithdrawal {
+  id String @id @default(uuid())
+  submissionId String @unique
+  submissionRevision Int
+  revokedRevision Int
+  expectedReviewVersion String
+  withdrawnById String
+  withdrawnAt DateTime @default(now()) @db.Timestamp(3)
+  reason String
+  submission BusinessOperatingBaseSubmission @relation(fields: [submissionId, submissionRevision], references: [id, revision], onDelete: Restrict, onUpdate: Cascade, map: "operating_base_withdrawal_submission_revision_fkey")
+
+  @@unique([submissionId, submissionRevision])
+  @@map("business_operating_base_withdrawals")
 }

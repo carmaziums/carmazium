@@ -140,3 +140,111 @@ describe('Road quotations fail closed and use existing integration only', () => 
         expect((await new MarketplaceRoadRouting(http, config).postcodeRoute('B19 1ES', 'B19 1ES')).distanceMillimetres).toBe(0);
     });
 });
+
+describe('Request-local verified property endpoints', () => {
+    it('shares an in-flight property lookup with coverage then road routing without extra quota', async () => {
+        let release!: (response: ReturnType<typeof property>) => void;
+        const pending = new Promise<ReturnType<typeof property>>(resolve => { release = resolve; });
+        const http = { get: jest.fn().mockReturnValueOnce(pending)
+            .mockResolvedValueOnce(property('SW1A 1AA', 'test_place_2')).mockResolvedValueOnce(matrix()) };
+        const budget = { consume: jest.fn().mockResolvedValue(undefined) };
+        const request = new MarketplaceRoadRouting(http, config, budget).createRequestContext();
+        try {
+            const coverage = request.verifyProperty('b191es', addresses[2].toLowerCase());
+            const road = request.addressRoute(...addresses);
+            await Promise.resolve();
+            expect(http.get).toHaveBeenCalledTimes(1);
+            expect(budget.consume).toHaveBeenCalledTimes(1);
+            release(property());
+            const endpoint = await coverage;
+            expect(endpoint).toEqual({ placeId: 'test_place_1', point: { latitude: 52.5, longitude: -1.9 } });
+            expect(Object.isFrozen(endpoint)).toBe(true); expect(Object.isFrozen(endpoint.point)).toBe(true);
+            const result = await road;
+            expect(http.get).toHaveBeenCalledTimes(3); expect(budget.consume).toHaveBeenCalledTimes(3);
+            expect(Object.keys(result).sort()).toEqual(['attribution', 'collectionPostcode', 'destinationPostcode', 'distanceMillimetres', 'precision', 'source']);
+            expect(JSON.stringify(result)).not.toMatch(/point|latitude|longitude|placeId|test_place|synthetic-test|Example/);
+        } finally { request.dispose(); }
+    });
+    it('copies immutable geometry and discards its request cache explicitly', async () => {
+        const response = property(), http = { get: jest.fn().mockResolvedValue(response) };
+        const budget = { consume: jest.fn().mockResolvedValue(undefined) };
+        const routing = new MarketplaceRoadRouting(http, config, budget), request = routing.createRequestContext();
+        const endpoint = await request.verifyProperty(addresses[0], addresses[2]);
+        response.data.results[0].geometry.location.lat = 50;
+        expect(endpoint.point.latitude).toBe(52.5);
+        expect(await request.verifyProperty(addresses[0], addresses[2])).toBe(endpoint);
+        request.dispose();
+        await expect(request.verifyProperty(addresses[0], addresses[2])).rejects.toThrow('request has ended');
+        await expect(request.addressRoute(...addresses)).rejects.toThrow('request has ended');
+        expect(http.get).toHaveBeenCalledTimes(1); expect(budget.consume).toHaveBeenCalledTimes(1);
+        const next = routing.createRequestContext();
+        try {
+            expect((await next.verifyProperty(addresses[0], addresses[2])).point.latitude).toBe(50);
+            expect(http.get).toHaveBeenCalledTimes(2); expect(budget.consume).toHaveBeenCalledTimes(2);
+        } finally { next.dispose(); }
+    });
+    it('keeps the inspection public response free of request-local geometry and identifiers', async () => {
+        const http = { get: jest.fn().mockResolvedValue(property()) }, budget = { consume: jest.fn().mockResolvedValue(undefined) };
+        const routing = new MarketplaceRoadRouting(http, config, budget);
+        expect(await routing.verifyAddress(addresses[0], addresses[2])).toEqual({ attribution: 'Address verification by Google Maps' });
+        expect(await routing.verifyAddress(addresses[0], addresses[2])).toEqual({ attribution: 'Address verification by Google Maps' });
+        expect(http.get).toHaveBeenCalledTimes(2); expect(budget.consume).toHaveBeenCalledTimes(2);
+    });
+    it.each([
+        (result: any) => { delete result.geometry; },
+        (result: any) => { delete result.geometry.location; },
+        (result: any) => { result.geometry.location.lat = null; },
+        (result: any) => { result.geometry.location.lng = '-1.9'; },
+        (result: any) => { result.geometry.location.lat = Infinity; },
+        (result: any) => { result.geometry.location.lat = 91; },
+        (result: any) => { result.geometry.location.lng = -181; },
+    ])('does not expose malformed property geometry to internal coverage callers', async mutate => {
+        const response = property(); mutate(response.data.results[0]);
+        const http = { get: jest.fn().mockResolvedValue(response) }, budget = { consume: jest.fn().mockResolvedValue(undefined) };
+        const request = new MarketplaceRoadRouting(http, config, budget).createRequestContext();
+        try {
+            await expect(request.verifyProperty(addresses[0], addresses[2])).rejects.toThrow('could not be verified to a UK property');
+            expect(http.get).toHaveBeenCalledTimes(1); expect(budget.consume).toHaveBeenCalledTimes(1);
+        } finally { request.dispose(); }
+    });
+    it('validates property inputs before spending quota', async () => {
+        const http = { get: jest.fn() }, budget = { consume: jest.fn() };
+        const request = new MarketplaceRoadRouting(http, config, budget).createRequestContext();
+        try {
+            await expect(request.verifyProperty('invalid', addresses[2])).rejects.toThrow();
+            await expect(request.verifyProperty('B19 1ES', 'Wrong Street SW1A 1AA')).rejects.toThrow();
+            expect(http.get).not.toHaveBeenCalled(); expect(budget.consume).not.toHaveBeenCalled();
+        } finally { request.dispose(); }
+    });
+    it('bounds request-local endpoints and reuses existing entries without spending more quota', async () => {
+        const http = { get: jest.fn().mockResolvedValue(property()) }, budget = { consume: jest.fn().mockResolvedValue(undefined) };
+        const request = new MarketplaceRoadRouting(http, config, budget).createRequestContext();
+        try {
+            for (let building = 1; building <= 16; building++) await request.verifyProperty('B19 1ES', building + ' Example Road B19 1ES');
+            await expect(request.verifyProperty('B19 1ES', '17 Example Road B19 1ES')).rejects.toThrow('Too many locations');
+            await request.verifyProperty('b191es', '1 example road b19 1es');
+            expect(http.get).toHaveBeenCalledTimes(16); expect(budget.consume).toHaveBeenCalledTimes(16);
+        } finally { request.dispose(); }
+    });
+    it('does not retry or leak failed request URLs, address inputs or credentials within a scope', async () => {
+        const http = { get: jest.fn().mockRejectedValue(new Error('https://private.invalid?key=SECRET exact-address')) };
+        const budget = { consume: jest.fn().mockResolvedValue(undefined) };
+        const request = new MarketplaceRoadRouting(http, config, budget).createRequestContext();
+        try {
+            for (let attempt = 0; attempt < 2; attempt++) {
+                await expect(request.verifyProperty(addresses[0], addresses[2])).rejects.toThrow('The road route could not be verified. Please try again before booking.');
+            }
+            expect(http.get).toHaveBeenCalledTimes(1); expect(budget.consume).toHaveBeenCalledTimes(1);
+        } finally { request.dispose(); }
+    });
+});
+
+
+describe('UK property geometry boundary', () => {
+    it.each([{lat:48.99,lng:-1.9},{lat:61.01,lng:-1.9},{lat:52.5,lng:-9.01},{lat:52.5,lng:2.51},{lat:-33.8,lng:151.2}])('rejects out-of-area geometry even with GB postcode metadata: %j', async point => {
+        const response=property(); response.data.results[0].geometry.location=point;
+        const http={get:jest.fn().mockResolvedValue(response)}, request=new MarketplaceRoadRouting(http,config).createRequestContext();
+        try { await expect(request.verifyProperty('B19 1ES',addresses[2])).rejects.toThrow('UK property'); expect(http.get).toHaveBeenCalledTimes(1); }
+        finally { request.dispose(); }
+    });
+});

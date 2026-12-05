@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Param, Patch, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Inject, Param, Patch, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
@@ -20,6 +20,7 @@ import { TradeTeamService } from './trade-team.service';
 import { ServicesService } from './services.service';
 import { ForbiddenException } from '@nestjs/common';
 import { ResolveDisputeDto } from './dto';
+import { BusinessOperatingBaseService } from './business-operating-base.service';
 
 @ApiTags('Trade Exchange provider verification')
 @ApiCookieAuth()
@@ -27,6 +28,33 @@ import { ResolveDisputeDto } from './dto';
 @UseGuards(SessionAuthGuard)
 export class ServiceOperationsController {
     constructor(private readonly operations: ServiceOperationsService, private readonly services: ServicesService, private readonly tradeTeam: TradeTeamService) { }
+
+
+    // Private phase-1 shared-business evidence; these routes do not enable radius coverage.
+    @Inject(BusinessOperatingBaseService)
+    private readonly operatingBases!: BusinessOperatingBaseService;
+
+    @Get('capabilities/:id/operating-base')
+    @Header('Cache-Control', 'private, no-store')
+    async operatingBase(@CurrentUser() user: any, @Param('id') id: string) {
+        return new StandardResponse(await this.operatingBases.get(user.id, id));
+    }
+
+    @Post('capabilities/:id/operating-base')
+    @UseGuards(ThrottlerGuard)
+    @Throttle({ default: { limit: 10, ttl: 60_000 } })
+    @Header('Cache-Control', 'private, no-store')
+    async submitOperatingBase(@CurrentUser() user: any, @Param('id') id: string, @Body() body: unknown) {
+        return new StandardResponse(await this.operatingBases.submit(user.id, id, body));
+    }
+
+    @Get('capabilities/:id/operating-base/submissions/:submissionId/proof')
+    @UseGuards(ThrottlerGuard)
+    @Throttle({ default: { limit: 20, ttl: 60_000 } })
+    @Header('Cache-Control', 'private, no-store')
+    async operatingBaseProof(@CurrentUser() user: any, @Param('id') id: string, @Param('submissionId') submissionId: string) {
+        return new StandardResponse(await this.operatingBases.proofPreview(user.id, id, submissionId));
+    }
 
     private async assertParticipant(user: any, id: string) {
         const actor = await this.tradeTeam.tryResolveActor(user.id);
@@ -128,6 +156,39 @@ export class ServiceOperationsController {
 @Roles(UserRole.ADMIN)
 export class AdminServiceOperationsController {
     constructor(private readonly operations: ServiceOperationsService) { }
+
+    @Inject(BusinessOperatingBaseService)
+    private readonly operatingBases!: BusinessOperatingBaseService;
+
+    @Get('capabilities/:id/operating-base')
+    @Header('Cache-Control', 'private, no-store')
+    async operatingBase(@CurrentUser() admin: any, @Param('id') id: string) {
+        return new StandardResponse(await this.operatingBases.get(admin.id, id, true));
+    }
+
+    @Post('capabilities/:id/operating-base/submissions/:submissionId/review')
+    @Header('Cache-Control', 'private, no-store')
+    async reviewOperatingBase(@CurrentUser() admin: any, @Param('id') id: string,
+        @Param('submissionId') submissionId: string, @Body() body: unknown) {
+        return new StandardResponse(await this.operatingBases.review(admin.id, id, submissionId, body));
+    }
+
+    @Post('capabilities/:id/operating-base/submissions/:submissionId/withdraw')
+    @Throttle({ default: { limit: 10, ttl: 60_000 } })
+    @Header('Cache-Control', 'private, no-store')
+    async withdrawOperatingBase(@CurrentUser() admin: any, @Param('id') id: string,
+        @Param('submissionId') submissionId: string, @Body() body: unknown) {
+        return new StandardResponse(await this.operatingBases.withdraw(admin.id, id, submissionId, body));
+    }
+
+    @Get('capabilities/:id/operating-base/submissions/:submissionId/proof')
+    @UseGuards(ThrottlerGuard)
+    @Throttle({ default: { limit: 20, ttl: 60_000 } })
+    @Header('Cache-Control', 'private, no-store')
+    async operatingBaseProof(@CurrentUser() admin: any, @Param('id') id: string, @Param('submissionId') submissionId: string) {
+        return new StandardResponse(await this.operatingBases.proofPreview(admin.id, id, submissionId, true));
+    }
+
 
     @Get('capabilities/:id')
     @ApiOperation({ summary: 'Provider application detail including uploaded verification documents' })

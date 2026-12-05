@@ -101,3 +101,46 @@ describe('Explicit current Google Routes adapter', () => {
         expect(result.distanceMillimetres).toBe(0);expect(http.get).toHaveBeenCalledTimes(1);expect(http.post).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('Current Routes request-local geometry reuse', () => {
+    it('reuses verified pickup and destination properties and preserves quota/output allowlists', async () => {
+        const http = client(true), budget = { consume: jest.fn().mockResolvedValue(undefined) };
+        const request = new MarketplaceRoadRouting(http, config, budget).createRequestContext();
+        try {
+            const pickup = await request.verifyProperty(addresses[0], addresses[2]);
+            const destination = await request.verifyProperty(addresses[1], addresses[3]);
+            expect(pickup.point).toEqual({ latitude: 52.5, longitude: -1.9 });
+            expect(destination.placeId).toBe('synthetic_to');
+            const result = await request.addressRoute(...addresses);
+            expect(http.get).toHaveBeenCalledTimes(2); expect(http.post).toHaveBeenCalledTimes(1);
+            expect(budget.consume).toHaveBeenCalledTimes(3);
+            expect(http.post.mock.calls[0][1]).toMatchObject({ origin: { placeId: 'synthetic_from' }, destination: { placeId: 'synthetic_to' } });
+            expect(Object.keys(result).sort()).toEqual(['attribution', 'collectionPostcode', 'destinationPostcode', 'distanceMillimetres', 'precision', 'source']);
+            expect(JSON.stringify(result)).not.toMatch(/point|latitude|longitude|placeId|synthetic|Example/);
+        } finally { request.dispose(); }
+    });
+    it('does not promote a cached postcode centroid to a verified property', async () => {
+        const http = client();
+        http.get.mockResolvedValueOnce(place('B19 1ES', 'synthetic_centroid'));
+        const budget = { consume: jest.fn().mockResolvedValue(undefined) };
+        const request = new MarketplaceRoadRouting(http, config, budget).createRequestContext();
+        try {
+            await request.postcodeRoute(addresses[0], addresses[1]);
+            await expect(request.verifyProperty(addresses[0], addresses[2])).rejects.toThrow('UK property');
+            expect(http.get).toHaveBeenCalledTimes(3); expect(http.post).toHaveBeenCalledTimes(1);
+            expect(budget.consume).toHaveBeenCalledTimes(4);
+        } finally { request.dispose(); }
+    });
+    it('does not issue a road request when its shared quota is exhausted after geometry verification', async () => {
+        const http = client(true), budget = { consume: jest.fn().mockResolvedValueOnce(undefined)
+            .mockResolvedValueOnce(undefined).mockRejectedValue(new Error('Quota exhausted')) };
+        const request = new MarketplaceRoadRouting(http, config, budget).createRequestContext();
+        try {
+            await request.verifyProperty(addresses[0], addresses[2]);
+            await request.verifyProperty(addresses[1], addresses[3]);
+            await expect(request.addressRoute(...addresses)).rejects.toThrow('Quota exhausted');
+            expect(http.get).toHaveBeenCalledTimes(2); expect(http.post).not.toHaveBeenCalled();
+            expect(budget.consume).toHaveBeenCalledTimes(3);
+        } finally { request.dispose(); }
+    });
+});

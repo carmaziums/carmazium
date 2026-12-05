@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const hostPath = fileURLToPath(new URL('./native-marketplace-normal-app-qa-host.cjs', import.meta.url));
+const { configuration, preparedIdentities, authorizeRequest, routeAllowed, identityDatabase, buildApplication, DATABASE, PROJECT } = require(hostPath);
+const ownerId = '11111111-1111-4111-8111-111111111111';
+const staffId = '22222222-2222-4222-8222-222222222222';
+const valid = {
+    TRADE_NATIVE_NORMAL_APP_QA: '1',
+    DATABASE_URL: 'postgresql://fixture:fixture@127.0.0.1:5432/' + DATABASE + '?schema=public',
+    SUPABASE_URL: PROJECT, SUPABASE_ANON_KEY: 'e30.' + Buffer.from(JSON.stringify({ role: 'anon' })).toString('base64url') + '.synthetic',
+    TRADE_NATIVE_NORMAL_APP_EMAILS: 'owner@example.test,staff@example.test',
+};
+const owner = { id: ownerId, email: 'owner@example.test', isEmailVerified: true, deletedAt: null };
+const staff = { id: staffId, email: 'staff@example.test', isEmailVerified: true, deletedAt: null };
+
+for (const [name, changes, message] of [
+    ['missing opt-in', { TRADE_NATIVE_NORMAL_APP_QA: '' }, /opt-in/],
+    ['remote database', { DATABASE_URL: valid.DATABASE_URL.replace('127.0.0.1', 'example.invalid') }, /Exact disposable/],
+    ['wrong database port', { DATABASE_URL: valid.DATABASE_URL.replace(':5432/', ':5433/') }, /Exact disposable/],
+    ['retained database', { DATABASE_URL: valid.DATABASE_URL.replace(DATABASE, 'carmazium_damage_qa') }, /Exact disposable/],
+    ['preserved native evidence', { DATABASE_URL: valid.DATABASE_URL.replace(DATABASE, 'carmazium_native_marketplace_qa') }, /Exact disposable/],
+    ['query host override', { DATABASE_URL: valid.DATABASE_URL + '&host=example.invalid' }, /Exact disposable/],
+    ['another project', { SUPABASE_URL: 'https://example.supabase.co' }, /public Supabase/],
+    ['missing public key', { SUPABASE_ANON_KEY: '' }, /public Supabase/],
+    ['service key', { SUPABASE_SERVICE_KEY: 'not-a-real-key' }, /public anonymous/],
+    ['service-role key', { SUPABASE_SERVICE_ROLE_KEY: 'not-a-real-key' }, /public anonymous/],
+    ['secret key in public slot', { SUPABASE_ANON_KEY: 'sb_secret_synthetic' }, /public anonymous/],
+    ['service JWT in public slot', { SUPABASE_ANON_KEY: 'e30.' + Buffer.from(JSON.stringify({ role: 'service_role' })).toString('base64url') + '.synthetic' }, /public anonymous/],
+    ['empty allowlist', { TRADE_NATIVE_NORMAL_APP_EMAILS: '' }, /allowlist/],
+    ['duplicate allowlist', { TRADE_NATIVE_NORMAL_APP_EMAILS: 'owner@example.test,OWNER@example.test' }, /allowlist/],
+    ['implicit staff activation', { TRADE_NATIVE_NORMAL_APP_STAFF: 'true' }, /explicitly/],
+    ['implicit synthetic routing', { TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES: 'true' }, /explicitly/],
+]) test('normal-app QA rejects ' + name + ' before any connection', () => {
+    assert.throws(() => configuration({ ...valid, ...changes }), message);
+});
+
+test('normal-app QA keeps staff execution and synthetic routes explicitly off by default', () => {
+    const settings = configuration(valid);
+    assert.equal(settings.staff, false);
+    assert.equal(settings.fixtureRoutes, false);
+    assert.deepEqual(settings.emails, ['owner@example.test', 'staff@example.test']);
+    assert.equal(configuration({ ...valid, TRADE_NATIVE_NORMAL_APP_STAFF: '1' }).staff, true);
+});
+
+test('standalone host refuses missing opt-in without loading database configuration', () => {
+    const result = spawnSync(process.execPath, [hostPath], {
+        encoding: 'utf8', timeout: 5000,
+        env: { ...process.env, TRADE_NATIVE_NORMAL_APP_QA: '', DATABASE_URL: valid.DATABASE_URL },
+    });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /refused to start/);
+    assert.ok(!result.stderr.includes('fixture:fixture'));
+});
+
+test('prepared identities preserve their UUIDs and never create or promote accounts', async () => {
+    const settings = configuration(valid);
+    const db = { user: { findMany: async () => [owner, staff] } };
+    assert.deepEqual(await preparedIdentities(db, settings), new Map([[owner.email, ownerId], [staff.email, staffId]]));
+    for (const rows of [[owner], [owner, { ...staff, deletedAt: new Date() }],
+        [owner, { ...staff, isEmailVerified: false }], [owner, { ...staff, id: 'not-a-uuid' }]]) {
+        await assert.rejects(() => preparedIdentities({ user: { findMany: async () => rows } }, settings), /Prepare exact existing/);
+    }
+});
+
+function boundaryFixture(identity = { id: ownerId, email: owner.email, isEmailVerified: true }, local = owner) {
+    let authReads = 0, localReads = 0;
+    const auth = { getSupabaseIdentity: async () => { authReads++; return identity; } };
+    const db = { user: { findUnique: async () => { localReads++; return local; } } };
+    const request = { headers: { authorization: 'Bearer synthetic-token' }, path: '/users/me' };
+    const identities = new Map([[owner.email, ownerId], [staff.email, staffId]]);
+    return { auth, db, request, identities, reads: () => [authReads, localReads] };
+}
+test('anonymous, cookie-only and malformed bearer requests cannot reach real controllers', async () => {
+    for (const headers of [{}, { cookie: 'sid=synthetic' }, { authorization: 'Basic synthetic' }, { authorization: 'Bearer token extra' }]) {
+        const f = boundaryFixture();
+        assert.equal(await authorizeRequest({ ...f.request, headers }, f.auth, f.db, f.identities), 401);
+        assert.deepEqual(f.reads(), [0, 0]);
+    }
+});
+
+test('normal auth bridge requires body and bearer to prove the same session', async () => {
+    const f = boundaryFixture();
+    const request = { ...f.request, path: '/auth/supabase-session', body: { token: 'other-token' } };
+    assert.equal(await authorizeRequest(request, f.auth, f.db, f.identities), 401);
+    assert.deepEqual(f.reads(), [0, 0]);
+    request.body.token = 'synthetic-token';
+    assert.equal(await authorizeRequest(request, f.auth, f.db, f.identities), 200);
+    assert.equal(Object.hasOwn(request, 'user'), false, 'the host must not bypass SessionAuthGuard');
+});
+
+test('invalid or unconfirmed Supabase identities fail before local lookup', async () => {
+    for (const identity of [null, { id: ownerId, email: owner.email, isEmailVerified: false }]) {
+        const f = boundaryFixture(identity);
+        assert.equal(await authorizeRequest(f.request, f.auth, f.db, f.identities), 401);
+        assert.deepEqual(f.reads(), [1, 0]);
+    }
+});
+
+test('email fallback and unallowlisted identities cannot replace the verified UUID', async () => {
+    for (const identity of [
+        { id: staffId, email: owner.email, isEmailVerified: true },
+        { id: ownerId, email: 'outsider@example.test', isEmailVerified: true },
+    ]) {
+        const f = boundaryFixture(identity);
+        assert.equal(await authorizeRequest(f.request, f.auth, f.db, f.identities), 403);
+        assert.deepEqual(f.reads(), [1, 0]);
+    }
+});
+
+test('deleted, missing or changed local projections fail closed without repair', async () => {
+    for (const local of [null, { ...owner, deletedAt: new Date() }, { ...owner, isEmailVerified: false },
+        { ...owner, email: 'changed@example.test' }]) {
+        const f = boundaryFixture(undefined, local);
+        assert.equal(await authorizeRequest(f.request, f.auth, f.db, f.identities), 403);
+    }
+});
+
+test('normal auth/profile/workspace/legal and booking routes are in scope', () => {
+    for (const [method, route] of [
+        ['POST', '/auth/supabase-session'], ['POST', '/auth/logout'], ['GET', '/users/me'],
+        ['GET', '/dealers/workspace-context'], ['GET', '/legal/partner-agreement/status'],
+        ['GET', '/services/settings'], ['GET', '/services/jobs/' + ownerId],
+        ['POST', '/services/marketplace/revisions/' + ownerId + '/quotations'],
+        ['POST', '/services/marketplace/quotations/' + ownerId + '/holds'],
+        ['POST', '/services/marketplace/holds/' + ownerId + '/booking'],
+        ['PUT', '/services/customer-permissions/staff/' + staffId],
+    ]) assert.equal(routeAllowed(method, route), true, method + ' ' + route);
+});
+
+test('payments, account writes, signing, invitations and unrelated APIs stay outside scope', () => {
+    for (const [method, route] of [
+        ['POST', '/auth/register'], ['POST', '/auth/login'], ['POST', '/auth/send-verification'],
+        ['POST', '/users/sync'], ['POST', '/users/elevate'], ['PATCH', '/users/me'], ['DELETE', '/users/me'],
+        ['POST', '/users/stripe-connect/onboard'], ['POST', '/legal/partner-agreement/accept'],
+        ['POST', '/dealers/staff/invite'], ['POST', '/services/jobs/from-purchase'],
+        ['POST', '/services/marketplace/bookings/' + ownerId + '/checkout'],
+        ['POST', '/services/jobs/' + ownerId + '/confirm'], ['POST', '/analytics/event'],
+        ['GET', '/admin/users'], ['GET', '/qa/login'],
+    ]) assert.equal(routeAllowed(method, route), false, method + ' ' + route);
+});
+
+
+test('real AuthService receives a read-only identity delegate with no automatic account sync', async () => {
+    const db = { user: { findUnique: async () => owner, create: () => assert.fail('must not create') } };
+    const authDb = identityDatabase(db);
+    assert.equal(await authDb.user.findUnique({ where: { id: ownerId } }), owner);
+    for (const method of ['create', 'createMany', 'upsert', 'update', 'updateMany', 'delete', 'deleteMany']) {
+        await assert.rejects(() => authDb.user[method]({}), /Account writes are disabled/);
+    }
+    assert.equal(typeof db.user.create, 'function', 'the normal application DB delegate stays unchanged');
+});
+
+test('actual compiled controllers assemble without binding a port or contacting external services', async () => {
+    const prior = { url: process.env.SUPABASE_URL, anon: process.env.SUPABASE_ANON_KEY, service: process.env.SUPABASE_SERVICE_KEY };
+    const originalFetch = globalThis.fetch;
+    let host;
+    try {
+        process.env.SUPABASE_URL = PROJECT;
+        process.env.SUPABASE_ANON_KEY = valid.SUPABASE_ANON_KEY;
+        delete process.env.SUPABASE_SERVICE_KEY;
+        globalThis.fetch = async () => { throw Error('External network is forbidden in offline host tests'); };
+        const db = { user: {}, onModuleInit: async () => {}, onModuleDestroy: async () => {} };
+        host = await buildApplication(db, configuration(valid), new Map([[owner.email, ownerId]]));
+        await host.app.init();
+        assert.equal(host.app.getHttpServer().listening, false);
+        assert.deepEqual(host.suppressed, { notifications: 0, emails: 0 });
+    } finally {
+        if (host) { await host.app.close(); await host.clearSessions(); }
+        globalThis.fetch = originalFetch;
+        for (const [key, value] of [['SUPABASE_URL', prior.url], ['SUPABASE_ANON_KEY', prior.anon], ['SUPABASE_SERVICE_KEY', prior.service]]) {
+            if (value === undefined) delete process.env[key]; else process.env[key] = value;
+        }
+    }
+});
+
+test('normal provider pricing uses real private APIs while proof and storage routes remain blocked', () => {
+    for (const [method, route] of [
+        ['GET', '/services/capabilities/my'], ['GET', '/services/offerings/my'],
+        ['GET', '/services/operations/capabilities/' + ownerId + '/verification'],
+        ['GET', '/services/operations/capabilities/' + ownerId + '/operating-base'],
+        ['PUT', '/services/capabilities/' + ownerId + '/transport-settings'],
+        ['PUT', '/services/capabilities/' + ownerId + '/offerings/inspection'],
+    ]) assert.equal(routeAllowed(method, route), true, method + ' ' + route);
+    for (const [method, route] of [
+        ['POST', '/services/operations/capabilities/' + ownerId + '/operating-base'],
+        ['GET', '/services/operations/capabilities/' + ownerId + '/operating-base/submissions/' + staffId + '/proof'],
+        ['GET', '/services/operations/capabilities/' + ownerId + '/attachments'],
+        ['POST', '/services/operations/capabilities/' + ownerId + '/attachments'],
+        ['GET', '/admin/services/operations/capabilities/' + ownerId + '/operating-base'],
+    ]) assert.equal(routeAllowed(method, route), false, method + ' ' + route);
+});
+
+test('assembly rejects ambient private storage keys before instantiating real document services', async () => {
+    for (const key of ['SUPABASE_SERVICE_KEY', 'SUPABASE_SERVICE_ROLE_KEY']) {
+        const prior = process.env[key];
+        try {
+            process.env[key] = 'synthetic-forbidden-private-key';
+            await assert.rejects(buildApplication({}, configuration(valid), new Map()), /Private storage keys are forbidden/);
+        } finally {
+            if (prior === undefined) delete process.env[key]; else process.env[key] = prior;
+        }
+    }
+});
