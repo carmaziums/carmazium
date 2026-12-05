@@ -70,3 +70,14 @@ export function customerChargeRefund(price: Parameters<typeof customerChargeChec
         remainingChargePence: price.customerServiceChargePence - cumulativeCharge(through),
     };
 }
+
+export function hasCustomerCharge(details: unknown): boolean {
+    return !!details && typeof details==='object' && ('customerChargePolicy' in details || 'customerChargeConsent' in details);
+}
+
+export function storedCustomerCharge(snapshot: unknown) {
+    const price=(snapshot as {price?: Parameters<typeof customerChargeCheckoutItems>[0]})?.price;
+    if (!price) throw new Error('Missing customer charge price.');
+    customerChargeCheckoutItems(price);
+    return customerChargeSplit(price.supplierPricePence);
+}

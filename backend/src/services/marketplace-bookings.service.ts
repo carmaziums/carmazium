@@ -15,6 +15,7 @@ import { MarketplaceCatalogueService } from './marketplace-catalogue.service';
 import { MarketplaceReservationsService } from './marketplace-reservations.service';
 import { londonMinuteToUtc, reservationWindows } from './marketplace-reservation-calendar';
 import { postcodeArea } from './service-validation';
+import { hasCustomerCharge, storedCustomerCharge } from './marketplace-customer-charge';
 import { splitMarketplaceGross } from './marketplace-money';
 import { marketplacePendingBookingStatus } from './marketplace-booking-status';
 import { assertServiceCheckoutBinding } from '../payments/service-checkout-receipt';
@@ -49,6 +50,7 @@ export class MarketplaceBookingsService {
         const { customerId } = await permissions.job(userId, 'PAY', id);
         const before = await this.record(this.db, id, customerId);
         if (before.job.customerId !== customerId) throw new NotFoundException('Booking not found.');
+        if (hasCustomerCharge(before.hold.quotation.details)) throw new ConflictException('Customer service charge checkout is disabled.');
         const marked = hasQuotationProviderFeePolicy(before.hold.quotation.details);
         if (marked) {
             await assertSandboxQuotation(this.db, this.config, before.hold.quotation.details, {
@@ -194,8 +196,11 @@ export class MarketplaceBookingsService {
     private response(b: Awaited<ReturnType<MarketplaceBookingsService['record']>>, userId: string, canPay = true) {
         const status = b.job.status !== 'ACCEPTED' ? b.job.status
             : marketplacePendingBookingStatus(b.job, b) ?? 'STATUS_UNAVAILABLE';
-        const paymentAvailable = canPay && this.sandboxCheckoutEnabled() && b.job.customerId === userId && status === 'AWAITING_PAYMENT' && b.job.expiresAt > new Date();
-        return { jobId: b.jobId, status, mode: b.mode, grossPence: b.job.agreedAmountPence,
+        const split = hasCustomerCharge(b.hold.quotation?.details) ? storedCustomerCharge(b.hold.quotation.snapshot) : null;
+        if (split && (split.grossPence!==b.job.agreedAmountPence || split.contractorPence!==b.job.contractorAmountPence ||
+            split.platformFeePence!==b.job.platformFeePence)) throw new ConflictException('The stored booking price needs review.');
+        const paymentAvailable = !split && canPay && this.sandboxCheckoutEnabled() && b.job.customerId === userId && status === 'AWAITING_PAYMENT' && b.job.expiresAt > new Date();
+        return { ...(split ? {customerServiceChargePence:split.customerServiceChargePence,supplierPricePence:split.supplierPricePence} : {}), jobId: b.jobId, status, mode: b.mode, grossPence: b.job.agreedAmountPence,
             platformFeePence: b.job.platformFeePence, providerPence: b.job.contractorAmountPence,
             date: b.hold.serviceDate.toISOString().slice(0, 10), startMinute: b.hold.startMinute, endMinute: b.hold.endMinute,
             deadline: b.job.expiresAt.toISOString(), viewer: b.job.customerId === userId ? 'customer' : 'provider',
@@ -299,7 +304,7 @@ export class MarketplaceBookingsService {
             await tx.$queryRaw(Prisma.sql`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${'service-job:' + customerId}, 0))`);
             const active = await tx.serviceJob.count({ where: { customerId, status: { in: ['OPEN','ACCEPTED','PAID','IN_PROGRESS','COMPLETED','DISPUTED'] } } });
             if (active >= 10) throw new ConflictException('Complete or cancel an existing service booking before creating another.');
-            const row = await this.catalogue.lockReservationRevision(tx, original.quotation.revisionId, true, original.quotation.details);
+            const row = await this.catalogue.lockReservationRevision(tx, original.quotation.revisionId, true, original.quotation.details, original.quotation.snapshot);
             const hold = await tx.marketplaceCapacityHold.findUniqueOrThrow({ where: { id: holdId }, include: { cancellation: true, booking: true, quotation: true } });
             if (hold.booking) {
                 const b = await this.record(tx, hold.booking.jobId, customerId);

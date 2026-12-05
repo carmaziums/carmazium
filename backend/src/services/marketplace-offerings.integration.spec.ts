@@ -2021,7 +2021,21 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const stored=await db.marketplaceQuotationSnapshot.findUniqueOrThrow({where:{id:quote.id}});
         expect(stored.details).toMatchObject({customerChargeConsent:{acceptanceId:receipt.id,
             documentSha256:next.sha256,allocationVersion:'CUSTOMER_SERVICE_3_V1'}});
+        flags.TRADEXCHANGE_CUSTOMER_CHARGE_BOOKING_TEST='true';
+        const ready=await f.quote();
+        expect(ready.reservationAvailable).toBe(true);
+        await expect(f.holds.reserve(outsider,ready.id,f.request)).rejects.toThrow();
+        const hold=await f.holds.reserve(outsider,ready.id,{...f.request,acceptedGrossPence:5150});
+        const bookings=new MarketplaceBookingsService(db,config,f.market,f.holds,{isStripeInTestMode:()=>true} as any,{} as any);
+        const input={...vehicleBooking,acceptedGrossPence:5150};
+        const booking=await bookings.create(outsider,hold.id,input);
+        expect(booking).toMatchObject({grossPence:5150,supplierPricePence:5000,customerServiceChargePence:150,
+            providerPence:4550,platformFeePence:450,paymentAvailable:false});
+        expect((await bookings.create(outsider,hold.id,input)).jobId).toBe(booking.jobId);
+        await expect(bookings.checkout(outsider,booking.jobId)).rejects.toThrow('checkout is disabled');
         flags.TRADEXCHANGE_CUSTOMER_CHARGE_PREVIEW_ENABLED='false';
+        await expect(bookings.checkout(outsider,booking.jobId)).rejects.toThrow('checkout is disabled');
+        expect(await db.servicePayment.count({where:{jobId:booking.jobId}})).toBe(0);
         expect((await consent.status(owner)).acceptance?.id).toBe(oldReceipt.id);
     });
 

@@ -213,3 +213,16 @@ test('provider returning from Android evidence picker preserves in-progress comp
  assert.equal(jobReads,1,'Foreground picker return must not reload/unmount the whole job');
  assert.equal(tree.root.findByType('CompletionEvidencePanel'),panel,'Keep active evidence inputs and picker lifetime');
 });
+
+test('customer charge booking itemises the total and refuses an inconsistent split or premature checkout',async t=>{
+  const split={grossPence:10300,supplierPricePence:10000,customerServiceChargePence:300,paymentAvailable:false};
+  const valid=await harness(t,async()=>reply(split));
+  assert.match(valid.text(),/£103\.00/);
+  assert.match(valid.text(),/3% customer service charge/);
+  assert.match(valid.text(),/same proportion/);
+  for(const change of [{customerServiceChargePence:301},{providerPence:8800},{paymentAvailable:true}]){
+    const invalid=await harness(t,async()=>reply({...split,...change}));
+    assert.doesNotMatch(invalid.text(),/3% customer service charge/);
+    assert.equal(invalid.opened.length,0);
+  }
+});

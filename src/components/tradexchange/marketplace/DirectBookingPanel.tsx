@@ -3,12 +3,27 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { apiClient } from '@/lib/apiClient'
 import { money, quotationErrorMessage } from '@/lib/tradeMarketplace'
-type Booking = { status: string; grossPence: number; providerPence: number; platformFeePence: number; viewer: string; canConfirm: boolean; canCancel: boolean; paymentAvailable?: boolean; testMode?: boolean; message: string; deadline: string }
+type Booking = { status: string; grossPence: number; supplierPricePence?: number; customerServiceChargePence?: number; providerPence: number; platformFeePence: number; viewer: string; canConfirm: boolean; canCancel: boolean; paymentAvailable?: boolean; testMode?: boolean; message: string; deadline: string }
 const labels: Record<string, string> = { AWAITING_PROVIDER: 'Waiting for provider confirmation', AWAITING_PAYMENT: 'Provider confirmed — awaiting payment', CANCELLED: 'Booking cancelled', EXPIRED: 'Booking expired' }
 export function DirectBookingPanel({ jobId, onChange }: { jobId: string; onChange: () => unknown }) {
     const [booking, setBooking] = useState<Booking | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
     const load = useCallback(async () => {
-        try { setBooking((await apiClient<{ data: Booking }>(`/services/marketplace/bookings/${encodeURIComponent(jobId)}`)).data) }
+        try {
+            const { data } = await apiClient<{ data: Booking }>(`/services/marketplace/bookings/${encodeURIComponent(jobId)}`)
+            const service = data.supplierPricePence
+            if (service !== undefined || data.customerServiceChargePence !== undefined) {
+                if (service == null || !Number.isSafeInteger(service) || service < 0 || service > 2147483647 ||
+                    data.customerServiceChargePence !== Math.floor((service * 3 + 50) / 100) ||
+                    data.platformFeePence !== Math.floor((service * 9 + 50) / 100) ||
+                    data.providerPence !== service - data.platformFeePence ||
+                    data.grossPence !== service + data.customerServiceChargePence || data.grossPence > 2147483647 ||
+                    data.paymentAvailable === true) {
+                    setBooking(null)
+                    throw new Error('Booking details could not be verified.')
+                }
+            }
+            setBooking(data)
+        }
         catch (e) { setError(quotationErrorMessage(e)) }
     }, [jobId])
     useEffect(() => { void load() }, [load])
@@ -37,6 +52,8 @@ export function DirectBookingPanel({ jobId, onChange }: { jobId: string; onChang
             <p className="mt-2 text-sm">{booking.message}</p>
             {booking.testMode && <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-950">Sandbox testing only. No real payment or service is authorised.</p>}
             <p className="my-3 text-2xl font-bold">{money(booking.grossPence)}</p>
+            {booking.customerServiceChargePence != null && booking.supplierPricePence != null &&
+                <p>Includes {money(booking.supplierPricePence)} for the service and {money(booking.customerServiceChargePence)} for the 3% customer service charge. Refunds include the same proportion of the charge.</p>}
             {booking.viewer === 'provider' && <p className="mb-3 text-sm">Provider allocation: {money(booking.providerPence)} · CarMazium commission: {money(booking.platformFeePence)}. Subject to approved tax and payment arrangements.</p>}
             {['AWAITING_PROVIDER', 'AWAITING_PAYMENT'].includes(booking.status) && <p className="mb-3 text-sm">Response/payment deadline: {new Date(booking.deadline).toLocaleString('en-GB', { timeZone: 'Europe/London' })} (UK time).</p>}
             <div className="flex flex-wrap gap-3">

@@ -9,6 +9,7 @@ import { findUnboundSandboxCheckout } from './marketplace-checkout-recovery';
 import { completeWithProof, issueCompletionCode } from './marketplace-completion';
 import { assertServiceCheckoutBinding } from '../payments/service-checkout-receipt';
 import { lockLegacyServiceCapacity } from './marketplace-legacy-capacity';
+import { hasCustomerCharge } from './marketplace-customer-charge';
 import { splitMarketplaceGross } from './marketplace-money';
 import { marketplacePendingBookingStatus } from './marketplace-booking-status';
 import { ServiceJobAlertsService } from './service-job-alerts.service';
@@ -1211,6 +1212,7 @@ export class ServicesService {
             !p || p.status !== ServicePaymentStatus.PENDING || p.customerId !== customerId || p.contractorId !== job.contractorId ||
             p.grossPence !== job.agreedAmountPence || p.platformFeePence !== job.platformFeePence || p.contractorPence !== job.contractorAmountPence)
             throw new ConflictException('This booking is no longer ready for checkout.');
+        if (hasCustomerCharge(job.marketplaceBooking.hold?.quotation?.details)) throw new ConflictException('Customer service charge checkout is disabled.');
         const marked = !!p.feePolicy || hasQuotationProviderFeePolicy(job.marketplaceBooking.hold?.quotation?.details);
         if (marked) {
             await assertSandboxPayment(this.prisma,this.config,p.id);

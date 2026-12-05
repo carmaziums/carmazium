@@ -22,7 +22,9 @@ The read-only verifier in scripts/qa/tradexchange-proportional-sandbox.mjs pins 
 
 In the guarded local sandbox the owner must accept the new version separately. An earlier receipt does not qualify. PostgreSQL checks cover rejection of stale terms, repeat acceptance, private quotation binding and preservation of the earlier receipt. Only synthetic test consent was recorded. Web and native estimates explain proportional refunds.
 
-The new path is still isolated from normal booking execution. The earlier payment allocation database constraint only accepts the previous policy. A version-aware migration, authenticated Checkout, webhook replay, administrator refund execution, statements, credit notes, recovery controls and signed-client continuity still require integration and acceptance. Keep live payments and new production bookings disabled. Preserve older agreements.
+With TRADEXCHANGE_CUSTOMER_CHARGE_BOOKING_TEST explicitly enabled alongside the local test database, sandbox, consent and preview gates, a synthetic £50 service was reserved and booked for £51.50. The test rejected £50 as the accepted total, verified the £45.50 supplier share and £4.50 commission, and recovered the same booking on repeat submission. Checkout remained blocked even after flag rollback, with zero payment records. Both clients display the stored breakdown. The native panel rejects a mismatched split.
+
+The paid Stripe exercise and local booking are still separate. The earlier payment allocation database constraint only accepts the previous policy. A version-aware migration, authenticated Checkout, webhook replay, administrator refund execution, statements, credit notes, recovery controls and signed-client continuity still require integration and acceptance. Keep live payments and new production bookings disabled. Preserve older agreements.
 
 ## Why 63.21% remains unchanged
 

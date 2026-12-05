@@ -6,7 +6,7 @@ import { apiClient } from '../lib/apiClient';
 import { classifyServiceCheckoutTarget, formatPence } from '../lib/servicesApi';
 
 export type DirectBooking = {
-  jobId: string; status: string; grossPence: number; providerPence: number; platformFeePence: number;
+  jobId: string; status: string; grossPence: number; supplierPricePence?: number; customerServiceChargePence?: number; providerPence: number; platformFeePence: number;
   viewer: 'customer' | 'provider'; canConfirm: boolean; canCancel: boolean;
   paymentAvailable?: boolean; testMode?: boolean; message: string; deadline: string;
 };
@@ -31,7 +31,13 @@ export function DirectBookingPanel({ jobId, onChange }: { jobId: string; onChang
       !Number.isSafeInteger(value.grossPence) || value.grossPence < 0 ||
       !Number.isSafeInteger(value.providerPence) || !Number.isSafeInteger(value.platformFeePence) ||
       value.providerPence < 0 || value.platformFeePence < 0 ||
-      value.providerPence + value.platformFeePence !== value.grossPence ||
+      (value.customerServiceChargePence === undefined && value.supplierPricePence === undefined
+        ? value.providerPence + value.platformFeePence !== value.grossPence
+        : value.supplierPricePence !== value.providerPence + value.platformFeePence ||
+          value.grossPence > 2147483647 || value.supplierPricePence > value.grossPence ||
+          value.platformFeePence !== Math.floor((value.supplierPricePence * 9 + 50) / 100) ||
+          value.customerServiceChargePence !== Math.floor((value.supplierPricePence * 3 + 50) / 100) ||
+          value.supplierPricePence + value.customerServiceChargePence !== value.grossPence || value.paymentAvailable === true) ||
       !Number.isFinite(Date.parse(value.deadline))) throw new Error('Booking details could not be verified. Refresh before continuing.');
     return value;
   };
@@ -121,6 +127,8 @@ export function DirectBookingPanel({ jobId, onChange }: { jobId: string; onChang
       <Text style={styles.body}>{booking.message}</Text>
       {booking.testMode && <Text style={styles.notice}>Sandbox testing only. No real payment or service is authorised.</Text>}
       <Text style={styles.total}>{formatPence(booking.grossPence)}</Text>
+      {booking.customerServiceChargePence != null && booking.supplierPricePence != null &&
+        <Text style={styles.body}>Includes {formatPence(booking.supplierPricePence)} for the service and {formatPence(booking.customerServiceChargePence)} for the 3% customer service charge. Refunds include the same proportion of the charge.</Text>}
       {booking.viewer === 'provider' && <Text style={styles.body}>Provider allocation: {formatPence(booking.providerPence)} · CarMazium commission: {formatPence(booking.platformFeePence)}. Bank settlement is separate.</Text>}
       {['AWAITING_PROVIDER', 'AWAITING_PAYMENT'].includes(booking.status) && <Text style={styles.body}>{expired ? 'The response/payment deadline has passed. Refresh for the current status.' : 'Response/payment deadline: ' + new Date(booking.deadline).toLocaleString('en-GB', { timeZone: 'Europe/London' }) + ' (UK time).'}</Text>}
       {booking.viewer === 'customer' && awaitingPayment && booking.paymentAvailable === true && booking.testMode === true &&
