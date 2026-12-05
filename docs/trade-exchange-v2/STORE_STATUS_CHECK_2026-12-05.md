@@ -35,3 +35,9 @@ The director signed into Apple Developer and Microsoft on the existing laptop. A
 Microsoft Partner Center was opened through its visible Partner Center link. Apps and games listed one product: **CarMazium**, type **MSIX or PWA app**, **In the Microsoft Store**, two markets. The authenticated account therefore has access to the correct app. Package version and pending submission detail were not yet inspected in this continuation.
 
 These were read-only checks. No submission, rollout, package, country selection, membership payment or app identity changed.
+
+## Authenticated package and territory detail
+
+The live Microsoft overview shows Submission 1, last modified 26 November 2026, with the product in Store. Its read-only product-detail page lists CarMazium.msixbundle v1.0.2.0 (Neutral, Windows.Desktop minimum 10.0.19041.0) as first choice, and CarMazium.classic.appxbundle v1.0.0.0 (Neutral, minimum 10.0.16299.0) as fallback. A restricted runFullTrust capability warning remains displayed in the package page; it does not negate the overview's observed live state. No Start update, package removal, upload or availability mutation occurred.
+
+Apple's authenticated version page confirms iOS1.0.2 **build14 Waiting for Review**. The availability summary lists **174 countries or regions Available on App Release**, with **China mainland Not Available**. The generic China-compliance notices on the version page were not treated as proof that China was selected. The explicit availability list confirms the requested exclusion is preserved. Availability on release is not present approval or public distribution.

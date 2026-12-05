@@ -8,7 +8,7 @@ Existing draft PR [#1061](https://github.com/carmaziums/carmazium/pull/1061), br
 - Explicit provider fee acknowledgement at 8eefb2d7811f33ddced36c0feae13af353eebee5: owner-bound immutable receipt with server document/hash/version/time, private endpoints and default-off web/native UI. Repeats are idempotent; account-switch, staff, deleted/unverified-owner and stale-document requests are rejected. All 13 PR workflows passed at this commit.
 - Release rehearsal correction at 7b1c1da78cc791675547e20b531d61ce45a4a250: 17 candidate migrations and 94 tables restored, including one synthetic fee receipt. Original history, private access and sequence state preserved. Ten immutable-write probes and five prerequisite probes pass. Twenty release-schema tests and eleven actual PostgreSQL/HTTP consent tests pass. No production database touched.
 - Signed Android source653114341 installed only as uk.carmazium.qa. Corrected denied-request count, Personal/Work separation and fixed-price provider overview verified in ordinary navigation. Existing production app preserved. [Detailed evidence](SIGNED_APP_SCREEN_VERIFICATION_2026-12-05.md).
-- Fresh authenticated Apple Apps page shows CarMazium iOS1.0.2 Waiting for Review. Microsoft Partner Center Apps and games shows CarMazium In the Microsoft Store. Access is established; do not reask for these sign-ins without a newly observed wall. This is not Apple approval or verification of every Microsoft submission/package detail.
+- Fresh authenticated Apple Apps page shows CarMazium iOS1.0.2 Waiting for Review. Microsoft Partner Center Apps and games shows CarMazium In the Microsoft Store. Access is established; do not reask for these sign-ins without a newly observed wall. The subsequent read-only detail check confirms Apple build14, 174 territories available on release and mainland China unavailable; Microsoft live Submission1 (26 November) contains preferred v1.0.2.0 and fallback v1.0.0.0. No store setting changed.
 
 ## Decisions already settled
 
@@ -16,7 +16,7 @@ Providers bear 9% commission plus processing fees, including processing fees ret
 
 ## Pending decisions and dependencies
 
-The owner has been asked to confirm whether the 26 November non-VAT-registered company status is still current, and who bears unrecovered payment principal and dispute fees after a bank chargeback. Neither has been answered in this continuation. Do not infer chargeback responsibility from the retained-processing-fee decision.
+The owner confirmed on 5 December that CarMazium is **still not VAT registered**. This supersedes the previous dated-only VAT fact; see [record and invoicing boundary](PLATFORM_VAT_CONFIRMATION_2026-12-05.md). Do not reask. Who bears unrecovered payment principal and dispute fees after a bank chargeback remains unanswered. Do not infer chargeback responsibility from the retained-processing-fee decision.
 
 Actual contracted card/Connect/payout/FX/refund/dispute rates and classification remain unverified. Public prices, a minimum charge, sandbox fees and empty fee reports do not establish the contract. Real eligible provider and operating-base continuity, geography/data-retention rights, full authenticated native checkout/completion/refund/dispute/payout journeys and monitored staging/cutover remain open. [Full acceptance map](REMAINING_ACCEPTANCE_2026-12-05.md).
 
