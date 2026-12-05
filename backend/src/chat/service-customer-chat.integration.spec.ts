@@ -15,6 +15,7 @@ integration('Customer staff chat: real PostgreSQL grants, messages and immutable
     let db: PrismaService, chat: ChatService, permissions: ServiceCustomerPermissionsService;
     let owner: any, staff: any, peer: any, outsider: any, business: any, member: any, provider: any, job: any, room: any;
     let enabled = true, revision = 0;
+    let offering: any;
     const notify = { create: jest.fn().mockResolvedValue({}) };
     const gateway = { sendNotification: jest.fn() };
     const safety = { assertAllowedText: jest.fn() };
@@ -65,13 +66,41 @@ integration('Customer staff chat: real PostgreSQL grants, messages and immutable
         business = await db.dealerProfile.create({ data: { userId: owner.id, companyName: 'Synthetic customer business', vatNumber: randomUUID() } });
         member = await db.dealerStaff.create({ data: { userId: staff.id, dealerProfileId: business.id, role: 'ADMIN' } });
         provider = await db.contractorProfile.create({ data: { userId: peer.id, businessName: 'Synthetic provider', serviceTypes: ['DELIVERY'], certifications: [] } });
-        await db.contractorCapability.create({ data: { contractorId: provider.id, serviceType: 'DELIVERY', status: 'APPROVED', verificationStatus: 'VERIFIED' } });
+        const capability = await db.contractorCapability.create({ data: { contractorId: provider.id, serviceType: 'DELIVERY', status: 'APPROVED', verificationStatus: 'VERIFIED' } });
+        offering = await db.serviceOfferingRevision.create({ data: { capabilityId: capability.id, category: 'delivery', revision: 1, configuration: {}, createdById: peer.id } });
         job = await db.serviceJob.create({ data: { customerId: owner.id, contractorId: provider.id, serviceType: 'DELIVERY',
             status: 'ACCEPTED', title: 'Synthetic chat only', expiresAt: new Date(Date.now() + 86400000) } });
         await db.servicePayment.create({ data: { jobId: job.id, customerId: owner.id, contractorId: provider.id,
             status: 'PAID', grossPence: 10000, platformFeeRate: '0.09', platformFeePence: 900, contractorPence: 9100 } });
+        await bindWorkspace(job.id, 'dealer:' + business.id);
         room = await chat.findOrCreateServiceJobRoom(job.id, owner.id);
     });
+
+    async function bindWorkspace(jobId: string, workspace: string) {
+        const quote = await db.marketplaceQuotationSnapshot.create({ data: { customerId: owner.id, revisionId: offering.id,
+            snapshot: {}, details: { purchaseWorkspace: workspace }, expiresAt: new Date(Date.now() + 60000) } });
+        const hold = await db.marketplaceCapacityHold.create({ data: { quotationId: quote.id, serviceDate: new Date(),
+            startMinute: 600, endMinute: 660, capacityLimit: 1, expiresAt: new Date(Date.now() + 60000) } });
+        await db.marketplaceBooking.create({ data: { jobId, holdId: hold.id, mode: 'INSTANT' } });
+    }
+    it.each(['personal', 'legacy'])('keeps the owner %s transcript private after a business grant', async kind => {
+        const privateJob = await db.serviceJob.create({ data: { customerId: owner.id, contractorId: provider.id, serviceType: 'DELIVERY',
+            status: 'ACCEPTED', title: 'Owner private history', expiresAt: new Date(Date.now()+86400000) } });
+        await db.servicePayment.create({ data: { jobId: privateJob.id, customerId: owner.id, contractorId: provider.id,
+            status: 'PAID', grossPence: 10000, platformFeeRate: '0.09', platformFeePence: 900, contractorPence: 9100 } });
+        if (kind === 'personal') await bindWorkspace(privateJob.id, 'personal');
+        const privateRoom = await chat.findOrCreateServiceJobRoom(privateJob.id, owner.id);
+        const message = await chat.sendMessage(privateRoom.id, owner.id, { content: 'Private history', clientMessageId: randomUUID() });
+        await grant();
+        await expect(work(() => chat.getRoom(privateRoom.id, staff.id))).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(work(() => chat.getRoomMessages(privateRoom.id, staff.id))).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(work(() => chat.sendMessage(privateRoom.id, staff.id, { content:'Denied' }))).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(work(() => chat.markRoomRead(privateRoom.id, staff.id))).rejects.toBeInstanceOf(ForbiddenException);
+        expect(await work(() => chat.getUserRoomIds(staff.id))).toEqual([room.id]);
+        expect((await work(() => chat.getUserRooms(staff.id))).map(r=>r.id)).toEqual([room.id]);
+        expect((await chat.getRoomMessages(privateRoom.id, owner.id)).data).toEqual([expect.objectContaining({id:message.message.id,senderId:owner.id,content:'Private history',isRead:false})]);
+    });
+
     afterAll(async () => { await db?.$disconnect(); });
 
     it('requires an owner grant despite the staff ADMIN role; personal and other business scopes remain isolated', async () => {

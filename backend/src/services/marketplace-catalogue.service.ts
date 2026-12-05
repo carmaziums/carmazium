@@ -297,7 +297,7 @@ export class MarketplaceCatalogueService {
         const snapshot = createQuotationSnapshot({ id: randomUUID(), businessUserId: row.businessUserId, capabilityId: row.capabilityId,
             serviceCategory: row.category, createdAt: now, expiresAt: new Date(now.getTime() + 15 * 60_000), rule,
             context: { routeLegs: route ? [{ leg: 'COLLECTION_TO_DESTINATION', distanceMillimetres: route.distanceMillimetres }] : [], chargeIds: [], discountIds: [] } });
-        const details = { collectionPostcode: collection, destinationPostcode: destination, vehicleType: body.vehicleType, vehicleCondition: body.vehicleCondition ?? null, packageId: pkg?.id ?? null, preferredDate: body.preferredDate ?? null, collectionAddress, destinationAddress, precision: addressRequested ? 'ADDRESS_ESTIMATE' : 'POSTCODE_ESTIMATE' };
+        const details = { collectionPostcode: collection, destinationPostcode: destination, vehicleType: body.vehicleType, vehicleCondition: body.vehicleCondition ?? null, packageId: pkg?.id ?? null, preferredDate: body.preferredDate ?? null, collectionAddress, destinationAddress, precision: addressRequested ? 'ADDRESS_ESTIMATE' : 'POSTCODE_ESTIMATE', purchaseWorkspace: permissions.purchaseWorkspace(userId) };
         await this.prisma.$transaction(async tx => {
             const actor = await permissions.runtime(userId, 'BOOK', tx, customerId);
             const current = await this.lockedRow(tx, id);

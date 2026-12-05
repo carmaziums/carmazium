@@ -992,13 +992,14 @@ export class ServicesService {
         options: { limit?: number; cursor?: string } = {},
     ) {
         const permissions = this.customerPermissions();
-        const { customerId } = await permissions.runtime(userId, 'BOOK');
+        const actor = await permissions.runtime(userId, 'BOOK');
+        const { customerId } = actor;
         const limit = boundedServiceLimit(options.limit);
         const cursor = decodeServiceCursor(options.cursor);
         const cursorDate = cursor ? new Date(cursor.at) : null;
         const jobs = await this.prisma.serviceJob.findMany({
             where: {
-                customerId,
+                ...permissions.jobsWhere(actor),
                 ...(cursorDate ? {
                     OR: [
                         { createdAt: { lt: cursorDate } },
@@ -1029,7 +1030,7 @@ export class ServicesService {
 
     async cancelJob(userId: string, jobId: string, dto: CancelJobDto) {
         const permissions = this.customerPermissions();
-        const { customerId } = await permissions.runtime(userId, 'BOOK');
+        const { customerId } = await permissions.job(userId, 'BOOK', jobId);
         const job = await this.ownJob(customerId, jobId);
         if (job.status !== ServiceJobStatus.OPEN) {
             throw new BadRequestException(
@@ -1045,7 +1046,7 @@ export class ServicesService {
         });
 
         await this.prisma.$transaction(async (tx) => {
-            const actor = await permissions.runtime(userId, 'BOOK', tx, customerId);
+            const actor = await permissions.job(userId, 'BOOK', jobId, tx, customerId);
             const cancelled = await tx.serviceJob.updateMany({
                 where: { id: jobId, customerId, status: ServiceJobStatus.OPEN },
                 data: { status: ServiceJobStatus.CANCELLED, cancelledAt: new Date(), cancelReason: dto.reason?.trim() || null },
@@ -1184,8 +1185,8 @@ export class ServicesService {
      * Reuses the existing Checkout/receipt/webhook implementation and payment row. */
     async startDirectBookingCheckout(userId: string, jobId: string) {
         const permissions = new ServiceCustomerPermissionsService(this.prisma, this.config);
-        const { customerId } = await permissions.runtime(userId, 'PAY');
-        const authorize = async () => { await this.prisma.$transaction(tx => permissions.runtime(userId, 'PAY', tx, customerId)); };
+        const { customerId } = await permissions.job(userId, 'PAY', jobId);
+        const authorize = async () => { await this.prisma.$transaction(tx => permissions.job(userId, 'PAY', jobId, tx, customerId)); };
         if (this.config.get('TRADEXCHANGE_SANDBOX_CHECKOUT_ENABLED') !== 'true'
             || this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') !== 'true'
             || this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') !== 'true' || !this.payments.isStripeInTestMode())
@@ -1422,7 +1423,7 @@ export class ServicesService {
     }
 
     async confirmCompletion(userId: string, jobId: string) {
-        const { customerId } = await this.customerPermissions().runtime(userId, 'PAY');
+        const { customerId } = await this.customerPermissions().job(userId, 'PAY', jobId);
         const job = await this.ownJob(customerId, jobId);
         if (
             job.status !== ServiceJobStatus.COMPLETED ||
@@ -1437,7 +1438,7 @@ export class ServicesService {
 
     async openDispute(userId: string, jobId: string, reason?: string) {
         const permissions = this.customerPermissions();
-        const { customerId } = await permissions.runtime(userId, 'BOOK');
+        const { customerId } = await permissions.job(userId, 'BOOK', jobId);
         const job = await this.ownJob(customerId, jobId);
         const disputable: ServiceJobStatus[] = [ServiceJobStatus.PAID, ServiceJobStatus.IN_PROGRESS, ServiceJobStatus.COMPLETED, ServiceJobStatus.RELEASED];
         if (!disputable.includes(job.status)) {
@@ -1450,7 +1451,7 @@ export class ServicesService {
         // requiring it to be null makes dispute vs payout/refund races fail
         // closed instead of allowing both external money operations to run.
         await this.prisma.$transaction(async tx => {
-            const actor = await permissions.runtime(userId, 'BOOK', tx, customerId);
+            const actor = await permissions.job(userId, 'BOOK', jobId, tx, customerId);
             const locked = await tx.serviceJob.updateMany({
                 where: { id: jobId, customerId, status: { in: disputable } }, data: { updatedAt: new Date() },
             });
@@ -1475,7 +1476,7 @@ export class ServicesService {
     async requestJobChange(userId: string, contractorId: string | null, jobId: string, dto: ServiceJobChangeDto) {
         const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: { payment: true, contractor: true } });
         if (!job) throw new NotFoundException('Job not found.');
-        const customerActor = await this.customerActorForJob(userId, job.customerId);
+        const customerActor = await this.customerActorForJob(userId, job.customerId, job.id);
         const customer = !!customerActor;
         if (!customer && (!contractorId || contractorId !== job.contractorId)) throw new ForbiddenException('Not a participant in this job.');
         // Existing direct booking history remains protected when new bookings are disabled.
@@ -1502,7 +1503,7 @@ export class ServicesService {
             requestedById: userId, requestedByRole: customer ? 'customer' : 'provider', previousStatus: job.status,
             createdAt: new Date().toISOString(), resolved: false };
         await this.prisma.$transaction(async tx => {
-            const actor = customer ? await this.customerPermissions().runtime(userId, 'BOOK', tx, job.customerId) : null;
+            const actor = customer ? await this.customerPermissions().job(userId, 'BOOK', jobId, tx, job.customerId) : null;
             const locked = await tx.serviceJob.updateMany({ where: { id: jobId, status: job.status }, data: { updatedAt: new Date() } });
             if (locked.count !== 1) throw new ConflictException('Job state changed. Reload and try again.');
             const payment = await tx.servicePayment.findUnique({ where: { jobId } });
@@ -1521,9 +1522,9 @@ export class ServicesService {
     async acceptReschedule(userId: string, contractorId: string | null, jobId: string) {
         const current = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, select: { customerId: true } });
         if (!current) throw new NotFoundException('Job not found.');
-        const customer = await this.customerActorForJob(userId, current.customerId);
+        const customer = await this.customerActorForJob(userId, current.customerId, jobId);
         await this.prisma.$transaction(async tx => {
-            const actor = customer ? await this.customerPermissions().runtime(userId, 'BOOK', tx, current.customerId) : null;
+            const actor = customer ? await this.customerPermissions().job(userId, 'BOOK', jobId, tx, current.customerId) : null;
             const locked = await tx.serviceJob.updateMany({ where: { id: jobId, status: ServiceJobStatus.DISPUTED }, data: { updatedAt: new Date() } });
             if (locked.count !== 1) throw new ConflictException('No open change request.');
             const job = await tx.serviceJob.findUnique({ where: { id: jobId }, include: { payment: true } });
@@ -1553,7 +1554,7 @@ export class ServicesService {
     }
 
     private async cancelUnpaidAcceptance(job: any, customer: boolean, reason: string, customerUserId?: string) {
-        const authorize = async () => { if (customerUserId) await this.customerPermissions().runtime(customerUserId, 'BOOK', undefined, job.customerId); };
+        const authorize = async () => { if (customerUserId) await this.customerPermissions().job(customerUserId, 'BOOK', job.id, undefined, job.customerId); };
         if (!job.payment || job.payment.status !== ServicePaymentStatus.PENDING) throw new ConflictException('Payment state changed. Reload the job.');
         const stripe = await this.payments.getStripeClient();
         if (!job.payment.stripeCheckoutSessionId) throw new ConflictException('Checkout creation is in progress. Try again shortly.');
@@ -1569,7 +1570,7 @@ export class ServicesService {
             if (expired.status !== 'expired') throw new ConflictException('Payment is processing. Please wait for confirmation.');
         } else if (session.status !== 'expired') throw new ConflictException('Payment is processing. Please wait for confirmation.');
         await this.prisma.$transaction(async tx => {
-            const actor = customerUserId ? await this.customerPermissions().runtime(customerUserId, 'BOOK', tx, job.customerId) : null;
+            const actor = customerUserId ? await this.customerPermissions().job(customerUserId, 'BOOK', job.id, tx, job.customerId) : null;
             const locked = await tx.serviceJob.updateMany({ where: { id: job.id, status: ServiceJobStatus.ACCEPTED }, data: { updatedAt: new Date() } });
             if (locked.count !== 1) throw new ConflictException('Job state changed.');
             const payment = await tx.servicePayment.findUnique({ where: { id: job.payment.id } });
@@ -1960,7 +1961,7 @@ export class ServicesService {
         });
         if (!job) throw new NotFoundException('Job not found');
 
-        const customerActor = viewer.role === UserRole.ADMIN ? null : await this.customerActorForJob(viewer.userId, job.customerId);
+        const customerActor = viewer.role === UserRole.ADMIN ? null : await this.customerActorForJob(viewer.userId, job.customerId, job.id);
         const isCustomer = !!customerActor;
         const isAdmin = viewer.role === UserRole.ADMIN;
         const isAccepted = !!viewer.contractorProfileId && job.contractorId === viewer.contractorProfileId;
@@ -2027,8 +2028,8 @@ export class ServicesService {
 
         const bookingPolicy = await this.prisma.marketplaceBooking.findUnique({ where: { jobId }, select: { jobId: true, completionPolicyVersion: true } });
         const directBooking = !!bookingPolicy;
-        const canPay = isCustomer && !!await this.customerActorForJob(viewer.userId, job.customerId, 'PAY');
-        if (isCustomer) await this.customerPermissions().runtime(viewer.userId, 'BOOK', undefined, job.customerId);
+        const canPay = isCustomer && !!await this.customerActorForJob(viewer.userId, job.customerId, job.id, 'PAY');
+        if (isCustomer) await this.customerPermissions().job(viewer.userId, 'BOOK', job.id, undefined, job.customerId);
         return {
             ...shaped,
             directBooking,
@@ -2049,7 +2050,7 @@ export class ServicesService {
         try {
             return await this.prisma.$transaction(async (tx) => {
                 const permissions = this.customerPermissions();
-                const actor = await permissions.runtime(userId, 'BOOK', tx);
+                const actor = await permissions.job(userId, 'BOOK', jobId, tx);
                 const customerId = actor.customerId;
                 const job = await tx.serviceJob.findUnique({
                     where: { id: jobId },
@@ -2410,7 +2411,7 @@ export class ServicesService {
         }
         if (!job.payment.stripeTransferId) {
             await this.prisma.$transaction(async tx => {
-                const actor = customer ? await this.customerPermissions().runtime(customer.userId, 'PAY', tx, customer.customerId) : null;
+                const actor = customer ? await this.customerPermissions().job(customer.userId, 'PAY', jobId, tx, customer.customerId) : null;
                 if (actor && actor.customerId !== job.customerId) throw new ForbiddenException('Not your job.');
                 const locked = await tx.serviceJob.updateMany({
                     where: { id: jobId, status: job.status }, data: { updatedAt: new Date() },
@@ -2427,7 +2428,7 @@ export class ServicesService {
             if (!job.payment.settlementStartedAt) throw new ConflictException('Legacy settlement requires reconciliation.');
             if (!job.payment.settlementTransferId) this.assertSettlementRetryWindow(job.payment.settlementStartedAt);
             if (customer) await this.prisma.$transaction(async tx => {
-                const actor = await this.customerPermissions().runtime(customer.userId, 'PAY', tx, job.customerId);
+                const actor = await this.customerPermissions().job(customer.userId, 'PAY', jobId, tx, job.customerId);
                 await this.customerPermissions().audit(tx, actor, 'CUSTOMER_PAYOUT_RETRY_REQUESTED', jobId);
             });
         }
@@ -2451,7 +2452,7 @@ export class ServicesService {
             // Authority can change while Stripe charge lookup is in flight. Once an
             // authorised settlement claim exists, reconciliation must retain it even
             // if permission later changes or the remote outcome is uncertain.
-            if (customer) await this.customerPermissions().runtime(customer.userId, 'PAY', undefined, job.customerId);
+            if (customer) await this.customerPermissions().job(customer.userId, 'PAY', jobId, undefined, job.customerId);
             transfer = job.payment.settlementTransferId
                 ? await stripe.transfers.retrieve(job.payment.settlementTransferId)
                 : await stripe.transfers.create(
@@ -2635,8 +2636,8 @@ export class ServicesService {
     private customerPermissions() { return new ServiceCustomerPermissionsService(this.prisma, this.config); }
 
     /** Customer and provider are separate authorities; a failed customer grant never creates provider rights. */
-    private async customerActorForJob(userId: string, customerId: string, action: CustomerAction = 'BOOK'): Promise<ServiceCustomerActor | null> {
-        try { return await this.customerPermissions().runtime(userId, action, undefined, customerId); }
+    private async customerActorForJob(userId: string, customerId: string, jobId: string, action: CustomerAction = 'BOOK'): Promise<ServiceCustomerActor | null> {
+        try { return await this.customerPermissions().job(userId, action, jobId, undefined, customerId); }
         catch (error) { if (error instanceof ForbiddenException) return null; throw error; }
     }
 

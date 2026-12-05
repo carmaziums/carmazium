@@ -272,7 +272,7 @@ export class ChatService {
         action: 'view' | 'chat' = 'view',
     ): Promise<boolean> {
         if (!job?.customerId) return false;
-        if (await this.serviceCustomer(userId, job.customerId)) return true;
+        if (await this.serviceCustomer(userId, job.customerId, job.id)) return true;
         return this.canAccessServiceProvider(job, userId, action);
     }
 
@@ -294,8 +294,8 @@ export class ChatService {
 
     private customerPermissions() { return new ServiceCustomerPermissionsService(this.prisma, this.chatConfig); }
 
-    private async serviceCustomer(userId: string, customerId?: string): Promise<ServiceCustomerActor | null> {
-        try { return await this.customerPermissions().runtime(userId, 'BOOK', undefined, customerId); }
+    private async serviceCustomer(userId: string, customerId?: string, jobId?: string): Promise<ServiceCustomerActor | null> {
+        try { return jobId ? await this.customerPermissions().job(userId, 'BOOK', jobId, undefined, customerId) : await this.customerPermissions().runtime(userId, 'BOOK', undefined, customerId); }
         catch (error) { if (error instanceof ForbiddenException) return null; throw error; }
     }
 
@@ -725,7 +725,7 @@ export class ChatService {
         });
 
         const room = await this.prisma.$transaction(async tx => {
-            const actor = customer ? await this.customerPermissions().runtime(userId, 'BOOK', tx, job.customerId) : null;
+            const actor = customer ? await this.customerPermissions().job(userId, 'BOOK', job.id, tx, job.customerId) : null;
             await tx.$queryRaw(Prisma.sql`SELECT id FROM service_jobs WHERE id = ${job.id} FOR SHARE`);
             const current = await tx.serviceJob.findUnique({ where: { id: job.id }, include: { contractor: true, payment: true } });
             if (!current || current.customerId !== job.customerId || current.contractorId !== job.contractorId) throw new ForbiddenException('Job participants changed.');
@@ -740,7 +740,7 @@ export class ChatService {
         if (actor?.isStaff) {
             await this.tradeTeamService.logAction(actor, job.id, 'CHAT_OPENED');
         }
-        if (customer) await this.customerPermissions().runtime(userId, 'BOOK', undefined, job.customerId);
+        if (customer) await this.customerPermissions().job(userId, 'BOOK', job.id, undefined, job.customerId);
         return this.withOtherUser(room, userId, !!customer);
     }
 
@@ -1986,7 +1986,7 @@ export class ChatService {
                 { initiatorId: userId, NOT: { context: ChatContext.SERVICE_JOB } },
                 { participantId: userId, NOT: { context: ChatContext.SERVICE_JOB } },
             ];
-        if (customer) membership.push({ context: ChatContext.SERVICE_JOB, serviceJob: { is: { customerId: customer.customerId } } });
+        if (customer) membership.push({ context: ChatContext.SERVICE_JOB, serviceJob: { is: this.customerPermissions().jobsWhere(customer) } });
         if (serviceActor && (!serviceActor.isStaff || serviceActor.canView)) {
             membership.push({
                 context: ChatContext.SERVICE_JOB,
@@ -2232,7 +2232,7 @@ export class ChatService {
         }
 
         if (room.context === ChatContext.SERVICE_JOB) this.assertServiceRoomIdentity(room);
-        const customer = room.context === ChatContext.SERVICE_JOB ? await this.serviceCustomer(userId, room.serviceJob!.customerId) : null;
+        const customer = room.context === ChatContext.SERVICE_JOB ? await this.serviceCustomer(userId, room.serviceJob!.customerId, room.serviceJob!.id) : null;
         if (room.context === ChatContext.SERVICE_JOB && !customer && !(await this.canAccessServiceProvider(room.serviceJob, userId))) {
             throw new ForbiddenException('This workspace cannot access this service conversation.');
         }
@@ -2738,9 +2738,9 @@ export class ChatService {
     /** Both human sends and automated replies share the room lock. */
     private async createInboundMessage(room: any, senderId: string, data: Prisma.MessageUncheckedCreateInput) {
         if (room.context === ChatContext.SERVICE_JOB) {
-            const customer = await this.serviceCustomer(senderId, room.serviceJob.customerId);
+            const customer = await this.serviceCustomer(senderId, room.serviceJob.customerId, room.serviceJob.id);
             return this.prisma.$transaction(async tx => {
-                const actor = customer ? await this.customerPermissions().runtime(senderId, 'BOOK', tx, room.serviceJob.customerId) : null;
+                const actor = customer ? await this.customerPermissions().job(senderId, 'BOOK', room.serviceJob.id, tx, room.serviceJob.customerId) : null;
                 await tx.$queryRaw(Prisma.sql`SELECT id FROM service_jobs WHERE id = ${room.serviceJob.id} FOR SHARE`);
                 await tx.$queryRaw(Prisma.sql`SELECT id FROM chat_rooms WHERE id = ${room.id} FOR UPDATE`);
                 const current = await tx.chatRoom.findUnique({ where: { id: room.id }, include: this.roomInclude });
@@ -3155,7 +3155,7 @@ export class ChatService {
         if (room.context === ChatContext.SERVICE_JOB) {
             const customer = room.serviceViewerSide === 'customer';
             const count = await this.prisma.$transaction(async tx => {
-                const actor = customer ? await this.customerPermissions().runtime(userId, 'BOOK', tx, room.serviceJob.customerId) : null;
+                const actor = customer ? await this.customerPermissions().job(userId, 'BOOK', room.serviceJob.id, tx, room.serviceJob.customerId) : null;
                 await tx.$queryRaw(Prisma.sql`SELECT id FROM service_jobs WHERE id = ${room.serviceJob.id} FOR SHARE`);
                 await tx.$queryRaw(Prisma.sql`SELECT id FROM chat_rooms WHERE id = ${roomId} FOR UPDATE`);
                 const current = await tx.chatRoom.findUnique({ where: { id: roomId }, include: this.roomInclude });
@@ -3274,7 +3274,7 @@ export class ChatService {
                         { initiatorId: userId, NOT: { context: ChatContext.SERVICE_JOB } },
                         { participantId: userId, NOT: { context: ChatContext.SERVICE_JOB } },
                     ];
-        if (customer) membership.push({ context: ChatContext.SERVICE_JOB, serviceJob: { is: { customerId: customer.customerId } } });
+        if (customer) membership.push({ context: ChatContext.SERVICE_JOB, serviceJob: { is: this.customerPermissions().jobsWhere(customer) } });
         if (serviceActor && (!serviceActor.isStaff || serviceActor.canView)) {
             membership.push({
                 context: ChatContext.SERVICE_JOB,
@@ -3358,7 +3358,7 @@ export class ChatService {
                         { initiatorId: userId, NOT: { context: ChatContext.SERVICE_JOB } },
                         { participantId: userId, NOT: { context: ChatContext.SERVICE_JOB } },
                     ];
-        if (customer) membership.push({ context: ChatContext.SERVICE_JOB, serviceJob: { is: { customerId: customer.customerId } } });
+        if (customer) membership.push({ context: ChatContext.SERVICE_JOB, serviceJob: { is: this.customerPermissions().jobsWhere(customer) } });
         if (serviceActor && (!serviceActor.isStaff || serviceActor.canView)) {
             membership.push({
                 context: ChatContext.SERVICE_JOB,

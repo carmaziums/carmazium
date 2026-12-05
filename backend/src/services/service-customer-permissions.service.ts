@@ -96,6 +96,36 @@ export class ServiceCustomerPermissionsService {
         if (expectedCustomerId && actor.customerId !== expectedCustomerId) throw new ForbiddenException('The purchasing account changed.');
         return actor;
     }
+
+    /** Server-authored purchase scope is retained in the existing immutable quotation.
+     * Unscoped/old quotations and legacy jobs remain owner-only; never infer business
+     * ownership merely because their customer's account also owns a dealership. */
+    purchaseWorkspace(userId: string): string {
+        const selected = requestedDealerWorkspace(userId);
+        return selected?.startsWith('dealer:') ? selected : 'personal';
+    }
+    assertQuotation(actor: ServiceCustomerActor, quotation: { customerId: string; details: Prisma.JsonValue }) {
+        if (!actor.isStaff) return;
+        const workspace = this.purchaseWorkspace(actor.actingUserId);
+        const details = quotation.details as Record<string, unknown> | null;
+        if (!workspace.startsWith('dealer:') || quotation.customerId !== actor.customerId || details?.purchaseWorkspace !== workspace)
+            throw new ForbiddenException('This purchase is not assigned to your selected business.');
+    }
+    jobsWhere(actor: ServiceCustomerActor): Prisma.ServiceJobWhereInput {
+        return { customerId: actor.customerId, ...(actor.isStaff ? {
+            marketplaceBooking: { is: { hold: { quotation: { customerId: actor.customerId,
+                details: { path: ['purchaseWorkspace'], equals: this.purchaseWorkspace(actor.actingUserId) } } } } },
+        } : {}) };
+    }
+    async job(userId: string, action: CustomerAction, jobId: string, tx?: Prisma.TransactionClient, expectedCustomerId?: string) {
+        const actor = await this.runtime(userId, action, tx, expectedCustomerId);
+        if (actor.isStaff) {
+            const job = await (tx ?? this.db).serviceJob.findFirst({ where: { id: jobId, ...this.jobsWhere(actor) }, select: { id: true } });
+            if (!job) throw new ForbiddenException('This purchase is not assigned to your selected business.');
+        }
+        return actor;
+    }
+
     async audit(tx: Prisma.TransactionClient, actor: Awaited<ReturnType<ServiceCustomerPermissionsService['runtime']>>, action: string, resourceId: string) {
         if (!actor.isStaff) return;
         await tx.$executeRaw(Prisma.sql`INSERT INTO service_customer_action_events

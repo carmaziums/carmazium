@@ -1091,18 +1091,18 @@ export class ServiceOperationsService {
 
     async customerCompletionEvidence(userId: string, jobId: string) {
         const permissions = this.customerPermissions();
-        const { customerId } = await permissions.runtime(userId, 'BOOK');
+        const { customerId } = await permissions.job(userId, 'BOOK', jobId);
         const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, select: { customerId: true } });
         if (!job || job.customerId !== customerId) throw new ForbiddenException('Not a booking customer.');
         const evidence = await this.completionEvidence(jobId);
-        await permissions.runtime(userId, 'BOOK', undefined, customerId);
+        await permissions.job(userId, 'BOOK', jobId, undefined, customerId);
         return evidence;
     }
 
     async customerAddDisputeEntry(userId: string, jobId: string, input: ServiceCaseEntryInput, path: string | null = null, kind: ServiceCaseEntryKind = 'NOTE') {
         return this.prisma.$transaction(async tx => {
             const permissions = this.customerPermissions();
-            const actor = await permissions.runtime(userId, 'BOOK', tx);
+            const actor = await permissions.job(userId, 'BOOK', jobId, tx);
             await tx.$queryRaw(Prisma.sql`SELECT id FROM service_jobs WHERE id = ${jobId} FOR UPDATE`);
             const job = await tx.serviceJob.findUnique({ where: { id: jobId }, select: { customerId: true, status: true } });
             if (!job || job.customerId !== actor.customerId) throw new ForbiddenException('Not a booking customer.');
@@ -1114,7 +1114,7 @@ export class ServiceOperationsService {
     }
 
     async customerUploadDisputeDocument(userId: string, jobId: string, file: any, label?: string) {
-        const { customerId } = await this.customerPermissions().runtime(userId, 'BOOK');
+        const { customerId } = await this.customerPermissions().job(userId, 'BOOK', jobId);
         const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, select: { customerId: true, status: true } });
         if (!job || job.customerId !== customerId) throw new ForbiddenException('Not a booking customer.');
         if (job.status !== ServiceJobStatus.DISPUTED) throw new BadRequestException('Case evidence requires an open dispute.');

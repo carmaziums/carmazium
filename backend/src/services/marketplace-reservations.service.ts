@@ -63,6 +63,7 @@ export class MarketplaceReservationsService {
             const actor = await permissions.runtime(userId, 'BOOK', tx);
             const customerId = actor.customerId;
             const quote = await this.quotation(tx, customerId, id);
+            permissions.assertQuotation(actor, quote);
             const row = await this.catalogue.lockReservationRevision(tx, quote.revisionId);
             const now = new Date(); this.validateQuote(quote, now);
             const { windows } = await this.options(tx, row, date, now);
@@ -87,6 +88,7 @@ export class MarketplaceReservationsService {
             const actor = await permissions.runtime(userId, 'BOOK', tx);
             const customerId = actor.customerId;
             const quote = await this.quotation(tx, customerId, id);
+            permissions.assertQuotation(actor, quote);
             const row = await this.catalogue.lockReservationRevision(tx, quote.revisionId, true);
             const now = new Date(); this.validateQuote(quote, now);
             if (row.businessUserId === customerId) throw new ConflictException('You cannot reserve your own service.');
@@ -133,6 +135,7 @@ export class MarketplaceReservationsService {
             const customerId = actor.customerId;
             const hold = await tx.marketplaceCapacityHold.findFirst({ where: { id, quotation: { customerId } } });
             if (!hold) throw new NotFoundException('Reservation not found.');
+            permissions.assertQuotation(actor, await this.quotation(tx, customerId, hold.quotationId));
             if (await tx.marketplaceBooking.findUnique({ where: { holdId: id } })) throw new ConflictException('This hold is a booking. Cancel it from the booking details.');
             // Cancellation is always allowed for the owner, even after publication/insurance changes.
             await tx.$queryRaw(Prisma.sql`SELECT c.id FROM contractor_capabilities c

@@ -13,7 +13,7 @@ export async function issueCompletionCode(db: PrismaService, userId: string, job
     const code = String(randomInt(10_000_000, 100_000_000)), salt = randomBytes(16).toString('hex');
     const hash = codeHash(code, salt);
     const expiresAt = await db.$transaction(async tx => {
-        const actor = permissions ? await permissions.runtime(userId, 'BOOK', tx) : null;
+        const actor = permissions ? await permissions.job(userId, 'BOOK', jobId, tx) : null;
         const customerId = actor?.customerId ?? userId;
         await lockJob(tx, jobId);
         const job = await tx.serviceJob.findUnique({ where: { id: jobId }, include: { marketplaceBooking: true, payment: true } });

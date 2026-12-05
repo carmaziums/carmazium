@@ -2033,6 +2033,16 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await grant(true, canPay, 0);
         return { business, staff, member, permissions, scoped, run, grant };
     }
+    async function staffCheckoutFixture(canPay = false) {
+        const staff = await staffPurchaseFixture(canPay);
+        const f = await staff.scoped(outsider, 'dealer:' + staff.business.id, () => checkoutFixture());
+        return { f, staff };
+    }
+    async function staffCompletionFixture(canPay = false) {
+        const staff = await staffPurchaseFixture(canPay);
+        const f = await staff.scoped(outsider, 'dealer:' + staff.business.id, () => completionFixture());
+        return { f, staff };
+    }
     it.each(['auction', 'offer'] as const)('carries the purchasing business through staff %s quote, hold, booking and sandbox checkout', async kind => {
         const f = await reservationFixture(2, 'INSTANT', true), staff = await staffPurchaseFixture(true), purchase = await selectedPurchase(kind);
         const bookings = bookingService(f);
@@ -2075,7 +2085,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(await db.marketplaceCapacityHold.count({ where: { quotationId: q.id } })).toBe(0);
     });
     it('blocks checkout for a booking-only staff member while preserving booking visibility', async () => {
-        const f = await checkoutFixture(), staff = await staffPurchaseFixture(false);
+        const { f, staff } = await staffCheckoutFixture(false);
         expect((await staff.run(() => f.bookings.get(staff.staff.id, f.b.jobId))).paymentAvailable).toBe(false);
         await expect(staff.run(() => f.bookings.checkout(staff.staff.id, f.b.jobId))).rejects.toBeInstanceOf(ForbiddenException);
         expect(f.stripe.checkout.sessions.create).not.toHaveBeenCalled();
@@ -2100,7 +2110,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect((await bookingService(f).create(outsider, h.id, vehicleBooking)).jobId).toBeTruthy();
     });
     it('rechecks payment grants after provider readiness before creating payment records', async () => {
-        const f = await checkoutFixture(), staff = await staffPurchaseFixture(true);
+        const { f, staff } = await staffCheckoutFixture(true);
         f.payments.refreshConnectAccountReadiness.mockImplementationOnce(async () => {
             await staff.grant(true, false, 1); return { ready: true };
         });
@@ -2109,7 +2119,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(f.stripe.checkout.sessions.create).not.toHaveBeenCalled();
     });
     it('retains the Stripe binding but withholds its URL when a grant is revoked during session creation', async () => {
-        const f = await checkoutFixture(), staff = await staffPurchaseFixture(true);
+        const { f, staff } = await staffCheckoutFixture(true);
         const create = f.stripe.checkout.sessions.create.getMockImplementation()!;
         f.stripe.checkout.sessions.create.mockImplementationOnce(async (args: any, options: any) => {
             const session = await create(args, options);
@@ -2124,7 +2134,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect((await f.bookings.act(outsider, f.b.jobId, 'CANCEL')).status).toBe('CANCELLED');
     });
     it('does not reopen a checkout URL when payment access is revoked during Stripe retrieval', async () => {
-        const f = await checkoutFixture(), staff = await staffPurchaseFixture(true);
+        const { f, staff } = await staffCheckoutFixture(true);
         await f.bookings.checkout(outsider, f.b.jobId);
         const retrieve = f.stripe.checkout.sessions.retrieve.getMockImplementation()!;
         f.stripe.checkout.sessions.retrieve.mockImplementationOnce(async (id: string) => {
@@ -2160,14 +2170,14 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
 
     it('never turns customer grants into provider job visibility or cancellation rights', async () => {
         const f = await checkoutFixture(), staff = await staffPurchaseFixture(true, owner);
-        await expect(staff.run(() => f.bookings.get(staff.staff.id, f.b.jobId))).rejects.toBeInstanceOf(NotFoundException);
-        await expect(staff.run(() => f.bookings.act(staff.staff.id, f.b.jobId, 'CANCEL'))).rejects.toBeInstanceOf(NotFoundException);
+        await expect(staff.run(() => f.bookings.get(staff.staff.id, f.b.jobId))).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(staff.run(() => f.bookings.act(staff.staff.id, f.b.jobId, 'CANCEL'))).rejects.toBeInstanceOf(ForbiddenException);
         await expect(staff.run(() => f.bookings.act(staff.staff.id, f.b.jobId, 'DECLINE'))).rejects.toBeInstanceOf(NotFoundException);
         expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } })).status).toBe('ACCEPTED');
     });
 
     it('rechecks management authority before expiring an externally open checkout', async () => {
-        const f = await checkoutFixture(), staff = await staffPurchaseFixture(true);
+        const { f, staff } = await staffCheckoutFixture(true);
         await f.bookings.checkout(outsider, f.b.jobId);
         const retrieve = f.stripe.checkout.sessions.retrieve.getMockImplementation()!;
         f.stripe.checkout.sessions.retrieve.mockImplementationOnce(async (id: string) => {
@@ -2190,7 +2200,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         return stripe;
     }
     it('shows a BUYER employee selected business history and detail, never personal or unrelated jobs', async () => {
-        const f = await checkoutFixture(), staff = await staffPurchaseFixture();
+        const { f, staff } = await staffCheckoutFixture();
         await db.user.update({ where: { id: staff.staff.id }, data: { role: 'BUYER' } });
         expect((await staff.run(() => f.services.myJobsPage(staff.staff.id))).items.map(j => j.id)).toEqual([f.b.jobId]);
         expect(await staff.run(() => f.services.getJob(staffViewer(staff), f.b.jobId))).toMatchObject({
@@ -2203,7 +2213,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await expect(staff.run(() => f.services.getJob(staffViewer(staff), f.b.jobId))).rejects.toBeInstanceOf(ForbiddenException);
     });
     it('withholds already-read history after revocation before return', async () => {
-        const f = await checkoutFixture(), staff = await staffPurchaseFixture();
+        const { f, staff } = await staffCheckoutFixture();
         const original = db.serviceJob.findMany.bind(db.serviceJob);
         const spy = jest.spyOn(db.serviceJob as any, 'findMany').mockImplementationOnce(async (args: any) => {
             const jobs = await original(args); await staff.grant(false, false, 1); return jobs as any;
@@ -2212,7 +2222,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         finally { spy.mockRestore(); }
     });
     it('keeps the business customer on completion codes and audits the actual staff issuer', async () => {
-        const f = await completionFixture(), staff = await staffPurchaseFixture();
+        const { f, staff } = await staffCompletionFixture();
         await db.$executeRaw(Prisma.sql`UPDATE marketplace_completion_challenges SET "createdAt" = "createdAt" - INTERVAL '61 seconds' WHERE "jobId" = ${f.job.id}`);
         const code = await staff.run(() => f.services.issueCompletionCode(staff.staff.id, f.job.id));
         const rows = await db.$queryRaw<any[]>(Prisma.sql`SELECT "customerId", hash FROM marketplace_completion_challenges WHERE "jobId" = ${f.job.id}`);
@@ -2224,7 +2234,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await f.complete({ ...f.input, completionCode: code.code });
     });
     it('lets booking-only staff open a dispute and add an auditable customer note', async () => {
-        const f = await completionFixture(), staff = await staffPurchaseFixture(), ops = operationsFor(f);
+        const { f, staff } = await staffCompletionFixture(); const ops = operationsFor(f);
         await staff.run(() => f.services.openDispute(staff.staff.id, f.job.id, 'Synthetic customer disagreement'));
         const note = await staff.run(() => ops.customerAddDisputeEntry(staff.staff.id, f.job.id, { kind: 'NOTE', note: 'Synthetic evidence from authorised staff.' }));
         expect(note.submittedById).toBe(staff.staff.id);
@@ -2235,7 +2245,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await expect(staff.run(() => ops.customerAddDisputeEntry(staff.staff.id, f.job.id, { kind: 'NOTE', note: 'Revoked note' }))).rejects.toBeInstanceOf(ForbiddenException);
     });
     it('returns private completion evidence only while the customer grant remains current', async () => {
-        const f = await completionFixture(), staff = await staffPurchaseFixture(), ops = operationsFor(f);
+        const { f, staff } = await staffCompletionFixture(); const ops = operationsFor(f);
         const sign = jest.fn().mockResolvedValue({ data: { signedUrl: 'https://private.invalid/synthetic' }, error: null });
         (ops as any).supabase = { storage: { from: () => ({ createSignedUrl: sign }) } };
         const evidence = await staff.run(() => ops.customerCompletionEvidence(staff.staff.id, f.job.id));
@@ -2244,7 +2254,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await expect(staff.run(() => ops.customerCompletionEvidence(staff.staff.id, f.job.id))).rejects.toBeInstanceOf(ForbiddenException);
     });
     it('removes uploaded private files when access is revoked before case attachment persistence', async () => {
-        const f = await completionFixture(), staff = await staffPurchaseFixture(), ops = operationsFor(f);
+        const { f, staff } = await staffCompletionFixture(); const ops = operationsFor(f);
         await staff.run(() => f.services.openDispute(staff.staff.id, f.job.id, 'Synthetic upload race'));
         const remove = jest.fn().mockResolvedValue({ error: null });
         const upload = jest.fn(async (_path: string) => { await staff.grant(false, false, 1); return { error: null }; });
@@ -2255,14 +2265,14 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(await db.$queryRaw(Prisma.sql`SELECT id FROM service_case_entries WHERE scope = 'DISPUTE' AND "entityId" = ${f.job.id}`)).toEqual([]);
     });
     it('blocks booking-only staff payout before claiming payment or contacting Stripe', async () => {
-        const f = await completionFixture(), staff = await staffPurchaseFixture(), stripe = payoutStripe(f);
+        const { f, staff } = await staffCompletionFixture(); const stripe = payoutStripe(f);
         await f.complete();
         await expect(staff.run(() => f.services.confirmCompletion(staff.staff.id, f.job.id))).rejects.toBeInstanceOf(ForbiddenException);
         expect(stripe.paymentIntents.retrieve).not.toHaveBeenCalled(); expect(stripe.transfers.create).not.toHaveBeenCalled();
         expect((await db.servicePayment.findUniqueOrThrow({ where: { id: f.payment.id } })).stripeTransferId).toBeNull();
     });
     it('requires PAY for release and preserves one canonical review with actual reviewer audit', async () => {
-        const f = await completionFixture(), staff = await staffPurchaseFixture(true), stripe = payoutStripe(f);
+        const { f, staff } = await staffCompletionFixture(true); const stripe = payoutStripe(f);
         await f.complete(); await staff.run(() => f.services.confirmCompletion(staff.staff.id, f.job.id));
         expect(stripe.transfers.create).toHaveBeenCalledWith(expect.objectContaining({ amount: f.payment.contractorPence, source_transaction: 'ch_synthetic_customer' }), { idempotencyKey: 'service-job-release-' + f.payment.id });
         const review = await staff.run(() => f.services.createServiceReview(staff.staff.id, f.job.id, { rating: 5, comment: 'Synthetic completed job review' }));
@@ -2273,7 +2283,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(events.every(e => e.actorUserId === staff.staff.id && e.businessOwnerUserId === outsider)).toBe(true);
     });
     it('rechecks PAY after charge lookup and preserves the claim for owner recovery', async () => {
-        const f = await completionFixture(), staff = await staffPurchaseFixture(true), stripe = payoutStripe(f);
+        const { f, staff } = await staffCompletionFixture(true); const stripe = payoutStripe(f);
         await f.complete();
         stripe.paymentIntents.retrieve.mockImplementationOnce(async () => { await staff.grant(true, false, 1); return { latest_charge: 'ch_synthetic_customer' }; });
         await expect(staff.run(() => f.services.confirmCompletion(staff.staff.id, f.job.id))).rejects.toBeInstanceOf(ForbiddenException);
@@ -2282,7 +2292,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await f.services.confirmCompletion(outsider, f.job.id); expect(stripe.transfers.create).toHaveBeenCalledTimes(1);
     });
     it('finishes authorised external payout reconciliation after revocation during the Stripe response', async () => {
-        const f = await completionFixture(), staff = await staffPurchaseFixture(true), stripe = payoutStripe(f);
+        const { f, staff } = await staffCompletionFixture(true); const stripe = payoutStripe(f);
         await f.complete();
         stripe.transfers.create.mockImplementationOnce(async () => { await staff.grant(false, false, 1); return { id: 'tr_synthetic_' + randomUUID() }; });
         await staff.run(() => f.services.confirmCompletion(staff.staff.id, f.job.id));
@@ -2297,25 +2307,66 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await expect(staff.run(() => operationsFor(f).customerCompletionEvidence(staff.staff.id, f.job.id))).rejects.toBeInstanceOf(ForbiddenException);
     });
     it('retains default-off staff execution for history and lifecycle despite saved owner grants', async () => {
-        const f = await completionFixture(), staff = await staffPurchaseFixture(true);
+        const { f, staff } = await staffCompletionFixture(true);
         const disabled = new ServicesService(db, {} as any, {} as any, f.payments as any, { get: () => 'false' } as any);
         await expect(staff.run(() => disabled.myJobsPage(staff.staff.id))).rejects.toThrow('not active');
         await expect(staff.run(() => disabled.issueCompletionCode(staff.staff.id, f.job.id))).rejects.toThrow('not active');
         await expect(staff.run(() => disabled.confirmCompletion(staff.staff.id, f.job.id))).rejects.toThrow('not active');
     });
-    it('accepts only the other party legacy reschedule, records staff identity and keeps direct availability checks', async () => {
-        const f = await completionFixture(), staff = await staffPurchaseFixture();
+    it('keeps unclassified legacy reschedules owner-only and preserves direct availability checks', async () => {
+        const { f, staff } = await staffCompletionFixture();
         const date = new Date(Date.now() + 7 * 86400000).toISOString();
         const job = await db.serviceJob.create({ data: { customerId: outsider, contractorId: f.job.contractorId, serviceType: 'DELIVERY', title: 'Synthetic legacy reschedule', status: 'DISPUTED', expiresAt: new Date(Date.now() + 86400000),
             changeRequest: { kind: 'RESCHEDULE', previousStatus: 'PAID', requestedByRole: 'provider', requestedById: owner, requestedFor: date, resolved: false } } });
         await db.servicePayment.create({ data: { jobId: job.id, customerId: outsider, contractorId: f.job.contractorId!, grossPence: 10000, platformFeeRate: 0.09, platformFeePence: 900, contractorPence: 9100, status: 'PAID' } });
-        await staff.run(() => f.services.acceptReschedule(staff.staff.id, null, job.id));
+        await expect(staff.run(() => f.services.acceptReschedule(staff.staff.id, null, job.id))).rejects.toBeInstanceOf(ForbiddenException);
+        await f.services.acceptReschedule(outsider, null, job.id);
         const changed = await db.serviceJob.findUniqueOrThrow({ where: { id: job.id } });
-        expect(changed).toMatchObject({ customerId: outsider, status: 'PAID', changeRequest: { acceptedById: staff.staff.id, resolved: true } });
+        expect(changed).toMatchObject({ customerId: outsider, status: 'PAID', changeRequest: { acceptedById: outsider, resolved: true } });
         expect(changed.requestedFor?.toISOString()).toBe(date);
-        await staff.run(() => f.services.requestJobChange(staff.staff.id, null, job.id, { kind: 'RESCHEDULE', reason: 'Synthetic later date', requestedFor: new Date(Date.now() + 8 * 86400000).toISOString() }));
-        await expect(staff.run(() => f.services.acceptReschedule(staff.staff.id, null, job.id))).rejects.toThrow('other party');
+        await f.services.requestJobChange(outsider, null, job.id, { kind: 'RESCHEDULE', reason: 'Synthetic later date', requestedFor: new Date(Date.now() + 8 * 86400000).toISOString() });
+        await expect(f.services.acceptReschedule(outsider, null, job.id)).rejects.toThrow('other party');
         await expect(staff.run(() => f.services.requestJobChange(staff.staff.id, null, f.job.id, { kind: 'RESCHEDULE', reason: 'Direct booking availability', requestedFor: date }))).rejects.toThrow('availability check');
+    });
+
+    it('records owner-selected business scope and denies staff access to personal quotations and holds', async () => {
+        const f = await reservationFixture(3, 'INSTANT', true), staff = await staffPurchaseFixture(true);
+        const personal = await staff.scoped(outsider, 'personal', () => f.quote());
+        const business = await staff.scoped(outsider, 'dealer:' + staff.business.id, () => f.quote());
+        expect((personal.details as any).purchaseWorkspace).toBe('personal');
+        expect((business.details as any).purchaseWorkspace).toBe('dealer:' + staff.business.id);
+        await expect(staff.run(() => f.holds.availability(staff.staff.id, personal.id, f.request.date))).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(staff.run(() => f.holds.reserve(staff.staff.id, personal.id, f.request))).rejects.toBeInstanceOf(ForbiddenException);
+        const hold = await f.holds.reserve(outsider, personal.id, f.request);
+        await expect(staff.run(() => f.holds.cancel(staff.staff.id, hold.id))).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(staff.run(() => bookingService(f).create(staff.staff.id, hold.id, vehicleBooking))).rejects.toBeInstanceOf(ForbiddenException);
+        expect(await db.marketplaceBooking.findUnique({ where: { holdId: hold.id } })).toBeNull();
+        expect(await db.marketplaceCapacityCancellation.findUnique({ where: { holdId: hold.id } })).toBeNull();
+        await f.holds.cancel(outsider, hold.id);
+        const authorised = await staff.run(() => f.holds.reserve(staff.staff.id, business.id, f.request));
+        expect(authorised.id).toBeTruthy();
+        await expect(db.$executeRaw(Prisma.sql`UPDATE marketplace_quotation_snapshots SET details = jsonb_set(details, '{purchaseWorkspace}', to_jsonb(${'dealer:' + staff.business.id}::text)) WHERE id = ${personal.id}`)).rejects.toThrow('append-only');
+    });
+    it('does not expose an owner personal booking through staff job, payment, evidence or review APIs', async () => {
+        const f = await checkoutFixture(), staff = await staffPurchaseFixture(true), ops = operationsFor(f);
+        const jobId = f.b.jobId;
+        expect((await staff.run(() => f.services.myJobsPage(staff.staff.id))).items).toEqual([]);
+        for (const action of [
+            () => f.bookings.get(staff.staff.id, jobId),
+            () => f.bookings.checkout(staff.staff.id, jobId),
+            () => f.bookings.act(staff.staff.id, jobId, 'CANCEL'),
+            () => f.services.getJob(staffViewer(staff), jobId),
+            () => f.services.issueCompletionCode(staff.staff.id, jobId),
+            () => f.services.confirmCompletion(staff.staff.id, jobId),
+            () => f.services.openDispute(staff.staff.id, jobId, 'Denied'),
+            () => f.services.createServiceReview(staff.staff.id, jobId, { rating: 5 }),
+            () => ops.customerCompletionEvidence(staff.staff.id, jobId),
+            () => ops.customerAddDisputeEntry(staff.staff.id, jobId, { kind: 'NOTE', note: 'Denied' }),
+        ]) await expect(staff.run(action)).rejects.toBeInstanceOf(ForbiddenException);
+        expect(f.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+        expect(await db.servicePayment.count({where:{jobId}})).toBe(0);
+        expect((await f.bookings.get(outsider, jobId)).jobId).toBe(jobId);
+        expect((await f.bookings.act(outsider, jobId, 'CANCEL')).status).toBe('CANCELLED');
     });
 
 });

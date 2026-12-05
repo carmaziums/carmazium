@@ -43,7 +43,7 @@ export class MarketplaceBookingsService {
         this.enabled();
         if (!this.sandboxCheckoutEnabled()) throw new NotFoundException('Sandbox checkout is not available.');
         const permissions = new ServiceCustomerPermissionsService(this.db, this.config);
-        const { customerId } = await permissions.runtime(userId, 'PAY');
+        const { customerId } = await permissions.job(userId, 'PAY', id);
         const before = await this.record(this.db, id, customerId);
         if (before.job.customerId !== customerId) throw new NotFoundException('Booking not found.');
         if (before.job.status !== 'ACCEPTED' || !before.job.acceptedAt || before.events[0]?.action !== 'CONFIRMED')
@@ -59,7 +59,7 @@ export class MarketplaceBookingsService {
         if (!(await this.payments.refreshConnectAccountReadiness(provider.stripeConnectAccountId)).ready)
             throw new ConflictException('The provider is not ready to receive service payments.');
         await this.db.$transaction(async tx => {
-            const actor = await permissions.runtime(userId, 'PAY', tx, customerId);
+            const actor = await permissions.job(userId, 'PAY', id, tx, customerId);
             await tx.$queryRaw(Prisma.sql`SELECT id FROM contractor_capabilities WHERE id = ${before.hold.quotation.revision.capabilityId} FOR UPDATE`);
             await tx.$queryRaw(Prisma.sql`SELECT id FROM service_jobs WHERE id = ${id} FOR UPDATE`);
             const b = await this.record(tx, id, customerId), now = new Date();
@@ -193,11 +193,11 @@ export class MarketplaceBookingsService {
         // Creation flags must not hide existing obligations from their participants.
         return this.db.$transaction(async tx => {
             const permissions = new ServiceCustomerPermissionsService(this.db, this.config);
-            const actor = await permissions.runtime(userId, 'BOOK', tx);
+            const actor = await permissions.job(userId, 'BOOK', id, tx);
             let canPay = !actor.isStaff;
             if (actor.isStaff) {
                 // A booking-only staff member may inspect the job without gaining checkout.
-                try { await permissions.runtime(userId, 'PAY', tx, actor.customerId); canPay = true; }
+                try { await permissions.job(userId, 'PAY', id, tx, actor.customerId); canPay = true; }
                 catch (error) { if (!(error instanceof ForbiddenException)) throw error; }
             }
             const booking = await this.record(tx, id, actor.customerId);
@@ -229,6 +229,7 @@ export class MarketplaceBookingsService {
         const serviceType = query.category === 'inspection' ? 'INSPECTION' : 'DELIVERY';
         const vehicle = await resolveMarketplacePurchase(this.db, customerId, serviceType, source, listingId as string | undefined);
         const existing = await activePurchaseJob(this.db, customerId, serviceType, source);
+        if (existing) await permissions.job(userId, 'BOOK', existing.id, undefined, customerId);
         if (!existing) assertServiceAcceptingNewRequests(serviceType);
         return { ...vehicle, existingJob: existing ? { id: existing.id, href: '/services/jobs/' + existing.id } : null };
     }
@@ -259,6 +260,7 @@ export class MarketplaceBookingsService {
             await tx.$queryRaw(Prisma.sql`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${'marketplace-booking:' + customerId}, 0))`);
             const original = await tx.marketplaceCapacityHold.findFirst({ where: { id: holdId, quotation: { customerId } }, include: { quotation: true, booking: true } });
             if (!original) throw new NotFoundException('Reservation not found.');
+            permissions.assertQuotation(actor, original.quotation);
             if (original.booking) {
                 const existing = await this.record(tx, original.booking.jobId, customerId);
                 const vehicle = await tx.serviceJobVehicle.findFirst({ where: { jobId: existing.jobId } });
@@ -348,7 +350,7 @@ export class MarketplaceBookingsService {
 
     private async cancel(userId: string, id: string, action: 'CANCEL' | 'DECLINE') {
         const permissions = new ServiceCustomerPermissionsService(this.db, this.config);
-        const actor = await permissions.runtime(userId, 'BOOK');
+        const actor = await permissions.job(userId, 'BOOK', id);
         const customerId = actor.customerId;
         let before = await this.record(this.db, id, customerId);
         if (actor.isStaff && before.job.customerId !== customerId) throw new NotFoundException('Booking not found.');
@@ -377,13 +379,13 @@ export class MarketplaceBookingsService {
                 throw new ConflictException('Payment was received. Refresh the booking and use the paid cancellation or dispute process.');
             }
             if (session.status === 'open') {
-                await permissions.runtime(userId, 'BOOK', undefined, customerId);
+                await permissions.job(userId, 'BOOK', id, undefined, customerId);
                 const expired = await stripe.checkout.sessions.expire(session.id);
                 if (expired.id !== session.id || expired.status !== 'expired') throw new ConflictException('Payment is processing. Please wait for confirmation.');
             } else if (session.status !== 'expired') throw new ConflictException('Payment is processing. Please wait for confirmation.');
         }
         return this.db.$transaction(async tx => {
-            const currentActor = await permissions.runtime(userId, 'BOOK', tx, customerId);
+            const currentActor = await permissions.job(userId, 'BOOK', id, tx, customerId);
             await tx.$queryRaw(Prisma.sql`SELECT id FROM contractor_capabilities WHERE id = ${before.hold.quotation.revision.capabilityId} FOR UPDATE`);
             await tx.$queryRaw(Prisma.sql`SELECT id FROM service_jobs WHERE id = ${id} FOR UPDATE`);
             const current = await this.record(tx, id, customerId);
