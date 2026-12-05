@@ -2,6 +2,10 @@
 
 Existing draft PR [#1061](https://github.com/carmaziums/carmazium/pull/1061), branch feat/tradexchange-direct-bookings. No merge, production deployment, store upload or payment activation. Component verification remains **63.21% / 36.79% remaining**; compound gates stay open.
 
+## Latest local sandbox verification
+
+[Supplier net transfer and retry](NET_RELEASE_SANDBOX_2026-12-05.md) supersedes earlier blanket reservation and release restrictions only for the guarded local test path. Live restrictions remain in force.
+
 ## Private commission previews
 
 [Sandbox commission records](COMMISSION_PREVIEWS_2026-12-05.md) preserve the original billing identity and link incremental credits and restored commission. No production documents are issued. The weighted score remains unchanged.

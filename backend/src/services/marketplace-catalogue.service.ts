@@ -1,4 +1,4 @@
-import { PROVIDER_FEE_SNAPSHOTS_FLAG, quotationProviderFeePolicy, hasQuotationProviderFeePolicy, assertQuotationFeeSettlementReady } from './marketplace-fee-policy-snapshot';
+import { PROVIDER_FEE_SNAPSHOTS_FLAG, quotationProviderFeePolicy, hasQuotationProviderFeePolicy, assertSandboxQuotation, providerFeeSandbox } from './marketplace-fee-policy-snapshot';
 import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertServiceAcceptingNewRequests } from './service-availability';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
@@ -246,7 +246,7 @@ export class MarketplaceCatalogueService {
         if (marketplaceEligibility(row).length) throw new ConflictException('This provider is not eligible for new reservations.');
         assertQuotationOperatingBase(row, quotationDetails);
         this.assertQuotedCondition(row, quotationDetails);
-        assertQuotationFeeSettlementReady(quotationDetails, this.config.get(PROVIDER_FEE_SNAPSHOTS_FLAG) === 'true');
+        await assertSandboxQuotation(tx, this.config, quotationDetails, row, this.config.get(PROVIDER_FEE_SNAPSHOTS_FLAG) === 'true');
         return row;
     }
     private assertQuotedCondition(row: CatalogueRow, details: unknown) {
@@ -580,7 +580,7 @@ export class MarketplaceCatalogueService {
         });
         return { ...snapshot, details: publicQuotationDetails(details), precision: details.precision, routeMiles: route ? route.distanceMillimetres / MILLIMETRES_PER_MILE : null,
             attribution: route?.attribution ?? inspectionAddress?.attribution ?? null, bookingAvailable: false,
-            reservationAvailable: !hasQuotationProviderFeePolicy(details) && addressRequested && this.config.get('TRADEXCHANGE_CAPACITY_HOLDS_ENABLED') === 'true', availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
+            reservationAvailable: (!hasQuotationProviderFeePolicy(details) || providerFeeSandbox(this.config)) && addressRequested && this.config.get('TRADEXCHANGE_CAPACITY_HOLDS_ENABLED') === 'true', availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
             message: addressRequested ? 'Address-specific estimate saved for 15 minutes. Review this price. Availability and booking acceptance are still required; checkout is not active.' : 'Price estimate saved for 15 minutes. Full addresses, capacity and final price must be confirmed before booking. Checkout is not active.' };
     }
 }

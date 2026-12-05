@@ -1,4 +1,4 @@
-import { quotationProviderFeePolicy, assertQuotationFeeSettlementReady } from './marketplace-fee-policy-snapshot';
+import { providerFeeSandbox, quotationProviderFeePolicy, assertQuotationFeeSettlementReady } from './marketplace-fee-policy-snapshot';
 import { publicQuotationDetails } from './marketplace-operating-base-coverage';
 import { PROVIDER_FEE_POLICY_VERSION, PROVIDER_FEE_POLICY_SHA256, PROVIDER_FEE_POLICY_TEXT } from './provider-fee-policy.document';
 const provider = { capabilityId: 'cap', businessUserId: 'owner' };
@@ -29,5 +29,22 @@ describe('Private quotation fee acceptance binding', () => {
         expect(() => assertQuotationFeeSettlementReady({}, true)).toThrow('awaiting verification');
         for (const providerFeePolicy of [null, false, {}, { termsVersion: PROVIDER_FEE_POLICY_VERSION }])
             expect(() => assertQuotationFeeSettlementReady({ providerFeePolicy })).toThrow('awaiting verification');
+    });
+});
+
+describe('Isolated supplier-fee exercise', () => {
+    const flags:Record<string,string> = {NODE_ENV:'test',DATABASE_URL:'postgresql://qa@127.0.0.1:5432/carmazium_damage_qa',
+        STRIPE_SECRET_KEY:'sk_test_synthetic',TRADEXCHANGE_PROVIDER_FEE_SANDBOX_ENABLED:'true',
+        TRADEXCHANGE_PROVIDER_FEE_POLICY_SNAPSHOTS_ENABLED:'true',TRADEXCHANGE_SANDBOX_CHECKOUT_ENABLED:'true',
+        TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED:'true',TRADEXCHANGE_MARKETPLACE_ENABLED:'true',
+        TRADEXCHANGE_PROCESSING_FEE_SOURCE:'STANDARD_CARD_BALANCE_TRANSACTION'};
+    const enabled = (override:Record<string,string>) => providerFeeSandbox({get:key=>({...flags,...override})[key]});
+    it('requires every switch and rejects live credentials, production and redirected databases',()=>{
+        expect(enabled({})).toBe(true);
+        for (const key of Object.keys(flags)) expect(enabled({[key]:''})).toBe(false);
+        expect(enabled({NODE_ENV:'production'})).toBe(false);
+        expect(enabled({STRIPE_SECRET_KEY:'live-placeholder'})).toBe(false);
+        for(const url of ['postgresql://remote:5432/carmazium_damage_qa','postgresql://127.0.0.1:5432/production',
+            flags.DATABASE_URL+'?host=remote','invalid']) expect(enabled({DATABASE_URL:url})).toBe(false);
     });
 });

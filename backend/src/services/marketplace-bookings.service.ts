@@ -1,5 +1,5 @@
 import { bindServicePaymentFeePolicy } from '../payments/service-payment-fee-accounting';
-import { assertQuotationFeeSettlementReady } from './marketplace-fee-policy-snapshot';
+import { assertSandboxQuotation, hasQuotationProviderFeePolicy } from './marketplace-fee-policy-snapshot';
 import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertServiceAcceptingNewRequests } from './service-availability';
 import { purchaseSource, hasPurchaseSource, samePurchaseSource, assertMarketplaceJobPurchase, resolveMarketplacePurchase, activePurchaseJob } from './marketplace-purchase';
@@ -49,7 +49,14 @@ export class MarketplaceBookingsService {
         const { customerId } = await permissions.job(userId, 'PAY', id);
         const before = await this.record(this.db, id, customerId);
         if (before.job.customerId !== customerId) throw new NotFoundException('Booking not found.');
-        assertQuotationFeeSettlementReady(before.hold.quotation.details);
+        const marked = hasQuotationProviderFeePolicy(before.hold.quotation.details);
+        if (marked) {
+            await assertSandboxQuotation(this.db, this.config, before.hold.quotation.details, {
+                capabilityId:before.hold.quotation.revision?.capabilityId, businessUserId:before.job.contractor?.userId ?? '',
+            },true);
+            if ((await (await this.payments.getStripeClient()).balance.retrieve()).livemode !== false)
+                throw new ConflictException('Live marketplace checkout is not enabled.');
+        }
         if (before.job.status !== 'ACCEPTED' || !before.job.acceptedAt || before.events[0]?.action !== 'CONFIRMED')
             throw new ConflictException('The selected provider must confirm this booking before checkout.');
         if (!before.job.payment) await assertMarketplaceJobPurchase(this.db, before.job);
@@ -70,6 +77,8 @@ export class MarketplaceBookingsService {
             if (b.job.status !== 'ACCEPTED' || !b.job.acceptedAt || b.events[0]?.action !== 'CONFIRMED' || b.job.expiresAt <= now)
                 throw new ConflictException('This booking is no longer awaiting payment.');
             const row = await this.catalogue.lockExistingBookingRevision(tx, b.hold.quotation.revisionId, b.job.contractor!.userId);
+            if (marked || hasQuotationProviderFeePolicy(b.hold.quotation.details))
+                await assertSandboxQuotation(tx, this.config, b.hold.quotation.details, row, true);
             const date = b.hold.serviceDate.toISOString().slice(0, 10);
             if (!reservationWindows(row.configuration, date, row.verificationExpiresAt!, now).some(w => w.startMinute === b.hold.startMinute && w.endMinute === b.hold.endMinute))
                 throw new ConflictException('Provider eligibility for this service date has changed.');

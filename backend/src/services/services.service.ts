@@ -1,5 +1,6 @@
 import { commissionPreviews, prepareCommissionPreviews, supplierReceipts, recordSupplierReceipt, reviewPaymentAdjustments, reconcileServicePaymentFeeEvidence } from '../payments/service-payment-fee-accounting';
-import { assertQuotationFeeSettlementReady } from './marketplace-fee-policy-snapshot';
+import { assertSandboxPayment, sandboxReleasePlan, transferSandboxShare } from '../payments/service-payment-fee-accounting';
+import { assertQuotationFeeSettlementReady, hasQuotationProviderFeePolicy, providerFeeSandbox } from './marketplace-fee-policy-snapshot';
 import { CustomerAction, ServiceCustomerActor, ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertMarketplaceJobPurchase } from './marketplace-purchase';
 import { prepareServiceJobVehicles } from './service-job-vehicles';
@@ -1202,14 +1203,20 @@ export class ServicesService {
             || this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') !== 'true'
             || this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') !== 'true' || !this.payments.isStripeInTestMode())
             throw new NotFoundException('Sandbox checkout is not available.');
-        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: { payment: true, marketplaceBooking: true } });
+        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: { payment: {include:{feePolicy:{select:{paymentId:true}}}}, marketplaceBooking: {include:{hold:{include:{quotation:true}}}} } });
         if (!job?.marketplaceBooking || job.customerId !== customerId) throw new NotFoundException('Booking not found.');
         const p = job.payment;
         if (job.status !== ServiceJobStatus.ACCEPTED || !job.acceptedAt || job.expiresAt <= new Date() ||
             !p || p.status !== ServicePaymentStatus.PENDING || p.customerId !== customerId || p.contractorId !== job.contractorId ||
             p.grossPence !== job.agreedAmountPence || p.platformFeePence !== job.platformFeePence || p.contractorPence !== job.contractorAmountPence)
             throw new ConflictException('This booking is no longer ready for checkout.');
-        return this.freshCheckout(jobId, p.id, p.grossPence, job.title, customerId, job.expiresAt, authorize);
+        const marked = !!p.feePolicy || hasQuotationProviderFeePolicy(job.marketplaceBooking.hold?.quotation?.details);
+        if (marked) {
+            await assertSandboxPayment(this.prisma,this.config,p.id);
+            if ((await (await this.payments.getStripeClient()).balance.retrieve()).livemode !== false)
+                throw new ConflictException('Live marketplace checkout is not enabled.');
+        }
+        return this.freshCheckout(jobId, p.id, p.grossPence, job.title, customerId, job.expiresAt, authorize, marked);
     }
 
     /** Internal reconciliation for an existing direct booking; never creates a Stripe session. */
@@ -1249,7 +1256,7 @@ export class ServicesService {
         await assertMarketplaceJobPurchase(this.prisma, job);
     }
 
-    private async freshCheckout(jobId: string, paymentId: string, grossPence: number, title: string, userId: string, checkoutDeadline?: Date, authorize?: () => Promise<void>) {
+    private async freshCheckout(jobId: string, paymentId: string, grossPence: number, title: string, userId: string, checkoutDeadline?: Date, authorize?: () => Promise<void>, cardOnly = false) {
         const stripe = await this.payments.getStripeClient();
         const base = this.frontendUrl();
         const payment = await this.prisma.servicePayment.findUnique({
@@ -1311,7 +1318,7 @@ export class ServicesService {
         await authorize?.();
         const session = await stripe.checkout.sessions.create({
             ...(checkoutDeadline ? { expires_at: Math.floor(checkoutDeadline.getTime() / 1000), adaptive_pricing: { enabled: false } } : {}),
-            // Stripe settings select eligible cards and bank payment methods.
+            ...(cardOnly ? { payment_method_types: ['card' as const] } : {}),
             mode: 'payment',
             line_items: [{
                 price_data: {
@@ -2419,11 +2426,14 @@ export class ServicesService {
     private async release(jobId: string, why: string, adminResolution = false, customer?: { userId: string; customerId: string }) {
         const job = await this.prisma.serviceJob.findUnique({
             where: { id: jobId },
-            include: { payment: true, contractor: { include: { user: true } }, customer: true,
+            include: { payment: {include:{feePolicy:{select:{paymentId:true}}}}, contractor: { include: { user: true } }, customer: true,
                 marketplaceBooking: { include: { hold: { include: { quotation: true } } } } },
         });
         if (!job?.payment || !job.contractor) throw new BadRequestException('Nothing to release.');
-        assertQuotationFeeSettlementReady(job.marketplaceBooking?.hold.quotation.details);
+        const details = job.marketplaceBooking?.hold?.quotation?.details;
+        const marked = !!job.payment.feePolicy || hasQuotationProviderFeePolicy(details);
+        if (marked && (!customer || adminResolution || !providerFeeSandbox(this.config) || !this.payments.isStripeInTestMode()))
+            assertQuotationFeeSettlementReady(details,true);
         if (job.payment.externalDisputeId && !['won', 'warning_closed'].includes(job.payment.externalDisputeStatus || '')) throw new ConflictException('Bank dispute requires reconciliation.');
         if (job.payment.status !== ServicePaymentStatus.PAID) throw new BadRequestException('Payment is not in a releasable state.');
         if (job.status !== (adminResolution ? ServiceJobStatus.DISPUTED : ServiceJobStatus.COMPLETED)) {
@@ -2442,7 +2452,18 @@ export class ServicesService {
         // Staff never supply or select this destination. `job.contractor` is
         // the business ContractorProfile resolved when the quote was accepted,
         // so the Connect account below is always owned by that provider business.
-        const claimToken = `claim:release:${job.payment.id}`;
+        const plan = marked ? await sandboxReleasePlan(this.prisma,this.config,job.payment.id,account) : null;
+        if (plan && (await (await this.payments.getStripeClient()).balance.retrieve()).livemode !== false)
+            throw new ConflictException('Sandbox settlement requires a test account.');
+        if (plan && !job.payment.stripeTransferId) {
+            const review = await this.adminPaymentAllocation(jobId);
+            if (review.status !== 'ALLOCATION_ONLY' || review.transferredPence !== 0 ||
+                review.remainingPence !== plan.amount || review.refundedPence || review.lostPrincipalPence || review.disputeFeePence)
+                throw new ConflictException('Verify the original payment before releasing the supplier share.');
+        }
+        if (plan && !(await this.payments.refreshConnectAccountReadiness(account)).ready)
+            throw new ConflictException('The sandbox supplier is not ready for transfers.');
+        const claimToken = plan?.claim ?? `claim:release:${job.payment.id}`;
         if (job.payment.stripeTransferId && job.payment.stripeTransferId !== claimToken) {
             throw new ConflictException('This payment is already being refunded or released.');
         }
@@ -2463,7 +2484,7 @@ export class ServicesService {
             });
         } else {
             if (!job.payment.settlementStartedAt) throw new ConflictException('Legacy settlement requires reconciliation.');
-            if (!job.payment.settlementTransferId) this.assertSettlementRetryWindow(job.payment.settlementStartedAt);
+            if (!plan && !job.payment.settlementTransferId) this.assertSettlementRetryWindow(job.payment.settlementStartedAt);
             if (customer) await this.prisma.$transaction(async tx => {
                 const actor = await this.customerPermissions().job(customer.userId, 'PAY', jobId, tx, job.customerId);
                 await this.customerPermissions().audit(tx, actor, 'CUSTOMER_PAYOUT_RETRY_REQUESTED', jobId);
@@ -2473,36 +2494,49 @@ export class ServicesService {
         const stripe = await this.payments.getStripeClient();
         let transfer: { id: string };
         try {
-            // Tie the payout to the customer's own charge. Without
-            // source_transaction Stripe pays from the platform's *available*
-            // balance, and UK card funds stay pending for several days, so a job
-            // completed and confirmed quickly would fail with "insufficient
-            // available funds". With it, Stripe transfers from this charge as
-            // soon as it settles.
-            const sourceTransaction = await this.chargeForPaymentIntent(stripe, job.payment.stripePaymentIntentId);
-            // Do not silently fall back to the platform's general balance.
-            // A paid service job without a verifiable charge must be reviewed
-            // rather than funded with money belonging to another transaction.
-            if (!sourceTransaction) {
-                throw new BadRequestException('This service payment has no verifiable Stripe charge. Contact CarMazium support before releasing funds.');
+            if (plan && customer) {
+                const recheck = async () => {
+                    await this.customerPermissions().job(customer.userId,'PAY',jobId,undefined,job.customerId);
+                    const current = await sandboxReleasePlan(this.prisma,this.config,job.payment!.id,account);
+                    if (current.held !== claimToken || current.claim !== claimToken || current.stored !== plan.stored) throw new ConflictException('Settlement changed.');
+                };
+                await recheck();
+                transfer = await transferSandboxShare(stripe,plan,async () => {
+                    if (job.payment!.settlementStartedAt) this.assertSettlementRetryWindow(job.payment!.settlementStartedAt);
+                    await recheck();
+                });
+            } else {
+                // Tie the payout to the customer's own charge. Without
+                // source_transaction Stripe pays from the platform's *available*
+                // balance, and UK card funds stay pending for several days, so a job
+                // completed and confirmed quickly would fail with "insufficient
+                // available funds". With it, Stripe transfers from this charge as
+                // soon as it settles.
+                const sourceTransaction = await this.chargeForPaymentIntent(stripe, job.payment.stripePaymentIntentId);
+                // Do not silently fall back to the platform's general balance.
+                // A paid service job without a verifiable charge must be reviewed
+                // rather than funded with money belonging to another transaction.
+                if (!sourceTransaction) {
+                    throw new BadRequestException('This service payment has no verifiable Stripe charge. Contact CarMazium support before releasing funds.');
+                }
+                // Authority can change while Stripe charge lookup is in flight. Once an
+                // authorised settlement claim exists, reconciliation must retain it even
+                // if permission later changes or the remote outcome is uncertain.
+                if (customer) await this.customerPermissions().job(customer.userId, 'PAY', jobId, undefined, job.customerId);
+                transfer = job.payment.settlementTransferId
+                    ? await stripe.transfers.retrieve(job.payment.settlementTransferId)
+                    : await stripe.transfers.create(
+                    {
+                        amount: job.payment.contractorPence,
+                        currency: 'gbp',
+                        destination: account,
+                        source_transaction: sourceTransaction,
+                        transfer_group: `service-job-${job.id}`,
+                        metadata: { serviceJobId: job.id, servicePaymentId: job.payment.id },
+                    },
+                    { idempotencyKey: `service-job-release-${job.payment.id}` },
+                );
             }
-            // Authority can change while Stripe charge lookup is in flight. Once an
-            // authorised settlement claim exists, reconciliation must retain it even
-            // if permission later changes or the remote outcome is uncertain.
-            if (customer) await this.customerPermissions().job(customer.userId, 'PAY', jobId, undefined, job.customerId);
-            transfer = job.payment.settlementTransferId
-                ? await stripe.transfers.retrieve(job.payment.settlementTransferId)
-                : await stripe.transfers.create(
-                {
-                    amount: job.payment.contractorPence,
-                    currency: 'gbp',
-                    destination: account,
-                    source_transaction: sourceTransaction,
-                    transfer_group: `service-job-${job.id}`,
-                    metadata: { serviceJobId: job.id, servicePaymentId: job.payment.id },
-                },
-                { idempotencyKey: `service-job-release-${job.payment.id}` },
-            );
         } catch (e) {
             // Network/5xx failures do not prove rejection. Keep the claim and
             // original idempotency key until the remote outcome is reconciled.
@@ -2511,8 +2545,12 @@ export class ServicesService {
         }
 
         const transferId = transfer.id;
-        await this.prisma.servicePayment.update({ where: { id: job.payment.id }, data: { settlementTransferId: transferId } });
-        this.logger.log(`Service job ${jobId}: transferred ${job.payment.contractorPence}p to ${account} (${transferId}) — ${why}`);
+        if (plan) {
+            const saved = await this.prisma.servicePayment.updateMany({where:{id:job.payment.id,status:'PAID',stripeTransferId:claimToken,
+                OR:[{settlementTransferId:null},{settlementTransferId:transferId}]},data:{settlementTransferId:transferId}});
+            if (saved.count !== 1) throw new ConflictException('Sandbox transfer needs reconciliation.');
+        } else await this.prisma.servicePayment.update({ where: { id: job.payment.id }, data: { settlementTransferId: transferId } });
+        this.logger.log(`Service job ${jobId}: transferred ${plan?.amount ?? job.payment.contractorPence}p to ${account} (${transferId}) — ${why}`);
 
         // If this DB finalization fails after Stripe accepted the transfer, the
         // claim token is intentionally retained. A retry calls Stripe with the
@@ -2520,6 +2558,11 @@ export class ServicesService {
         // dispute cannot claim the same held payment in the meantime.
         await this.prisma.$transaction(async (tx) => {
             await tx.$queryRaw`SELECT id FROM service_jobs WHERE id = ${jobId} FOR UPDATE`;
+            if (plan) {
+                await tx.$queryRaw(Prisma.sql`SELECT id FROM service_payments WHERE id=${job.payment!.id} FOR UPDATE`);
+                const current = await sandboxReleasePlan(tx,this.config,job.payment!.id,account);
+                if (current.held !== claimToken || current.claim !== claimToken || current.stored !== transferId) throw new ConflictException('Sandbox transfer needs reconciliation.');
+            }
             const paymentFinalized = await tx.servicePayment.updateMany({
                 where: { id: job.payment!.id, status: ServicePaymentStatus.PAID, stripeTransferId: claimToken },
                 data: { status: ServicePaymentStatus.RELEASED, stripeTransferId: transferId, releasedAt: new Date() },
@@ -2537,6 +2580,8 @@ export class ServicesService {
             }
         });
 
+        // Isolated exercises must never send a real supplier a payout notification.
+        if (plan) return { success:true, transferId, transferredPence:plan.amount, testMode:true };
         const c = job.contractor.user;
         await this.notify(c.id, 'SERVICE_PAYOUT_RELEASED', 'Payment released',
             `${gbp(job.payment.contractorPence)} for "${job.title}" is on its way to your account.`, `/dashboard/service/jobs/${jobId}`);

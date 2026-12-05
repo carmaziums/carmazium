@@ -7,7 +7,8 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { PROVIDER_PROCESSING_POLICY } from '../services/marketplace-provider-fees';
 import { PROVIDER_FEE_POLICY_VERSION, PROVIDER_FEE_POLICY_SHA256, PROVIDER_FEE_POLICY_TEXT } from '../services/provider-fee-policy.document';
-import { hasQuotationProviderFeePolicy } from '../services/marketplace-fee-policy-snapshot';
+import { splitMarketplaceGross } from '../services/marketplace-money';
+import { assertSandboxQuotation, hasQuotationProviderFeePolicy } from '../services/marketplace-fee-policy-snapshot';
 import { readServiceProcessingFeeEvidence, ServiceProcessingFeeBinding, ServiceProcessingFeeEvidence } from './service-processing-fee-evidence';
 
 type Db = Prisma.TransactionClient;
@@ -285,4 +286,75 @@ export async function prepareCommissionPreviews(db: PrismaService, jobId: string
         if (fingerprint(await inspectPayment(jobId,true)(tx)) !== review.snapshotId) throw conflict();
         return appendCommissionPreviews(tx,payment.id,actorId,review);
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+}
+
+// The QA path never adopts an unmarked payment or falls back to the historical split.
+type SandboxConfig = { get(key:string): unknown };
+export async function assertSandboxPayment(db: Db, config: SandboxConfig, paymentId: string) {
+    const c = await context(db,paymentId);
+    assertConsent(c);
+    const b = binding(c);
+    if (!b.testMode || b.approvedFeeSource !== 'STANDARD_CARD_BALANCE_TRANSACTION') throw conflict();
+    await assertSandboxQuotation(db,config,c.quotation.details,{
+        capabilityId:(await db.marketplaceQuotationSnapshot.findUniqueOrThrow({
+            where:{id:c.quotation.id},select:{revision:{select:{capabilityId:true}}},
+        })).revision.capabilityId, businessUserId:c.acceptance.actorUserId,
+    },true);
+    return { c,b };
+}
+
+export async function sandboxReleasePlan(db: Db, config: SandboxConfig, paymentId: string, destination: string) {
+    const { c,b } = await assertSandboxPayment(db,config,paymentId);
+    const p = c.payment;
+    const provider = await db.contractorProfile.findUniqueOrThrow({where:{id:p.contractorId},
+        select:{deletedAt:true,user:{select:{id:true,deletedAt:true,stripeConnectAccountId:true}}}});
+    const e = await db.servicePaymentFeeEvidence.findUnique({where:{paymentId}});
+    if (!e || e.paymentIntentId !== b.paymentIntentId || e.checkoutSessionId !== b.checkoutSessionId ||
+        e.grossPence !== b.grossPence || provider.deletedAt || provider.user.deletedAt ||
+        provider.user.id !== c.acceptance.actorUserId || provider.user.stripeConnectAccountId !== destination ||
+        !destination.startsWith('acct_') || p.status !== 'PAID' || c.job.status !== 'COMPLETED' ||
+        !c.job.startedAt || !c.job.completedAt || p.externalDisputeId || p.externalDisputeStatus ||
+        p.stripeRefundId || p.stripeRefundStatus || p.refundAmountPence !== 0 || p.refundedAt ||
+        p.originalTransferId || p.stripeReversalId || p.releasedAt ||
+        await db.supplierRecovery.count({where:{paymentId}})) throw conflict();
+    const split = splitMarketplaceGross(b.grossPence);
+    const amount = split.contractorPence - e.processingFeePence;
+    if (amount <= 0 || split.contractorPence !== p.contractorPence || split.platformFeePence !== p.platformFeePence ||
+        c.job.contractorAmountPence !== p.contractorPence || c.job.platformFeePence !== p.platformFeePence) throw conflict();
+    const claim = 'claim:qa-net:' + fingerprint({paymentId,destination,amount,charge:e.chargeId});
+    if (p.stripeTransferId && p.stripeTransferId !== claim) throw conflict();
+    return { b,e,amount,claim,destination,held:p.stripeTransferId,stored:p.settlementTransferId as string|null };
+}
+
+export async function transferSandboxShare(stripe: import('stripe').default, plan: Awaited<ReturnType<typeof sandboxReleasePlan>>,
+    authorize: () => Promise<void>) {
+    const {b,e,amount,destination,stored} = plan;
+    if ((await stripe.balance.retrieve()).livemode !== false) throw conflict();
+    const fee = await readServiceProcessingFeeEvidence(stripe,b);
+    if (fee.status !== 'VERIFIED' || fee.chargeId !== e.chargeId || fee.balanceTransactionId !== e.balanceTransactionId ||
+        fee.processingFeePence !== e.processingFeePence) throw conflict();
+    const group = 'service-job-' + b.jobId;
+    const [refunds, disputes, transfers, charge] = await Promise.all([
+        stripe.refunds.list({charge:e.chargeId,limit:1}),stripe.disputes.list({charge:e.chargeId,limit:1}),
+        stripe.transfers.list({transfer_group:group,limit:2}),stripe.charges.retrieve(e.chargeId),
+    ]);
+    if (refunds.object !== 'list' || refunds.has_more !== false || refunds.data.length ||
+        disputes.object !== 'list' || disputes.has_more !== false || disputes.data.length ||
+        charge.id !== e.chargeId || charge.livemode !== false || charge.amount_refunded !== 0 ||
+        charge.refunded !== false || charge.disputed !== false || transfers.object !== 'list' ||
+        transfers.has_more !== false || transfers.data.length > 1) throw conflict();
+    const verify = (t: import('stripe').default.Transfer) => {
+        if (t.metadata?.releaseClaim !== plan.claim) throw conflict();
+        const position = reviewTransferPosition({jobId:b.jobId,paymentId:b.paymentId,chargeId:e.chargeId,
+            grossPence:b.grossPence,testMode:true,destination,released:true,transferIds:[stored ?? t.id],reversalId:null},
+            {object:'list',has_more:false,data:[t]},amount);
+        if (position.status !== 'ALLOCATION_ONLY' || position.transferredPence !== amount || position.reversedPence) throw conflict();
+        return t;
+    };
+    if (transfers.data.length) return verify(transfers.data[0]);
+    if (stored) throw conflict();
+    await authorize();
+    return verify(await stripe.transfers.create({amount,currency:'gbp',destination,source_transaction:e.chargeId,
+        transfer_group:group,metadata:{serviceJobId:b.jobId,servicePaymentId:b.paymentId,releaseClaim:plan.claim}},
+        {idempotencyKey:'service-job-qa-net-'+b.paymentId}));
 }

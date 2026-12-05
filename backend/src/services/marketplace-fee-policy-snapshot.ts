@@ -38,3 +38,39 @@ export function assertQuotationFeeSettlementReady(details: unknown, requireNewPo
     if (requireNewPolicy || hasQuotationProviderFeePolicy(details))
         throw new ConflictException('Provider fee settlement is awaiting verification. This action has not moved any money.');
 }
+
+// Only a deliberately configured local QA process can exercise the new agreement.
+// Real reservations and all historical settlement gates remain independent.
+type Settings = { get(key: string): unknown };
+export function providerFeeSandbox(config: Settings): boolean {
+    if (process.env.NODE_ENV === 'production' || config.get('NODE_ENV') !== 'test' ||
+        config.get('TRADEXCHANGE_PROVIDER_FEE_SANDBOX_ENABLED') !== 'true' ||
+        config.get(PROVIDER_FEE_SNAPSHOTS_FLAG) !== 'true' ||
+        config.get('TRADEXCHANGE_SANDBOX_CHECKOUT_ENABLED') !== 'true' ||
+        config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') !== 'true' ||
+        config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') !== 'true' ||
+        config.get('TRADEXCHANGE_PROCESSING_FEE_SOURCE') !== 'STANDARD_CARD_BALANCE_TRANSACTION' ||
+        !String(config.get('STRIPE_SECRET_KEY')).startsWith('sk_test_')) return false;
+    try {
+        const url = new URL(String(config.get('DATABASE_URL')));
+        return ['postgresql:', 'postgres:'].includes(url.protocol) && url.hostname === '127.0.0.1' &&
+            url.port === '5432' && /^\/carmazium_(damage_qa|native_checkout_qa)(_[a-z0-9_]+)?$/.test(url.pathname) &&
+            Array.from(url.searchParams.keys()).every(k => ['schema','connection_limit','pool_timeout'].includes(k));
+    } catch { return false; }
+}
+
+export async function assertSandboxQuotation(tx: Prisma.TransactionClient, config: Settings, details: unknown,
+    provider: Provider, requireMarked = false) {
+    if (!hasQuotationProviderFeePolicy(details) || !providerFeeSandbox(config)) {
+        assertQuotationFeeSettlementReady(details, requireMarked);
+        return;
+    }
+    const db = await tx.$queryRaw<{name:string}[]>(Prisma.sql`SELECT current_database() AS name`);
+    if ('/' + db[0]?.name !== new URL(String(config.get('DATABASE_URL'))).pathname)
+        throw new ConflictException('The sandbox database does not match the configured test database.');
+    const expected = await quotationProviderFeePolicy(tx,provider);
+    const proof = (details as any).providerFeePolicy;
+    if (!proof || Object.keys(proof).length !== Object.keys(expected).length ||
+        Object.entries(expected).some(([key,value]) => proof[key] !== value))
+        throw new ConflictException('Calculate a new quotation with the current provider agreement.');
+}
