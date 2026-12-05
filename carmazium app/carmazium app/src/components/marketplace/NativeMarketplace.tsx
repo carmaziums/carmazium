@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NativePriceBreakdown } from './NativePriceBreakdown';
+import { NativeRoutingAttribution } from './NativeRoutingAttribution';
 import { ScrollView, Share, Text, View, useWindowDimensions } from 'react-native';
 import { PresentedProfileImage } from '../ProfileImagePresentation';
 import { ProfileReviewForm } from '../profile/ProfileReviewForm';
@@ -46,6 +47,7 @@ function ProviderSummary({ provider }: {
     <Text style={s.body}>{provider.description}</Text>
     <Text style={s.body}>{provider.category === 'inspection' ? 'Service' : 'Collection'} coverage: {coverageLabel(provider.collectionCoverage)}</Text>
     {provider.category !== 'inspection' && <Text style={s.body}>Destination coverage: {coverageLabel(provider.destinationCoverage)}</Text>}
+    {provider.coverageRequiresAddress && <Text style={[s.body, { fontWeight: '700' }]}>Radius coverage is provisional until the full service addresses are checked.</Text>}
     <Text style={s.body}>{model?.kind === 'MILEAGE' ? money(model.pencePerMile) + ' per mile' : model?.kind === 'FIXED' ? 'Service price ' + money(model.pricePence) : 'Calculate the price for your service'}</Text>
     {rule && <Text style={s.body}>Minimum {money(rule.minimumPence)} · Base {money(rule.basePence)} · {rule.tax.mode === 'NONE' ? 'No provider VAT' : rule.tax.mode === 'INCLUSIVE' ? 'VAT included' : 'VAT added at calculation'}</Text>}
     <Text style={s.body}>{rating && rating.count > 0 && rating.average !== null ? 'Overall account rating ' + rating.average.toFixed(1) + '/5 (' + rating.count + ' reviews)' : 'No account reviews yet'}</Text>
@@ -129,7 +131,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
     <MarketButton label={list ? 'Show grid' : 'Show list'} outline onPress={() => setList(v => !v)}/>
     {comparison && <Text style={s.body}>{expired ? 'Comparison expired. Compare again before selecting a price.' : comparison.message}</Text>}
     {(comparison?.unavailablePriceCount || 0) > 0 && <Text style={[s.body, { fontWeight: '700' }]}>{comparison!.unavailablePriceCount} matching options could not be priced and are not included in these results.</Text>}
-    {comparison?.routeMiles !== null && comparison?.routeMiles !== undefined && !expired && <Text style={s.body}>Road distance: {comparison.routeMiles.toFixed(1)} miles. {comparison.attribution}</Text>}
+    {comparison && !expired && <NativeRoutingAttribution routeMiles={comparison.routeMiles} attribution={comparison.attribution}/>}
     {category === 'inspection' && comparison && <Text style={s.body}>Package scope varies. Review the included checks and duration before choosing.</Text>}
     {result && !request.busy && !cards.length && !expired && <Text style={s.body}>No eligible providers match these details.</Text>}
     <View style={s.row}>{cards.map((item, index) => <View key={item.provider.id + ':' + (item.package?.id || index)} style={[s.card, { width: !list && width >= 700 && fontScale <= 1.25 ? '48%' : '100%' }]}>

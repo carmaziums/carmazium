@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { ProviderCard } from './ProviderCard'
 import { QuotationPriceBreakdown } from './QuotationPriceBreakdown'
+import { RoutingAttribution } from './RoutingAttribution'
 import { discoveryKeys, compareProviders, comparisonJourney, money, quotationErrorMessage, serviceCategories, serviceLabels, vehicleTypes, type ComparisonRequest, type ComparisonResult, type ServiceCategory } from '@/lib/tradeMarketplace'
 
 const field = 'mt-1 min-h-12 w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-3 text-[var(--text-primary)]'
@@ -65,7 +66,8 @@ export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: 
                 {(result.unavailablePriceCount || 0) > 0 && <p role="status" className="mt-2 font-semibold">{result.unavailablePriceCount} matching options could not be priced and are not included in these results.</p>}
                 {result.discoveryAttribution && <p className="mt-2 text-sm">{result.discoveryAttribution}</p>}
                 <p className="mt-2">{result.details.collectionPostcode}{result.details.destinationPostcode ? ' to ' + result.details.destinationPostcode : ''} · {result.details.vehicleType.toLowerCase().replaceAll('_', ' ')}</p>
-                {result.routeMiles !== null && <p className="mt-2">Road distance: {result.routeMiles.toFixed(1)} miles ({result.attribution}). Postcode estimate; full addresses may change the price.</p>}
+                <RoutingAttribution routeMiles={result.routeMiles} attribution={result.attribution} />
+                {result.routeMiles !== null && <p className="mt-2">Postcode estimate; full addresses may change the price.</p>}
                 {result.details.category === 'inspection' && <p className="mt-2 font-semibold">Package scope varies. Compare the included checks and duration before choosing.</p>}
                 <p className="mt-2">Working days are checked when a date is supplied. Capacity is confirmed separately.</p>
             </div>

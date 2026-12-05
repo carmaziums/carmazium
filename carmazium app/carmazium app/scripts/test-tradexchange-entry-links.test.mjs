@@ -139,7 +139,7 @@ test('profile hydration keeps staff membership and own pending dealer profile in
       zustand: { create(factory) { state = factory(update => Object.assign(state, typeof update === 'function' ? update(state) : update), () => state); return { getState: () => state }; } },
       '../lib/supabase': { supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 'fixture-session', user: { id: profile.id, email_confirmed_at: '2026-01-01' } } } }), signInWithPassword: async () => ({ data: { user: { id: profile.id, email_confirmed_at: '2026-01-01' }, session: { access_token: 'fixture-session' } } }) } }, hybridStorageAdapter: {} },
       '../lib/authSubscription': { subscribeDeferredAuthChanges() {} },
-      '../lib/nativeWorkspace': { clearWorkspace() {}, hydrateWorkspaceProfile() {}, getWorkspaceSnapshot: () => ({selected:null}), selectPreviewWorkspace() {}, selectWorkspace() {} },
+      '../lib/nativeWorkspace': { clearWorkspace() {}, suspendWorkspace() {}, assertWorkspaceVersion() {}, hydrateWorkspaceProfile() {}, getWorkspaceSnapshot: () => ({selected:null}), selectPreviewWorkspace() {}, selectWorkspace() {} },
     '../lib/apiClient': { apiClient: async path => path === '/users/me' ? { success: true, data: profile } : { success: true } },
       'expo-secure-store': { getItemAsync: async () => '1' }, '../lib/authEvents': { setAuthRedirectHandler() {}, resetAuthRedirectLatch() {} },
       '../lib/navigationRef': { navigationRef: {} }, '../lib/sellWizardStore': { detachSellWizardDraft() {} },

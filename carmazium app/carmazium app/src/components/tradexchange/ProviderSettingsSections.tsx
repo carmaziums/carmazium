@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Button } from '../Button';
+import { NativeOperatingBasePanel } from './NativeOperatingBasePanel';
 import { Colors } from '../../constants/colors';
 import { FontFamily } from '../../constants/typography';
 import { savePartnerBusiness, getMyCapabilities, updateJobMatching, createStripeConnectOnboarding, type ContractorCapability } from '../../lib/servicesApi';
@@ -34,6 +35,7 @@ export function ProviderBusinessPaymentsSection({
  const [expanded,setExpanded]=useState(false);
  const [service,setService]=useState<Service>('DELIVERY');
  const cap=capabilities.find(c=>c.serviceType===service);
+ const baseCapability=cap ?? capabilities.find(c=>c.serviceType==='DELIVERY'||c.serviceType==='INSPECTION');
  const [detail,setDetail]=useState<CapabilityVerificationDetail|null>(null);
  const [businessName,setBusinessName]=useState(dealer?.companyName??'');
  const [businessPhone,setBusinessPhone]=useState(dealer?.phone??'');
@@ -101,6 +103,7 @@ export function ProviderBusinessPaymentsSection({
      <Text style={styles.desc}>{dealer.isVerified?'Dealer verification approved.':'Dealer verification is not complete. Existing records remain saved.'}</Text>
      {!dealer.isVerified&&onVerifyDealer&&<Button label="Continue dealer verification" variant="outline" onPress={onVerifyDealer}/>}
    </View>}
+   {baseCapability && <NativeOperatingBasePanel capabilityId={baseCapability.id} businessSource={dealer?.businessAddress ?? ''} onVerifyBusiness={onVerifyDealer}/>}
    <View style={styles.subcard}>
     <Text style={styles.subtitle}>Service declaration</Text>
     <Text style={styles.desc}>Confirm the business responsible for each service. Your existing declarations are reused.</Text>

@@ -18,6 +18,8 @@ async function harness(t,api) {
         '@/lib/tradeMarketplace':{discoveryKeys:['nearPostcode','latitude','longitude','radiusMiles','region','county','sort'],compareProviders:api,comparisonJourney:()=>'',money:p=>'£'+(p/100).toFixed(2),quotationErrorMessage:e=>e.message,serviceCategories:['delivery','collection','recovery','inspection'],serviceLabels:{delivery:'Delivery',collection:'Collection',recovery:'Recovery',inspection:'Inspection'},vehicleTypes:['CAR','VAN']}};
     const breakdown={};runInNewContext(ts.transpileModule(readFileSync(new URL('../../../src/components/tradexchange/marketplace/QuotationPriceBreakdown.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022}}).outputText,{exports:breakdown,React,require:name=>modules[name]});
     modules['./QuotationPriceBreakdown']=breakdown;
+    const attribution={};runInNewContext(ts.transpileModule(readFileSync(new URL('../../../src/components/tradexchange/marketplace/RoutingAttribution.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText,{exports:attribution,React,require:name=>modules[name]});
+    modules['./RoutingAttribution']=attribution;
     const exports={};runInNewContext(code,{exports,React,URLSearchParams,Date,setInterval:fn=>(tick=fn,1),clearInterval:()=>{},require:name=>{assert.ok(Object.hasOwn(modules,name),name);return modules[name];}});
     let query=new URLSearchParams({category:'delivery',collectionPostcode:'B19 1ES',destinationPostcode:'SW1A 1AA',vehicleType:'CAR'}),renderer;
     await act(async()=>{renderer=create(React.createElement(exports.MarketplaceComparison,{query}));});

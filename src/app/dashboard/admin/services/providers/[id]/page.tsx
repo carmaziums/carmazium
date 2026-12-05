@@ -19,6 +19,8 @@ import {
 } from "lucide-react"
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar"
 import { Button } from "@/components/ui/Button"
+import { AdminOperatingBasePanel } from "@/components/tradexchange/AdminOperatingBasePanel"
+import { marketplacePreparationEnabled } from "@/lib/tradeMarketplace"
 import { useAuth } from "@/context/AuthContext"
 import { adminReviewCapability, SERVICE_LABELS, type CapabilityStatus } from "@/lib/servicesApi"
 import {
@@ -267,6 +269,7 @@ export default function AdminProviderReviewPage() {
                 {!data && !error && <div className="flex justify-center py-20"><Loader2 className="animate-spin text-red-700 dark:text-red-300"/></div>}
 
                 {data && <>
+                    {marketplacePreparationEnabled && data.id === id && <AdminOperatingBasePanel key={String(user?.id) + ":" + id} capabilityId={id} />}
                     <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-6">
                         <div className="flex flex-col md:flex-row md:items-start justify-between gap-5">
                             <div>

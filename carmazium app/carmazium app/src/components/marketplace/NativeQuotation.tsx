@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { NativePriceBreakdown } from './NativePriceBreakdown';
+import { NativeRoutingAttribution } from './NativeRoutingAttribution';
 import { apiClient } from '../../lib/apiClient';
 import { addressWithPostcode, money, type ProviderOffering, type Quotation } from '../../lib/tradeMarketplace';
 import { MarketButton, MarketChoice, MarketField, MarketError, marketStyles as s, useMarketRequest, liveUntil, safeId, verifiedQuote } from './MarketplaceFields';
@@ -63,7 +64,7 @@ export function NativeQuotation({ provider, initial = {}, onBooked }: {
     <MarketButton label={request.busy ? 'Calculating…' : 'Calculate price'} disabled={!valid || request.busy} onPress={() => calculate()}/>
     <MarketError message={request.error}/>
     {quote && <View style={{ gap: 12 }}><Text accessibilityRole="header" style={s.total}>{expired ? 'Estimate expired — calculate again' : (addressQuote ? 'Address-specific total ' : 'Estimated total ') + money(quote.price.grossPence)}</Text>
-      {quote.routeMiles !== null && <Text style={s.body}>Road distance: {quote.routeMiles.toFixed(1)} miles. {quote.attribution}</Text>}
+      <NativeRoutingAttribution routeMiles={quote.routeMiles} attribution={quote.attribution}/>
       <NativePriceBreakdown price={quote.price} serviceLabel={inspection ? 'Package price' : 'Mileage / service charge'}/>
       <Text style={s.body}>{quote.message}</Text>
       <Text style={s.body}>A price is not a booking. Full addresses and current capacity must be confirmed.</Text>

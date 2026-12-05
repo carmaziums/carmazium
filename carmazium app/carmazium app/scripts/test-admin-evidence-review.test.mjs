@@ -28,6 +28,8 @@ async function harness(t,{version='a'.repeat(64),reject=false}={}){
  const modules={'react':React,'next/link':host('a'),'next/navigation':{useParams:()=>({id:'capability'})},
   '@/context/AuthContext':{useAuth:()=>({user,profile:null})},'@/components/dashboard/DashboardSidebar':{DashboardSidebar:()=>null},
   '@/components/ui/Button':{Button:host('button')},'@/lib/servicesApi':{SERVICE_LABELS:{INSPECTION:'Inspection'},adminReviewCapability:()=>{throw Error('Unexpected capability approval')}},
+  '@/components/tradexchange/AdminOperatingBasePanel':{AdminOperatingBasePanel:()=>null},
+  '@/lib/tradeMarketplace':{marketplacePreparationEnabled:false},
   '@/lib/serviceOperationsApi':apiExports,'lucide-react':Object.fromEntries(['AlertCircle','ArrowLeft','Ban','CheckCircle','CreditCard','Edit3','ExternalLink','FileText','Loader2','Save','Upload','XCircle'].map(n=>[n,()=>null]))};
  const exports={};runInNewContext(transpile(source),{exports,React,prompt:()=> 'Synthetic review reason',require:n=>{assert.ok(n in modules,'Unexpected dependency '+n);return modules[n]}});
  let renderer;await act(async()=>{renderer=create(React.createElement(exports.default))});

@@ -58,6 +58,7 @@ export const completedJobsLabel = (value?: number | null) => Number.isSafeIntege
     ? value!.toLocaleString('en-GB') + ' completed paid service ' + (value === 1 ? 'job' : 'jobs')
     : 'Completed service count unavailable'
 export type ProviderOffering = {
+    coverageRequiresAddress?: boolean
     discoveryDistanceMiles?: number | null; discoveryRegion?: string | null; discoveryCounty?: string | null; discoveryDistrict?: string | null
     completedJobs?: number | null
     rating?: { average: number | null; count: number }

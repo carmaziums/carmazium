@@ -3,6 +3,11 @@ name: Web Listing CI
 on:
   pull_request:
     paths:
+      - "src/components/tradexchange/ProviderOperatingBasePanel.tsx"
+      - "src/components/tradexchange/AdminOperatingBasePanel.tsx"
+      - "src/components/tradexchange/ProviderSettingsSections.tsx"
+      - "src/lib/serviceOperationsApi.ts"
+      - "src/app/dashboard/admin/services/providers/**"
       - "src/lib/tradeMarketplace*.ts"
       - "src/components/tradexchange/marketplace/**"
       - "scripts/test-trade-marketplace-editing.test.mjs"

@@ -3,7 +3,11 @@ export type WorkspaceChoice = { id: string; label: string };
 export type WorkspaceProfile = { id: string; role: string; dealerProfile?: { id?: string; companyName?: string } | null; dealerStaffMemberships?: unknown[] };
 type Snapshot = { version: number; userId: string | null; selected: string | null; choices: WorkspaceChoice[] };
 let state: Snapshot = { version: 0, userId: null, selected: null, choices: [] };
+let profileVerified = false;
 const listeners = new Set<() => void>();
+/** Pause every private request and invalidate in-flight work until fresh hydration. */
+export function suspendWorkspace() { profileVerified = false; publish({ ...state }); }
+export function assertWorkspaceReady() { if (!profileVerified) throw Error('AUTH_RECOVERY_REQUIRED'); }
 export const getWorkspaceSnapshot = () => state;
 export const subscribeWorkspace = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 function publish(next: Omit<Snapshot, 'version'>) {
@@ -30,11 +34,13 @@ export function hydrateWorkspaceProfile(profile: WorkspaceProfile) {
     const selected = !choices.length ? null : previous && choices.some(c => c.id === previous) ? previous
         : profile.dealerStaffMemberships?.length ? 'personal'
         : choices.find(c => c.id.startsWith('dealer:') || c.id === 'provider')?.id ?? null;
+    profileVerified = true;
     if (state.userId === profile.id && state.selected === selected && JSON.stringify(state.choices) === JSON.stringify(choices)) return;
     publish({ userId: profile.id, selected, choices });
 }
-export function clearWorkspace() { publish({ userId: null, selected: null, choices: [] }); }
+export function clearWorkspace() { profileVerified = false; publish({ userId: null, selected: null, choices: [] }); }
 export function selectWorkspace(userId: string, choiceId: string) {
+    assertWorkspaceReady();
     if (state.userId !== userId || !state.choices.some(c => c.id === choiceId)) throw Error('Choose an available account.');
     if (state.selected !== choiceId) publish({ ...state, selected: choiceId });
 }

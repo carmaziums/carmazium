@@ -202,3 +202,67 @@ test('same-cycle invalid typing cannot bypass the unsaved navigation prompt',asy
  const h=harness(),view=await h.mount();let prevented=0;await act(async()=>{field(view.tree,'Price per road mile (£)').props.onChangeText('1.751');button(view.tree,'Reload saved prices').props.onPress();assert.equal(h.state.alerts.at(-1)[0],'Reload saved prices?');h.state.listener({preventDefault(){prevented++},data:{action:{type:'GO_BACK'}}})});
  assert.equal(prevented,1);assert.equal(h.state.alerts.at(-1)[0],'Unsaved service prices');await view.close();
 });
+
+test('shared distance drafts accept exact backend bounds and reject ambiguous or future shapes',()=>{
+ const h=harness(),m=h.load('src/lib/tradeMarketplaceMileageEditing.ts');
+ assert.deepEqual(m.parseMileageDraft('TIERED_MILEAGE',[{upToMiles:'10',poundsPerMile:'2.01'},{upToMiles:'50000',poundsPerMile:'1.00'},{upToMiles:null,poundsPerMile:'0'}]),{kind:'TIERED_MILEAGE',tiers:[{upToMiles:10,pencePerMile:201},{upToMiles:50000,pencePerMile:100},{upToMiles:null,pencePerMile:0}]});
+ for(const rows of [
+  [{upToMiles:'10.5',poundsPerMile:'1'},{upToMiles:null,poundsPerMile:'1'}],
+  [{upToMiles:'10',poundsPerMile:'1'},{upToMiles:'10',poundsPerMile:'1'},{upToMiles:null,poundsPerMile:'1'}],
+  [{upToMiles:'50001',poundsPerMile:'1'},{upToMiles:null,poundsPerMile:'1'}],
+  [{upToMiles:null,poundsPerMile:'1'},{upToMiles:null,poundsPerMile:'1'}],
+  [{upToMiles:'10',poundsPerMile:'1'}],
+  [{upToMiles:null,poundsPerMile:'1.001'}],
+ ])assert.throws(()=>m.parseMileageDraft('BANDED_MILEAGE',rows));
+ assert.equal(m.supportsEditablePricingModel({kind:'TIERED_MILEAGE',tiers:[{upToMiles:null,pencePerMile:100,unknown:true}]}),false);
+});
+test('native replacement validates limits and cancellation preserves the saved rule',async()=>{
+ const h=harness(),view=await h.mount(),before=clone(h.state.rows);
+ await act(async()=>button(view.tree,'Change pricing method or distance rates').props.onPress());
+ assert.equal(field(view.tree,'Minimum booking charge (£)').props.editable,false);
+ assert.equal(field(view.tree,'Price per road mile (£)').props.editable,false);
+ const unchangedMinimum=field(view.tree,'Minimum booking charge (£)').props.value;
+ await act(async()=>field(view.tree,'Minimum booking charge (£)').props.onChangeText('999'));
+ assert.equal(field(view.tree,'Minimum booking charge (£)').props.value,unchangedMinimum);
+ await act(async()=>choice(view.tree,'Pricing method').props.onChange('TIERED_MILEAGE'));
+ await act(async()=>field(view.tree,'Distance rate 1 in pounds').props.onChangeText('1.00'));
+ await act(async()=>button(view.tree,'Add distance limit').props.onPress());
+ await act(async()=>field(view.tree,'Distance limit 1 in miles').props.onChangeText('10.5'));
+ await act(async()=>field(view.tree,'Distance rate 1 in pounds').props.onChangeText('2.00'));
+ assert.equal(button(view.tree,'Apply replacement').props.disabled,true);assert.equal(button(view.tree,'Save draft prices').props.disabled,true);
+ assert.equal(h.state.calls.filter(c=>c.kind==='write').length,0);
+ await act(async()=>button(view.tree,'Cancel replacement').props.onPress());
+ assert.equal(field(view.tree,'Price per road mile (£)').props.value,'1.25');assert.deepEqual(h.state.rows,before);await view.close();
+});
+test('native method switches retain separate pending schedules and apply only the chosen model',async()=>{
+ const h=harness();h.state.rows=h.state.rows.filter(r=>r.category==='delivery');const original=clone(h.state.rows[0].configuration.pricing);
+ h.state.rows[0].configuration.pricing.model={kind:'TIERED_MILEAGE',tiers:[{upToMiles:10,pencePerMile:200},{upToMiles:null,pencePerMile:100}]};
+ const view=await h.mount();await act(async()=>button(view.tree,'Change pricing method or distance rates').props.onPress());
+ await act(async()=>field(view.tree,'Distance limit 1 in miles').props.onChangeText('20'));
+ await act(async()=>choice(view.tree,'Pricing method').props.onChange('BANDED_MILEAGE'));
+ await act(async()=>field(view.tree,'Distance rate 1 in pounds').props.onChangeText('3.00'));
+ await act(async()=>choice(view.tree,'Pricing method').props.onChange('TIERED_MILEAGE'));assert.equal(field(view.tree,'Distance limit 1 in miles').props.value,'20');
+ await act(async()=>choice(view.tree,'Pricing method').props.onChange('BANDED_MILEAGE'));assert.equal(field(view.tree,'Distance rate 1 in pounds').props.value,'3.00');
+ await act(async()=>button(view.tree,'Apply replacement').props.onPress());await act(async()=>button(view.tree,'Save draft prices').props.onPress());
+ const saved=JSON.parse(h.state.calls.find(c=>c.kind==='write').request.body).settings.defaults.pricing;
+ assert.deepEqual(saved.model,{kind:'BANDED_MILEAGE',bands:[{upToMiles:null,pencePerMile:300}]});
+ assert.equal(saved.version,'draft');assert.deepEqual({...saved,model:original.model,version:original.version},original);await view.close();
+});
+test('new tiered prices require explicit minimum, base and VAT before a draft can be set',async()=>{
+ const h=harness();h.state.rows=h.state.rows.filter(r=>r.category==='delivery');h.state.rows[0].configuration.pricing=null;const view=await h.mount();
+ await act(async()=>choice(view.tree,'Pricing method').props.onChange('TIERED_MILEAGE'));await act(async()=>field(view.tree,'Distance rate 1 in pounds').props.onChangeText('1.00'));
+ await act(async()=>choice(view.tree,'Provider VAT treatment').props.onChange('NONE'));assert.equal(button(view.tree,'Set draft price').props.disabled,true);
+ await act(async()=>field(view.tree,'New minimum booking charge in pounds').props.onChangeText('50'));assert.equal(button(view.tree,'Set draft price').props.disabled,true);
+ await act(async()=>field(view.tree,'New base charge in pounds').props.onChangeText('0'));assert.equal(button(view.tree,'Set draft price').props.disabled,false);
+ await act(async()=>button(view.tree,'Set draft price').props.onPress());await act(async()=>button(view.tree,'Save draft prices').props.onPress());
+ const saved=JSON.parse(h.state.calls.find(c=>c.kind==='write').request.body).settings.defaults.pricing;
+ assert.deepEqual(saved.model,{kind:'TIERED_MILEAGE',tiers:[{upToMiles:null,pencePerMile:100}]});assert.equal(saved.minimumPence,5000);assert.equal(saved.basePence,0);assert.deepEqual(saved.tax,{mode:'NONE'});await view.close();
+});
+test('explicit reload discards local replacement and invalid text even when the saved numeric value is unchanged',async()=>{
+ const h=harness(),view=await h.mount();await act(async()=>field(view.tree,'Price per road mile (£)').props.onChangeText('1.251'));
+ await act(async()=>button(view.tree,'Reload saved prices').props.onPress());await act(async()=>h.state.alerts.at(-1)[2][1].onPress());
+ assert.equal(field(view.tree,'Price per road mile (£)').props.value,'1.25');
+ await act(async()=>button(view.tree,'Change pricing method or distance rates').props.onPress());await act(async()=>choice(view.tree,'Pricing method').props.onChange('BANDED_MILEAGE'));
+ await act(async()=>button(view.tree,'Reload saved prices').props.onPress());await act(async()=>h.state.alerts.at(-1)[2][1].onPress());
+ assert.equal(button(view.tree,'Apply replacement'),undefined);assert.equal(field(view.tree,'Price per road mile (£)').props.value,'1.25');assert.equal(button(view.tree,'Save draft prices').props.disabled,true);await view.close();
+});

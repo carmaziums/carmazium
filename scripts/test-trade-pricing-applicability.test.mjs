@@ -14,6 +14,7 @@ function load(path) {
     const dependencies = name => {
         if (name === '@/lib/tradeMarketplace' || name === './tradeMarketplace') return load('src/lib/tradeMarketplace.ts')
         if (name === '@/lib/tradeMarketplaceApplicability') return load('src/lib/tradeMarketplaceApplicability.ts')
+        if (name === './tradeMarketplaceMileageEditing' || name === '@/lib/tradeMarketplaceMileageEditing') return load('src/lib/tradeMarketplaceMileageEditing.ts')
         if (name === './apiClient') return { apiClient() { throw new Error('No network in applicability editor tests') } }
         return require(name)
     }
