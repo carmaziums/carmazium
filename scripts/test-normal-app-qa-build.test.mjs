@@ -150,6 +150,23 @@ test('network plugin writes exactly one loopback exception and keeps the app cle
         assert.doesNotMatch(policy, /10\.0\.2\.2|localhost|carmazium\.com|src="user"/);
     } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 });
+test('QA manifest removes only disabled Stripe redirect activities and preserves the normal entry', () => {
+    const { plugin, callbacks } = pluginHarness(), config = buildNormalAppQa(fixtures()).manifest.expo;
+    plugin(config);
+    const main = { $: { 'android:name': '.MainActivity' }, 'intent-filter': [{ data: [{ $: { 'android:scheme': 'carmazium-qa' } }] }] };
+    const unrelated = { $: { 'android:name': 'example.OtherActivity' } };
+    const app = { $: {}, activity: [main, unrelated, { $: { 'android:name': plugin.STRIPE_REDIRECT_ACTIVITIES[0], 'android:exported': 'true' } }] };
+    const input = { ...config, modResults: { manifest: { application: [app] } } };
+    callbacks.manifest(input); callbacks.manifest(input);
+    assert.equal(input.modResults.manifest.$['xmlns:tools'], 'http://schemas.android.com/tools');
+    assert.equal(app.activity.length, 6);
+    assert.equal(app.activity[0], main); assert.equal(app.activity[1], unrelated);
+    for (const name of plugin.STRIPE_REDIRECT_ACTIVITIES) {
+        const entries = app.activity.filter(a => a.$['android:name'] === name);
+        assert.equal(entries.length, 1);
+        assert.equal(JSON.stringify(entries[0]), JSON.stringify({ $: { 'android:name': name, 'tools:node': 'remove' } }));
+    }
+});
 test('network plugin rejects non-QA identity, OTA, links and server mismatch both before and during mods', () => {
     for (const mutate of [c => c.android.package = 'uk.carmazium.app', c => c.scheme = 'carmazium', c => c.updates.enabled = true, c => c.updates.url = 'https://u.expo.dev/test', c => c.android.intentFilters = [{}], c => c.extra.normalAppQa.apiOrigin = 'https://production.invalid', c => c.extra.normalAppQa.nativeStripePaymentsEnabled = true]) {
         const { plugin, callbacks } = pluginHarness(), valid = buildNormalAppQa(fixtures()).manifest.expo;
@@ -184,6 +201,12 @@ test('manifest-level outbound queries do not count as incoming application links
 test('unexpected incoming generated scheme remains rejected under application intent filters', () => {
     const input = artifact(); input.manifestXml += '        E: data\n          A: android:scheme="exp+carmazium-normal-qa"\n';
     assert.throws(() => verifyNormalQaApkEvidence(input), /unexpected app links/);
+});
+test('compiled artifact still rejects every Stripe library callback scheme', () => {
+    for (const scheme of ['stripe-auth', 'stripe', 'link-popup', 'stripesdk']) {
+        const input = artifact(); input.manifestXml += '    E: activity\n      E: intent-filter\n        E: data\n          A: android:scheme="' + scheme + '"\n';
+        assert.throws(() => verifyNormalQaApkEvidence(input), /unexpected app links/);
+    }
 });
 test('sanitized failure diagnostics retain query ownership, incoming schemes and exact policy binding', () => {
     const input = artifact(), result = normalQaFailureDiagnostics(input);

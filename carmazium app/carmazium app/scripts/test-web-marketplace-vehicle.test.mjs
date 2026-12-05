@@ -16,6 +16,7 @@ const price={currency:'GBP',pricingVersion:'v1',servicePence:1250,basePence:5000
 const rule={model:{kind:'MILEAGE',pencePerMile:125},minimumPence:5000,basePence:5000,tax:{mode:'NONE'}};
 const provider=category=>({id:'revision-'+category,businessUserId:'business-owner',businessName:'Example provider',logo:null,operatingArea:'B19',category,title:category,description:'Published service',vehicleTypes:['CAR'],collectionCoverage:{kind:'UK_NATIONWIDE'},destinationCoverage:{kind:'UK_NATIONWIDE'},pricing:category==='inspection'?null:rule,inspectionPackages:category==='inspection'?[{id:'full',name:'Full inspection',description:'Checks',includedChecks:['Brakes'],durationMinutes:90,vehicleTypes:['CAR'],pricing:{...rule,model:{kind:'FIXED',pricePence:6250}}}]:[],rating:{average:4.5,count:2},verified:true});
 function text(node){return typeof node==='string'?node:node?.children?.map(text).join('')||'';}
+function providerLink(scope){const links=scope.findAllByType('a').filter(n=>typeof n.props.href==='string'&&n.props.href.startsWith('/profile/business-owner')&&n.props.href.includes('#service-'));assert.equal(links.length,1,'Exactly one provider quotation link');return links[0];}
 async function harness(t,{category='delivery',query,override,guest=false}={}){
  let location=new URL('https://www.carmazium.com/services/'+(category==='inspection'?'inspection':'delivery')+'/new?'+(query??new URLSearchParams({kind:category,sourceAuctionId:selected.sourceAuctionId,listingId:selected.listingId,registration:'ab12 cde',vehicleTitle:selected.vehicleDetails}).toString()));
  let tree,user=guest?null:{id:'customer'},q,held;
@@ -104,7 +105,7 @@ for(const category of categories)test(category+' website retains the selected ve
 });
 test('browse provider links retain bounded vehicle context and ignore private addresses, prices and foreign routing hints',async t=>{
  const h=await harness(t,{query:'listingId='+selected.listingId+'&registration=ab12+cde&vehicleTitle=Example+car&grossPence=1&collectionAddress=Private&redirect=https://evil.invalid'});
- const link=h.root.findByType('a').props.href,p=new URL(link,'https://www.carmazium.com');
+ const link=providerLink(h.root).props.href,p=new URL(link,'https://www.carmazium.com');
  assert.equal(p.searchParams.get('registration'),'AB12CDE');assert.equal(p.searchParams.get('listingId'),selected.listingId);
  assert.equal(p.searchParams.has('grossPence'),false);assert.equal(p.searchParams.has('collectionAddress'),false);assert.equal(p.searchParams.has('redirect'),false);
 });
@@ -117,7 +118,7 @@ test('self collection does not create or mutate any booking and keeps return to 
 test('a same-route vehicle change remounts its context rather than retaining the previous listing',async t=>{
  const h=await harness(t);
  await h.changeLink('?listingId=22222222-2222-4222-8222-222222222222&registration=XY99ZZZ&vehicleTitle=Second+car');
- const href=h.root.findByType('a').props.href;assert.match(href,/XY99ZZZ/);assert.doesNotMatch(href,/AB12CDE|11111111/);
+ const href=providerLink(h.root).props.href;assert.match(href,/XY99ZZZ/);assert.doesNotMatch(href,/AB12CDE|11111111/);
 });
 test('vehicle hints are bounded and absent without a selected listing',async t=>{
  const h=await harness(t),{marketplaceVehicle,marketplaceVehicleJourney}=h.load('lib/marketplaceVehicle.ts');
@@ -132,12 +133,12 @@ for(const service of ['delivery','inspection'])for(const suffix of ['','/new'])t
  const h=await harness(t,{category:service,guest:true});await h.page('app/services/'+service+suffix+'/page.tsx');
  assert.ok(h.root.findByProps({'aria-labelledby':'compare-service-prices'}));
  assert.equal(h.calls.some(c=>c.path==='/services/jobs'),false);
- assert.match(h.root.findByType('a').props.href,/11111111/);
+ assert.match(providerLink(h.root).props.href,/11111111/);
 });
 
 test('sign-in preserves the selected vehicle and resets prior quotation state',async t=>{
  const h=await harness(t,{guest:true});
- const href=new URL(h.root.findByType('a').props.href,'https://www.carmazium.com');
+ const href=new URL(providerLink(h.root).props.href,'https://www.carmazium.com');
  for(const [key,value] of Object.entries({collectionPostcode:'B19 1ES',destinationPostcode:'B1 1AA',vehicleType:'CAR',vehicleCondition:'RUNNING'}))href.searchParams.set(key,value);
  await h.open(href);await h.account('signed-in-customer');await h.submit(h.root);
  const addresses=h.root.findByProps({'aria-label':'Confirm service addresses'});
@@ -148,3 +149,4 @@ test('sign-in preserves the selected vehicle and resets prior quotation state',a
  const component=h.root.findAll(n=>n.props.selectedVehicle?.listingId===selected.listingId);
  assert.ok(component.length>0);assert.equal(component[0].props.selectedVehicle.vehicleRegistration,'AB12CDE');
 });
+
