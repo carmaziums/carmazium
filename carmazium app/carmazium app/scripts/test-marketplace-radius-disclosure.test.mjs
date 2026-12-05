@@ -17,11 +17,13 @@ function load(source, modules = {}) {
 }
 const trade = load(read('../../../src/lib/tradeMarketplace.ts'), { './apiClient': { apiClient() { throw Error('No network'); } } });
 const web = load(read('../../../src/components/tradexchange/marketplace/ProviderCard.tsx'), {
+    './ProviderSaveButton': { ProviderSaveButton: () => null },
     'next/link': { default: props => React.createElement('a', props), __esModule: true },
     'lucide-react': { Building2: 'Icon', ShieldCheck: 'Icon' },
     '@/lib/profileImagePresentation': { profileImageStyle: () => ({}) }, '@/lib/tradeMarketplace': trade,
 }).ProviderCard;
 const native = load(read('../src/components/marketplace/NativeMarketplace.tsx') + '\nexport { ProviderSummary };', {
+    '../../lib/useSavedProviders': {}, './NativeSavedProviders': {},
     react: React, 'react-native': { Text: 'Text', View: 'View', ScrollView: 'ScrollView' },
     './NativePriceBreakdown': { NativePriceBreakdown: 'Price' }, './NativeRoutingAttribution': { NativeRoutingAttribution: () => null }, '../ProfileImagePresentation': { PresentedProfileImage: 'Image' },
     '../profile/ProfileReviewForm': { ProfileReviewForm: 'Reviews' }, '../../lib/apiClient': {},

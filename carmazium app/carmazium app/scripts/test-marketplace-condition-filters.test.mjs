@@ -19,6 +19,8 @@ async function harness(t,{mode='native',category='recovery',condition='RUNNING',
  const window={scrollY:0,scrollTo(){},addEventListener:(event,fn)=>events.set(event,fn),removeEventListener:event=>events.delete(event)};
  function load(file){if(cache.has(file))return cache.get(file);const exports={};cache.set(file,exports);const code=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
  runInNewContext(code,{exports,React,Error,Date,URL,URLSearchParams,document,window,sessionStorage:{getItem:()=>saved?JSON.stringify(saved):null,setItem:(name,value)=>stored.push({name,value:JSON.parse(value)})},requestAnimationFrame:fn=>(fn(),1),cancelAnimationFrame(){},setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){},process:{env:{}},require:name=>{
+  if(name==='next/link')return props=>React.createElement('a',props);
+  if(name.endsWith('/useSavedProviders'))return {useSavedProviders:()=>({actorId:null,authLoading:true,ready:false,loading:false,ids:new Set(),pending:new Set(),uncertain:new Set(),version:0,generation:0,error:'',refresh:async()=>{},setSaved:async()=>{},isCurrent:()=>false})};
   if(name==='react')return React;if(name==='react-native')return {View:'View',Text:'Text',TextInput:'TextInput',ScrollView:'ScrollView',StyleSheet:{create:x=>x},useWindowDimensions:()=>({width:390,fontScale:1}),Share:{share(){}}};
   if(name==='lucide-react')return new Proxy({},{get:()=>()=>null});if(name.endsWith('/apiClient'))return {apiClient:api};
   if(name.endsWith('/colors'))return {Colors:{}};if(name.endsWith('/Button'))return {Button:p=>React.createElement(mode==='native'?'Button':'button',p)};

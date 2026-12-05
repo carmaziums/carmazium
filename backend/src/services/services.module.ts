@@ -26,6 +26,8 @@ import { TradeTeamService } from './trade-team.service';
 import { TradeTeamController } from './trade-team.controller';
 import { MarketplaceOfferingsController } from './marketplace-offerings.controller';
 import { MarketplaceCatalogueController } from './marketplace-catalogue.controller';
+import { MarketplaceSavedProvidersController } from './marketplace-saved-providers.controller';
+import { MarketplaceSavedProvidersService } from './marketplace-saved-providers.service';
 import { MarketplaceBookingsService } from './marketplace-bookings.service';
 import { MarketplaceReservationsService } from './marketplace-reservations.service';
 import { MarketplaceCatalogueService } from './marketplace-catalogue.service';
@@ -63,6 +65,7 @@ import { MarketplaceOfferingsService } from './marketplace-offerings.service';
         ServiceCustomerPermissionsController,
         MarketplaceOfferingsController,
         MarketplaceCatalogueController,
+        MarketplaceSavedProvidersController,
     ],
     providers: [
         BusinessOperatingBaseService,
@@ -75,6 +78,7 @@ import { MarketplaceOfferingsService } from './marketplace-offerings.service';
         ServiceCustomerPermissionsService,
         MarketplaceOfferingsService,
         MarketplaceCatalogueService,
+        MarketplaceSavedProvidersService,
         MarketplaceRoutingBudgetService,
         MarketplaceReservationsService,
         MarketplaceBookingsService,

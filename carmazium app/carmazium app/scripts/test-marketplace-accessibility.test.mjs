@@ -28,6 +28,7 @@ async function harness(t,{mode='native',override}={}){
   runInNewContext(code,{exports,React,Date:Clock,Error,URL,URLSearchParams,document:doc,process:{env:{}},setTimeout:timer,clearTimeout:id=>timers.delete(id),setInterval(){throw Error('Unexpected interval')},clearInterval(){},require:name=>{
    if(name==='react')return React;
    if(name==='react-native')return {View:'View',Text:'Text',TextInput:'TextInput',ScrollView:'ScrollView',StyleSheet:{create:x=>x},useWindowDimensions:()=>({width:390,fontScale:1}),Share:{share(){}}};
+   if(name.endsWith('/useSavedProviders'))return {useSavedProviders:()=>({actorId:null,authLoading:true,ready:false,loading:false,ids:new Set(),pending:new Set(),uncertain:new Set(),version:0,generation:0,error:'',refresh:async()=>{},setSaved:async()=>{},isCurrent:()=>false})};
    if(name.endsWith('/apiClient'))return {apiClient:api};
    if(name.endsWith('/colors'))return {Colors:{}};
    if(name.endsWith('/Button'))return {Button:p=>React.createElement(mode==='native'?'Button':'button',p)};

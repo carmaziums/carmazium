@@ -14,7 +14,7 @@ const CANDIDATE = [
   '20261204180000_simpledms_observation_state', '20261204210000_service_customer_permissions',
   '20261204215000_service_customer_action_events', '20261204223000_service_customer_lifecycle_actions',
   '20261205010000_service_customer_chat_actions', '20261205040000_business_operating_base_phase_one',
-  '20261205050000_business_operating_base_withdrawal',
+  '20261205050000_business_operating_base_withdrawal', '20261205060000_saved_marketplace_providers',
 ];
 const MANUAL = [
   '20260913_trade_exchange_admin_operations.sql', '20260913_trade_exchange_team_roles.sql',
@@ -31,6 +31,7 @@ const PRIVATE_TABLES = [
   'business_operating_base_withdrawals', 'service_case_entries', 'trade_service_team_permissions',
   'trade_service_team_action_log', 'service_settlement_operations', 'service_capability_status_history',
   'service_reviews', 'service_payment_audit_events', 'account_partner_notices', 'simpledms_observation_states',
+  'saved_marketplace_providers',
 ];
 const TABLES = [...PRIVATE_TABLES, 'users', 'dealer_profiles', 'dealer_kycs', 'dealer_staff',
   'contractor_profiles', 'contractor_capabilities', 'service_jobs', 'service_quotes',

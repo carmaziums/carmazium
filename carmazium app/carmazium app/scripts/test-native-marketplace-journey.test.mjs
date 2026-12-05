@@ -44,6 +44,7 @@ async function harness(t,{category='delivery',signedIn=true,override,component='
    if(name in modules)return modules[name];
    if(name==='expo-location')return {requestForegroundPermissionsAsync:async()=>({status:'denied'})};
    if(name.endsWith('/context/LocationContext'))return {useLocation:()=>({postcode:'B19 1ES'})};
+   if(name.endsWith('/useSavedProviders'))return {useSavedProviders:()=>({actorId:null,authLoading:true,ready:false,loading:false,ids:new Set(),pending:new Set(),uncertain:new Set(),version:0,generation:0,error:'',refresh:async()=>{},setSaved:async()=>{},isCurrent:()=>false})};
    if(name.endsWith('/apiClient'))return {apiClient:api};
    if(name.endsWith('/colors'))return {Colors:{}};
    if(name.endsWith('/Button'))return {Button:p=>React.createElement('Button',p)};

@@ -162,3 +162,40 @@ export async function purchaseServiceContext(category: ServiceCategory, source: 
         throw new Error('Purchase details could not be verified. Reopen the purchase and try again.')
     return value
 }
+
+
+/** Personal-account bookmarks use the canonical DealerProfile id, never a service revision or employer scope. */
+export type SavedProviders = { businessIds: string[] }
+export type SavedProviderChange = { businessId: string; saved: boolean }
+export const isSavedProviderId = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value)
+function requireSavedActor(expectedActorId: string) {
+    if (!isSavedProviderId(expectedActorId)) throw new Error('Sign in to manage providers saved for your account.')
+}
+export async function loadSavedProviders(expectedActorId: string): Promise<SavedProviders> {
+    requireSavedActor(expectedActorId)
+    const data = (await apiClient<{ data: SavedProviders }>('/services/marketplace/saved-providers', { cache: 'no-store' })).data
+    if (!data || !Array.isArray(data.businessIds) || data.businessIds.length > 500 || data.businessIds.some(id => !isSavedProviderId(id)) ||
+        new Set(data.businessIds).size !== data.businessIds.length)
+        throw new Error('Saved providers could not be verified. Refresh before changing them.')
+    return { businessIds: [...data.businessIds] }
+}
+async function changeSavedProvider(businessId: string, expectedActorId: string, saved: boolean): Promise<SavedProviderChange> {
+    requireSavedActor(expectedActorId)
+    if (!isSavedProviderId(businessId)) throw new Error('This provider could not be verified.')
+    const data = (await apiClient<{ data: SavedProviderChange }>('/services/marketplace/saved-providers/' + encodeURIComponent(businessId), {
+        method: saved ? 'PUT' : 'DELETE', body: JSON.stringify({ expectedActorId }),
+    })).data
+    if (!data || data.businessId !== businessId || data.saved !== saved)
+        throw new Error('The saved-provider update could not be confirmed. Refresh before changing it again.')
+    return { businessId, saved }
+}
+export const saveProvider = (businessId: string, expectedActorId: string) => changeSavedProvider(businessId, expectedActorId, true)
+export const removeSavedProvider = (businessId: string, expectedActorId: string) => changeSavedProvider(businessId, expectedActorId, false)
+export async function findSavedProviders(params: URLSearchParams, expectedActorId: string): Promise<Awaited<ReturnType<typeof findProviders>>> {
+    requireSavedActor(expectedActorId)
+    return (await apiClient<{ data: Awaited<ReturnType<typeof findProviders>> }>('/services/marketplace/saved-providers/providers?' + params.toString(), { cache: 'no-store' })).data
+}
+export async function compareSavedProviders(request: ComparisonRequest, expectedActorId: string): Promise<ComparisonResult> {
+    requireSavedActor(expectedActorId)
+    return (await apiClient<{ data: ComparisonResult }>('/services/marketplace/saved-providers/comparison', { method: 'POST', body: JSON.stringify(request) })).data
+}

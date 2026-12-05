@@ -374,6 +374,7 @@ enum ServicePaymentStatus {
 // ============================================================================
 
 model User {
+  savedMarketplaceProviders SavedMarketplaceProvider[]
   marketplaceBookingEvents MarketplaceBookingEvent[]
   serviceOfferingRevisions ServiceOfferingRevision[]
   servicePublications ServiceOfferingPublication[]
@@ -523,7 +524,20 @@ model SellerReview {
   @@map("seller_reviews")
 }
 
+model SavedMarketplaceProvider {
+  userId     String
+  businessId String
+  createdAt  DateTime @default(now())
+  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business   DealerProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@id([userId, businessId])
+  @@index([businessId])
+  @@map("saved_marketplace_providers")
+}
+
 model DealerProfile {
+  savedByAccounts SavedMarketplaceProvider[]
   operatingBaseRevision Int @default(0)
   operatingBaseSubmissions BusinessOperatingBaseSubmission[]
   discoveryLocation MarketplaceDiscoveryLocation?

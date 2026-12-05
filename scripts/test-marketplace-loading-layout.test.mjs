@@ -24,3 +24,15 @@ for(const category of ['inspection','delivery','collection','recovery','UNKNOWN'
  if(category==='inspection'){assert.match(html,/Vehicle location postcode/);assert.doesNotMatch(html,/Destination postcode|Vehicle condition|Collection postcode/)}
  else{assert.match(html,/Destination postcode/);assert.match(html,/Vehicle condition/);assert.match(html,/Collection postcode/)}
 });
+
+const directorySource=readFileSync(new URL('../src/components/tradexchange/marketplace/ServiceMarketplace.tsx',import.meta.url),'utf8');
+const directoryCode=ts.transpileModule(directorySource,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022}}).outputText;
+for(const category of ['delivery','inspection'])test(category+' pending directory reserves page height and desktop filter width before panel hydration',()=>{
+ const exports={},noop=()=>null,Button=({variant,children,...props})=>React.createElement('button',props,children),saved={actorId:null,authLoading:true,ready:false,loading:false,ids:new Set(),pending:new Set(),uncertain:new Set(),generation:0,version:0,error:''};
+ const modules={react:React,'next/link':noop,'lucide-react':{Grid2X2:noop,List:noop,SlidersHorizontal:noop},'@/lib/useSavedProviders':{useSavedProviders:()=>saved},'@/lib/marketplaceVehicle':{marketplaceVehicleJourney:q=>q},'@/components/ui/Button':{Button},'./ProviderCard':{ProviderCard:noop},'./SavedProvidersManager':{SavedProvidersManager:noop},'./ProviderLocationFilters':{ProviderLocationFilters:noop},'./MarketplaceComparison':{MarketplaceComparison:noop},'@/components/ui/ResponsiveFilterPanel':{ResponsiveFilterPanel:noop},'@/lib/tradeMarketplace':{serviceCategories:['delivery','inspection'],serviceLabels:{delivery:'Vehicle transport',inspection:'Vehicle inspection'},vehicleTypes:[],vehicleConditions:[],discoveryKeys:[]}};
+ runInNewContext(directoryCode,{exports,React,URLSearchParams,process:{env:{}},require:name=>{if(!(name in modules))throw Error('Unexpected import '+name);return modules[name]}});
+ const html=renderToString(React.createElement(exports.ServiceMarketplace,{initialCategory:category}));
+ assert.match(html,/class="min-h-screen mx-auto max-w-7xl/);
+ assert.match(html,/<div class="flex gap-6 items-start"><div class="contents lg:block lg:w-72 lg:shrink-0"><\/div><div class="min-w-0 flex-1 space-y-5" aria-busy="true">/);
+ assert.match(html,/Finding eligible providers/);
+});

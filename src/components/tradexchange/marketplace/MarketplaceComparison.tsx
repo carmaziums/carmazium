@@ -1,18 +1,23 @@
 "use client"
+import type { SavedProvidersController } from '@/lib/useSavedProviders'
 import { marketplaceVehicleJourney, type MarketplaceVehicle } from '@/lib/marketplaceVehicle'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { ProviderCard } from './ProviderCard'
 import { QuotationPriceBreakdown } from './QuotationPriceBreakdown'
 import { RoutingAttribution } from './RoutingAttribution'
-import { discoveryKeys, compareProviders, comparisonJourney, money, quotationErrorMessage, serviceCategories, serviceLabels, vehicleTypes, vehicleConditions, type ComparisonRequest, type ComparisonResult, type ServiceCategory } from '@/lib/tradeMarketplace'
+import { discoveryKeys, compareProviders, compareSavedProviders, comparisonJourney, money, quotationErrorMessage, serviceCategories, serviceLabels, vehicleTypes, vehicleConditions, type ComparisonRequest, type ComparisonResult, type ServiceCategory } from '@/lib/tradeMarketplace'
 
 const field = 'mt-1 min-h-12 w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-3 text-[var(--text-primary)]'
-export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: URLSearchParams; selectedVehicle?: MarketplaceVehicle }) {
+export function MarketplaceComparison({ query, selectedVehicle = {}, saved, savedOnly = false }: { query: URLSearchParams; selectedVehicle?: MarketplaceVehicle; saved?: SavedProvidersController; savedOnly?: boolean }) {
     const [category, setCategory] = useState<ServiceCategory>(() => serviceCategories.includes(query.get('category') as ServiceCategory) ? query.get('category') as ServiceCategory : 'delivery')
     const [collection, setCollection] = useState(''), [destination, setDestination] = useState(''), [vehicle, setVehicle] = useState('')
     const [condition, setCondition] = useState('RUNNING'), [date, setDate] = useState('')
-    const [result, setResult] = useState<ComparisonResult | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
+    const [storedResult, setResult] = useState<ComparisonResult | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
+    const modeKey = savedOnly ? 'saved:' + saved?.actorId + ':' + saved?.generation + ':' + saved?.version : 'all'
+    const [resultMode, setResultMode] = useState(modeKey)
+    const latestMode = useRef(modeKey); latestMode.current = modeKey
+    const result = resultMode === modeKey ? storedResult : null
     const [clock, setClock] = useState(Date.now())
     const request = useRef(0), inFlight = useRef(false), submitted = useRef<ComparisonRequest | null>(null)
     const summary = useRef<HTMLParagraphElement>(null), failure = useRef<HTMLParagraphElement>(null)
@@ -27,6 +32,7 @@ export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: 
         const selectedCondition = params.get('vehicleCondition')
         if (vehicleConditions.includes(selectedCondition as typeof vehicleConditions[number])) setCondition(selectedCondition!)
     }, [queryKey])
+    useEffect(() => { invalidate() }, [modeKey])
     useEffect(() => () => { request.current++ }, [])
     useEffect(() => {
         if (!result) return
@@ -44,7 +50,7 @@ export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: 
     }, [busy, result, error])
     async function calculate(event?: React.FormEvent, page = 1) {
         event?.preventDefault()
-        if (inFlight.current) return
+        if (inFlight.current || latestMode.current !== modeKey || savedOnly && (!saved?.actorId || !saved.ready || !saved.isCurrent(saved.actorId))) return
         pageFocus.current = !event && typeof document !== 'undefined' ? document.activeElement as HTMLElement : null
         const body: ComparisonRequest = page > 1 && submitted.current ? { ...submitted.current, page: String(page) } : {
             ...Object.fromEntries(discoveryKeys.filter(key => query.has(key)).map(key => [key, query.get(key)!])),
@@ -55,16 +61,17 @@ export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: 
         const ticket = ++request.current
         inFlight.current = true; setBusy(true); setError(''); setResult(null)
         try {
-            const next = await compareProviders(body)
-            if (ticket === request.current) { submitted.current = body; setResult(next); setClock(Date.now()) }
-        } catch (e) { if (ticket === request.current) setError(quotationErrorMessage(e)) }
-        finally { if (ticket === request.current) { inFlight.current = false; setBusy(false) } }
+            const next = await (savedOnly ? compareSavedProviders(body, saved!.actorId!) : compareProviders(body))
+            if (ticket === request.current && latestMode.current === modeKey && (!savedOnly || saved!.isCurrent(saved!.actorId!))) { submitted.current = body; setResultMode(modeKey); setResult(next); setClock(Date.now()) }
+        } catch (e) { if (ticket === request.current && latestMode.current === modeKey && (!savedOnly || saved!.isCurrent(saved!.actorId!))) setError(quotationErrorMessage(e)) }
+        finally { if (ticket === request.current && latestMode.current === modeKey) { inFlight.current = false; setBusy(false) } }
     }
     const expired = !!result && (!Number.isFinite(Date.parse(result.expiresAt)) || clock >= Date.parse(result.expiresAt))
     return <section aria-labelledby="compare-service-prices" className="space-y-5 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 text-[var(--text-primary)]">
         <div><h2 id="compare-service-prices" className="text-2xl font-bold">Compare prices for your journey</h2>
             <p className="mt-2 text-base">Enter the details once to compare published prices from eligible businesses. Sign in to calculate. No booking or payment is made.</p>
             {discoveryKeys.some(key => query.has(key)) && <p className="mt-2 font-semibold">Provider location filters apply. Comparison remains lowest total first.</p>}
+            {savedOnly && <p className="mt-2 font-semibold">Comparing providers saved for your account. Current eligibility and filters still apply.</p>}
             {query.get('name') && <p className="mt-2 font-semibold">Business filter: {query.get('name')}</p>}
         </div>
         <form onSubmit={event => void calculate(event)} onChange={invalidate} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -74,7 +81,7 @@ export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: 
             <label className="text-sm font-semibold">Vehicle type<select required className={field} value={vehicle} onChange={e => setVehicle(e.target.value)}><option value="">Choose vehicle type</option>{vehicleTypes.map(value => <option key={value} value={value}>{value.toLowerCase().replaceAll('_', ' ')}</option>)}</select></label>
             {category !== 'inspection' && <label className="text-sm font-semibold">Vehicle condition<select className={field} value={condition} onChange={e => setCondition(e.target.value)}><option value="RUNNING">Running and driveable</option><option value="NON_RUNNING">Non-running</option><option value="DAMAGED">Damaged</option></select></label>}
             <label className="text-sm font-semibold">Preferred service date (optional)<input type="date" className={field} value={date} onChange={e => setDate(e.target.value)} /></label>
-            <Button type="submit" disabled={busy} className="min-h-12 self-end bg-[#c91620] disabled:opacity-100 disabled:bg-[var(--bg-input)] disabled:text-[var(--text-primary)]">{busy ? 'Comparing prices…' : 'Compare published prices'}</Button>
+            <Button type="submit" disabled={busy || savedOnly && (!saved?.actorId || !saved.ready)} className="min-h-12 self-end bg-[#c91620] disabled:opacity-100 disabled:bg-[var(--bg-input)] disabled:text-[var(--text-primary)]">{busy ? 'Comparing prices…' : 'Compare published prices'}</Button>
         </form>
         <p ref={summary} tabIndex={-1} role="status" aria-atomic="true">{busy ? 'Calculating the same journey for eligible providers…' : result ? expired ? 'Comparison expired — calculate again' : `Page ${result.page}: ${result.total} ${result.details.category === 'inspection' ? 'package' : 'provider'} prices · Lowest total first` : ''}</p>
         {error && <p ref={failure} tabIndex={-1} role="alert" className="rounded-xl bg-red-50 p-4 text-red-900 dark:bg-red-950 dark:text-red-100">{error}</p>}
@@ -95,7 +102,7 @@ export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: 
                     <QuotationPriceBreakdown price={item.price} serviceLabel={item.package ? 'Package price' : 'Mileage / service charge'} showTotal={false} />
                     {item.package && <div className="mt-3"><p className="font-bold">{item.package.name} · {item.package.durationMinutes} minutes</p><p>{item.package.description}</p><ul className="mt-2 list-disc pl-5">{item.package.includedChecks.map(check => <li key={check}>{check}</li>)}</ul></div>}
                 </div>
-                <ProviderCard provider={item.provider} journey={marketplaceVehicleJourney(comparisonJourney(result, item), selectedVehicle)} />
+                <ProviderCard provider={item.provider} saved={saved} journey={marketplaceVehicleJourney(comparisonJourney(result, item), selectedVehicle)} />
             </article>)}</div>}
             {!expired && result.total > result.pageSize && <nav aria-label="Comparison pages" className="flex items-center justify-between gap-3">
                 <Button variant="outline" className="disabled:opacity-100" disabled={busy || result.page <= 1} onClick={() => void calculate(undefined, result.page - 1)}>Previous</Button>

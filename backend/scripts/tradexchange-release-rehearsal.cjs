@@ -210,6 +210,7 @@ INSERT INTO marketplace_quotation_snapshots(id,"customerId","revisionId",snapsho
  ('release-quote','release-customer','release-revision','{"price":{"grossPence":5000,"platformFeePence":450,"contractorPence":4550}}','{"vehicleCondition":"RUNNING"}',now()+interval '1 day');
 `;
 const CANDIDATE_SQL = `
+INSERT INTO saved_marketplace_providers("userId","businessId") VALUES ('release-customer','release-business');
 INSERT INTO service_jobs(id,"customerId","contractorId","serviceType",status,title,"expiresAt","updatedAt") VALUES
  ('release-direct','release-customer','release-provider','DELIVERY','IN_PROGRESS','Synthetic accepted direct service',now()+interval '1 day',now());
 INSERT INTO service_payments(id,"jobId","customerId","contractorId","grossPence","platformFeeRate","platformFeePence","contractorPence",status,"updatedAt") VALUES

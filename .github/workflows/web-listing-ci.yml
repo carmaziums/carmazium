@@ -9,6 +9,7 @@ on:
       - "src/lib/serviceOperationsApi.ts"
       - "src/app/dashboard/admin/services/providers/**"
       - "src/lib/tradeMarketplace*.ts"
+      - "src/lib/useSavedProviders.ts"
       - "src/components/tradexchange/marketplace/**"
       - "scripts/test-trade-marketplace-editing.test.mjs"
       - "scripts/test-trade-marketplace-adjustments.test.mjs"

@@ -6,7 +6,7 @@
   "productionTouched": false,
   "externalCalls": 0,
   "candidateDbPush": false,
-  "candidateSha": "b96d3f2445825c33867fd338110a4d2cdc5d9c97",
+  "candidateSha": "d338c8b7b92e0edcaa6e3abe9de665d08b72a3bf",
   "migrationHashes": {
     "backend/prisma/migrations/20261202150000_service_offering_drafts/migration.sql": "0307e13e2b029e44d10124ad3ef599380189b473227f5eae49bac525b99a9fe0",
     "backend/prisma/migrations/20261202180000_marketplace_publication_quotes/migration.sql": "ecc7edadf1eabeea6ddfd4cf92027d51d54ee64c684b84cb239b8c6642290890",
@@ -25,6 +25,7 @@
     "backend/prisma/migrations/20261205010000_service_customer_chat_actions/migration.sql": "2ed37010718a4f045c00bae04c25bf7563f1b6ab925127e4fd2fda109508bf66",
     "backend/prisma/migrations/20261205040000_business_operating_base_phase_one/migration.sql": "6cfc5d04968df7b49439c72a4d9b89f508e327da5d9351c0fe31da92a10f75e8",
     "backend/prisma/migrations/20261205050000_business_operating_base_withdrawal/migration.sql": "21d4f2cae660e4ad8836c4a60e908dac6b8f7a6119d2e957a6fde855299b0116",
+    "backend/prisma/migrations/20261205060000_saved_marketplace_providers/migration.sql": "5a640dc6eae2bbbc91e4e9c98ff3063b143784ea262fe4e668bbd826311adf0b",
     "backend/prisma/manual-migrations/20260913_trade_exchange_admin_operations.sql": "8e57e7e438634b31d8c9ac694b70b8f25908d47fc86b524456698ef59f29574c",
     "backend/prisma/manual-migrations/20260913_trade_exchange_team_roles.sql": "3cbb8e14078eecc5acc217e95f020edf05ca0fcce74ac0832bf6a456e3f46544",
     "backend/prisma/manual-migrations/20260919_tradexchange_provider_verification.sql": "f50017883d9337e97472b76137ec7aa90fd95a9c73f0a25dd3394d19088d16fd",
@@ -33,7 +34,7 @@
     "backend/prisma/manual-migrations/20261107_tradexchange_audit_settlement_and_job_changes.sql": "3935e9143fd09829228997621462428b2bdd2fae0006adc76bc8f45f0e0ec497"
   },
   "baseSchemaSha256": "d4f7adafc275b5615d58331a01754a758c0b9d84bd541595261650fd568295da",
-  "candidateSchemaSha256": "f0ef0d4358a97b7711bf8d5226e8f8d8e61de285f8f25bca8f2fefe0f4bc8003",
+  "candidateSchemaSha256": "c8c1459617df3083c33f28516c4a9077e0b3b4dda807eb808707c0b9a988cbe0",
   "appliedFoundation": [
     {
       "file": "backend/prisma/migrations/20261202150000_service_offering_drafts/migration.sql",
@@ -135,6 +136,10 @@
     {
       "file": "backend/prisma/migrations/20261205050000_business_operating_base_withdrawal/migration.sql",
       "appliedSqlSha256": "21d4f2cae660e4ad8836c4a60e908dac6b8f7a6119d2e957a6fde855299b0116"
+    },
+    {
+      "file": "backend/prisma/migrations/20261205060000_saved_marketplace_providers/migration.sql",
+      "appliedSqlSha256": "5a640dc6eae2bbbc91e4e9c98ff3063b143784ea262fe4e668bbd826311adf0b"
     }
   ],
   "existingHistoryPreserved": [
@@ -181,20 +186,20 @@
   ],
   "schemaContract": {
     "tables": {
-      "count": 39,
-      "sha256": "7979e4b8f2d4fb4b194d1d7c61ad9f082de8843b81bc6e01a5f7d38a520795a3"
+      "count": 40,
+      "sha256": "b9cca57a136bb9282559501a406994cb1d538d0a6cf7281f71e220c81ffec95f"
     },
     "columns": {
-      "count": 586,
-      "sha256": "8ec330edd1a0107c31b2e846b1c8a1f3366d4d36253519c7e9f08bc01dfcf505"
+      "count": 589,
+      "sha256": "a9705f0ae84eec26a533ce6adbe6b59c0d60606f314a46bbba68cb82d7f0727d"
     },
     "constraints": {
-      "count": 186,
-      "sha256": "0bbdb55b0d2090381f15de9ef534efe831a518a8cddda4c0a98d566f6f72c95e"
+      "count": 189,
+      "sha256": "c841507d4d9f609ca67ecc5da5efaea10ceecc2734eee7a60be766e5534090f8"
     },
     "indexes": {
-      "count": 147,
-      "sha256": "7c6d1a9b0a0f976ada5c345e4b74059bb2b69b6a24910a44c71f2861f2cc0cd8"
+      "count": 149,
+      "sha256": "ea65e3498f0e4888fd9b88e1ec4070087f27ad45cfc8e17507779eb15d1af679"
     },
     "triggers": {
       "count": 31,
@@ -205,8 +210,8 @@
       "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "exposure": {
-      "count": 78,
-      "sha256": "14a0cd2084873f8e9f3749e5e89e7d8712ae0c2162aaa53cd6c7e13f5f00c206"
+      "count": 80,
+      "sha256": "b1ac0803140aa45ab0755ed2f1ee49d820131b630f1dd1060ee54f6c525dd613"
     },
     "publicGrants": {
       "count": 0,
@@ -222,17 +227,17 @@
     }
   },
   "implementationHashes": {
-    "scripts/tradexchange-release-schema.cjs": "fcf982541acec56c805a4e1d411d591fa17e25905b3a64d791addeff1e8bd179",
-    "scripts/tradexchange-release-rehearsal.cjs": "59d21bee437625789fe6190ae2e829024b1988de4910112699fc1ec19da0aa7c",
+    "scripts/tradexchange-release-schema.cjs": "bfc92f63d344974df6b9d2e0860a7519b0c97bdb7b9eef4d16701198e67f4174",
+    "scripts/tradexchange-release-rehearsal.cjs": "535ed01407bad67e07c79fd96d806f87a88ca968984ab01fec881a114dc6c151",
     "src/services/services.service.ts": "c312cac6234a259305defc776ef0296c161c50740c337e3a263a6c4046ab67e6",
     "src/services/marketplace-legacy-capacity.ts": "8a126d52b9f11af7393ef0f1c6d96e7b948770019781ea76ec930d89464de66b"
   },
   "migrationChecks": {
     "foundation": 2,
     "manual": 6,
-    "candidate": 15
+    "candidate": 16
   },
-  "backupSha256": "c5880566f737e3ce4d6caf2cc75972f8e86fba24e7815da067eaa088a5de0cf7",
+  "backupSha256": "508544b0d013e1a89f183983f6884e6721ecc73838b56323d204184380ca30b9",
   "restoredTables": [
     {
       "table": "account_partner_notices",
@@ -535,6 +540,11 @@
       "checksumMatch": true
     },
     {
+      "table": "saved_marketplace_providers",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
       "table": "seller_conversion_consents",
       "rows": "0",
       "checksumMatch": true
@@ -823,11 +833,5 @@
     "ownedDatabasesDropped": 2,
     "remaining": "0",
     "temporaryDirectoryRemoved": true
-  },
-  "postVerificationFormatting": {
-    "file": "backend/scripts/tradexchange-release-rehearsal.cjs",
-    "executedSha256": "59d21bee437625789fe6190ae2e829024b1988de4910112699fc1ec19da0aa7c",
-    "committedSha256": "72b953054f27e0aff0f32aa557ebc62e8894749fdbe91c7e38d2d504cd86a2cd",
-    "change": "Removed trailing whitespace on one blank line only; recorded execution and its source hash remain unchanged."
   }
 }

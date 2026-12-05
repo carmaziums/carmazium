@@ -153,6 +153,9 @@ jobs:
       - name: Test private operating-base evidence, radius coverage and base-leg pricing against disposable PostgreSQL
         run: npm test -- --runInBand src/services/business-operating-base.integration.spec.ts src/services/marketplace-catalogue-locking.integration.spec.ts src/services/marketplace-base-radius.integration.spec.ts src/services/marketplace-base-pricing.integration.spec.ts src/services/marketplace-profile-visibility.integration.spec.ts
 
+      - name: Test personal saved-provider ownership, concurrency and catalogue scope
+        run: npm test -- --runInBand src/services/marketplace-saved-providers.integration.spec.ts
+
       - name: Test administrator settlement HTTP and signed recovery against disposable PostgreSQL
         run: npm test -- --runInBand src/services/service-settlement.http.integration.spec.ts
 
@@ -170,7 +173,7 @@ jobs:
           docker exec "$PG_CONTAINER" pg_dump -U qa -d carmazium_damage_qa -Fc > "$RUNNER_TEMP/trade-synthetic.dump"
           docker exec "$PG_CONTAINER" createdb -U qa carmazium_trade_restore
           docker exec -i "$PG_CONTAINER" pg_restore -U qa -d carmazium_trade_restore --exit-on-error < "$RUNNER_TEMP/trade-synthetic.dump"
-          for table in service_offering_revisions service_offering_publications marketplace_quotation_snapshots marketplace_capacity_holds marketplace_capacity_cancellations marketplace_bookings marketplace_booking_events marketplace_completion_challenges marketplace_completion_proofs marketplace_discovery_locations service_customer_permissions service_customer_permission_events service_customer_action_events business_operating_base_submissions business_operating_base_reviews business_operating_base_withdrawals; do
+          for table in service_offering_revisions service_offering_publications marketplace_quotation_snapshots marketplace_capacity_holds marketplace_capacity_cancellations marketplace_bookings marketplace_booking_events marketplace_completion_challenges marketplace_completion_proofs marketplace_discovery_locations service_customer_permissions service_customer_permission_events service_customer_action_events business_operating_base_submissions business_operating_base_reviews business_operating_base_withdrawals saved_marketplace_providers; do
             query="SELECT count(*)::text || ':' || md5(COALESCE(string_agg(row_to_json(t)::text, ',' ORDER BY row_to_json(t)::text), '')) FROM $table t"
             original=$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_damage_qa -Atc "$query")
             restored=$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "$query")

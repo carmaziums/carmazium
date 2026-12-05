@@ -123,6 +123,10 @@ on:
       - "carmazium app/carmazium app/scripts/test-marketplace-condition-filters.test.mjs"
       - "carmazium app/carmazium app/scripts/test-provider-publication.test.mjs"
       - "carmazium app/carmazium app/scripts/test-profile-review-return.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-web-saved-providers.test.mjs"
+      - "src/lib/useSavedProviders.ts"
+      - "src/components/tradexchange/marketplace/ProviderSaveButton.tsx"
+      - "src/components/tradexchange/marketplace/SavedProvidersManager.tsx"
       - ".github/workflows/carmazium-android-offline-qa-apk.yml"
       - "scripts/prepare-normal-app-qa.mjs"
       - "scripts/verify-normal-app-qa-apk.mjs"
@@ -221,6 +225,9 @@ jobs:
 
       - name: Local normal-app QA push isolation
         run: node --test scripts/test-normal-app-qa-push.test.mjs
+
+      - name: Verify personal saved-provider identity and filter lifecycle
+        run: node --test scripts/test-web-saved-providers.test.mjs scripts/test-native-saved-providers.test.mjs
 
       - name: Isolated signed QA build and artifact guards
         run: node --test ../../scripts/test-normal-app-qa-build.test.mjs

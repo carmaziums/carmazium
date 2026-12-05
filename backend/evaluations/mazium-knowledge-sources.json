@@ -4,7 +4,7 @@
     "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
     "backend/prisma/migrations/20261204210000_service_customer_permissions/migration.sql": "aebe43a7b8cb04dec222d79ea0643e06cf426198a8f60cc62bc36252a3a226c8",
     "backend/prisma/migrations/20261204215000_service_customer_action_events/migration.sql": "cfeb15ec32b0b5b2bd7fa23c392ae089d59fefdeddab943884a6b6ca44042897",
-    "backend/prisma/schema.prisma": "f0ef0d4358a97b7711bf8d5226e8f8d8e61de285f8f25bca8f2fefe0f4bc8003",
+    "backend/prisma/schema.prisma": "c8c1459617df3083c33f28516c4a9077e0b3b4dda807eb808707c0b9a988cbe0",
     "backend/src/admin/admin-user-filters.ts": "0f7afcf5f18e79666b69f346dda04add2024e42fbf71cca4aefb4bd5221118c4",
     "backend/src/admin/admin.controller.ts": "1c34c38223e4e15220117c116e2b8f9a1a1db083dab3849a5d9cfc6f8c5e55cf",
     "backend/src/ai/ai.controller.ts": "9ff65932480e9a99085249bed84354ac513965877b380b25f54f1c6293ad4011",

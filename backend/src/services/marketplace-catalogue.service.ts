@@ -218,6 +218,25 @@ export class MarketplaceCatalogueService {
         // rows (including whole-KYC status) are stable for this fresh read.
         return this.row(id, ownerId, tx, hydrateBase);
     }
+    /** Bookmarks store a business, never a revision or private provider snapshot. */
+    async lockSaveableBusiness(tx: Prisma.TransactionClient, businessId: string): Promise<void> {
+        this.enabled();
+        const candidates = await tx.$queryRaw<CatalogueRow[]>(Prisma.sql`${selection} ${catalogueFrom}
+            WHERE b.id = ${businessId} AND ${undeleted} AND ${published} ORDER BY r.id LIMIT 501`);
+        if (candidates.length > 500) throw new NotFoundException('Provider not available.');
+        const eligible = (await this.withOperatingBases(candidates, tx)).filter(row => !marketplaceEligibility(row).length);
+        if (!eligible.length) throw new NotFoundException('Provider not available.');
+        const current = await this.lockedRow(tx, eligible[0].id);
+        if (current.businessId !== businessId || marketplaceEligibility(current).length)
+            throw new NotFoundException('Provider not available.');
+    }
+    private savedScope(actorId?: string): Prisma.Sql {
+        if (actorId === undefined) return Prisma.empty;
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(actorId))
+            throw new BadRequestException('Invalid saved provider scope.');
+        return Prisma.sql`AND EXISTS (SELECT 1 FROM saved_marketplace_providers saved
+            WHERE saved."userId" = ${actorId} AND saved."businessId" = b.id)`;
+    }
     /** Capacity operations share publication/insurance/KYC locks; no external calls here. */
     async lockReservationRevision(tx: Prisma.TransactionClient, id: string, exclusive = false, quotationDetails?: unknown) {
         this.enabled();
@@ -281,7 +300,7 @@ export class MarketplaceCatalogueService {
             return { revisionId: id, published: action === 'PUBLISH' };
         });
     }
-    private async eligibleRows(query: DiscoveryQuery & { category?: string; businessUserId?: string; name?: string; collectionPostcode?: string; destinationPostcode?: string; vehicleType?: string; vehicleCondition?: string; page?: string }) {
+    private async eligibleRows(query: DiscoveryQuery & { category?: string; businessUserId?: string; name?: string; collectionPostcode?: string; destinationPostcode?: string; vehicleType?: string; vehicleCondition?: string; page?: string }, savedByActorId?: string) {
         this.enabled();
         if (Object.entries(query).some(([key, value]) => !['category', 'businessUserId', 'name', 'collectionPostcode', 'destinationPostcode', 'vehicleType', 'vehicleCondition', 'page', ...DISCOVERY_KEYS].includes(key) || typeof value !== 'string' || value.length > 120)) throw new BadRequestException('Invalid search filters.');
         this.discovery.parse(query);
@@ -295,6 +314,7 @@ export class MarketplaceCatalogueService {
         // Indexed coverage and vehicle candidates are filtered before the safety cap.
         // Final eligibility remains checked below; booking-radius coverage still requires a verified base.
         const where = Prisma.sql`${undeleted} AND ${published}
+            ${this.savedScope(savedByActorId)}
             AND c.status::text = 'APPROVED' AND c."verificationStatus" = 'VERIFIED' AND c."verificationExpiresAt" > CURRENT_TIMESTAMP
             AND b."isVerified" AND k.status::text = 'APPROVED' AND u."isEmailVerified" AND u."showPublicProfile" = true
             ${query.category ? Prisma.sql`AND r.category = ${query.category}` : Prisma.empty}
@@ -322,15 +342,15 @@ export class MarketplaceCatalogueService {
             a.companyName.localeCompare(b.companyName) || a.businessUserId.localeCompare(b.businessUserId) || a.category.localeCompare(b.category));
         return { eligible: indexed ? eligible : await this.discovery.filter(eligible, query), page };
     }
-    async list(query: Parameters<MarketplaceCatalogueService['eligibleRows']>[0]) {
-        const { eligible, page } = await this.eligibleRows(query);
+    async list(query: Parameters<MarketplaceCatalogueService['eligibleRows']>[0], savedByActorId?: string) {
+        const { eligible, page } = await this.eligibleRows(query, savedByActorId);
         return { items: eligible.slice((page - 1) * 20, page * 20).map(r => this.card(r)), total: eligible.length, page, pageSize: 20, discoveryAttribution: this.discovery.parse(query).active ? DISCOVERY_ATTRIBUTION : null };
     }
 
     /** Read-only comparison: one route, every eligible offer, global price order.
      * Selection still obtains an immutable quotation and checks capacity.
      */
-    async compare(input: unknown) {
+    async compare(input: unknown, savedByActorId?: string) {
         this.enabled();
         const allowed = ['category', 'name', 'collectionPostcode', 'destinationPostcode', 'vehicleType', 'vehicleCondition', 'preferredDate', 'page', ...DISCOVERY_KEYS];
         if (!input || typeof input !== 'object' || Array.isArray(input) ||
@@ -353,7 +373,7 @@ export class MarketplaceCatalogueService {
         if (category !== 'inspection' && !isTransportVehicleCondition(body.vehicleCondition)) throw new BadRequestException('Choose a valid vehicle condition.');
         this.validateDate(body.preferredDate);
         const filters: Parameters<MarketplaceCatalogueService['eligibleRows']>[0] = { ...Object.fromEntries(DISCOVERY_KEYS.filter(key => body[key] !== undefined).map(key => [key, body[key]])), category, collectionPostcode, ...(destinationPostcode ? { destinationPostcode } : {}), vehicleType: body.vehicleType, ...(category !== 'inspection' ? { vehicleCondition: body.vehicleCondition } : {}), ...(body.name ? { name: body.name } : {}), ...(body.page ? { page: body.page } : {}) };
-        const first = await this.eligibleRows(filters);
+        const first = await this.eligibleRows(filters, savedByActorId);
         const works = (row: CatalogueRow) => this.worksOn(row.configuration, body.preferredDate);
         const candidates = first.eligible.filter(works);
         if (destinationPostcode && candidates.length && this.config.get('TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED') !== 'true') throw new ServiceUnavailableException('Automatic road quotations are awaiting routing activation. No booking or payment has been made.');
@@ -374,7 +394,7 @@ export class MarketplaceCatalogueService {
             } else route = await this.routing.postcodeRoute(collectionPostcode, destinationPostcode);
         }
         // Recheck the full candidate set after routing, before any price order.
-        const current = route ? (await this.eligibleRows(filters)).eligible.filter(works) : candidates;
+        const current = route ? (await this.eligibleRows(filters, savedByActorId)).eligible.filter(works) : candidates;
         const currentById = new Map(current.map(row => [row.id, row]));
         for (const [id, authority] of baseBindings) {
             const row = currentById.get(id);
