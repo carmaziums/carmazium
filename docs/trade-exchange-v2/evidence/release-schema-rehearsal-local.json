@@ -6,7 +6,7 @@
   "productionTouched": false,
   "externalCalls": 0,
   "candidateDbPush": false,
-  "candidateSha": "bad1903dd1c44c09ec6a745f4c1377989c92eff0",
+  "candidateSha": "4565489f084eb1fd01a8e2799f945cdbdd0ef40f",
   "migrationHashes": {
     "backend/prisma/migrations/20261202150000_service_offering_drafts/migration.sql": "0307e13e2b029e44d10124ad3ef599380189b473227f5eae49bac525b99a9fe0",
     "backend/prisma/migrations/20261202180000_marketplace_publication_quotes/migration.sql": "ecc7edadf1eabeea6ddfd4cf92027d51d54ee64c684b84cb239b8c6642290890",
@@ -30,6 +30,7 @@
     "backend/prisma/migrations/20261205170000_service_payment_fee_accounting/migration.sql": "94ee943a5965e16961ac9380cfe516523d26a412111cc8e8a71da47fcf945fb7",
     "backend/prisma/migrations/20261205200000_supplier_recoveries/migration.sql": "d0368a2726b51587dd9593f08589c21a5d520c876a5aa8fe1a4d848036056391",
     "backend/prisma/migrations/20261205213000_commission_previews/migration.sql": "2c942b887e627ed752c00c5fd50d0016ca602eb502dff0e58d1e3db663140f55",
+    "backend/prisma/migrations/20261205235000_customer_charge_test_binding/migration.sql": "ab2a806a56b0629afbd5b31cc56f4bec91f5b0831d2c6c61a7e1467c983a868f",
     "backend/prisma/manual-migrations/20260913_trade_exchange_admin_operations.sql": "8e57e7e438634b31d8c9ac694b70b8f25908d47fc86b524456698ef59f29574c",
     "backend/prisma/manual-migrations/20260913_trade_exchange_team_roles.sql": "3cbb8e14078eecc5acc217e95f020edf05ca0fcce74ac0832bf6a456e3f46544",
     "backend/prisma/manual-migrations/20260919_tradexchange_provider_verification.sql": "f50017883d9337e97472b76137ec7aa90fd95a9c73f0a25dd3394d19088d16fd",
@@ -160,6 +161,10 @@
     {
       "file": "backend/prisma/migrations/20261205213000_commission_previews/migration.sql",
       "appliedSqlSha256": "2c942b887e627ed752c00c5fd50d0016ca602eb502dff0e58d1e3db663140f55"
+    },
+    {
+      "file": "backend/prisma/migrations/20261205235000_customer_charge_test_binding/migration.sql",
+      "appliedSqlSha256": "ab2a806a56b0629afbd5b31cc56f4bec91f5b0831d2c6c61a7e1467c983a868f"
     }
   ],
   "existingHistoryPreserved": [
@@ -215,15 +220,15 @@
     },
     "constraints": {
       "count": 213,
-      "sha256": "03266e8ad9194163a44b70230484af0fc1e74a27887e82290f71468b495475e9"
+      "sha256": "a440f432767678f81426b8bcca604434cd648addd6aad8ef16732ac21d20b4d1"
     },
     "indexes": {
       "count": 165,
       "sha256": "d40d36e2da86087e08cd5c7c07501c8148aee940c489e68fc44da2d06b1c56e8"
     },
     "triggers": {
-      "count": 42,
-      "sha256": "0c2112f7f4d1ee72e7502d36713ff6fffef4523e45873f2768fa320fb665a602"
+      "count": 43,
+      "sha256": "8d4d89bd774ba37d53b4db64107aba5b186e1cfcb188ac7f9e9855d86717fa8d"
     },
     "policies": {
       "count": 0,
@@ -242,22 +247,22 @@
       "sha256": "e8adbc01895b742acb3be2caff612da5c793766a48861c786cb1cef0a7d7553c"
     },
     "functions": {
-      "count": 30,
-      "sha256": "37aad97c5935920f77d2afa0793abc385588f91113c3f9df7dc95f8f22c3d9d1"
+      "count": 31,
+      "sha256": "10cf0a71fe47b5a891ae9bdc6303388b3a8915a78e8fefbbcfdfc5d9e87ed55f"
     }
   },
   "implementationHashes": {
-    "scripts/tradexchange-release-schema.cjs": "de380c5b029703ab3f3f530906f4f89c813d5ff7a474ee735295a1cdae9b6399",
+    "scripts/tradexchange-release-schema.cjs": "812aea5bd47b0b6e08b607dac669e0d726b9ed193a058af513e426da5665350a",
     "scripts/tradexchange-release-rehearsal.cjs": "c35524c7cbbf3af1e073ed8608fe0f896fdc14cd4762bf85eb6b64dab9aaa287",
-    "src/services/services.service.ts": "1dbf79b8ea6cae3682f7d10f8f41df0ba1e3ec0f21c32a8fb9ff70e9819280c3",
+    "src/services/services.service.ts": "794dcdceabba6a50e8748acf0bc09562811e1c5478d28245a189a5759c4f66f7",
     "src/services/marketplace-legacy-capacity.ts": "8a126d52b9f11af7393ef0f1c6d96e7b948770019781ea76ec930d89464de66b"
   },
   "migrationChecks": {
     "foundation": 2,
     "manual": 6,
-    "candidate": 20
+    "candidate": 21
   },
-  "backupSha256": "f9308301e90663d019533471a18a761b522a4e942ebe2e76b7ac4aa5c2c2eb36",
+  "backupSha256": "8a942cada86f2dc63976ff63610c8f1c4f2a00c6be0a659f52165abdefd47fe6",
   "restoredTables": [
     {
       "table": "account_partner_notices",
