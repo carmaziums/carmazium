@@ -33,6 +33,12 @@ export class ServicesLifecycleService {
         catch (error: any) { this.logger.error(`Settlement reconciliation failed: ${error?.message}`); }
     }
 
+    @Cron('17 */5 * * * *')
+    async reconcileProviderFees() {
+        try { await this.services.reconcileProviderProcessingFees(); }
+        catch { this.logger.error('Provider processing-fee reconciliation failed; existing money was not moved.'); }
+    }
+
     @Cron('7 * * * *')
     async tick(): Promise<void> {
         try {

@@ -2445,6 +2445,7 @@ model ServiceQuote {
 /// the gross to the platform via Stripe Checkout; on confirmed completion the
 /// contractor's share is transferred to their Connect account.
 model ServicePayment {
+  feePolicy ServicePaymentFeePolicy?
   id               String               @id @default(uuid())
   jobId            String               @unique
   customerId       String
@@ -2659,6 +2660,7 @@ model ServiceOfferingPublication {
 
 /// Private postcode estimates; immutable prices, never booking/payment authority.
 model MarketplaceQuotationSnapshot {
+  paymentFeePolicies ServicePaymentFeePolicy[]
   capacityHold MarketplaceCapacityHold?
   id String @id @default(uuid())
   customerId String
@@ -2835,6 +2837,7 @@ model BusinessOperatingBaseWithdrawal {
 
 /// Owner-only, immutable acknowledgement. Does not itself activate deductions.
 model ProviderFeeAcceptance {
+  paymentPolicies ServicePaymentFeePolicy[]
   id String @id @default(uuid())
   contractorId String
   actorUserId String
@@ -2848,4 +2851,34 @@ model ProviderFeeAcceptance {
   @@unique([contractorId, policyVersion])
   @@index([actorUserId])
   @@map("provider_fee_acceptances")
+}
+
+/// Private accounting bindings; never include in customer-facing payment serialization.
+model ServicePaymentFeePolicy {
+  paymentId String @id
+  quotationId String
+  acceptanceId String
+  allocationVersion String
+  testMode Boolean
+  approvedFeeSource String?
+  createdAt DateTime @default(now())
+  payment ServicePayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  quotation MarketplaceQuotationSnapshot @relation(fields: [quotationId], references: [id], onDelete: Restrict)
+  acceptance ProviderFeeAcceptance @relation(fields: [acceptanceId], references: [id], onDelete: Restrict)
+  evidence ServicePaymentFeeEvidence?
+  @@index([acceptanceId])
+  @@index([quotationId])
+  @@map("service_payment_fee_policies")
+}
+model ServicePaymentFeeEvidence {
+  paymentId String @id
+  checkoutSessionId String
+  paymentIntentId String @unique
+  chargeId String @unique
+  balanceTransactionId String @unique
+  grossPence Int
+  processingFeePence Int
+  capturedAt DateTime @default(now())
+  policy ServicePaymentFeePolicy @relation(fields: [paymentId], references: [paymentId], onDelete: Restrict)
+  @@map("service_payment_fee_evidence")
 }

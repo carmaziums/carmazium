@@ -144,6 +144,12 @@ function main() {
       return { name, rejected: true, rolledBack: true };
     });
     result.immutableProbes = [
+      ['payment fee policy', "UPDATE service_payment_fee_policies SET \"testMode\"=false WHERE \"paymentId\"='release-fee-payment'"],
+      ['payment fee policy deletion', "DELETE FROM service_payment_fee_policies WHERE \"paymentId\"='release-fee-payment'"],
+      ['original fee evidence', "UPDATE service_payment_fee_evidence SET \"processingFeePence\"=0 WHERE \"paymentId\"='release-fee-payment'"],
+      ['fee evidence deletion', "DELETE FROM service_payment_fee_evidence WHERE \"paymentId\"='release-fee-payment'"],
+      ['fee-bound gross', "UPDATE service_payments SET \"grossPence\"=10001 WHERE id='release-fee-payment'"],
+      ['fee-bound Stripe reference', "UPDATE service_payments SET \"stripePaymentIntentId\"='pi_other' WHERE id='release-fee-payment'"],
       ['provider fee receipt', "UPDATE provider_fee_acceptances SET channel='NATIVE' WHERE id='release-fee-acceptance'"],
       ['provider fee receipt deletion', "DELETE FROM provider_fee_acceptances WHERE id='release-fee-acceptance'"],
       ['quotation history', "UPDATE marketplace_quotation_snapshots SET details='{}' WHERE id='release-quote'"],
@@ -243,6 +249,28 @@ INSERT INTO business_operating_base_reviews(id,"submissionId",decision,"reviewed
  VALUES ('release-base-review','release-base','APPROVED','release-admin','Synthetic reviewed base evidence');
 INSERT INTO business_operating_base_withdrawals(id,"submissionId","submissionRevision","revokedRevision","expectedReviewVersion","withdrawnById",reason)
  VALUES ('release-withdrawal','release-base',1,2,repeat('c',64),'release-admin','Synthetic withdrawal retained');
+-- Separate synthetic accounting obligation; existing legacy customer still has exactly two jobs.
+INSERT INTO provider_fee_acceptances(id,"contractorId","actorUserId","policyVersion","documentSha256","documentText",channel)
+ VALUES ('release-accounting-consent','release-provider','release-owner','SYNTHETIC_ACCOUNTING',repeat('d',64),'Synthetic accounting consent, never a real provider acceptance','WEB');
+INSERT INTO marketplace_quotation_snapshots(id,"customerId","revisionId",snapshot,details,"expiresAt")
+ SELECT 'release-fee-quote','release-admin','release-revision',
+ '{"businessUserId":"release-owner","price":{"grossPence":10000,"platformFeePence":900,"contractorPence":9100}}'::jsonb,
+ jsonb_build_object('providerFeePolicy',jsonb_build_object('acceptanceId',id,'contractorId',"contractorId",'actorUserId',"actorUserId",
+ 'termsVersion',"policyVersion",'documentSha256',"documentSha256",'acceptedAt',to_char("acceptedAt",'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'allocationVersion','provider-processing-2026-12-05-v1')),
+ now()+interval '1 day' FROM provider_fee_acceptances WHERE id='release-accounting-consent';
+INSERT INTO marketplace_capacity_holds(id,"quotationId","serviceDate","startMinute","endMinute","capacityLimit","expiresAt")
+ VALUES ('release-fee-hold','release-fee-quote',CURRENT_DATE,540,600,1,now()+interval '1 hour');
+INSERT INTO service_jobs(id,"customerId","contractorId","serviceType",status,title,"expiresAt","agreedAmountPence","platformFeePence","contractorAmountPence","updatedAt")
+ VALUES ('release-fee-job','release-admin','release-provider','DELIVERY','ACCEPTED','Synthetic fee-bound service',now()+interval '1 day',10000,900,9100,now());
+INSERT INTO marketplace_bookings("jobId","holdId",mode,"completionPolicyVersion") VALUES ('release-fee-job','release-fee-hold','INSTANT',1);
+INSERT INTO service_payments(id,"jobId","customerId","contractorId","grossPence","platformFeeRate","platformFeePence","contractorPence",status,"updatedAt")
+ VALUES ('release-fee-payment','release-fee-job','release-admin','release-provider',10000,0.09,900,9100,'PENDING',now());
+INSERT INTO service_payment_fee_policies("paymentId","quotationId","acceptanceId","allocationVersion","testMode","approvedFeeSource")
+ VALUES ('release-fee-payment','release-fee-quote','release-accounting-consent','provider-processing-2026-12-05-v1',true,'STANDARD_CARD_BALANCE_TRANSACTION');
+UPDATE service_payments SET status='PAID',"stripeCheckoutSessionId"='cs_test_release_fee',"stripePaymentIntentId"='pi_release_fee' WHERE id='release-fee-payment';
+INSERT INTO service_payment_fee_evidence("paymentId","checkoutSessionId","paymentIntentId","chargeId","balanceTransactionId","grossPence","processingFeePence")
+ VALUES ('release-fee-payment','cs_test_release_fee','pi_release_fee','ch_release_fee','txn_release_fee',10000,170);
+
 `;
 if (require.main === module) { try { main(); } catch (error) { console.error(error.message); process.exitCode = 1; } }
 module.exports = { main };

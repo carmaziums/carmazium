@@ -1,3 +1,4 @@
+import { bindServicePaymentFeePolicy } from '../payments/service-payment-fee-accounting';
 import { assertQuotationFeeSettlementReady } from './marketplace-fee-policy-snapshot';
 import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertServiceAcceptingNewRequests } from './service-availability';
@@ -84,11 +85,15 @@ export class MarketplaceBookingsService {
             if (!b.job.platformFeeRate?.equals('0.09') || split.platformFeePence !== b.job.platformFeePence || split.contractorPence !== b.job.contractorAmountPence)
                 throw new ConflictException('The stored booking allocation requires review.');
             await permissions.audit(tx, actor, 'CHECKOUT_REQUESTED', id);
+            const feeSource = this.config.get('TRADEXCHANGE_PROCESSING_FEE_SOURCE');
+            const feeOptions = { testMode: this.payments.isStripeInTestMode(),
+                approvedFeeSource: feeSource === 'STANDARD_CARD_BALANCE_TRANSACTION' || feeSource === 'PAYMENT_FEES_REPORT' ? feeSource : null } as const;
             if (b.job.payment) {
                 const p = b.job.payment;
                 if (!p.platformFeeRate.equals('0.09') || p.status !== 'PENDING' || p.customerId !== customerId || p.contractorId !== b.job.contractorId ||
                     p.grossPence !== gross || p.platformFeePence !== split.platformFeePence || p.contractorPence !== split.contractorPence)
                     throw new ConflictException('This payment requires reconciliation before checkout.');
+                await bindServicePaymentFeePolicy(tx, p.id, feeOptions);
                 return;
             }
             await assertMarketplaceJobPurchase(tx, b.job);
@@ -96,10 +101,11 @@ export class MarketplaceBookingsService {
             // Leave a minute for the network call without extending agreed capacity.
             if (b.job.expiresAt.getTime() - now.getTime() < 31 * 60000)
                 throw new ConflictException('Too little time remains for a new checkout. Cancel and check availability again.');
-            await tx.servicePayment.create({ data: {
+            const createdPayment = await tx.servicePayment.create({ data: {
                 jobId: id, customerId, contractorId: b.job.contractorId!, grossPence: gross,
                 platformFeeRate: new Prisma.Decimal('0.09'), platformFeePence: split.platformFeePence, contractorPence: split.contractorPence,
             } });
+            await bindServicePaymentFeePolicy(tx, createdPayment.id, feeOptions);
         });
         return { checkoutUrl: await this.services.startDirectBookingCheckout(userId, id), testMode: true };
     }

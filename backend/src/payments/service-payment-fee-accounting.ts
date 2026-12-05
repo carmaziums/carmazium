@@ -1,0 +1,138 @@
+import { ConflictException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { PROVIDER_PROCESSING_POLICY } from '../services/marketplace-provider-fees';
+import { PROVIDER_FEE_POLICY_VERSION, PROVIDER_FEE_POLICY_SHA256, PROVIDER_FEE_POLICY_TEXT } from '../services/provider-fee-policy.document';
+import { hasQuotationProviderFeePolicy } from '../services/marketplace-fee-policy-snapshot';
+import { readServiceProcessingFeeEvidence, ServiceProcessingFeeBinding, ServiceProcessingFeeEvidence } from './service-processing-fee-evidence';
+
+type Db = Prisma.TransactionClient;
+type Context = { payment: any; job: any; quotation: any; acceptance: any; policy: any; capabilityContractorId: string | null };
+type Source = ServiceProcessingFeeBinding['approvedFeeSource'];
+export type FeePolicyOptions = { testMode: boolean; approvedFeeSource: Source };
+const conflict = () => new ConflictException('Payment fee accounting requires reconciliation.');
+const equal = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+    Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => Object.prototype.hasOwnProperty.call(b, k) && a[k] === b[k]);
+const iso = (value: unknown) => {
+    // PostgreSQL timestamp(3) JSON has no zone; these stored timestamps are UTC.
+    const text = typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?$/.test(value) ? value + 'Z' : value;
+    const date = text instanceof Date ? text : new Date(typeof text === 'string' ? text : NaN);
+    return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+};
+async function context(tx: Db, paymentId: string): Promise<Context> {
+    const rows = await tx.$queryRaw<Context[]>(Prisma.sql`SELECT to_jsonb(p) AS payment, to_jsonb(j) AS job,
+        to_jsonb(q) AS quotation, to_jsonb(a) AS acceptance, to_jsonb(f) AS policy,
+        c."contractorId" AS "capabilityContractorId"
+        FROM service_payments p JOIN service_jobs j ON j.id=p."jobId"
+        LEFT JOIN marketplace_bookings b ON b."jobId"=j.id
+        LEFT JOIN marketplace_capacity_holds h ON h.id=b."holdId"
+        LEFT JOIN marketplace_quotation_snapshots q ON q.id=h."quotationId"
+        LEFT JOIN service_offering_revisions r ON r.id=q."revisionId"
+        LEFT JOIN contractor_capabilities c ON c.id=r."capabilityId"
+        LEFT JOIN provider_fee_acceptances a ON a.id=q.details->'providerFeePolicy'->>'acceptanceId'
+        LEFT JOIN service_payment_fee_policies f ON f."paymentId"=p.id WHERE p.id=${paymentId}`);
+    if (rows.length !== 1) throw conflict();
+    return rows[0];
+}
+function assertConsent(c: Context) {
+    const { payment: p, job: j, quotation: q, acceptance: a } = c;
+    const proof = q?.details?.providerFeePolicy, acceptedAt = iso(a?.acceptedAt), quotedAt = iso(q?.createdAt);
+    if (!proof || typeof proof !== 'object' || Array.isArray(proof) || !a || !acceptedAt || !quotedAt ||
+        acceptedAt > quotedAt || a.policyVersion !== PROVIDER_FEE_POLICY_VERSION || a.documentSha256 !== PROVIDER_FEE_POLICY_SHA256 ||
+        a.documentText !== PROVIDER_FEE_POLICY_TEXT || !['WEB','NATIVE'].includes(a.channel) ||
+        p.customerId !== j.customerId || p.customerId !== q.customerId || p.contractorId !== j.contractorId ||
+        p.contractorId !== a.contractorId || p.contractorId !== c.capabilityContractorId ||
+        p.grossPence !== j.agreedAmountPence || p.grossPence !== q.snapshot?.price?.grossPence ||
+        q.snapshot?.businessUserId !== a.actorUserId || !equal(proof, {
+            acceptanceId: a.id, contractorId: a.contractorId, actorUserId: a.actorUserId,
+            termsVersion: a.policyVersion, documentSha256: a.documentSha256, acceptedAt, allocationVersion: PROVIDER_PROCESSING_POLICY,
+        })) throw conflict();
+}
+function assertPolicy(c: Context) {
+    assertConsent(c);
+    const f = c.policy;
+    if (!f || f.paymentId !== c.payment.id || f.quotationId !== c.quotation.id || f.acceptanceId !== c.acceptance.id ||
+        f.allocationVersion !== PROVIDER_PROCESSING_POLICY || typeof f.testMode !== 'boolean' ||
+        ![null, 'STANDARD_CARD_BALANCE_TRANSACTION', 'PAYMENT_FEES_REPORT'].includes(f.approvedFeeSource)) throw conflict();
+}
+async function lockPayment(tx: Db, c: Context) {
+    // Same job-then-payment order as settlement, refunds and dispute reconciliation.
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM service_jobs WHERE id=${c.job.id} FOR UPDATE`);
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM service_payments WHERE id=${c.payment.id} FOR UPDATE`);
+}
+/** Only inside payment creation's transaction, before Stripe receives anything.
+ * No historical backfill: a marked payment without its policy cannot be adopted after charging.
+ */
+export async function bindServicePaymentFeePolicy(tx: Db, paymentId: string, options: FeePolicyOptions) {
+    const before = await context(tx, paymentId);
+    if (!hasQuotationProviderFeePolicy(before.quotation?.details)) {
+        if (before.policy) throw conflict();
+        return { status: 'LEGACY_UNCHANGED' as const };
+    }
+    if (typeof options.testMode !== 'boolean' || ![null,'STANDARD_CARD_BALANCE_TRANSACTION','PAYMENT_FEES_REPORT'].includes(options.approvedFeeSource)) throw conflict();
+    await lockPayment(tx, before);
+    const c = await context(tx, paymentId);
+    assertConsent(c);
+    if (c.policy) {
+        assertPolicy(c);
+        if (c.policy.testMode !== options.testMode || c.policy.approvedFeeSource !== options.approvedFeeSource) throw conflict();
+        return { status: 'BOUND' as const };
+    }
+    const p = c.payment;
+    if (p.status !== 'PENDING' || p.stripeCheckoutSessionId || p.stripePaymentIntentId || p.stripeTransferId ||
+        p.stripeRefundId || p.settlementStartedAt || p.refundAmountPence !== 0) throw conflict();
+    await tx.$executeRaw(Prisma.sql`INSERT INTO service_payment_fee_policies
+        ("paymentId","quotationId","acceptanceId","allocationVersion","testMode","approvedFeeSource")
+        VALUES (${paymentId},${c.quotation.id},${c.acceptance.id},${PROVIDER_PROCESSING_POLICY},${options.testMode},${options.approvedFeeSource})`);
+    assertPolicy(await context(tx, paymentId));
+    return { status: 'BOUND' as const };
+}
+type Reader = Parameters<typeof readServiceProcessingFeeEvidence>[0];
+export type DurableFeeResult = ServiceProcessingFeeEvidence | { status: 'PENDING'; reason: 'PAYMENT_PENDING' }
+    | { status: 'REVIEW_REQUIRED'; reason: 'ACCOUNTING_BINDING' };
+function binding(c: Context): ServiceProcessingFeeBinding {
+    assertPolicy(c);
+    const p = c.payment, f = c.policy;
+    return { policyVersion: f.allocationVersion, paymentId: p.id, jobId: p.jobId, customerId: p.customerId,
+        checkoutSessionId: p.stripeCheckoutSessionId, paymentIntentId: p.stripePaymentIntentId,
+        grossPence: p.grossPence, testMode: f.testMode, approvedFeeSource: f.approvedFeeSource };
+}
+/** Read-only Stripe calls followed by one private immutable evidence write.
+ * This never authorises a transfer/refund, assumes a fee credit, or changes gross/net amounts.
+ * It remains callable for existing records independently of new-booking feature flags.
+ */
+export async function reconcileServicePaymentFeeEvidence(db: PrismaService, stripe: Reader, paymentId: string, testMode: boolean): Promise<DurableFeeResult> {
+    const before = await context(db, paymentId);
+    if (!hasQuotationProviderFeePolicy(before.quotation?.details) && !before.policy) return { status: 'LEGACY_UNCHANGED' };
+    let original: ServiceProcessingFeeBinding;
+    try { original = binding(before); } catch { return { status: 'REVIEW_REQUIRED', reason: 'ACCOUNTING_BINDING' }; }
+    if (original.testMode !== testMode) return { status: 'REVIEW_REQUIRED', reason: 'BINDING' };
+    if (before.payment.status === 'PENDING') return { status: 'PENDING', reason: 'PAYMENT_PENDING' };
+    if (!['PAID','RELEASED','REFUNDED'].includes(before.payment.status)) return { status: 'REVIEW_REQUIRED', reason: 'PAYMENT' };
+    const evidence = await readServiceProcessingFeeEvidence(stripe, original);
+    if (evidence.status !== 'VERIFIED') return evidence;
+    return db.$transaction(async tx => {
+        await lockPayment(tx, before);
+        const current = await context(tx, paymentId);
+        let checked: ServiceProcessingFeeBinding;
+        try { checked = binding(current); } catch { return { status: 'REVIEW_REQUIRED' as const, reason: 'ACCOUNTING_BINDING' as const }; }
+        if (!equal(original, checked) || !['PAID','RELEASED','REFUNDED'].includes(current.payment.status))
+            return { status: 'REVIEW_REQUIRED' as const, reason: 'BINDING' as const };
+        const expected = { paymentId, checkoutSessionId: checked.checkoutSessionId, paymentIntentId: evidence.paymentIntentId,
+            chargeId: evidence.chargeId, balanceTransactionId: evidence.balanceTransactionId, grossPence: evidence.grossPence,
+            processingFeePence: evidence.processingFeePence };
+        const read = () => tx.$queryRaw<any[]>(Prisma.sql`SELECT "paymentId","checkoutSessionId","paymentIntentId","chargeId",
+            "balanceTransactionId","grossPence","processingFeePence" FROM service_payment_fee_evidence WHERE "paymentId"=${paymentId}`);
+        let saved = await read();
+        if (!saved.length) {
+            await tx.$executeRaw(Prisma.sql`INSERT INTO service_payment_fee_evidence
+                ("paymentId","checkoutSessionId","paymentIntentId","chargeId","balanceTransactionId","grossPence","processingFeePence")
+                VALUES (${paymentId},${checked.checkoutSessionId},${evidence.paymentIntentId},${evidence.chargeId},
+                    ${evidence.balanceTransactionId},${evidence.grossPence},${evidence.processingFeePence})`);
+            saved = await read();
+        }
+        if (saved.length !== 1 || !equal(saved[0], expected))
+            throw new ConflictException('Stored processor fee evidence differs; manual reconciliation is required.');
+        return evidence;
+    });
+}

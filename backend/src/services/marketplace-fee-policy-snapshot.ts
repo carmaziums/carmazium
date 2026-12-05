@@ -36,5 +36,5 @@ export function hasQuotationProviderFeePolicy(details: unknown): boolean {
  */
 export function assertQuotationFeeSettlementReady(details: unknown, requireNewPolicy = false) {
     if (requireNewPolicy || hasQuotationProviderFeePolicy(details))
-        throw new ConflictException('Provider fee settlement is awaiting verification. No new reservation, booking or payment has been made.');
+        throw new ConflictException('Provider fee settlement is awaiting verification. This action has not moved any money.');
 }

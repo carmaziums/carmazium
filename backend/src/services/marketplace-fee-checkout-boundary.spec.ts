@@ -1,3 +1,4 @@
+import { ServicesService } from './services.service';
 import { MarketplaceBookingsService } from './marketplace-bookings.service';
 import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 describe('New provider fee policy checkout boundary', () => {
@@ -19,5 +20,25 @@ describe('New provider fee policy checkout boundary', () => {
         expect(payments.refreshConnectAccountReadiness).not.toHaveBeenCalled();
         expect(db.user.findUnique).not.toHaveBeenCalled();
         expect(db.$transaction).not.toHaveBeenCalled();
+    });
+});
+
+describe('New provider fee policy settlement boundary', () => {
+    it.each(['RELEASE', 'REFUND', 'PARTIAL_REFUND'])('blocks administrator %s before any payment side effect', async outcome => {
+        const job = { payment: { id: 'payment' }, marketplaceBooking: { hold: { quotation: { details: { providerFeePolicy: {} } } } } };
+        const db = { serviceJob: { findUnique: jest.fn().mockResolvedValue(job) }, $transaction: jest.fn() };
+        const payments = { getStripeClient: jest.fn() };
+        const service = new ServicesService(db as any, {} as any, {} as any, payments as any, { get: () => 'false' } as any);
+        await expect(service.adminResolveDispute('admin', 'job', { outcome, refundAmountPence: 5000 } as any)).rejects.toThrow('awaiting verification');
+        expect(payments.getStripeClient).not.toHaveBeenCalled(); expect(db.$transaction).not.toHaveBeenCalled();
+    });
+    it('blocks customer, automatic and administrator release at the shared transfer boundary', async () => {
+        const job = { payment: { id: 'payment' }, contractor: { user: {} }, marketplaceBooking: { hold: { quotation: { details: { providerFeePolicy: {} } } } } };
+        const db = { serviceJob: { findUnique: jest.fn().mockResolvedValue(job) }, $transaction: jest.fn() };
+        const payments = { getStripeClient: jest.fn() };
+        const service = new ServicesService(db as any, {} as any, {} as any, payments as any, { get: () => 'false' } as any);
+        for (const admin of [false, true])
+            await expect((service as any).release('job', 'synthetic check', admin)).rejects.toThrow('awaiting verification');
+        expect(payments.getStripeClient).not.toHaveBeenCalled(); expect(db.$transaction).not.toHaveBeenCalled();
     });
 });

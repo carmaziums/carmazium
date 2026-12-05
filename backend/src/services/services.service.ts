@@ -1,3 +1,5 @@
+import { reconcileServicePaymentFeeEvidence } from '../payments/service-payment-fee-accounting';
+import { assertQuotationFeeSettlementReady } from './marketplace-fee-policy-snapshot';
 import { CustomerAction, ServiceCustomerActor, ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertMarketplaceJobPurchase } from './marketplace-purchase';
 import { prepareServiceJobVehicles } from './service-job-vehicles';
@@ -102,6 +104,8 @@ const CONTRACTOR_PRIVATE = {
 @Injectable()
 export class ServicesService {
     private readonly logger = new Logger(ServicesService.name);
+    private feeReconciliationCursor: string | null = null;
+    private feeReconciliationRunning = false;
 
     constructor(
         private readonly prisma: PrismaService,
@@ -1352,12 +1356,13 @@ export class ServicesService {
     }
 
     async markPaid(jobId: string, paymentId: string, paymentIntentId: string | null) {
-        const payment = await this.prisma.servicePayment.findUnique({ where: { id: paymentId }, include: { job: true } });
+        const payment = await this.prisma.servicePayment.findUnique({ where: { id: paymentId }, include: { job: true, feePolicy: { select: { paymentId: true } } } });
         if (!payment || payment.jobId !== jobId) {
             this.logger.error(`markPaid: payment ${paymentId} does not belong to job ${jobId}`);
             return;
         }
         if (payment.status === ServicePaymentStatus.PAID || payment.status === ServicePaymentStatus.RELEASED) {
+            if (payment.feePolicy) await this.captureProviderProcessingFee(payment.id);
             return;
         }
         if (payment.status !== ServicePaymentStatus.PENDING || payment.job.status !== ServiceJobStatus.ACCEPTED) {
@@ -1415,7 +1420,7 @@ export class ServicesService {
             `/dashboard/service/jobs/${jobId}`,
         );
         this.sendEmail(c.email, c.firstName, `Booking paid: ${job.title}`,
-            `<p>The customer has paid the agreed service price of <strong>${gbp(payment.grossPence)}</strong>. You will receive <strong>${gbp(payment.contractorPence)}</strong> once the job is confirmed complete.</p><p>Their contact details are now visible on the job.</p>`,
+            `<p>The customer has paid the agreed service price of <strong>${gbp(payment.grossPence)}</strong>. ${payment.feePolicy ? 'Your provider amount is subject to the accepted commission and processing fees; the final net amount requires verified payment evidence.' : 'You will receive <strong>' + gbp(payment.contractorPence) + '</strong> once the job is confirmed complete.'}</p><p>Their contact details are now visible on the job.</p>`,
             'Open the job', `/dashboard/service/jobs/${jobId}`);
 
         await this.notify(job.customerId, 'SERVICE_JOB_PAID', 'Payment received',
@@ -1423,6 +1428,7 @@ export class ServicesService {
         this.sendEmail(job.customer.email, job.customer.firstName, `Payment received for ${job.title}`,
             `<p>We've received <strong>${gbp(payment.grossPence)}</strong>. It stays with CarMazium until you confirm the job is done.</p><p>Your provider${job.contractor.businessName ? `, <strong>${escapeHtml(job.contractor.businessName)}</strong>,` : ''} has been notified.</p>`,
             'View the job', `/services/jobs/${jobId}`);
+        if (payment.feePolicy) await this.captureProviderProcessingFee(payment.id);
     }
 
     issueCompletionCode(userId: string, jobId: string) {
@@ -2190,8 +2196,10 @@ export class ServicesService {
     }
 
     async adminResolveDispute(adminId: string, jobId: string, dto: ResolveDisputeDto) {
-        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: { payment: true } });
+        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: { payment: true,
+            marketplaceBooking: { include: { hold: { include: { quotation: true } } } } } });
         if (!job?.payment) throw new BadRequestException('No payment to resolve.');
+        assertQuotationFeeSettlementReady(job.marketplaceBooking?.hold.quotation.details);
         this.assertRefundReviewClear(job.payment);
         if (job.status !== ServiceJobStatus.DISPUTED) throw new BadRequestException('Job is not disputed.');
         if (job.payment.externalDisputeId && !['won', 'warning_closed'].includes(job.payment.externalDisputeStatus || '')) {
@@ -2411,9 +2419,11 @@ export class ServicesService {
     private async release(jobId: string, why: string, adminResolution = false, customer?: { userId: string; customerId: string }) {
         const job = await this.prisma.serviceJob.findUnique({
             where: { id: jobId },
-            include: { payment: true, contractor: { include: { user: true } }, customer: true },
+            include: { payment: true, contractor: { include: { user: true } }, customer: true,
+                marketplaceBooking: { include: { hold: { include: { quotation: true } } } } },
         });
         if (!job?.payment || !job.contractor) throw new BadRequestException('Nothing to release.');
+        assertQuotationFeeSettlementReady(job.marketplaceBooking?.hold.quotation.details);
         if (job.payment.externalDisputeId && !['won', 'warning_closed'].includes(job.payment.externalDisputeStatus || '')) throw new ConflictException('Bank dispute requires reconciliation.');
         if (job.payment.status !== ServicePaymentStatus.PAID) throw new BadRequestException('Payment is not in a releasable state.');
         if (job.status !== (adminResolution ? ServiceJobStatus.DISPUTED : ServiceJobStatus.COMPLETED)) {
@@ -2796,6 +2806,50 @@ export class ServicesService {
         } catch (error: any) {
             this.logger.warn(`Settlement ${payment.id} remains held: ${error?.message}`);
         }
+    }
+
+
+    /** Read-only Stripe evidence collection; no settlement or refund action. */
+    private async captureProviderProcessingFee(paymentId: string) {
+        const stripe = await this.payments.getStripeClient();
+        const reader = {
+            checkout: { sessions: { retrieve: (id: string) => stripe.checkout.sessions.retrieve(id, {}, { timeout: 4000, maxNetworkRetries: 0 }) } },
+            paymentIntents: { retrieve: (id: string, params: { expand: string[] }) => stripe.paymentIntents.retrieve(id, params, { timeout: 4000, maxNetworkRetries: 0 }) },
+        };
+        return reconcileServicePaymentFeeEvidence(this.prisma, reader, paymentId, this.payments.isStripeInTestMode());
+    }
+
+    /** Bounded keyset sweep retries asynchronous fees without starving later records.
+     * A restart may repeat reads; immutable writes and job/payment locks make repeats safe.
+     * No new-booking activation flag gates already accepted accounting obligations.
+     */
+    async reconcileProviderProcessingFees() {
+        if (this.feeReconciliationRunning) return { skipped: true, inspected: 0, verified: 0, pending: 0, review: 0 };
+        this.feeReconciliationRunning = true;
+        const result = { skipped: false, inspected: 0, verified: 0, pending: 0, review: 0 };
+        try {
+            const rows = await this.prisma.servicePayment.findMany({
+                where: { status: { in: ['PAID', 'RELEASED', 'REFUNDED'] },
+                    ...(this.feeReconciliationCursor ? { id: { gt: this.feeReconciliationCursor } } : {}),
+                    feePolicy: { is: { evidence: { is: null }, approvedFeeSource: 'STANDARD_CARD_BALANCE_TRANSACTION',
+                        testMode: this.payments.isStripeInTestMode() } } },
+                orderBy: { id: 'asc' }, take: 25, select: { id: true },
+            });
+            if (!rows.length) { this.feeReconciliationCursor = null; return result; }
+            for (const row of rows) {
+                this.feeReconciliationCursor = row.id; result.inspected++;
+                try {
+                    const evidence = await this.captureProviderProcessingFee(row.id);
+                    if (evidence.status === 'VERIFIED') result.verified++;
+                    else if (evidence.status === 'PENDING') result.pending++;
+                    else result.review++;
+                } catch {
+                    result.review++;
+                    this.logger.warn('Provider processing-fee evidence remains unresolved; no settlement was performed.');
+                }
+            }
+            return result;
+        } finally { this.feeReconciliationRunning = false; }
     }
 
     async reconcileHeldSettlements() {

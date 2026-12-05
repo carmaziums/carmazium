@@ -15,7 +15,7 @@ const CANDIDATE = [
   '20261204215000_service_customer_action_events', '20261204223000_service_customer_lifecycle_actions',
   '20261205010000_service_customer_chat_actions', '20261205040000_business_operating_base_phase_one',
   '20261205050000_business_operating_base_withdrawal', '20261205060000_saved_marketplace_providers',
-  '20261205150000_provider_fee_acceptance',
+  '20261205150000_provider_fee_acceptance', '20261205170000_service_payment_fee_accounting',
 ];
 const MANUAL = [
   '20260913_trade_exchange_admin_operations.sql', '20260913_trade_exchange_team_roles.sql',
@@ -32,12 +32,17 @@ const PRIVATE_TABLES = [
   'business_operating_base_withdrawals', 'service_case_entries', 'trade_service_team_permissions',
   'trade_service_team_action_log', 'service_settlement_operations', 'service_capability_status_history',
   'service_reviews', 'service_payment_audit_events', 'account_partner_notices', 'simpledms_observation_states',
-  'saved_marketplace_providers', 'provider_fee_acceptances',
+  'saved_marketplace_providers', 'provider_fee_acceptances', 'service_payment_fee_policies', 'service_payment_fee_evidence',
 ];
 const TABLES = [...PRIVATE_TABLES, 'users', 'dealer_profiles', 'dealer_kycs', 'dealer_staff',
   'contractor_profiles', 'contractor_capabilities', 'service_jobs', 'service_quotes',
   'service_payments', 'seller_profiles', 'seller_reviews', 'listings', 'auctions', 'bids'];
 const TRIGGERS = {
+  service_payment_fee_policies_immutable: ['service_payment_fee_policies', 'retain_service_payment_fee_history'],
+  service_payment_fee_policies_binding: ['service_payment_fee_policies', 'bind_service_payment_fee_policy'],
+  service_payment_fee_evidence_immutable: ['service_payment_fee_evidence', 'retain_service_payment_fee_history'],
+  service_payment_fee_evidence_binding: ['service_payment_fee_evidence', 'bind_service_payment_fee_evidence'],
+  service_payments_fee_binding_immutable: ['service_payments', 'retain_service_payment_fee_binding'],
   provider_fee_acceptances_immutable: ['provider_fee_acceptances', 'retain_provider_fee_acceptance'],
   provider_fee_acceptances_owner: ['provider_fee_acceptances', 'bind_provider_fee_acceptance_owner'],
   service_offering_revision_immutable: ['service_offering_revisions', 'reject_service_offering_revision_change'],

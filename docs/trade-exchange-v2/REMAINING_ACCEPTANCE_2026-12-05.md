@@ -4,7 +4,7 @@ Evidence baseline: draft PR [#1061](https://github.com/carmaziums/carmazium/pull
 
 ## Latest commercial decisions
 
-On 5 December the director reconfirmed no VAT registration and assigned chargeback loss to the supplier, resolving the outstanding principal/dispute-fee allocation. Providers also bear processing and retained refund fees. Do not reask these decisions. Version 2 consent and private quotation preparation are implemented; executable settlement, refunds, chargeback recovery and invoices still require integration. See [current evidence](SUPPLIER_CHARGEBACK_POLICY_2026-12-05.md). Older dated descriptions below describe their original evidence, not unanswered decisions.
+On 5 December the director reconfirmed no VAT registration and assigned chargeback loss to the supplier, resolving the outstanding principal/dispute-fee allocation. Providers also bear processing and retained refund fees. Do not reask these decisions. Version 2 consent, private quotation/payment binding and immutable original-fee capture with bounded retries are implemented; executable net settlement, refund credits, chargeback recovery and invoices still require integration. The fresh Stripe setup page describes direct charges, which differs from this platform-charge/transfer implementation and must be reconciled before activation. See [payment evidence](PAYMENT_FEE_ACCOUNTING_VERIFICATION_2026-12-05.md) and [account review](STRIPE_FEE_REVIEW_2026-12-05.md). See [current evidence](SUPPLIER_CHARGEBACK_POLICY_2026-12-05.md). Older dated descriptions below describe their original evidence, not unanswered decisions.
 
 ## Geography and pricing dependencies
 

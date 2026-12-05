@@ -40,9 +40,13 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     beforeAll(async () => {
         const database = new URL(process.env.DATABASE_URL || '');
         if (database.hostname !== '127.0.0.1' || database.port !== '5432'
-            || !['/carmazium_damage_qa', '/carmazium_damage_qa_payment_recovery_20261205', '/carmazium_damage_qa_radius_regression_20261205', '/carmazium_damage_qa_full_refund_20261205'].includes(database.pathname))
+            || !['/carmazium_damage_qa_fee_accounting_20261205', '/carmazium_damage_qa', '/carmazium_damage_qa_payment_recovery_20261205', '/carmazium_damage_qa_radius_regression_20261205', '/carmazium_damage_qa_full_refund_20261205'].includes(database.pathname))
             throw new Error('Exact disposable CI/payment-recovery Postgres only.');
         db = new PrismaService();
+        // Owned disposable test reset: remove dependent fee tables before recreating immutable quotations.
+        await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS service_payments_fee_binding_immutable ON service_payments');
+        await db.$executeRawUnsafe('DROP TABLE IF EXISTS service_payment_fee_evidence');
+        await db.$executeRawUnsafe('DROP TABLE IF EXISTS service_payment_fee_policies');
         // db push prepares the complete disposable schema; replay the production
         // migration here as well to test its constraints, private grants and trigger.
         await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS service_job_direct_no_reopen ON service_jobs');
@@ -67,6 +71,8 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         for (const statement of holdSql.split('-- statement-break')) await db.$executeRawUnsafe(statement);
         const bookingSql = readFileSync(resolve(__dirname, '../../prisma/migrations/20261202223000_marketplace_direct_bookings/migration.sql'), 'utf8');
         for (const statement of bookingSql.split('-- statement-break')) await db.$executeRawUnsafe(statement);
+        const feeAccountingSql = readFileSync(resolve(__dirname, '../../prisma/migrations/20261205170000_service_payment_fee_accounting/migration.sql'), 'utf8');
+        for (const statement of feeAccountingSql.split('-- statement-break')) if (statement.trim()) await db.$executeRawUnsafe(statement);
         // Existing private document storage is prepared independently of Jest suite order.
         const caseSql = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260913_trade_exchange_admin_operations.sql'), 'utf8');
         for (let statement of caseSql.split(';')) {

@@ -1,3 +1,5 @@
+import { ServicesService } from './services.service';
+import { bindServicePaymentFeePolicy, reconcileServicePaymentFeeEvidence } from '../payments/service-payment-fee-accounting';
 import { quotationProviderFeePolicy } from './marketplace-fee-policy-snapshot';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -19,10 +21,12 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
     beforeAll(async () => {
         const url = new URL(process.env.DATABASE_URL || '');
         if (url.hostname !== '127.0.0.1' || url.port !== '5432' ||
-            !(url.pathname === '/carmazium_provider_fee_acceptance_qa_20261205' || process.env.CI === 'true' && url.pathname === '/carmazium_damage_qa'))
+            !(url.pathname === '/carmazium_provider_fee_acceptance_qa_20261205' || url.pathname === '/carmazium_damage_qa_fee_accounting_20261205' || process.env.CI === 'true' && url.pathname === '/carmazium_damage_qa'))
             throw Error('Exact disposable provider fee acceptance database required');
         db = new PrismaService();
         for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261205150000_provider_fee_acceptance/migration.sql'), 'utf8').split('-- statement-break'))
+            if (sql.trim()) await db.$executeRawUnsafe(sql);
+        for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261205170000_service_payment_fee_accounting/migration.sql'), 'utf8').split('-- statement-break'))
             if (sql.trim()) await db.$executeRawUnsafe(sql);
         service = new ProviderFeePolicyService(db, flags);
         // Authentication transport is synthetic; controller, ownership, consent and persistence are real.
@@ -146,5 +150,176 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
             await expect(db.$executeRaw(Prisma.sql`INSERT INTO provider_fee_acceptances (id, "contractorId", "actorUserId", "policyVersion", "documentSha256", "documentText", channel)
                 VALUES (${randomUUID()}, ${provider.id}, ${user.id}, ${PROVIDER_FEE_POLICY_VERSION}, ${PROVIDER_FEE_POLICY_SHA256}, ${PROVIDER_FEE_POLICY_TEXT}, ${channel})`)).rejects.toThrow();
         }
+    });
+
+    async function feePayment(marked = true, corruptProof = false) {
+        const o = await owner(), buyer = await owner();
+        const accepted = await service.accept(o.user.id, input(o.user.id));
+        const cap = await db.contractorCapability.create({ data: { contractorId: o.provider.id, serviceType: 'DELIVERY' } });
+        const revision = await db.serviceOfferingRevision.create({ data: { capabilityId: cap.id, category: 'delivery', revision: 1, configuration: {}, createdById: o.user.id } });
+        const policy = await quotationProviderFeePolicy(db, { capabilityId: cap.id, businessUserId: o.user.id });
+        const q = await db.marketplaceQuotationSnapshot.create({ data: { customerId: buyer.user.id, revisionId: revision.id,
+            snapshot: { businessUserId: o.user.id, capabilityId: cap.id, price: { grossPence: 10000, platformFeePence: 900, contractorPence: 9100 } },
+            details: marked ? { providerFeePolicy: { ...policy, ...(corruptProof ? { documentSha256: '0'.repeat(64) } : {}) } } : {},
+            expiresAt: new Date(Date.now() + 3600000) } });
+        const hold = await db.marketplaceCapacityHold.create({ data: { quotationId: q.id, serviceDate: new Date('2027-01-04'),
+            startMinute: 540, endMinute: 600, capacityLimit: 1, expiresAt: new Date(Date.now() + 3600000) } });
+        const job = await db.serviceJob.create({ data: { customerId: buyer.user.id, contractorId: o.provider.id,
+            serviceType: 'DELIVERY', title: 'Synthetic private fee accounting', status: 'ACCEPTED', acceptedAt: new Date(),
+            expiresAt: new Date(Date.now() + 3600000), agreedAmountPence: 10000, platformFeeRate: new Prisma.Decimal('0.09'),
+            platformFeePence: 900, contractorAmountPence: 9100 } });
+        await db.marketplaceBooking.create({ data: { jobId: job.id, holdId: hold.id, mode: 'INSTANT', completionPolicyVersion: 1 } });
+        const payment = await db.servicePayment.create({ data: { jobId: job.id, customerId: buyer.user.id, contractorId: o.provider.id,
+            grossPence: 10000, platformFeeRate: new Prisma.Decimal('0.09'), platformFeePence: 900, contractorPence: 9100 } });
+        const suffix = randomUUID();
+        const session: any = { id: 'cs_test_' + suffix, metadata: { type: 'SERVICE_JOB', paymentId: payment.id, jobId: job.id, userId: buyer.user.id },
+            mode: 'payment', status: 'complete', payment_status: 'paid', amount_total: 10000, currency: 'gbp', livemode: false, payment_intent: 'pi_' + suffix };
+        const balance: any = { id: 'txn_' + suffix, object: 'balance_transaction', source: 'ch_' + suffix, type: 'charge', currency: 'gbp', amount: 10000,
+            exchange_rate: null, status: 'available', fee: 170, net: 9830, fee_details: [{ type: 'stripe_fee', application: null, amount: 170, currency: 'gbp' }] };
+        const charge: any = { id: 'ch_' + suffix, object: 'charge', payment_intent: session.payment_intent, currency: 'gbp', livemode: false, amount: 10000,
+            amount_captured: 10000, paid: true, captured: true, status: 'succeeded', payment_method_details: { type: 'card' },
+            application_fee: null, application_fee_amount: null, transfer_data: null, on_behalf_of: null, balance_transaction: balance };
+        const intent: any = { id: session.payment_intent, object: 'payment_intent', currency: 'gbp', livemode: false, status: 'succeeded',
+            amount: 10000, amount_received: 10000, amount_capturable: 0, latest_charge: charge };
+        const stripe = { checkout: { sessions: { retrieve: jest.fn(async () => session) } }, paymentIntents: { retrieve: jest.fn(async () => intent) } };
+        return { o, buyer, accepted, q, job, payment, session, balance, charge, intent, stripe,
+            bind: (source: 'STANDARD_CARD_BALANCE_TRANSACTION' | 'PAYMENT_FEES_REPORT' | null = 'STANDARD_CARD_BALANCE_TRANSACTION') =>
+                db.$transaction(tx => bindServicePaymentFeePolicy(tx, payment.id, { testMode: true, approvedFeeSource: source })),
+            paid: () => db.servicePayment.update({ where: { id: payment.id }, data: { status: 'PAID', paidAt: new Date(),
+                stripeCheckoutSessionId: session.id, stripePaymentIntentId: intent.id } }),
+            reconcile: () => reconcileServicePaymentFeeEvidence(db, stripe, payment.id, true),
+        };
+    }
+    const feeRows = (paymentId: string) => db.$queryRaw<any[]>(Prisma.sql`SELECT * FROM service_payment_fee_evidence WHERE "paymentId"=${paymentId}`);
+    const policyRows = (paymentId: string) => db.$queryRaw<any[]>(Prisma.sql`SELECT * FROM service_payment_fee_policies WHERE "paymentId"=${paymentId}`);
+    it('binds one policy across concurrent retries before charging and never changes the agreed amount', async () => {
+        const f = await feePayment();
+        const results = await Promise.all(Array.from({ length: 6 }, () => f.bind()));
+        expect(results.every(r => r.status === 'BOUND')).toBe(true);
+        const policies = await policyRows(f.payment.id);
+        expect(policies).toHaveLength(1);
+        expect(policies[0]).toMatchObject({ quotationId: f.q.id, acceptanceId: f.accepted.id, testMode: true });
+        expect(await db.servicePayment.findUnique({ where: { id: f.payment.id } })).toEqual(f.payment);
+        await f.paid(); expect(await f.bind()).toEqual({ status: 'BOUND' });
+        expect(await policyRows(f.payment.id)).toEqual(policies);
+        await expect(f.bind('PAYMENT_FEES_REPORT')).rejects.toThrow('requires reconciliation');
+    });
+    it('leaves legacy payments untouched and makes no Stripe calls', async () => {
+        const f = await feePayment(false);
+        expect(await f.bind()).toEqual({ status: 'LEGACY_UNCHANGED' });
+        await f.paid();
+        expect(await f.reconcile()).toEqual({ status: 'LEGACY_UNCHANGED' });
+        expect(await policyRows(f.payment.id)).toHaveLength(0); expect(await feeRows(f.payment.id)).toHaveLength(0);
+        expect(f.stripe.checkout.sessions.retrieve).not.toHaveBeenCalled();
+    });
+    it('rejects an altered quotation consent and cannot adopt an already charged marked payment', async () => {
+        const corrupt = await feePayment(true, true);
+        await expect(corrupt.bind()).rejects.toThrow('requires reconciliation');
+        expect(await policyRows(corrupt.payment.id)).toHaveLength(0);
+        const charged = await feePayment(); await charged.paid();
+        await expect(charged.bind()).rejects.toThrow('requires reconciliation');
+        expect(await charged.reconcile()).toEqual({ status: 'REVIEW_REQUIRED', reason: 'ACCOUNTING_BINDING' });
+        expect(charged.stripe.checkout.sessions.retrieve).not.toHaveBeenCalled();
+    });
+    it('persists canonical original fee once across concurrent deliveries and replays a lost acknowledgement', async () => {
+        const f = await feePayment(); await f.bind(); await f.paid();
+        const before = await db.servicePayment.findUnique({ where: { id: f.payment.id } });
+        const results = await Promise.all(Array.from({ length: 6 }, () => f.reconcile()));
+        expect(results.every(r => r.status === 'VERIFIED')).toBe(true);
+        const saved = await feeRows(f.payment.id); expect(saved).toHaveLength(1);
+        expect(saved[0]).toMatchObject({ processingFeePence: 170, grossPence: 10000, chargeId: f.charge.id, balanceTransactionId: f.balance.id });
+        expect(await f.reconcile()).toMatchObject({ status: 'VERIFIED', processingFeePence: 170 });
+        expect(await feeRows(f.payment.id)).toEqual(saved);
+        expect(await db.servicePayment.findUnique({ where: { id: f.payment.id } })).toEqual(before);
+    });
+    it.each([null, 'PAYMENT_FEES_REPORT'] as const)('does not invent fees for unreviewed source %s', async source => {
+        const f = await feePayment(); await f.bind(source); await f.paid();
+        expect(await f.reconcile()).toEqual({ status: 'REVIEW_REQUIRED', reason: 'FEE_SOURCE' });
+        expect(await feeRows(f.payment.id)).toHaveLength(0); expect(f.stripe.checkout.sessions.retrieve).not.toHaveBeenCalled();
+    });
+    it('keeps unpaid and missing asynchronous fee evidence pending, then recovers', async () => {
+        const f = await feePayment(); await f.bind();
+        expect(await f.reconcile()).toEqual({ status: 'PENDING', reason: 'PAYMENT_PENDING' });
+        expect(f.stripe.checkout.sessions.retrieve).not.toHaveBeenCalled();
+        await f.paid(); f.charge.balance_transaction = null;
+        expect(await f.reconcile()).toEqual({ status: 'PENDING', reason: 'BALANCE_TRANSACTION_PENDING' });
+        expect(await feeRows(f.payment.id)).toHaveLength(0);
+        f.charge.balance_transaction = f.balance;
+        expect(await f.reconcile()).toMatchObject({ status: 'VERIFIED' });
+    });
+    it('rejects a changed payment binding during Stripe reads without writing evidence', async () => {
+        const f = await feePayment(); await f.bind(); await f.paid();
+        f.stripe.paymentIntents.retrieve.mockImplementationOnce(async () => {
+            await db.servicePayment.update({ where: { id: f.payment.id }, data: { stripePaymentIntentId: 'pi_changed_' + randomUUID() } });
+            return f.intent;
+        });
+        expect(await f.reconcile()).toEqual({ status: 'REVIEW_REQUIRED', reason: 'BINDING' });
+        expect(await feeRows(f.payment.id)).toHaveLength(0);
+    });
+    it('rejects an account-mode mismatch before any API read', async () => {
+        const f = await feePayment(); await f.bind(); await f.paid();
+        expect(await reconcileServicePaymentFeeEvidence(db, f.stripe, f.payment.id, false)).toEqual({ status: 'REVIEW_REQUIRED', reason: 'BINDING' });
+        expect(f.stripe.checkout.sessions.retrieve).not.toHaveBeenCalled();
+    });
+    it('retains original evidence when a later response conflicts instead of overwriting accounting', async () => {
+        const f = await feePayment(); await f.bind(); await f.paid(); await f.reconcile();
+        const saved = await feeRows(f.payment.id);
+        f.balance.fee = 200; f.balance.net = 9800; f.balance.fee_details[0].amount = 200;
+        await expect(f.reconcile()).rejects.toThrow('Stored processor fee evidence differs');
+        expect(await feeRows(f.payment.id)).toEqual(saved);
+    });
+    it('database rejects mutable consent/evidence and reassignment of payment identity', async () => {
+        const f = await feePayment(); await f.bind(); await f.paid(); await f.reconcile();
+        for (const table of ['service_payment_fee_policies', 'service_payment_fee_evidence']) {
+            await expect(db.$executeRawUnsafe('UPDATE ' + table + ' SET "paymentId"="paymentId" WHERE "paymentId"=$1', f.payment.id)).rejects.toThrow('append-only');
+            await expect(db.$executeRawUnsafe('DELETE FROM ' + table + ' WHERE "paymentId"=$1', f.payment.id)).rejects.toThrow('append-only');
+        }
+        await expect(db.servicePayment.update({ where: { id: f.payment.id }, data: { grossPence: 10001 } })).rejects.toThrow('immutable');
+        await expect(db.servicePayment.update({ where: { id: f.payment.id }, data: { stripePaymentIntentId: 'pi_reassigned' } })).rejects.toThrow('immutable');
+        // The original fee remains an original-charge fact after a refund; no fee credit is inferred.
+        await db.servicePayment.update({ where: { id: f.payment.id }, data: { status: 'REFUNDED', refundAmountPence: 10000 } });
+        expect(await f.reconcile()).toMatchObject({ status: 'VERIFIED', processingFeePence: 170 });
+    });
+    it('database rejects cross-payment evidence and keeps both accounting tables private', async () => {
+        const f = await feePayment(); await f.bind(); await f.paid();
+        await expect(db.$executeRaw(Prisma.sql`INSERT INTO service_payment_fee_evidence
+            ("paymentId","checkoutSessionId","paymentIntentId","chargeId","balanceTransactionId","grossPence","processingFeePence")
+            VALUES (${f.payment.id},'cs_wrong','pi_wrong','ch_wrong','txn_wrong',10000,170)`)).rejects.toThrow('must match');
+        const tables = await db.$queryRaw<any[]>(Prisma.sql`SELECT relname,relrowsecurity FROM pg_class WHERE relname IN ('service_payment_fee_policies','service_payment_fee_evidence')`);
+        expect(tables).toHaveLength(2); expect(tables.every(t => t.relrowsecurity)).toBe(true);
+        const grants = await db.$queryRaw<any[]>(Prisma.sql`SELECT grantee FROM information_schema.role_table_grants
+            WHERE table_name IN ('service_payment_fee_policies','service_payment_fee_evidence') AND grantee IN ('PUBLIC','anon','authenticated')`);
+        expect(grants).toHaveLength(0);
+    });
+
+    it('captures original fee evidence through the normal paid-payment handler without changing provider allocation', async () => {
+        const f = await feePayment(); await f.bind();
+        await db.servicePayment.update({ where: { id: f.payment.id }, data: { stripeCheckoutSessionId: f.session.id } });
+        const notices = { create: jest.fn().mockResolvedValue({}) }, email = { sendBrandedEmail: jest.fn().mockResolvedValue({}) };
+        const payments = { getStripeClient: async () => f.stripe, isStripeInTestMode: () => true };
+        const services = new ServicesService(db, notices as any, email as any, payments as any, { get: () => undefined } as any);
+        await services.markPaid(f.job.id, f.payment.id, f.intent.id);
+        expect(await feeRows(f.payment.id)).toHaveLength(1);
+        const paid = await db.servicePayment.findUniqueOrThrow({ where: { id: f.payment.id } });
+        expect(paid).toMatchObject({ status: 'PAID', grossPence: 10000, contractorPence: 9100, platformFeePence: 900, stripeTransferId: null });
+        expect(email.sendBrandedEmail.mock.calls.some(call => JSON.stringify(call).includes('final net amount requires verified payment evidence'))).toBe(true);
+        const count = notices.create.mock.calls.length;
+        await services.markPaid(f.job.id, f.payment.id, f.intent.id);
+        expect(notices.create).toHaveBeenCalledTimes(count);
+        expect(await feeRows(f.payment.id)).toHaveLength(1);
+        expect(f.stripe.paymentIntents.retrieve).toHaveBeenCalledWith(f.intent.id, { expand: ['latest_charge.balance_transaction'] }, { timeout: 4000, maxNetworkRetries: 0 });
+    });
+    it('keeps paid state when the balance transaction is delayed and captures it on a repeated paid event', async () => {
+        const f = await feePayment(); await f.bind();
+        await db.servicePayment.update({ where: { id: f.payment.id }, data: { stripeCheckoutSessionId: f.session.id } });
+        f.charge.balance_transaction = null;
+        const services = new ServicesService(db, { create: async () => ({}) } as any, { sendBrandedEmail: async () => ({}) } as any,
+            { getStripeClient: async () => f.stripe, isStripeInTestMode: () => true } as any, { get: () => undefined } as any);
+        await services.markPaid(f.job.id, f.payment.id, f.intent.id);
+        expect((await db.servicePayment.findUniqueOrThrow({ where: { id: f.payment.id } })).status).toBe('PAID');
+        expect(await feeRows(f.payment.id)).toHaveLength(0);
+        f.charge.balance_transaction = f.balance;
+        await services.markPaid(f.job.id, f.payment.id, f.intent.id);
+        expect(await feeRows(f.payment.id)).toHaveLength(1);
     });
 });

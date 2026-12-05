@@ -6,7 +6,7 @@
   "productionTouched": false,
   "externalCalls": 0,
   "candidateDbPush": false,
-  "candidateSha": "8eefb2d7811f33ddced36c0feae13af353eebee5",
+  "candidateSha": "4ec18aa0d00c60caa949cc2fc135074ae7376a80",
   "migrationHashes": {
     "backend/prisma/migrations/20261202150000_service_offering_drafts/migration.sql": "0307e13e2b029e44d10124ad3ef599380189b473227f5eae49bac525b99a9fe0",
     "backend/prisma/migrations/20261202180000_marketplace_publication_quotes/migration.sql": "ecc7edadf1eabeea6ddfd4cf92027d51d54ee64c684b84cb239b8c6642290890",
@@ -27,6 +27,7 @@
     "backend/prisma/migrations/20261205050000_business_operating_base_withdrawal/migration.sql": "21d4f2cae660e4ad8836c4a60e908dac6b8f7a6119d2e957a6fde855299b0116",
     "backend/prisma/migrations/20261205060000_saved_marketplace_providers/migration.sql": "5a640dc6eae2bbbc91e4e9c98ff3063b143784ea262fe4e668bbd826311adf0b",
     "backend/prisma/migrations/20261205150000_provider_fee_acceptance/migration.sql": "2716fa2f289238302337c141c35381910464dfa26705138eb329f972de2f7dac",
+    "backend/prisma/migrations/20261205170000_service_payment_fee_accounting/migration.sql": "94ee943a5965e16961ac9380cfe516523d26a412111cc8e8a71da47fcf945fb7",
     "backend/prisma/manual-migrations/20260913_trade_exchange_admin_operations.sql": "8e57e7e438634b31d8c9ac694b70b8f25908d47fc86b524456698ef59f29574c",
     "backend/prisma/manual-migrations/20260913_trade_exchange_team_roles.sql": "3cbb8e14078eecc5acc217e95f020edf05ca0fcce74ac0832bf6a456e3f46544",
     "backend/prisma/manual-migrations/20260919_tradexchange_provider_verification.sql": "f50017883d9337e97472b76137ec7aa90fd95a9c73f0a25dd3394d19088d16fd",
@@ -35,7 +36,7 @@
     "backend/prisma/manual-migrations/20261107_tradexchange_audit_settlement_and_job_changes.sql": "3935e9143fd09829228997621462428b2bdd2fae0006adc76bc8f45f0e0ec497"
   },
   "baseSchemaSha256": "d4f7adafc275b5615d58331a01754a758c0b9d84bd541595261650fd568295da",
-  "candidateSchemaSha256": "ad7aab1505014100dc9a376bfb7ccfc250f9eb750c26604a0eaddddaf9ccab1a",
+  "candidateSchemaSha256": "dee01e49ab9ceca5982340106ece58347f4112ecc8060478fb1f7fa420aecd6a",
   "appliedFoundation": [
     {
       "file": "backend/prisma/migrations/20261202150000_service_offering_drafts/migration.sql",
@@ -145,6 +146,10 @@
     {
       "file": "backend/prisma/migrations/20261205150000_provider_fee_acceptance/migration.sql",
       "appliedSqlSha256": "2716fa2f289238302337c141c35381910464dfa26705138eb329f972de2f7dac"
+    },
+    {
+      "file": "backend/prisma/migrations/20261205170000_service_payment_fee_accounting/migration.sql",
+      "appliedSqlSha256": "94ee943a5965e16961ac9380cfe516523d26a412111cc8e8a71da47fcf945fb7"
     }
   ],
   "existingHistoryPreserved": [
@@ -191,32 +196,32 @@
   ],
   "schemaContract": {
     "tables": {
-      "count": 41,
-      "sha256": "e77aba9e59f92d282df0335e17abf6cb79ca0033e92ccf655a272064755ac0d3"
+      "count": 43,
+      "sha256": "eb9442df36f4e4d874897d3a06be71d448101c8cd477ae020599a9d51dcad722"
     },
     "columns": {
-      "count": 597,
-      "sha256": "8adb0ce13f805c74e350fbbcdcb9e561facad12821855e997ca093434c2eec15"
+      "count": 612,
+      "sha256": "74aef5fa7c0e17517247f3be3501960e74a132c4f45cb60d69a619de96618dac"
     },
     "constraints": {
-      "count": 198,
-      "sha256": "47f780b6d8774a583eabce566005f4521a82b62e4467c3267e5046e9c3923da0"
+      "count": 209,
+      "sha256": "c48398fb934d47a8f75da754b8d73dd796ee883e2e422ee864e7f3568381e066"
     },
     "indexes": {
-      "count": 152,
-      "sha256": "cf5331220dd52e38349353c6d030e190869496fe306d43cb4a7cd76053e8eb98"
+      "count": 159,
+      "sha256": "a3359744acbf6da0b709fb963075c597509bd2165de086bbb7ec4294aa93f3d1"
     },
     "triggers": {
-      "count": 33,
-      "sha256": "3344b82040a63378512e7161a2e4ff1894ac871936320fe627736a5d432088a6"
+      "count": 38,
+      "sha256": "417f4d958bb0a3acc6511cfa6c2d3b3fc52ddf8bda0149c7c7c715c56172c0eb"
     },
     "policies": {
       "count": 0,
       "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "exposure": {
-      "count": 82,
-      "sha256": "29f93be364133ceebb70949157ed47144b25da4166a02a12150ccd75e1bb5e45"
+      "count": 86,
+      "sha256": "8a8b29ed0a764bbd9431a5c40270fdd832d1fe9fc15d2887ca8cc5264f54f429"
     },
     "publicGrants": {
       "count": 0,
@@ -227,22 +232,22 @@
       "sha256": "e8adbc01895b742acb3be2caff612da5c793766a48861c786cb1cef0a7d7553c"
     },
     "functions": {
-      "count": 24,
-      "sha256": "ea276da0315d0fe9017f6053fedaaa30d240112d095734c372b27bcbdc892916"
+      "count": 28,
+      "sha256": "fad222676c337b12570287e3722f4c907310395540b3c06019b40a3e2721395b"
     }
   },
   "implementationHashes": {
-    "scripts/tradexchange-release-schema.cjs": "5068cc46592d061bebf3bb57c6ecb45a6efe110384113c6cb84111e58bf382cc",
-    "scripts/tradexchange-release-rehearsal.cjs": "331460336b7ae8af461f8816f430c2e87092960c7f2dd83c123d9210eda0a305",
-    "src/services/services.service.ts": "c312cac6234a259305defc776ef0296c161c50740c337e3a263a6c4046ab67e6",
+    "scripts/tradexchange-release-schema.cjs": "588938e4eb53347bb3cb8e664dd6b7a937d8c9a72e4cf302ab2621f7bdabe2ae",
+    "scripts/tradexchange-release-rehearsal.cjs": "1be6a610e2b9dba554e516ed0390b45215f88c174f9e9da962a3f4f8572dad7c",
+    "src/services/services.service.ts": "430724e383aa121254be77550364498ce1d156596cea7d21f32f1d19ee6aa460",
     "src/services/marketplace-legacy-capacity.ts": "8a126d52b9f11af7393ef0f1c6d96e7b948770019781ea76ec930d89464de66b"
   },
   "migrationChecks": {
     "foundation": 2,
     "manual": 6,
-    "candidate": 17
+    "candidate": 18
   },
-  "backupSha256": "ade780fe0afa4c89b46050d6e65850431f6b83ff7ba79bb7fb08c657fd5afb3a",
+  "backupSha256": "cfc40a388e3ca9a2bc0181eeae8c0b67c2708f481d38dd113bbcfba097545a65",
   "restoredTables": [
     {
       "table": "account_partner_notices",
@@ -456,7 +461,7 @@
     },
     {
       "table": "marketplace_bookings",
-      "rows": "1",
+      "rows": "2",
       "checksumMatch": true
     },
     {
@@ -466,7 +471,7 @@
     },
     {
       "table": "marketplace_capacity_holds",
-      "rows": "1",
+      "rows": "2",
       "checksumMatch": true
     },
     {
@@ -486,7 +491,7 @@
     },
     {
       "table": "marketplace_quotation_snapshots",
-      "rows": "1",
+      "rows": "2",
       "checksumMatch": true
     },
     {
@@ -521,7 +526,7 @@
     },
     {
       "table": "provider_fee_acceptances",
-      "rows": "1",
+      "rows": "2",
       "checksumMatch": true
     },
     {
@@ -601,7 +606,7 @@
     },
     {
       "table": "service_jobs",
-      "rows": "2",
+      "rows": "3",
       "checksumMatch": true
     },
     {
@@ -626,12 +631,22 @@
     },
     {
       "table": "service_payment_audit_events",
-      "rows": "0",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_payment_fee_evidence",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_payment_fee_policies",
+      "rows": "1",
       "checksumMatch": true
     },
     {
       "table": "service_payments",
-      "rows": "2",
+      "rows": "3",
       "checksumMatch": true
     },
     {
@@ -782,6 +797,30 @@
     }
   ],
   "immutableProbes": [
+    {
+      "name": "payment fee policy",
+      "rejected": true
+    },
+    {
+      "name": "payment fee policy deletion",
+      "rejected": true
+    },
+    {
+      "name": "original fee evidence",
+      "rejected": true
+    },
+    {
+      "name": "fee evidence deletion",
+      "rejected": true
+    },
+    {
+      "name": "fee-bound gross",
+      "rejected": true
+    },
+    {
+      "name": "fee-bound Stripe reference",
+      "rejected": true
+    },
     {
       "name": "provider fee receipt",
       "rejected": true
