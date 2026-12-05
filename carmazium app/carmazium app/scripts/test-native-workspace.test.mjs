@@ -308,7 +308,7 @@ test('native cache normalization preserves ordinary requests and mutation bodies
   assert.equal(options.cache, undefined);
 });
 
-test('all bottom navigation labels meet small-text contrast in both real themes', () => {
+test('navigation and service-request action/error labels meet small-text contrast in both real themes', () => {
   const { palettes } = compile('constants/colors.ts');
   const luminance = hex => {
     const c = hex.slice(1).match(/../g).map(x => parseInt(x, 16) / 255)
@@ -320,6 +320,7 @@ test('all bottom navigation labels meet small-text contrast in both real themes'
       ['navigation/TabNavigator.tsx', 'tabBarGlass', ['tabLabelActive', 'tabLabelInactive']],
       ['components/PersonalDashboardBottomNav.tsx', 'bar', ['labelActive', 'label']],
       ['components/AdminBottomNav.tsx', 'bar', ['activeText', 'tabText']],
+      ['screens/main/CustomerServiceJobsScreen.tsx', 'card', ['openText', 'inlineError']],
     ]) {
       const source = ts.createSourceFile(file, readFileSync(new URL('../src/' + file, import.meta.url), 'utf8'),
         ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);

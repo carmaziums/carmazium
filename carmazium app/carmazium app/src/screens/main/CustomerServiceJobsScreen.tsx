@@ -75,6 +75,8 @@ const CustomerRequests: React.FC<Props> = ({ navigation }) => {
     activeRequest.current=true;
     mode === 'more' ? setLoadingMore(true) : setLoading(true);
     setError(null);
+    // Recheck authority before showing a refreshed account/workspace history.
+    if (mode === 'reset') { setJobs([]); setNextCursor(null); }
     try {
       const page = await getMyServiceJobsPage(
         mode === 'more' ? nextCursor ?? undefined : undefined,
@@ -83,7 +85,12 @@ const CustomerRequests: React.FC<Props> = ({ navigation }) => {
       setJobs((prev) => mode === 'more' ? [...new Map([...prev,...page.items].map(job=>[job.id,job])).values()] : page.items);
       setNextCursor(page.nextCursor);
     } catch (err: any) {
-      if(id===requestId.current)setError(err?.message || 'Could not load your service requests.');
+      if (id === requestId.current) {
+        if (err?.status === 401 || err?.status === 403 || ['NO_SESSION', 'AUTH_REDIRECT', 'AUTH_STATE_CHANGED', 'WORKSPACE_CHANGED', 'AUTH_RECOVERY_REQUIRED'].includes(err?.message)) {
+          setJobs([]); setNextCursor(null);
+        }
+        setError(err?.message || 'Could not load your service requests.');
+      }
     } finally {
       if(id===requestId.current){activeRequest.current=false;setLoading(false);setLoadingMore(false);setRefreshing(false);}
     }
@@ -175,7 +182,7 @@ const CustomerRequests: React.FC<Props> = ({ navigation }) => {
         <Text style={styles.trailing}>{job.status === 'OPEN' || job.agreedAmountPence != null ? trailingText(job) : ''}</Text>
         <View style={styles.openRow}>
           <Text style={styles.openText}>{requestNextStep(job)}</Text>
-          <Ionicons name="chevron-forward" size={15} color={Colors.accent} />
+          <Ionicons name="chevron-forward" size={15} color={Colors.accentText} />
         </View>
       </View>
     </TouchableOpacity></View>
@@ -207,7 +214,7 @@ const CustomerRequests: React.FC<Props> = ({ navigation }) => {
         {requestActions}
         {availability===null && <Text style={styles.metaText}>Service availability is being checked. You can still view your existing requests.</Text>}
         <View style={styles.actions}>{REQUEST_FILTERS.map(([id,label])=><Button key={id} label={label} size="sm" variant={filter===id?"primary":"outline"} onPress={()=>setFilter(id)}/>)}</View>
-        <Text style={styles.metaText}>{ordered.length} matching requests in {jobs.length} loaded{nextCursor?" — load more to search older requests":""}.</Text>
+        <Text style={styles.metaText}>{loading ? 'Checking requests…' : error && jobs.length === 0 ? 'Request count unavailable.' : <>{ordered.length} matching requests in {jobs.length} loaded{nextCursor ? ' — load more to search older requests' : ''}.</>}</Text>
       </View>
     </>
   );
@@ -311,12 +318,12 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center', marginTop: 4 },
   trailing: { fontFamily: FontFamily.bold, fontSize: FontSize.sm, color: Colors.white },
   openRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  openText: { fontFamily: FontFamily.bold, fontSize: 10, color: Colors.accent },
+  openText: { fontFamily: FontFamily.bold, fontSize: FontSize.xs, color: Colors.accentText },
   center: { minHeight: 180, alignItems: 'center', justifyContent: 'center' },
   centerCard: { minHeight: 240, padding: 34, alignItems: 'center', justifyContent: 'center', gap: 12 },
   emptyTitle: { fontFamily: FontFamily.bold, fontSize: FontSize.lg, color: Colors.white, textAlign: 'center' },
   emptyText: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.textSecondary, textAlign: 'center', lineHeight: 20 },
   primaryButton: { backgroundColor: Colors.accent, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 12, minHeight: 48, justifyContent: 'center', marginTop: 6, borderBottomWidth: 3, borderBottomColor: Colors.accentDark, ...Elevation.neon },
   primaryText: { fontFamily: FontFamily.bold, fontSize: FontSize.xs, color: Colors.onAccent },
-  inlineError: { color: Colors.accent, fontFamily: FontFamily.medium, textAlign: 'center', padding: 12 },
+  inlineError: { color: Colors.errorLight, fontFamily: FontFamily.medium, textAlign: 'center', padding: 12 },
 });

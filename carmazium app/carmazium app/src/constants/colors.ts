@@ -190,6 +190,8 @@ const darkPalette = {
   tabBarBorder: 'rgba(255, 255, 255, 0.14)',
   // Small navigation labels need text contrast, not the decorative brand red.
   tabActive: errorLight,
+  /** Red action text on the body/card surfaces, separate from button fills. */
+  accentText: errorLight,
   tabInactive: '#A3B1C4',
 
   // ═══ Input ═════════════════════════════════════════════════════════════════
@@ -523,6 +525,7 @@ const lightPalette: Palette = {
   tabBarBg: 'rgba(255, 255, 255, 0.94)',
   tabBarBorder: lBorder,
   tabActive: accentDeep,
+  accentText: accentDeep,
   tabInactive: lMuted,
   inputBg: lInput,
   inputBorder: lBorder,
