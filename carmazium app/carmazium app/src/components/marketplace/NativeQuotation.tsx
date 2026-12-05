@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
+import { NativePriceBreakdown } from './NativePriceBreakdown';
 import { apiClient } from '../../lib/apiClient';
 import { addressWithPostcode, money, type ProviderOffering, type Quotation } from '../../lib/tradeMarketplace';
 import { MarketButton, MarketChoice, MarketField, MarketError, marketStyles as s, useMarketRequest, liveUntil, safeId, verifiedQuote } from './MarketplaceFields';
@@ -63,10 +64,7 @@ export function NativeQuotation({ provider, initial = {}, onBooked }: {
     <MarketError message={request.error}/>
     {quote && <View style={{ gap: 12 }}><Text accessibilityRole="header" style={s.total}>{expired ? 'Estimate expired — calculate again' : (addressQuote ? 'Address-specific total ' : 'Estimated total ') + money(quote.price.grossPence)}</Text>
       {quote.routeMiles !== null && <Text style={s.body}>Road distance: {quote.routeMiles.toFixed(1)} miles. {quote.attribution}</Text>}
-      <Text style={s.body}>Service / mileage: {money(quote.price.servicePence)}</Text>
-      <Text style={s.body}>Base / call-out: {money(quote.price.basePence)}</Text>
-      <Text style={s.body}>Minimum charge adjustment: {money(quote.price.minimumAdjustmentPence)}</Text>
-      <Text style={s.body}>{quote.price.tax.mode === 'INCLUSIVE' ? 'VAT included' : 'VAT'}: {money(quote.price.taxPence)}</Text>
+      <NativePriceBreakdown price={quote.price} serviceLabel={inspection ? 'Package price' : 'Mileage / service charge'}/>
       <Text style={s.body}>{quote.message}</Text>
       <Text style={s.body}>A price is not a booking. Full addresses and current capacity must be confirmed.</Text>
       {!expired && <><MarketField label={inspection ? 'Full vehicle location address' : 'Full collection address'} value={collectionAddress} maxLength={300} onChange={v => changeAddress('collection', v)}/>

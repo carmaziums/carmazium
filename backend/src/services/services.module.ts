@@ -1,3 +1,4 @@
+import { MarketplaceRoutingBudgetService } from './marketplace-routing-budget.service';
 import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { ServiceCustomerPermissionsController } from './service-customer-permissions.controller';
 import { ServiceJobAlertsService } from './service-job-alerts.service';
@@ -70,6 +71,7 @@ import { MarketplaceOfferingsService } from './marketplace-offerings.service';
         ServiceCustomerPermissionsService,
         MarketplaceOfferingsService,
         MarketplaceCatalogueService,
+        MarketplaceRoutingBudgetService,
         MarketplaceReservationsService,
         MarketplaceBookingsService,
         ContractorGuard,

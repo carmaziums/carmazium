@@ -3,6 +3,10 @@ import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { createServer } from 'node:http';
+import { AddressInfo } from 'node:net';
+import { Server as SocketIoServer } from 'socket.io';
+import { ChatGateway } from './chat.gateway';
 import { PrismaService } from '../prisma/prisma.service';
 import { dealerWorkspaceRequests } from '../dealers/dealer-workspace-context';
 import { ServiceCustomerPermissionsService } from '../services/service-customer-permissions.service';
@@ -35,7 +39,9 @@ integration('Customer staff chat: real PostgreSQL grants, messages and immutable
     const audits = () => db.$queryRaw<any[]>(Prisma.sql`SELECT * FROM service_customer_action_events WHERE "staffId" = ${member.id} ORDER BY "createdAt", id`);
     beforeAll(async () => {
         const url = new URL(process.env.DATABASE_URL || '');
-        if (url.hostname !== '127.0.0.1' || url.port !== '5432' || url.pathname !== '/carmazium_damage_qa') throw Error('Disposable CI database only');
+        if (url.hostname !== '127.0.0.1' || url.port !== '5432' || ![
+            '/carmazium_damage_qa', '/carmazium_damage_qa_chat_subscription_20261205',
+        ].includes(url.pathname)) throw Error('Disposable CI database only');
         db = new PrismaService();
         for (const [table, migration] of [
             ['service_customer_permissions', '20261204210000_service_customer_permissions'],
@@ -251,6 +257,133 @@ integration('Customer staff chat: real PostgreSQL grants, messages and immutable
         expect(await db.chatRoom.findUnique({ where: { id: room.id } })).toMatchObject({ initiatorId: owner.id, participantId: peer.id });
         expect(await db.chatRoom.count({ where: { serviceJobId: job.id } })).toBe(1);
     });
+    it('subscribes already-connected authorized business sockets to new rooms and first messages over real Socket.IO', async () => {
+        // Network transport, gateway and database authorization are real. Token
+        // verification and non-chat collaborators remain synthetic in this suite.
+        const { io: createClient } = require('socket.io-client');
+        await grant();
+        await db.user.update({ where: { id: outsider.id }, data: { role: 'DEALER' } });
+        const sibling = await db.dealerProfile.create({ data: {
+            userId: outsider.id, companyName: 'Synthetic sibling employer', vatNumber: randomUUID(),
+        } });
+        await db.dealerStaff.create({ data: { userId: staff.id, dealerProfileId: sibling.id, role: 'ADMIN' } });
+        const revoked = await db.user.create({ data: { email: 'chat-revoked-' + randomUUID() + '@invalid.example',
+            passwordHash: 'SYNTHETIC', role: 'BUYER', isEmailVerified: true } });
+        const revokedMember = await db.dealerStaff.create({ data: { userId: revoked.id,
+            dealerProfileId: business.id, role: 'ADMIN' } });
+        await scope(owner.id, 'dealer:' + business.id, () => permissions.update(owner.id, revokedMember.id,
+            { canBook: true, canPay: false, expectedRevision: 0 }));
+
+        const httpServer = createServer();
+        const transport = new SocketIoServer(httpServer);
+        const namespace = transport.of('/chat');
+        const identities = new Map<string, string>();
+        const realtime = new ChatGateway(chat, { verifySupabaseToken: async (token: string) => {
+            const id = identities.get(token);
+            return id ? { id } : null;
+        } } as any, { consumeMessage: async () => {}, consumeRoomCreate: async () => {} } as any);
+        realtime.server = namespace as any;
+        namespace.on('connection', socket => {
+            socket.on('message:send', async (data, acknowledge) => acknowledge(await realtime.handleMessage(socket, data)));
+            void realtime.handleConnection(socket);
+        });
+        const clients: any[] = [];
+        const connect = async (userId: string, workspace?: string) => {
+            const token = randomUUID();
+            identities.set(token, userId);
+            const port = (httpServer.address() as AddressInfo).port;
+            const socket = createClient('http://127.0.0.1:' + port + '/chat', {
+                autoConnect: false, forceNew: true, transports: ['websocket'], reconnection: false,
+                auth: { token, ...(workspace ? { workspace } : {}) },
+            });
+            clients.push(socket);
+            const events = { rooms: [] as any[], messages: [] as any[] };
+            socket.on('room:updated', (value: any) => events.rooms.push(value));
+            socket.on('message:new', (value: any) => events.messages.push(value));
+            socket.on('test:flush', (acknowledge: () => void) => acknowledge());
+            await new Promise<void>((resolveReady, reject) => {
+                const timer = setTimeout(() => reject(Error('Chat connection did not become ready')), 5000);
+                socket.once('presence:snapshot', () => { clearTimeout(timer); resolveReady(); });
+                socket.once('connect_error', (error: Error) => { clearTimeout(timer); reject(error); });
+                socket.once('error', (error: any) => { clearTimeout(timer); reject(Error(error.message)); });
+                socket.connect();
+            });
+            return { socket, events };
+        };
+        const flush = () => namespace.timeout(5000).emitWithAck('test:flush');
+        const controller = new ChatController(chat, realtime,
+            { consumeRoomCreate: async () => {} } as any, attachments as any);
+        const createPaidJob = async (workspace: string) => {
+            const created = await db.serviceJob.create({ data: { customerId: owner.id, contractorId: provider.id,
+                serviceType: 'DELIVERY', status: 'ACCEPTED', title: 'Synthetic live subscription',
+                expiresAt: new Date(Date.now() + 86400000) } });
+            await db.servicePayment.create({ data: { jobId: created.id, customerId: owner.id, contractorId: provider.id,
+                status: 'PAID', grossPence: 10000, platformFeeRate: '0.09', platformFeePence: 900, contractorPence: 9100 } });
+            await bindWorkspace(created.id, workspace);
+            return created;
+        };
+        try {
+            await new Promise<void>(resolveListening => httpServer.listen(0, '127.0.0.1', resolveListening));
+            const businessClient = await connect(staff.id, 'dealer:' + business.id);
+            const personalClient = await connect(staff.id, 'personal');
+            const siblingClient = await connect(staff.id, 'dealer:' + sibling.id);
+            const revokedClient = await connect(revoked.id, 'dealer:' + business.id);
+            const providerClient = await connect(peer.id);
+            const connectionIds = clients.map(client => client.id);
+            await scope(owner.id, 'dealer:' + business.id, () => permissions.update(owner.id, revokedMember.id,
+                { canBook: false, canPay: false, expectedRevision: 1 }));
+            const liveJob = await createPaidJob('dealer:' + business.id);
+            expect(await db.chatRoom.count({ where: { serviceJobId: liveJob.id } })).toBe(0);
+            const opened: any = await scope(owner.id, 'dealer:' + business.id,
+                () => controller.getServiceJobRoom(owner, liveJob.id));
+            const liveRoom = opened.data.room;
+            await flush();
+            expect(businessClient.events.rooms).toEqual([expect.objectContaining({
+                id: liveRoom.id, serviceViewerSide: 'customer', otherUser: expect.objectContaining({ id: peer.id }),
+            })]);
+            for (const denied of [personalClient, siblingClient, revokedClient]) expect(denied.events.rooms).toEqual([]);
+            const firstDto = { roomId: liveRoom.id, content: 'First provider message', clientMessageId: randomUUID() };
+            const first = await providerClient.socket.timeout(5000).emitWithAck('message:send', firstDto);
+            expect(first).toMatchObject({ ok: true, duplicate: false, message: { senderId: peer.id, serviceSide: 'provider' } });
+            await flush();
+            expect(businessClient.events.messages).toEqual([expect.objectContaining({ id: first.message.id })]);
+            for (const denied of [personalClient, siblingClient, revokedClient]) expect(denied.events.messages).toEqual([]);
+
+            const reused: any = await work(() => controller.getServiceJobRoom(staff, liveJob.id));
+            expect(reused.data.room.id).toBe(liveRoom.id);
+            expect(await db.chatRoom.count({ where: { serviceJobId: liveJob.id } })).toBe(1);
+            expect(await providerClient.socket.timeout(5000).emitWithAck('message:send', firstDto))
+                .toMatchObject({ ok: true, duplicate: true, message: { id: first.message.id } });
+            await flush();
+            expect(businessClient.events.rooms.filter(value => value.id === liveRoom.id)).toHaveLength(2);
+            expect(businessClient.events.messages).toHaveLength(1);
+            expect(await db.message.count({ where: { chatRoomId: liveRoom.id } })).toBe(1);
+
+            const privateJob = await createPaidJob('personal');
+            const privateOpened: any = await scope(owner.id, 'personal', () => controller.getServiceJobRoom(owner, privateJob.id));
+            await flush();
+            expect(businessClient.events.rooms.some(value => value.id === privateOpened.data.room.id)).toBe(false);
+            await grant(false);
+            const second = await providerClient.socket.timeout(5000).emitWithAck('message:send', {
+                roomId: liveRoom.id, content: 'After permission revocation', clientMessageId: randomUUID(),
+            });
+            expect(second).toMatchObject({ ok: true, duplicate: false });
+            await flush();
+            expect(businessClient.events.messages).toHaveLength(1);
+            for (const denied of [personalClient, siblingClient, revokedClient]) {
+                expect(denied.events.rooms).toEqual([]);
+                expect(denied.events.messages).toEqual([]);
+            }
+            const remaining = await namespace.in('room:' + liveRoom.id).fetchSockets();
+            expect(remaining.some(socket => socket.data.userId === staff.id || socket.data.userId === revoked.id)).toBe(false);
+            expect(clients.every(client => client.connected)).toBe(true);
+            expect(clients.map(client => client.id)).toEqual(connectionIds);
+        } finally {
+            clients.forEach(client => client.disconnect());
+            await new Promise<void>(resolveClosed => transport.close(() => resolveClosed()));
+        }
+    }, 30000);
+
     it('cannot message a previously paid room after payment becomes pending', async () => {
         await grant(); await db.servicePayment.update({ where: { jobId: job.id }, data: { status: 'PENDING' } });
         expect((await work(() => chat.getRoom(room.id, staff.id))).id).toBe(room.id);

@@ -1,9 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
-import { PricingRule, validatePricingRule } from './marketplace-pricing';
+import { validatePricingRule } from './marketplace-pricing';
+import { ApplicablePricingRule, PRICING_VEHICLE_TYPES, validateAdjustmentApplicability } from './marketplace-pricing-context';
 
 export const OFFERING_CATEGORIES = ['delivery', 'collection', 'recovery', 'inspection'] as const;
 export type OfferingCategory = typeof OFFERING_CATEGORIES[number];
-const VEHICLES = ['CAR', 'SUV', 'VAN', 'MOTORCYCLE', 'MOTORHOME', 'LIGHT_COMMERCIAL', 'OTHER'];
+const VEHICLES = [...PRICING_VEHICLE_TYPES];
 type DraftCoverage = { kind: 'UK_NATIONWIDE' } | { kind: 'POSTCODE_AREAS'; areas: string[] }
     | { kind: 'BASE_RADIUS'; miles: number };
 export const TRANSPORT_CATEGORIES = ['delivery', 'collection', 'recovery'] as const;
@@ -20,10 +21,10 @@ export interface OfferingConfiguration {
     vehicleTypes: string[];
     collectionCoverage: DraftCoverage | null;
     destinationCoverage: DraftCoverage | null;
-    pricing: PricingRule | null;
+    pricing: ApplicablePricingRule | null;
     inspectionPackages: {
         id: string; name: string; description: string; includedChecks: string[];
-        durationMinutes: number; vehicleTypes: string[]; pricing: PricingRule;
+        durationMinutes: number; vehicleTypes: string[]; pricing: ApplicablePricingRule;
     }[];
     availability: {
         timeZone: 'Europe/London';
@@ -70,7 +71,10 @@ function coverage(value: any) {
     }
 }
 function pricing(value: any) {
-    object(value, ['version', 'model', 'billableLegs', 'basePence', 'minimumPence', 'discountTiming', 'charges', 'discounts', 'tax'], 'pricing');
+    const fields = ['version', 'model', 'billableLegs', 'basePence', 'minimumPence', 'discountTiming', 'charges', 'discounts', 'tax'];
+    // Opt-in only: absence keeps existing draft JSON and publication semantics unchanged.
+    if (value && Object.prototype.hasOwnProperty.call(value, 'adjustmentApplicability')) fields.push('adjustmentApplicability');
+    object(value, fields, 'pricing');
     const modelFields: Record<string, string[]> = {
         FIXED: ['kind', 'pricePence'], HOURLY: ['kind', 'pencePerHour'], MILEAGE: ['kind', 'pencePerMile'],
         TIERED_MILEAGE: ['kind', 'tiers'], BANDED_MILEAGE: ['kind', 'bands'],
@@ -82,6 +86,7 @@ function pricing(value: any) {
     value.discounts.forEach((d: any) => object(d, ['id', 'label', 'kind', d?.kind === 'FIXED' ? 'amountPence' : 'basisPoints'], 'discount'));
     object(value.tax, value.tax?.mode === 'NONE' ? ['mode'] : ['mode', 'basisPoints'], 'tax');
     validatePricingRule(value);
+    if (Object.prototype.hasOwnProperty.call(value, 'adjustmentApplicability')) validateAdjustmentApplicability(value, value.adjustmentApplicability);
 }
 
 /** Private owner drafts only. A saved configuration never grants marketplace eligibility. */

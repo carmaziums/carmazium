@@ -388,6 +388,37 @@ export class ChatGateway
         await this.emitToRoom(roomId, 'messages:read', { roomId, readBy, count, ...(serviceReaderSide ? { serviceReaderSide } : {}) });
     }
 
+    /** Subscribe connected colleagues when a paid service room is opened or recovered.
+     * Adapter-backed user rooms include sockets on every backend instance. */
+    async subscribeServiceRoom(roomId: string): Promise<void> {
+        if (!this.server) return;
+        try {
+            const candidates = await this.chatService.getServiceRoomSubscriberCandidates(roomId);
+            const results = await Promise.allSettled(candidates.map(async userId => {
+                const sockets = await this.userSockets(userId);
+                const subscriptions = await Promise.allSettled(sockets.map(async socket => {
+                    if (socket.data.userId !== userId) return;
+                    try {
+                        const room = await inChatWorkspace(socket, () => this.chatService.getRoom(roomId, userId));
+                        if (room.chatBlocked) { await socket.leave(`room:${roomId}`); return; }
+                        await socket.join(`room:${roomId}`);
+                        // Adapter joins are asynchronous. Recheck authority and hydrate
+                        // for this recipient before disclosing the new room.
+                        const current = await inChatWorkspace(socket, () => this.chatService.getRoom(roomId, userId));
+                        if (current.chatBlocked) { await socket.leave(`room:${roomId}`); return; }
+                        socket.emit('room:updated', current);
+                    } catch { await socket.leave(`room:${roomId}`); }
+                }));
+                if (subscriptions.some(result => result.status === 'rejected')) {
+                    this.logger.warn('Some chat realtime subscriptions are unavailable.');
+                }
+            }));
+            if (results.some(result => result.status === 'rejected')) {
+                this.logger.warn('Some chat realtime subscriptions are unavailable.');
+            }
+        } catch { this.logger.warn('Chat realtime subscription unavailable; authenticated history remains available.'); }
+    }
+
     async joinRoomForUser(userId: string, roomId: string): Promise<void> {
         try {
             for (const socket of await this.userSockets(userId)) {

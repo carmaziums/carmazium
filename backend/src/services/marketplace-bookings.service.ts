@@ -208,7 +208,11 @@ export class MarketplaceBookingsService {
     async purchaseContext(userId: string, query: Record<string, unknown>) {
         if (this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') !== 'true') throw new NotFoundException('Marketplace purchase checks are not available.');
         const permissions = new ServiceCustomerPermissionsService(this.db, this.config);
-        const { customerId } = await permissions.runtime(userId, 'BOOK');
+        const actor = await permissions.runtime(userId, 'BOOK');
+        // Auction/retail ownership is currently an account ID, not immutable business
+        // provenance. A service-purchase grant must not expose the owner's personal cars.
+        if (actor.isStaff) throw new ForbiddenException('Ask the business owner to arrange this purchase-linked service. The vehicle has no verified business assignment.');
+        const { customerId } = actor;
         if (Object.keys(query).some(k => !['category', 'listingId', 'sourceAuctionId', 'sourceOfferId'].includes(k)) ||
             !['delivery', 'collection', 'recovery', 'inspection'].includes(String(query.category)))
             throw new BadRequestException('Choose a valid purchase service.');
@@ -268,6 +272,11 @@ export class MarketplaceBookingsService {
                     throw new ConflictException('The existing booking has different details.');
                 return this.response(existing, customerId, !actor.isStaff);
             }
+            // The quotation scopes the service purchase, not the linked vehicle.
+            // Existing business-scoped bookings remain readable/idempotent above;
+            // new staff links need source provenance that current purchase rows lack.
+            if (actor.isStaff && (listingId !== null || hasPurchaseSource(source)))
+                throw new ForbiddenException('Ask the business owner to arrange this purchase-linked service. The vehicle has no verified business assignment.');
             await tx.$queryRaw(Prisma.sql`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${'service-job:' + customerId}, 0))`);
             const active = await tx.serviceJob.count({ where: { customerId, status: { in: ['OPEN','ACCEPTED','PAID','IN_PROGRESS','COMPLETED','DISPUTED'] } } });
             if (active >= 10) throw new ConflictException('Complete or cancel an existing service booking before creating another.');

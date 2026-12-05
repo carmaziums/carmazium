@@ -3,6 +3,7 @@ import { marketplaceVehicleJourney, type MarketplaceVehicle } from '@/lib/market
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { ProviderCard } from './ProviderCard'
+import { QuotationPriceBreakdown } from './QuotationPriceBreakdown'
 import { discoveryKeys, compareProviders, comparisonJourney, money, quotationErrorMessage, serviceCategories, serviceLabels, vehicleTypes, type ComparisonRequest, type ComparisonResult, type ServiceCategory } from '@/lib/tradeMarketplace'
 
 const field = 'mt-1 min-h-12 w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-3 text-[var(--text-primary)]'
@@ -61,6 +62,7 @@ export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: 
         {result && <div className="space-y-5">
             <div role="status"><h3 className="text-xl font-bold">{expired ? 'Comparison expired — calculate again' : result.total + (result.details.category === 'inspection' ? ' package prices' : ' provider prices') + ' · Lowest total first'}</h3>
                 <p className="mt-2">{result.message}</p>
+                {(result.unavailablePriceCount || 0) > 0 && <p role="status" className="mt-2 font-semibold">{result.unavailablePriceCount} matching options could not be priced and are not included in these results.</p>}
                 {result.discoveryAttribution && <p className="mt-2 text-sm">{result.discoveryAttribution}</p>}
                 <p className="mt-2">{result.details.collectionPostcode}{result.details.destinationPostcode ? ' to ' + result.details.destinationPostcode : ''} · {result.details.vehicleType.toLowerCase().replaceAll('_', ' ')}</p>
                 {result.routeMiles !== null && <p className="mt-2">Road distance: {result.routeMiles.toFixed(1)} miles ({result.attribution}). Postcode estimate; full addresses may change the price.</p>}
@@ -70,7 +72,7 @@ export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: 
             {!expired && result.items.length === 0 && <p>No eligible published prices match these details. Try another date, vehicle type or area.</p>}
             {!expired && <div className="grid gap-5 md:grid-cols-2">{result.items.map(item => <article key={item.provider.id + ':' + (item.package?.id || '')} className="space-y-3 rounded-2xl border border-[var(--border-default)] p-3">
                 <div className="p-2"><h4 className="text-2xl font-bold">Estimated total {money(item.price.grossPence)}</h4>
-                    <p className="mt-2 text-sm">Service {money(item.price.servicePence)} · Base {money(item.price.basePence)} · Minimum adjustment {money(item.price.minimumAdjustmentPence)} · {item.price.tax.mode === 'INCLUSIVE' ? 'VAT included' : 'VAT'} {money(item.price.taxPence)}</p>
+                    <QuotationPriceBreakdown price={item.price} serviceLabel={item.package ? 'Package price' : 'Mileage / service charge'} showTotal={false} />
                     {item.package && <div className="mt-3"><p className="font-bold">{item.package.name} · {item.package.durationMinutes} minutes</p><p>{item.package.description}</p><ul className="mt-2 list-disc pl-5">{item.package.includedChecks.map(check => <li key={check}>{check}</li>)}</ul></div>}
                 </div>
                 <ProviderCard provider={item.provider} journey={marketplaceVehicleJourney(comparisonJourney(result, item), selectedVehicle)} />

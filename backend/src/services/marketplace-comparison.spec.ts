@@ -117,3 +117,75 @@ describe('Shared journey provider comparison', () => {
         expect(route).not.toHaveBeenCalled();
     });
 });
+
+describe('Comparison and quotation share explicit applicability', () => {
+    function adjusted() {
+        const record = row('Adjusted', 6250), pricing = record.configuration.pricing!;
+        pricing.charges = [{ id: 'car', label: 'Car supplement', amountPence: 1000, minimumIncludes: true }];
+        pricing.discounts = [{ id: 'running', label: 'Running discount', kind: 'FIXED', amountPence: 500 }];
+        pricing.adjustmentApplicability = { schemaVersion: 1,
+            charges: [{ id: 'car', when: { kind: 'MATCH', vehicleTypes: ['CAR'] } }],
+            discounts: [{ id: 'running', when: { kind: 'MATCH', vehicleConditions: ['RUNNING'] } }] };
+        return record;
+    }
+    it.each(['delivery', 'collection', 'recovery'] as const)('sorts %s by the same adjusted amount saved in its quotation', async category => {
+        const record = adjusted(), competitor = row('Plain', 6500);
+        record.category = competitor.category = category;
+        const { service, db, route } = setup([record, competitor]);
+        const comparison = await service.compare({ ...request(), category });
+        expect(comparison.items.map(item => [item.provider.id, item.price.grossPence])).toEqual([['Plain', 6500], ['Adjusted', 6750]]);
+        expect(db.$executeRaw).not.toHaveBeenCalled(); expect(db.$transaction).not.toHaveBeenCalled();
+        db.$queryRaw.mockResolvedValue([record]);
+        db.$transaction.mockImplementation(async callback => callback(db));
+        const { category: _category, ...details } = request();
+        const quotation = await service.quote('customer', record.id, details);
+        expect(quotation.price).toEqual(comparison.items[1].price);
+        expect(quotation.context).toMatchObject({ chargeIds: ['car'], discountIds: ['running'] });
+        expect(route).toHaveBeenCalledTimes(2); expect(db.$executeRaw).toHaveBeenCalledTimes(1);
+    });
+    it('filters legacy adjustments and removes a policy that becomes unavailable during routing', async () => {
+        const legacy = adjusted(); legacy.id = 'Legacy'; delete legacy.configuration.pricing!.adjustmentApplicability;
+        const current = adjusted();
+        const { service, route } = setup([legacy, current]);
+        route.mockImplementation(async () => {
+            delete current.configuration.pricing!.adjustmentApplicability;
+            return { distanceMillimetres: 50 * 1609344, attribution: 'Synthetic route' };
+        });
+        expect((await service.compare(request())).items).toEqual([]);
+        expect(route).toHaveBeenCalledTimes(1);
+    });
+    it('cannot acquire a non-running price or inject selected adjustment IDs', async () => {
+        const { service, route, db } = setup([adjusted()]);
+        for (const input of [
+            { ...request(), vehicleCondition: 'NON_RUNNING' }, { ...request(), vehicleCondition: 'DAMAGED' },
+            { ...request(), chargeIds: 'car' }, { ...request(), discountIds: 'running' },
+        ]) await expect(service.compare(input)).rejects.toBeInstanceOf(BadRequestException);
+        expect(route).not.toHaveBeenCalled(); expect(db.$executeRaw).not.toHaveBeenCalled();
+    });
+});
+
+describe('Unpriceable providers do not suppress valid comparison results', () => {
+    function unpriceable(overflow = false) {
+        const record = row('Unpriceable'), pricing = record.configuration.pricing!;
+        pricing.model = { kind: 'MILEAGE', pencePerMile: 1 }; pricing.billableLegs = ['COLLECTION_TO_DESTINATION'];
+        pricing.discounts = overflow ? [] : [{ id: 'excess', label: 'Excessive discount', kind: 'FIXED', amountPence: 2000 }];
+        pricing.charges = overflow ? [{ id: 'large', label: 'Large supplement', amountPence: 2147483647, minimumIncludes: true }] : [];
+        pricing.adjustmentApplicability = { schemaVersion: 1,
+            charges: pricing.charges.map(({ id }) => ({ id, when: { kind: 'ALWAYS' } })),
+            discounts: pricing.discounts.map(({ id }) => ({ id, when: { kind: 'ALWAYS' } })) };
+        return record;
+    }
+    it.each([false, true])('discloses excluded dynamic prices and keeps a valid neighbor (overflow=%s)', async overflow => {
+        const { service, db } = setup([unpriceable(overflow), row('Valid')]);
+        const result = await service.compare(request());
+        expect(result.items.map(item => item.provider.id)).toEqual(['Valid']);
+        expect(result).toMatchObject({ total: 1, unavailablePriceCount: 1, message: expect.stringContaining('1 offer(s)') });
+        expect(db.$executeRaw).not.toHaveBeenCalled(); expect(db.$transaction).not.toHaveBeenCalled();
+    });
+    it('does not hide database failures as individual unavailable prices', async () => {
+        const { service, db, route } = setup([unpriceable(), row('Valid')]);
+        db.$queryRaw.mockRejectedValue(new Error('Database unavailable'));
+        await expect(service.compare(request())).rejects.toThrow('Database unavailable');
+        expect(route).not.toHaveBeenCalled();
+    });
+});

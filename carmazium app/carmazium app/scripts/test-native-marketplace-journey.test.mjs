@@ -204,3 +204,17 @@ test('self-collection keeps the purchase action separate and creates no service 
  await h.press('Find a transport provider');
  assert.ok(h.button('Compare journey prices'));
 });
+
+test('native comparison discloses omitted prices and displays automatic adjustments',async t=>{
+ const adjusted={...price(6300),servicePence:6250,charges:[{id:'size',label:'Large vehicle',amountPence:300,minimumIncludes:true}],discounts:[{id:'offer',label:'Provider discount',amountPence:250}],discountTiming:'AFTER_MINIMUM',discountPence:250};
+ const h=await harness(t,{override:(path,body)=>path==='/services/marketplace/comparison'?{data:{items:[{provider:provider('delivery'),package:null,price:adjusted}],total:1,page:1,pageSize:20,unavailablePriceCount:2,expiresAt:new Date(Date.now()+600000).toISOString(),routeMiles:50,attribution:'Synthetic',message:'Comparison',details:body}}:undefined});
+ await h.press('Compare journey prices');
+ const text=h.renderer.root.findAllByType('Text').map(n=>n.children.join('')).join('\n');
+ assert.match(text,/2 matching options could not be priced and are not included in these results/);
+ assert.match(text,/Large vehicle \(counts towards minimum\): £3.00/);
+ assert.match(text,/Discount: Provider discount: −£2.50/);
+});
+test('native complete comparison does not imply omitted prices',async t=>{
+ const h=await harness(t);await h.press('Compare journey prices');
+ assert.doesNotMatch(h.text(),/matching options could not be priced/);
+});

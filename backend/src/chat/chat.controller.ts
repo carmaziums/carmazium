@@ -174,11 +174,7 @@ export class ChatController {
         await this.chatRateLimit.consumeRoomCreate(user.id);
         const room: any = await this.chatService.findOrCreateServiceJobRoom(jobId, user.id);
 
-        // The customer and provider owner are the canonical room pair. A team
-        // member opening the room joins explicitly as the authorised actor.
-        this.chatGateway.joinRoomForUser(room.initiatorId, room.id);
-        this.chatGateway.joinRoomForUser(room.participantId, room.id);
-        this.chatGateway.joinRoomForUser(user.id, room.id);
+        await this.chatGateway.subscribeServiceRoom(room.id);
 
         return new StandardResponse({
             room,

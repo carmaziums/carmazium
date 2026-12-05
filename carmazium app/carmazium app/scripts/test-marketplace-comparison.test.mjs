@@ -7,7 +7,7 @@ import { act, create } from 'react-test-renderer';
 import ts from 'typescript';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
-const result=(label='Result',extra={})=>({items:[{provider:{id:label},package:null,price:{grossPence:6250,servicePence:6250,basePence:0,minimumAdjustmentPence:0,taxPence:0,tax:{mode:'NONE'}}}],total:1,page:1,pageSize:20,expiresAt:new Date(Date.now()+60000).toISOString(),details:{category:'delivery',collectionPostcode:'B19 1ES',destinationPostcode:'SW1A 1AA',vehicleType:'CAR'},message:label,routeMiles:50,attribution:'Synthetic',...extra});
+const result=(label='Result',extra={})=>({items:[{provider:{id:label},package:null,price:{grossPence:6250,servicePence:6250,basePence:0,minimumAdjustmentPence:0,subtotalPence:6250,taxPence:0,tax:{mode:'NONE'}}}],total:1,page:1,pageSize:20,expiresAt:new Date(Date.now()+60000).toISOString(),details:{category:'delivery',collectionPostcode:'B19 1ES',destinationPostcode:'SW1A 1AA',vehicleType:'CAR'},message:label,routeMiles:50,attribution:'Synthetic',...extra});
 async function harness(t,api) {
     const source=readFileSync(new URL('../../../src/components/tradexchange/marketplace/MarketplaceComparison.tsx',import.meta.url),'utf8');
     const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -16,6 +16,8 @@ async function harness(t,api) {
     const modules={'@/lib/marketplaceVehicle':vehicleModule,react:React,'@/components/ui/Button':{Button:props=>React.createElement('button',props)},
         './ProviderCard':{ProviderCard:props=>React.createElement('a',{'data-provider':props.provider.id},props.provider.id)},
         '@/lib/tradeMarketplace':{discoveryKeys:['nearPostcode','latitude','longitude','radiusMiles','region','county','sort'],compareProviders:api,comparisonJourney:()=>'',money:p=>'£'+(p/100).toFixed(2),quotationErrorMessage:e=>e.message,serviceCategories:['delivery','collection','recovery','inspection'],serviceLabels:{delivery:'Delivery',collection:'Collection',recovery:'Recovery',inspection:'Inspection'},vehicleTypes:['CAR','VAN']}};
+    const breakdown={};runInNewContext(ts.transpileModule(readFileSync(new URL('../../../src/components/tradexchange/marketplace/QuotationPriceBreakdown.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022}}).outputText,{exports:breakdown,React,require:name=>modules[name]});
+    modules['./QuotationPriceBreakdown']=breakdown;
     const exports={};runInNewContext(code,{exports,React,URLSearchParams,Date,setInterval:fn=>(tick=fn,1),clearInterval:()=>{},require:name=>{assert.ok(Object.hasOwn(modules,name),name);return modules[name];}});
     let query=new URLSearchParams({category:'delivery',collectionPostcode:'B19 1ES',destinationPostcode:'SW1A 1AA',vehicleType:'CAR'}),renderer;
     await act(async()=>{renderer=create(React.createElement(exports.MarketplaceComparison,{query}));});
@@ -76,4 +78,20 @@ test('comparison preserves geographic restrictions through pagination and still 
  await act(async()=>h.submit());await act(async()=>h.button('Next').props.onClick());
  for(const body of calls){assert.equal(body.nearPostcode,'B19 1ES');assert.equal(body.radiusMiles,'25');assert.equal(body.region,'West Midlands');assert.equal(body.county,'Birmingham');assert.equal(body.sort,'nearest');}
  assert.match(h.text(),/Lowest total first/);assert.equal(calls[1].page,'2');
+});
+
+test('comparison discloses omitted prices and renders the returned charge and discount lines',async t=>{
+    const value=result('Partial comparison',{unavailablePriceCount:2});
+    value.items[0].price={...value.items[0].price,charges:[{id:'size',label:'Large vehicle',amountPence:300,minimumIncludes:true}],discounts:[{id:'offer',label:'Provider discount',amountPence:250}],discountTiming:'AFTER_MINIMUM',discountPence:250,subtotalPence:6300,grossPence:6300};
+    const h=await harness(t,async()=>value);await act(async()=>h.submit());
+    const warning=h.renderer.root.findAllByType('p').map(p=>p.children.join('')).find(text=>text.includes('matching options could not be priced'));
+    assert.equal(warning,'2 matching options could not be priced and are not included in these results.');
+    const labels=h.renderer.root.findAllByType('dt').map(n=>n.children.join(''));
+    assert.ok(labels.includes('Large vehicle (counts towards minimum)'));assert.ok(labels.includes('Discount: Provider discount'));
+    const amounts=h.renderer.root.findAllByType('dd').map(n=>n.children.join(''));
+    assert.ok(amounts.includes('£3.00'));assert.ok(amounts.includes('−£2.50'));
+});
+test('complete comparison does not show an omitted-price warning',async t=>{
+    const h=await harness(t,async()=>result('Complete',{unavailablePriceCount:0}));await act(async()=>h.submit());
+    assert.doesNotMatch(h.text(),/matching options could not be priced/);
 });

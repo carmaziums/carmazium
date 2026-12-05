@@ -10,12 +10,13 @@ const UNVERIFIED_ADDRESS = 'The full address could not be verified to a UK prope
  * geocodes plus one matrix element, with identical endpoints resolved once.
  * Explicit ROUTES mode uses up to two checked geocodes plus one computeRoutes call
  * for either precision. Unconfigured mode preserves the existing legacy adapter.
- * API enablement, quotas and route-snapshot retention remain release gates.
+ * API enablement and route-snapshot retention remain release gates. The application
+ * supplies a shared quota hook; direct adapters can supply isolated test budgets.
  */
 export class MarketplaceRoadRouting {
     constructor(private readonly http: HttpClient, private readonly config: {
         enabled: boolean; googleMapsApiKey?: string; routingApi?: string;
-    }) {}
+    }, private readonly budget?: { consume(): Promise<void> }) {}
 
     private enabled() {
         if (this.config.routingApi && !['DISTANCE_MATRIX', 'ROUTES'].includes(this.config.routingApi)) {
@@ -28,6 +29,7 @@ export class MarketplaceRoadRouting {
 
     private async request(endpoint: 'geocode' | 'distancematrix', params: Record<string, string>) {
         this.enabled();
+        await this.budget?.consume();
         try {
             const { data } = await this.http.get(`https://maps.googleapis.com/maps/api/${endpoint}/json`, {
                 params: { ...params, key: this.config.googleMapsApiKey! },
@@ -100,6 +102,7 @@ export class MarketplaceRoadRouting {
         const same = collection === destination && fromInput.toUpperCase() === toInput.toUpperCase();
         const to = same ? from : await this.propertyPlace(toInput, destination, !!addresses);
         let data: any;
+        await this.budget?.consume();
         try {
             ({ data } = await this.http.post('https://routes.googleapis.com/directions/v2:computeRoutes', {
                 origin: { placeId: from }, destination: { placeId: to }, travelMode: 'DRIVE',

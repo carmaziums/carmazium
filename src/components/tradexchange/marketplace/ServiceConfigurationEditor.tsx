@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ServiceAvailabilityEditor } from './ServiceAvailabilityEditor'
 import { ServiceEarningsPreview } from './ServiceEarningsPreview'
+import { PricingApplicabilityEditor } from './PricingApplicabilityEditor'
+import { supportsAdjustmentEditing } from '@/lib/tradeMarketplaceApplicability'
 import { Button } from '@/components/ui/Button'
 import { type Coverage, type OfferingConfiguration, type PriceRule, type ServiceCategory, parsePounds, vehicleTypes } from '@/lib/tradeMarketplace'
 
@@ -24,9 +26,9 @@ function PricingEditor({ value, onChange, fixedOnly = false }: { value: PriceRul
     const [priceText, setPriceText] = useState('')
     const [kind, setKind] = useState<'FIXED' | 'MILEAGE'>(fixedOnly ? 'FIXED' : 'MILEAGE')
     if (!value) return <div className="space-y-3"><Field label="Pricing method"><select className={input} value={kind} onChange={e => setKind(e.target.value as typeof kind)}>{!fixedOnly && <option value="MILEAGE">Price per mile</option>}<option value="FIXED">Fixed service price</option></select></Field><Field label={kind === 'MILEAGE' ? 'Your rate per mile (£)' : 'Your fixed price (£)'}><input className={input} inputMode="decimal" value={priceText} onChange={e => setPriceText(e.target.value)} /></Field><Button type="button" variant="outline" onClick={() => { try { const amount = parsePounds(priceText); onChange({ version: 'draft', model: kind === 'MILEAGE' ? { kind, pencePerMile: amount } : { kind, pricePence: amount }, billableLegs: kind === 'MILEAGE' ? ['COLLECTION_TO_DESTINATION'] : [], basePence: 0, minimumPence: 0, discountTiming: 'BEFORE_MINIMUM', charges: [], discounts: [], tax: { mode: 'NONE' } }) } catch { /* native field below explains the requirement */ } }} disabled={!/^\d+(?:\.\d{1,2})?$/.test(priceText)}>Set price</Button><p className="text-sm text-[var(--text-muted)]">Enter your price. Then confirm minimum charges and VAT below.</p></div>
-    const advanced = !['FIXED', 'MILEAGE'].includes(value.model.kind) || value.charges.length > 0 || value.discounts.length > 0 || value.billableLegs.some(x => x !== 'COLLECTION_TO_DESTINATION')
+    const advanced = !supportsAdjustmentEditing(value)
     if (advanced) return <p className="rounded-xl border p-4">This service has advanced pricing rules. They are preserved when other settings are saved. Advanced price editing is not yet available in this interface.</p>
-    return <div className="grid gap-4 sm:grid-cols-2">
+    return <div className="space-y-5"><div className="grid gap-4 sm:grid-cols-2">
         {value.model.kind === 'MILEAGE' && <Amount label="Price per road mile (£)" value={value.model.pencePerMile} onChange={n => onChange({ ...value, model: { kind: 'MILEAGE', pencePerMile: n } })} />}
         {value.model.kind === 'FIXED' && <Amount label="Fixed service price (£)" value={value.model.pricePence} onChange={n => onChange({ ...value, model: { kind: 'FIXED', pricePence: n } })} />}
         <Amount label="Minimum booking charge (£)" value={value.minimumPence} onChange={n => onChange({ ...value, minimumPence: n })} />
@@ -34,7 +36,7 @@ function PricingEditor({ value, onChange, fixedOnly = false }: { value: PriceRul
         <Field label="Provider VAT treatment"><select className={input} value={value.tax.mode} onChange={e => onChange({ ...value, tax: e.target.value === 'NONE' ? { mode: 'NONE' } : { mode: e.target.value as 'INCLUSIVE' | 'EXCLUSIVE', basisPoints: value.tax.mode === 'NONE' ? 0 : value.tax.basisPoints } })}><option value="NONE">No VAT charged</option><option value="INCLUSIVE">VAT included in prices</option><option value="EXCLUSIVE">VAT added to prices</option></select></Field>
         {value.tax.mode !== 'NONE' && <Field label="VAT rate (%)"><input className={input} required type="number" min={0} max={100} step="0.01" value={value.tax.basisPoints / 100} onChange={e => { try { e.target.setCustomValidity(''); onChange({ ...value, tax: { mode: value.tax.mode as 'INCLUSIVE' | 'EXCLUSIVE', basisPoints: parsePounds(e.target.value) } }) } catch { e.target.setCustomValidity('Enter a valid VAT rate.') } }} /></Field>}
         <p className="sm:col-span-2 text-sm text-[var(--text-muted)]">Your minimum is a price floor, not an extra fee. We add the call-out to the mileage or fixed charge, then apply the minimum once. {value.model.kind === 'MILEAGE' && 'Mileage pricing uses collection to destination only. '}Confirm your VAT treatment before publication.</p>
-    </div>
+    </div><PricingApplicabilityEditor value={value} onChange={onChange} inspection={fixedOnly} /></div>
 }
 export function ServiceConfigurationEditor({ category, value, onChange, hideTitle = false }: { hideTitle?: boolean; category: ServiceCategory; value: OfferingConfiguration; onChange: (value: OfferingConfiguration) => void }) {
     const set = <K extends keyof OfferingConfiguration>(key: K, next: OfferingConfiguration[K]) => onChange({ ...value, [key]: next })

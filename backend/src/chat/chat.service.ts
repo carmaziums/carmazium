@@ -744,6 +744,47 @@ export class ChatService {
         return this.withOtherUser(room, userId, !!customer);
     }
 
+    /**
+     * Candidate users only: every socket must still pass getRoom in its own
+     * workspace. Customer colleagues come from the immutable purchase scope,
+     * never merely from the customer's ownership of a dealership.
+     */
+    async getServiceRoomSubscriberCandidates(roomId: string): Promise<string[]> {
+        const room = await this.prisma.chatRoom.findUnique({
+            where: { id: roomId },
+            select: {
+                context: true, deletedAt: true, initiatorId: true, participantId: true,
+                serviceJob: { select: {
+                    customerId: true,
+                    contractor: { select: { userId: true } },
+                    marketplaceBooking: { select: { hold: { select: { quotation: {
+                        select: { customerId: true, details: true },
+                    } } } } },
+                } },
+            },
+        });
+        if (!room || room.deletedAt || room.context !== ChatContext.SERVICE_JOB ||
+            !room.serviceJob?.contractor?.userId || !this.serviceRoomIdentityMatches(room)) return [];
+
+        const businesses: Prisma.DealerProfileWhereInput[] = [{ userId: room.participantId }];
+        const quotation = room.serviceJob.marketplaceBooking?.hold.quotation;
+        const details = quotation?.details as Record<string, unknown> | null | undefined;
+        const workspace = details?.purchaseWorkspace;
+        if (quotation?.customerId === room.initiatorId &&
+            typeof workspace === 'string' && workspace.startsWith('dealer:') && workspace.length > 7) {
+            businesses.push({ id: workspace.slice(7), userId: room.initiatorId });
+        }
+        const staff = await this.prisma.dealerStaff.findMany({
+            where: {
+                isActive: true,
+                user: { deletedAt: null },
+                dealerProfile: { deletedAt: null, user: { deletedAt: null }, OR: businesses },
+            },
+            select: { userId: true },
+        });
+        return [...new Set([room.initiatorId, room.participantId, ...staff.map(member => member.userId)])];
+    }
+
     private disputeEventContent(
         type: 'OPENED' | 'ADMIN_JOINED' | 'RESOLVED',
         payload: Record<string, unknown> = {},

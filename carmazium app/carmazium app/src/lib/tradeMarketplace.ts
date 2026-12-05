@@ -6,8 +6,14 @@ export type ServiceCategory = typeof serviceCategories[number]
 export const serviceLabels: Record<ServiceCategory, string> = { delivery: 'Vehicle delivery', collection: 'Vehicle collection', recovery: 'Vehicle recovery', inspection: 'Vehicle inspection' }
 export const vehicleTypes = ['CAR', 'SUV', 'VAN', 'MOTORCYCLE', 'MOTORHOME', 'LIGHT_COMMERCIAL', 'OTHER'] as const
 export type Coverage = { kind: 'UK_NATIONWIDE' } | { kind: 'POSTCODE_AREAS'; areas: string[] } | { kind: 'BASE_RADIUS'; miles: number }
+export const vehicleConditions = ['RUNNING', 'NON_RUNNING', 'DAMAGED'] as const
+export type AdjustmentWhen = { kind: 'ALWAYS' } | {
+    kind: 'MATCH'; vehicleTypes?: (typeof vehicleTypes[number])[]; vehicleConditions?: (typeof vehicleConditions[number])[]
+}
+export type AdjustmentApplicability = { schemaVersion: 1; charges: { id: string; when: AdjustmentWhen }[]; discounts: { id: string; when: AdjustmentWhen }[] }
 export type PriceRule = {
     version: string
+    adjustmentApplicability?: AdjustmentApplicability
     model: { kind: 'MILEAGE'; pencePerMile: number } | { kind: 'FIXED'; pricePence: number } | { kind: 'HOURLY'; pencePerHour: number } | { kind: 'TIERED_MILEAGE'; tiers: { upToMiles: number | null; pencePerMile: number }[] } | { kind: 'BANDED_MILEAGE'; bands: { upToMiles: number | null; pencePerMile: number }[] }
     billableLegs: ('COLLECTION_TO_DESTINATION' | 'BASE_TO_COLLECTION' | 'DESTINATION_TO_BASE')[]
     basePence: number; minimumPence: number; discountTiming: 'BEFORE_MINIMUM' | 'AFTER_MINIMUM'
@@ -59,9 +65,17 @@ export type ProviderOffering = {
     title: string; description: string; vehicleTypes: string[]; collectionCoverage: Coverage | null; destinationCoverage: Coverage | null; pricing: PriceRule | null
     inspectionPackages: OfferingConfiguration['inspectionPackages']; workingHours: NonNullable<OfferingConfiguration['availability']>['weekly']; timeZone: string; verified: boolean; instantBookingAvailable: boolean
 }
+export type PriceBreakdown = {
+    currency: 'GBP'; pricingVersion: string; servicePence: number; basePence: number; minimumAdjustmentPence: number; minimumPence?: number;
+    subtotalPence: number; tax: { mode: string }; taxPence: number; grossPence: number;
+    platformFeePence: number; contractorPence: number; billableMillimetres: number;
+    charges?: { id: string; label: string; amountPence: number; minimumIncludes: boolean }[];
+    discounts?: { id: string; label: string; amountPence: number }[];
+    discountPence?: number; discountTiming?: 'BEFORE_MINIMUM' | 'AFTER_MINIMUM';
+}
 export type Quotation = {
     id: string; expiresAt: string; precision?: 'POSTCODE_ESTIMATE' | 'ADDRESS_ESTIMATE'; routeMiles: number | null; attribution: string | null; message: string; bookingAvailable: false; reservationAvailable?: boolean
-    price: { currency: 'GBP'; pricingVersion: string; servicePence: number; basePence: number; minimumAdjustmentPence: number; subtotalPence: number; tax: { mode: string }; taxPence: number; grossPence: number; platformFeePence: number; contractorPence: number; billableMillimetres: number }
+    price: PriceBreakdown
 }
 export async function findProviders(params: URLSearchParams) {
     return (await apiClient<{ data: { items: ProviderOffering[]; total: number; page: number; pageSize: number; discoveryAttribution?: string | null } }>(`/services/marketplace/providers?${params}`)).data
@@ -88,6 +102,7 @@ export type ComparisonItem = {
     package: Pick<OfferingConfiguration['inspectionPackages'][number], 'id' | 'name' | 'description' | 'includedChecks' | 'durationMinutes'> | null
 }
 export type ComparisonResult = {
+    unavailablePriceCount?: number
     discoveryAttribution?: string | null
     items: ComparisonItem[]; total: number; page: number; pageSize: number; expiresAt: string;
     routeMiles: number | null; attribution: string | null; message: string;

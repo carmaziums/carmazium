@@ -12,7 +12,8 @@ function row(): CatalogueRow {
 function setup(record = row(), flags: Record<string, string> = { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true' }) {
     const db = { $queryRaw: jest.fn().mockResolvedValue([record]), $executeRaw: jest.fn(), $transaction: jest.fn() };
     db.$transaction.mockImplementation(async callback => callback(db));
-    const service = new MarketplaceCatalogueService(db as any, { get: (key: string) => flags[key] } as any);
+    const service = new MarketplaceCatalogueService(db as any, { get: (key: string) => flags[key] } as any,
+        { consume: jest.fn().mockResolvedValue(undefined) } as any);
     return { db, service, record };
 }
 const request = () => ({ collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'RUNNING', preferredDate: '2099-01-05' }); // Monday
@@ -257,5 +258,117 @@ describe('Emergency service switches for new reservations', () => {
         const before = process.env.NEXT_PUBLIC_FEATURE_DELIVERY; process.env.NEXT_PUBLIC_FEATURE_DELIVERY = 'false';
         try { await expect(f.service.lockExistingBookingRevision(f.db as any, 'revision', 'owner')).resolves.toBe(f.record); }
         finally { if (before === undefined) delete process.env.NEXT_PUBLIC_FEATURE_DELIVERY; else process.env.NEXT_PUBLIC_FEATURE_DELIVERY = before; }
+    });
+});
+
+describe('Explicit automatic adjustments in published quotations', () => {
+    function adjusted() {
+        const record = row(), pricing = record.configuration.pricing!;
+        pricing.charges = [{ id: 'car', label: 'Car supplement', amountPence: 1000, minimumIncludes: true }];
+        pricing.discounts = [{ id: 'running', label: 'Running discount', kind: 'FIXED', amountPence: 500 }];
+        pricing.adjustmentApplicability = { schemaVersion: 1,
+            charges: [{ id: 'car', when: { kind: 'MATCH', vehicleTypes: ['CAR'] } }],
+            discounts: [{ id: 'running', when: { kind: 'MATCH', vehicleConditions: ['RUNNING'] } }] };
+        return record;
+    }
+    it('allows only explicitly bound adjustments and retains exact immutable selections/details', async () => {
+        const record = adjusted();
+        expect(marketplaceEligibility(record)).toEqual([]);
+        const { service, db } = setup(record, { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
+        jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 80_467_200, attribution: 'Synthetic route' });
+        const result = await service.quote('customer', 'revision', request());
+        expect(result.context).toMatchObject({ chargeIds: ['car'], discountIds: ['running'] });
+        expect(result.price).toMatchObject({ grossPence: 6750, platformFeePence: 608, contractorPence: 6142 });
+        expect(result.details).toMatchObject({ vehicleType: 'CAR', vehicleCondition: 'RUNNING' });
+        expect((result.rule as any).adjustmentApplicability).toEqual(record.configuration.pricing!.adjustmentApplicability);
+        expect(Object.isFrozen(result.context.chargeIds)).toBe(true);
+        record.configuration.pricing!.charges[0].amountPence = 9999;
+        expect(result.rule.charges[0].amountPence).toBe(1000);
+        expect(db.$executeRaw).toHaveBeenCalledTimes(1);
+    });
+    it.each([
+        (record: CatalogueRow) => { delete record.configuration.pricing!.adjustmentApplicability; },
+        (record: CatalogueRow) => { record.configuration.pricing!.adjustmentApplicability!.charges = []; },
+        (record: CatalogueRow) => { record.configuration.pricing!.model = { kind: 'HOURLY', pencePerHour: 1000 }; record.configuration.pricing!.billableLegs = []; },
+        (record: CatalogueRow) => { record.configuration.pricing!.billableLegs.push('BASE_TO_COLLECTION'); },
+    ])('keeps legacy, incomplete, hourly and provider-base adjustments unpublished', async change => {
+        const record = adjusted(); change(record);
+        expect(marketplaceEligibility(record)).toContain('advancedPricingAutomation');
+        const { service, db } = setup(record);
+        await expect(service.quote('customer', 'revision', request())).rejects.toBeInstanceOf(ConflictException);
+        expect(db.$executeRaw).not.toHaveBeenCalled();
+    });
+    it.each(['NON_RUNNING', 'DAMAGED'])('does not infer provider support for %s from an adjustment policy', async vehicleCondition => {
+        const record = adjusted();
+        const { service, db } = setup(record);
+        await expect(service.quote('customer', 'revision', { ...request(), vehicleCondition })).rejects.toBeInstanceOf(BadRequestException);
+        expect(db.$executeRaw).not.toHaveBeenCalled();
+    });
+    it.each(['chargeIds', 'discountIds', 'adjustmentApplicability'])('rejects caller-selected %s even when valid policy exists', async key => {
+        const { service, db } = setup(adjusted());
+        await expect(service.quote('customer', 'revision', { ...request(), [key]: 'running' })).rejects.toBeInstanceOf(BadRequestException);
+        expect(db.$queryRaw).not.toHaveBeenCalled(); expect(db.$executeRaw).not.toHaveBeenCalled();
+    });
+    it('rechecks configured applicability after routing before persisting a quote', async () => {
+        const { service, db, record } = setup(adjusted(), { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
+        jest.spyOn((service as any).routing, 'postcodeRoute').mockImplementation(async () => {
+            db.$queryRaw.mockResolvedValue([{ ...record, configuration: { ...record.configuration, pricing: { ...record.configuration.pricing!, adjustmentApplicability: undefined } } }]);
+            return { distanceMillimetres: 80_467_200, attribution: 'Synthetic route' };
+        });
+        await expect(service.quote('customer', 'revision', request())).rejects.toBeInstanceOf(ConflictException);
+        expect(db.$executeRaw).not.toHaveBeenCalled();
+    });
+    it('allows type-only fixed inspection adjustments but rejects missing condition requirements', async () => {
+        const record = adjusted(), pricing = record.configuration.pricing!;
+        pricing.model = { kind: 'FIXED', pricePence: 10000 }; pricing.billableLegs = []; pricing.minimumPence = 0;
+        pricing.discounts = []; pricing.adjustmentApplicability!.discounts = [];
+        record.category = 'inspection'; record.configuration.pricing = null; record.configuration.destinationCoverage = null;
+        record.configuration.inspectionPackages = [{ id: 'standard', name: 'Standard', description: '', includedChecks: ['Mechanical checks'],
+            durationMinutes: 60, vehicleTypes: ['CAR'], pricing }];
+        expect(marketplaceEligibility(record)).toEqual([]);
+        const { service, db } = setup(record);
+        const result = await service.quote('customer', 'revision', { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', packageId: 'standard' });
+        expect(result.price.grossPence).toBe(11000);
+        expect(result.context).toMatchObject({ routeLegs: [], chargeIds: ['car'], discountIds: [] });
+        expect(db.$executeRaw).toHaveBeenCalledTimes(1);
+        pricing.adjustmentApplicability!.charges[0].when = { kind: 'MATCH', vehicleConditions: ['RUNNING'] };
+        expect(marketplaceEligibility(record)).toContain('advancedPricingAutomation');
+    });
+});
+
+describe('Unpriceable automatic rule containment', () => {
+    function excessive(fixed = false) {
+        const record = row(), pricing = record.configuration.pricing!;
+        pricing.model = fixed ? { kind: 'FIXED', pricePence: 1000 } : { kind: 'MILEAGE', pencePerMile: 1 };
+        pricing.billableLegs = fixed ? [] : ['COLLECTION_TO_DESTINATION'];
+        pricing.minimumPence = 0;
+        pricing.discounts = [{ id: 'discount', label: 'Discount', kind: 'FIXED', amountPence: 2000 }];
+        pricing.adjustmentApplicability = { schemaVersion: 1, charges: [], discounts: [{ id: 'discount', when: { kind: 'ALWAYS' } }] };
+        return record;
+    }
+    it('rejects determinably invalid fixed prices in readiness, publication and catalogue', async () => {
+        const record = excessive(true), { service, db } = setup(record);
+        expect((await service.readiness('owner', 'revision')).reasons).toContain('invalidAutomaticPrice');
+        expect((await service.list({})).items).toEqual([]);
+        jest.spyOn(service as any, 'lockedRow').mockResolvedValue(record);
+        db.$queryRaw.mockResolvedValue([]);
+        await expect(service.publish('owner', 'revision', 'PUBLISH')).rejects.toThrow('invalidAutomaticPrice');
+        expect(db.$executeRaw).not.toHaveBeenCalled();
+    });
+    it('rejects summed fixed-price overflow without changing each valid configured amount', () => {
+        const record = excessive(true), pricing = record.configuration.pricing!;
+        pricing.discounts = []; pricing.adjustmentApplicability!.discounts = [];
+        pricing.charges = [{ id: 'large', label: 'Large supplement', amountPence: 2147483647, minimumIncludes: true }];
+        pricing.adjustmentApplicability!.charges = [{ id: 'large', when: { kind: 'ALWAYS' } }];
+        expect(marketplaceEligibility(record)).toContain('invalidAutomaticPrice');
+        expect(pricing.charges[0].amountPence).toBe(2147483647);
+    });
+    it('returns a controlled conflict for route-dependent excessive discounts without saving', async () => {
+        const { service, db } = setup(excessive(), { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
+        jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 1609344, attribution: 'Synthetic route' });
+        await expect(service.quote('customer', 'revision', request())).rejects.toMatchObject({
+            status: 409, message: expect.stringContaining('cannot calculate an automatic price'),
+        });
+        expect(db.$executeRaw).not.toHaveBeenCalled(); expect(db.$transaction).not.toHaveBeenCalled();
     });
 });

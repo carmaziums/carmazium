@@ -663,6 +663,10 @@ export class ServicesService {
         const purchaseCustomerId = hasAuction
             ? await resolveBusinessBuyerId(this.prisma, customerId)
             : customerId;
+        // Legacy clients can resolve staff to an employer without a workspace header.
+        // Account ownership alone does not assign the source vehicle to that business.
+        if (purchaseCustomerId !== customerId)
+            throw new ForbiddenException('Ask the business owner to arrange this purchase-linked service. The vehicle has no verified business assignment.');
 
         let listing: any = null;
         let vehicle: { registration?: string | null; make?: string | null; model?: string | null; year?: number | null } | null = null;
@@ -858,7 +862,9 @@ export class ServicesService {
      */
     async createInspectionFromAuction(customerId: string, dto: InspectionFromAuctionDto) {
         assertServiceAcceptingNewRequests(ServiceType.INSPECTION);
-        customerId = await resolveBusinessBuyerId(this.prisma, customerId);
+        const purchaseCustomerId = await resolveBusinessBuyerId(this.prisma, customerId);
+        if (purchaseCustomerId !== customerId)
+            throw new ForbiddenException('Ask the business owner to arrange this purchase-linked service. The vehicle has no verified business assignment.');
 
         const auction = await this.prisma.auction.findUnique({
             where: { id: dto.auctionId },

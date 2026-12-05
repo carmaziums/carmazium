@@ -1,17 +1,19 @@
 import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertServiceAcceptingNewRequests } from './service-availability';
-import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import axios from 'axios';
 import { PrismaService } from '../prisma/prisma.service';
 import { OfferingCategory, OfferingConfiguration, OFFERING_CATEGORIES, offeringMissingFields, parseOfferingConfiguration } from './marketplace-offering-config';
-import { calculateMarketplacePrice, createQuotationSnapshot, MILLIMETRES_PER_MILE } from './marketplace-pricing';
+import { calculateMarketplacePrice, createQuotationSnapshot, MILLIMETRES_PER_MILE, PriceContext } from './marketplace-pricing';
+import { ApplicablePricingRule, resolveMarketplacePricingAdjustments, validateAdjustmentApplicability } from './marketplace-pricing-context';
 import { coversLocation } from './marketplace-coverage';
 import { MarketplaceDiscovery, DISCOVERY_KEYS, DISCOVERY_ATTRIBUTION, type DiscoveryQuery } from './marketplace-discovery';
 import { indexedDiscoveryRows } from './marketplace-discovery-index';
 import { catalogueCoveragePredicate, catalogueVehiclePredicate } from './marketplace-catalogue-filters';
+import { MarketplaceRoutingBudgetService } from './marketplace-routing-budget.service';
 import { MarketplaceRoadRouting } from './marketplace-road-routing';
 import { requireUkPostcode } from './service-validation';
 import { requireMarketplaceAddress } from './marketplace-address';
@@ -24,6 +26,38 @@ export type CatalogueRow = {
     capabilityStatus: string; verificationStatus: string; verificationExpiresAt: Date | null;
     businessVerified: boolean; kycStatus: string | null; emailVerified: boolean; serviceEnabled: boolean;
 };
+function automaticAdjustmentsSupported(rule: ApplicablePricingRule, category: OfferingCategory): boolean {
+    if (rule.adjustmentApplicability === undefined) return !rule.charges.length && !rule.discounts.length;
+    try {
+        validateAdjustmentApplicability(rule, rule.adjustmentApplicability);
+        // Inspection requests have no condition fact. Never omit a conditional adjustment.
+        return category !== 'inspection' || [...rule.adjustmentApplicability.charges, ...rule.adjustmentApplicability.discounts]
+            .every(binding => binding.when.kind === 'ALWAYS' || binding.when.vehicleConditions === undefined);
+    } catch { return false; }
+}
+
+/** One context builder for comparison and saved quotes; no caller-selected adjustments. */
+function quotationPricingContext(rule: ApplicablePricingRule, category: OfferingCategory, details: Record<string, string>,
+    route: { distanceMillimetres: number } | null): PriceContext {
+    if (!automaticAdjustmentsSupported(rule, category)) throw new BadRequestException('Automatic pricing adjustments are not configured for this service.');
+    const adjustments = rule.adjustmentApplicability === undefined ? { chargeIds: [], discountIds: [] }
+        : resolveMarketplacePricingAdjustments(rule, { vehicleType: details.vehicleType,
+            ...(category === 'inspection' ? {} : { vehicleCondition: details.vehicleCondition }) });
+    return { routeLegs: route ? [{ leg: 'COLLECTION_TO_DESTINATION', distanceMillimetres: route.distanceMillimetres }] : [], ...adjustments };
+}
+
+/** Fixed rules can be checked without a paid route. Mileage rules are checked against
+ * the actual route in comparison/quote; no minimum, discount or overflow is clamped.
+ */
+function fixedPricingAvailable(rule: ApplicablePricingRule, category: OfferingCategory, vehicleTypes: string[]): boolean {
+    if (rule.model.kind !== 'FIXED' || !automaticAdjustmentsSupported(rule, category)) return true;
+    try {
+        for (const vehicleType of vehicleTypes) calculateMarketplacePrice(rule,
+            quotationPricingContext(rule, category, { vehicleType, vehicleCondition: 'RUNNING' }, null));
+        return true;
+    } catch { return false; }
+}
+
 /** Listing and quoting apply the same current eligibility gate. Historical jobs are unaffected. */
 export function marketplaceEligibility(row: CatalogueRow, now = new Date()): string[] {
     const reasons = offeringMissingFields(row.category, row.configuration);
@@ -34,7 +68,10 @@ export function marketplaceEligibility(row: CatalogueRow, now = new Date()): str
     if ([row.configuration.collectionCoverage, row.configuration.destinationCoverage].some(c => c?.kind === 'BASE_RADIUS')) reasons.push('verifiedOperatingCoordinates');
     if (!publicOperatingArea(row.businessAddress)) reasons.push('operatingPostcode');
     const rules = row.category === 'inspection' ? row.configuration.inspectionPackages.map(p => p.pricing) : row.configuration.pricing ? [row.configuration.pricing] : [];
-    if (rules.some(p => p.model.kind === 'HOURLY' || p.billableLegs.some(l => l !== 'COLLECTION_TO_DESTINATION') || p.charges.length || p.discounts.length)) reasons.push('advancedPricingAutomation');
+    if (rules.some(p => p.model.kind === 'HOURLY' || p.billableLegs.some(l => l !== 'COLLECTION_TO_DESTINATION') || !automaticAdjustmentsSupported(p, row.category))) reasons.push('advancedPricingAutomation');
+    const fixedRules = row.category === 'inspection' ? row.configuration.inspectionPackages : row.configuration.pricing
+        ? [{ pricing: row.configuration.pricing, vehicleTypes: row.configuration.vehicleTypes }] : [];
+    if (fixedRules.some(option => !fixedPricingAvailable(option.pricing, row.category, option.vehicleTypes))) reasons.push('invalidAutomaticPrice');
     return reasons;
 }
 /** Never disclose a registered/residential street address in marketplace cards. */
@@ -80,9 +117,14 @@ const published = Prisma.sql`EXISTS (SELECT 1 FROM service_offering_publications
 export class MarketplaceCatalogueService {
     private readonly routing: MarketplaceRoadRouting;
     private readonly discovery: MarketplaceDiscovery;
-    constructor(private readonly prisma: PrismaService, private readonly config: ConfigService) {
+    constructor(private readonly prisma: PrismaService, private readonly config: ConfigService,
+        @Optional() budget?: MarketplaceRoutingBudgetService) {
         this.discovery = new MarketplaceDiscovery(config.get('TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED') === 'true');
-        this.routing = new MarketplaceRoadRouting(axios, { enabled: config.get('TRADEXCHANGE_ROAD_ROUTING_ENABLED') === 'true', googleMapsApiKey: config.get('GOOGLE_MAPS_API_KEY'), routingApi: config.get('TRADEXCHANGE_GOOGLE_ROUTING_API') });
+        this.routing = new MarketplaceRoadRouting(axios, { enabled: config.get('TRADEXCHANGE_ROAD_ROUTING_ENABLED') === 'true', googleMapsApiKey: config.get('GOOGLE_MAPS_API_KEY'), routingApi: config.get('TRADEXCHANGE_GOOGLE_ROUTING_API') }, { consume: async () => {
+            // Missing DI in an isolated host never bypasses the paid-call ceiling.
+            if (!budget) throw new ServiceUnavailableException('Automatic road quotations are temporarily unavailable. No booking or payment has been made.');
+            await budget.consume();
+        } });
     }
     private enabled() { if (this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') !== 'true') throw new NotFoundException('Service marketplace is not available.'); }
     private async row(id: string, userId?: string, db: Pick<Prisma.TransactionClient, '$queryRaw'> = this.prisma): Promise<CatalogueRow> {
@@ -221,28 +263,35 @@ export class MarketplaceCatalogueService {
         // Recheck after routing: publication or insurance may have changed.
         const current = route ? (await this.eligibleRows(filters)).eligible.filter(works) : candidates;
         const ids = new Set(candidates.map(row => row.id));
+        let unavailablePriceCount = 0;
         const items = current.filter(row => ids.has(row.id)).flatMap(row => {
             const configuration = parseOfferingConfiguration(row.category, row.configuration);
             const options = row.category === 'inspection'
                 ? configuration.inspectionPackages.filter(pkg => pkg.vehicleTypes.includes(body.vehicleType)).map(pkg => ({ rule: pkg.pricing, package: { id: pkg.id, name: pkg.name, description: pkg.description, includedChecks: pkg.includedChecks, durationMinutes: pkg.durationMinutes } }))
                 : [{ rule: configuration.pricing!, package: null }];
-            return options.map(option => ({
-                provider: this.card(row), package: option.package,
-                price: calculateMarketplacePrice(option.rule, { routeLegs: route ? [{ leg: 'COLLECTION_TO_DESTINATION', distanceMillimetres: route.distanceMillimetres }] : [], chargeIds: [], discountIds: [] }),
-            }));
+            return options.flatMap(option => {
+                let price: ReturnType<typeof calculateMarketplacePrice>;
+                try {
+                    // Only pure per-offer pricing is isolated. Database, auth and routing
+                    // failures still abort the request instead of returning partial results.
+                    price = calculateMarketplacePrice(option.rule, quotationPricingContext(option.rule, row.category, body, route));
+                } catch { unavailablePriceCount++; return []; }
+                return [{ provider: this.card(row), package: option.package, price }];
+            });
         }).sort((a, b) => a.price.grossPence - b.price.grossPence ||
             a.provider.businessName.localeCompare(b.provider.businessName, 'en-GB') ||
             a.provider.id.localeCompare(b.provider.id) || (a.package?.id ?? '').localeCompare(b.package?.id ?? ''));
         const calculatedAt = new Date();
         return {
             discoveryAttribution: this.discovery.parse(filters).active ? DISCOVERY_ATTRIBUTION : null,
-            items: items.slice((first.page - 1) * 20, first.page * 20), total: items.length, page: first.page, pageSize: 20,
+            items: items.slice((first.page - 1) * 20, first.page * 20), total: items.length, page: first.page, pageSize: 20, unavailablePriceCount,
             details: { category, collectionPostcode, destinationPostcode, vehicleType: body.vehicleType, vehicleCondition: category === 'inspection' ? null : body.vehicleCondition, preferredDate: body.preferredDate ?? null },
             calculatedAt: calculatedAt.toISOString(), expiresAt: new Date(calculatedAt.getTime() + 15 * 60_000).toISOString(),
             routeMiles: route ? route.distanceMillimetres / MILLIMETRES_PER_MILE : null, attribution: route?.attribution ?? null,
             precision: 'POSTCODE_ESTIMATE', bookingAvailable: false, reservationAvailable: false,
             availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
-            message: 'Published prices for the same service details, lowest total first. Full addresses, a fresh quotation and confirmed capacity are required before booking.',
+            message: 'Published prices for the same service details, lowest total first. Full addresses, a fresh quotation and confirmed capacity are required before booking.' +
+                (unavailablePriceCount ? ` ${unavailablePriceCount} offer(s) could not calculate a price for these details and are excluded.` : ''),
         };
     }
     private validateDate(value?: string) {
@@ -294,9 +343,14 @@ export class MarketplaceCatalogueService {
         const inspectionAddress = row.category === 'inspection' && collectionAddress
             ? await this.routing.verifyAddress(collection, collectionAddress) : null;
         const now = new Date();
-        const snapshot = createQuotationSnapshot({ id: randomUUID(), businessUserId: row.businessUserId, capabilityId: row.capabilityId,
-            serviceCategory: row.category, createdAt: now, expiresAt: new Date(now.getTime() + 15 * 60_000), rule,
-            context: { routeLegs: route ? [{ leg: 'COLLECTION_TO_DESTINATION', distanceMillimetres: route.distanceMillimetres }] : [], chargeIds: [], discountIds: [] } });
+        let snapshot: ReturnType<typeof createQuotationSnapshot>;
+        try {
+            snapshot = createQuotationSnapshot({ id: randomUUID(), businessUserId: row.businessUserId, capabilityId: row.capabilityId,
+                serviceCategory: row.category, createdAt: now, expiresAt: new Date(now.getTime() + 15 * 60_000), rule,
+                context: quotationPricingContext(rule, row.category, body, route) });
+        } catch {
+            throw new ConflictException('This provider cannot calculate an automatic price for these details. Choose another service or ask the provider to update their pricing.');
+        }
         const details = { collectionPostcode: collection, destinationPostcode: destination, vehicleType: body.vehicleType, vehicleCondition: body.vehicleCondition ?? null, packageId: pkg?.id ?? null, preferredDate: body.preferredDate ?? null, collectionAddress, destinationAddress, precision: addressRequested ? 'ADDRESS_ESTIMATE' : 'POSTCODE_ESTIMATE', purchaseWorkspace: permissions.purchaseWorkspace(userId) };
         await this.prisma.$transaction(async tx => {
             const actor = await permissions.runtime(userId, 'BOOK', tx, customerId);

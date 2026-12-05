@@ -1,6 +1,15 @@
+import { ServicesController } from './services.controller';
+import { TradeTeamService } from './trade-team.service';
+import { Test } from '@nestjs/testing';
+import { ValidationPipe } from '@nestjs/common';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AuthService } from '../auth/auth.service';
+import { PartnerAgreementService } from '../partner-agreement/partner-agreement.service';
+import { MarketplaceCatalogueController } from './marketplace-catalogue.controller';
+import { ServiceCustomerPermissionsController } from './service-customer-permissions.controller';
 import { ServiceOperationsService } from './service-operations.service';
 import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
-import { dealerWorkspaceRequests } from '../dealers/dealer-workspace-context';
+import { dealerWorkspaceMiddleware, dealerWorkspaceRequests } from '../dealers/dealer-workspace-context';
 import Stripe from 'stripe';
 import { issueCompletionCode } from './marketplace-completion';
 import { PaymentsService } from '../payments/payments.service';
@@ -20,6 +29,10 @@ import { MarketplaceReservationsService } from './marketplace-reservations.servi
 import { MarketplaceCatalogueService } from './marketplace-catalogue.service';
 import { catalogueCoveragePredicate, catalogueVehiclePredicate } from './marketplace-catalogue-filters';
 import { draftFixture } from './marketplace-offering.test-fixture';
+
+const request = require('supertest');
+const session = require('express-session');
+const signature = require('cookie-signature');
 
 const integration = process.env.TRADE_POSTGRES_TEST === '1' ? describe : describe.skip;
 integration('Provider drafts: actual PostgreSQL ownership, concurrency and immutable history', () => {
@@ -1213,6 +1226,9 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     async function checkoutFixture(mode: 'INSTANT' | 'PROVIDER_CONFIRMED' = 'INSTANT', prepared?: any, purchase: { listingId?: string; sourceAuctionId?: string; sourceOfferId?: string } = {}, existing?: { q: any; b: any }) {
         const f = prepared ?? await reservationFixture(1, mode), q = existing?.q ?? await f.quote();
         const b = existing?.b ?? await bookingService(f).create(outsider, (await f.holds.reserve(outsider, q.id, f.request)).id, { ...vehicleBooking, acceptedGrossPence: f.request.acceptedGrossPence, ...purchase });
+        return { ...f, b, q, ...await checkoutServices(f) };
+    }
+    async function checkoutServices(f: Awaited<ReturnType<typeof reservationFixture>>) {
         await db.user.update({ where: { id: owner }, data: { stripeConnectAccountId: 'acct_synthetic_' + randomUUID() } });
         const created = new Map<string, any>(), sessionsById = new Map<string, any>();
         const sessions = {
@@ -1242,7 +1258,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const flags = { get: (key: string) => key === 'FRONTEND_URL' ? 'https://stage.invalid' : 'true' } as any;
         const services = new ServicesService(db, { create: async () => ({}) } as any, { sendBrandedEmail: async () => ({}) } as any, payments as any, flags);
         const bookings = new MarketplaceBookingsService(db, flags, f.market, f.holds, payments as any, services);
-        return { ...f, b, q, bookings, services, payments, stripe, created, sessionsById };
+        return { bookings, services, payments, stripe, created, sessionsById };
     }
 
 
@@ -1304,7 +1320,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const purchase = await selectedPurchase('offer'), f = await checkoutFixture('INSTANT', undefined, purchase);
         await f.bookings.checkout(outsider, f.b.jobId);
         const payment = await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } });
-        Object.assign(f.sessionsById.get(payment.stripeCheckoutSessionId!), { status: 'complete', payment_status: 'paid', payment_intent: 'pi_purchase_paid' });
+        Object.assign(f.sessionsById.get(payment.stripeCheckoutSessionId!), { status: 'complete', payment_status: 'paid', payment_intent: 'pi_purchase_paid_' + randomUUID() });
         await db.offer.update({ where: { id: purchase.sourceOfferId! }, data: { status: 'CANCELLED' } });
         expect((await f.bookings.checkout(outsider, f.b.jobId)).checkoutUrl).toContain('?paid=1');
         expect((await db.servicePayment.findUniqueOrThrow({ where: { jobId: f.b.jobId } })).status).toBe('PAID');
@@ -2019,7 +2035,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             expect(row).toMatchObject({ relrowsecurity: true, policies: 0, publicgrants: 0 });
         }
     });
-    async function staffPurchaseFixture(canPay = false, purchasingOwner = outsider) {
+    async function staffPurchaseFixture(canPay = false, purchasingOwner = outsider, grantInitially = true) {
         await db.user.update({ where: { id: purchasingOwner }, data: { role: 'DEALER' } });
         const business = await db.dealerProfile.findUnique({ where: { userId: purchasingOwner } }) ?? await db.dealerProfile.create({ data: { userId: purchasingOwner, companyName: 'Synthetic purchasing dealership', vatNumber: randomUUID() } });
         const staff = await db.user.create({ data: { email: randomUUID() + '@invalid.example', passwordHash: 'synthetic', role: 'DEALER' } });
@@ -2030,7 +2046,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const run = <T>(fn: () => T) => scoped(staff.id, 'dealer:' + business.id, fn);
         const grant = (canBook: boolean, payment: boolean, revision: number) =>
             scoped(purchasingOwner, 'dealer:' + business.id, () => permissions.update(purchasingOwner, member.id, { canBook, canPay: payment, expectedRevision: revision }));
-        await grant(true, canPay, 0);
+        if (grantInitially) await grant(true, canPay, 0);
         return { business, staff, member, permissions, scoped, run, grant };
     }
     async function staffCheckoutFixture(canPay = false) {
@@ -2043,17 +2059,29 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const f = await staff.scoped(outsider, 'dealer:' + staff.business.id, () => completionFixture());
         return { f, staff };
     }
-    it.each(['auction', 'offer'] as const)('carries the purchasing business through staff %s quote, hold, booking and sandbox checkout', async kind => {
+    it.each(['auction', 'offer'] as const)('keeps unassigned %s purchases owner-only while preserving business booking recovery', async kind => {
         const f = await reservationFixture(2, 'INSTANT', true), staff = await staffPurchaseFixture(true), purchase = await selectedPurchase(kind);
         const bookings = bookingService(f);
         const q = await staff.run(() => f.quote(staff.staff.id));
-        expect((await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: q.id } })).customerId).toBe(outsider);
         const h = await staff.run(() => f.holds.reserve(staff.staff.id, q.id, f.request));
-        const b = await staff.run(() => bookings.create(staff.staff.id, h.id, { ...vehicleBooking, ...purchase }));
-        expect(await db.serviceJob.findUniqueOrThrow({ where: { id: b.jobId } })).toMatchObject({ customerId: outsider, sourceAuctionId: purchase.sourceAuctionId ?? null, sourceOfferId: purchase.sourceOfferId ?? null });
+        // An owner's retail purchase has no authoritative business assignment.
+        // The staff grant and selected workspace must not manufacture that provenance.
+        await expect(staff.run(() => bookings.purchaseContext(staff.staff.id, { category: 'delivery', ...purchase })))
+            .rejects.toBeInstanceOf(ForbiddenException);
+        await expect(staff.run(() => bookings.create(staff.staff.id, h.id, { ...vehicleBooking, ...purchase })))
+            .rejects.toBeInstanceOf(ForbiddenException);
+        await expect(staff.run(() => bookings.create(staff.staff.id, h.id, { ...vehicleBooking, listingId: purchase.listingId })))
+            .rejects.toBeInstanceOf(ForbiddenException);
+        expect(await db.marketplaceBooking.count({ where: { holdId: h.id } })).toBe(0);
+        expect(await db.serviceJob.count({ where: { customerId: outsider } })).toBe(0);
+        const b = await staff.scoped(outsider, 'dealer:' + staff.business.id,
+            () => bookings.create(outsider, h.id, { ...vehicleBooking, ...purchase }));
+        expect(await db.serviceJob.findUniqueOrThrow({ where: { id: b.jobId } })).toMatchObject({
+            customerId: outsider, sourceAuctionId: purchase.sourceAuctionId ?? null, sourceOfferId: purchase.sourceOfferId ?? null,
+        });
         expect((await db.serviceJobVehicle.findFirstOrThrow({ where: { jobId: b.jobId } })).listingId).toBe(purchase.listingId);
-        expect(await db.serviceJob.count({ where: { customerId: staff.staff.id } })).toBe(0);
-        expect((await db.marketplaceBookingEvent.findFirstOrThrow({ where: { jobId: b.jobId } })).actorUserId).toBe(staff.staff.id);
+        expect((await db.marketplaceBookingEvent.findFirstOrThrow({ where: { jobId: b.jobId } })).actorUserId).toBe(outsider);
+        // Recovering this already-created, business-scoped booking remains permitted.
         expect((await staff.run(() => bookings.create(staff.staff.id, h.id, { ...vehicleBooking, ...purchase }))).jobId).toBe(b.jobId);
         const pay = await checkoutFixture('INSTANT', f, purchase, { q, b });
         expect((await staff.run(() => pay.bookings.get(staff.staff.id, b.jobId))).paymentAvailable).toBe(true);
@@ -2062,9 +2090,10 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(payment.customerId).toBe(outsider);
         expect(pay.sessionsById.get(payment.stripeCheckoutSessionId!).metadata.userId).toBe(outsider);
         const actions = await db.$queryRaw<any[]>(Prisma.sql`SELECT * FROM service_customer_action_events WHERE "staffId" = ${staff.member.id} ORDER BY "createdAt", id`);
-        expect(actions.map(a => a.action)).toEqual(expect.arrayContaining(['QUOTATION_CREATED', 'CAPACITY_HELD', 'BOOKING_CREATED', 'CHECKOUT_REQUESTED']));
-        expect(actions.every(a => a.actorUserId === staff.staff.id && a.businessOwnerUserId === outsider && a.grantRevision === 1)).toBe(true);
+        expect(actions.map(a => a.action)).toEqual(expect.arrayContaining(['QUOTATION_CREATED', 'CAPACITY_HELD', 'CHECKOUT_REQUESTED']));
+        expect(actions.some(a => a.action === 'BOOKING_CREATED')).toBe(false);
         await expect(db.$executeRaw(Prisma.sql`DELETE FROM service_customer_action_events WHERE "staffId" = ${staff.member.id}`)).rejects.toThrow('append-only');
+        expect(actions.every(a => a.actorUserId === staff.staff.id && a.businessOwnerUserId === outsider && a.grantRevision === 1)).toBe(true);
         expect((await staff.run(() => pay.bookings.act(staff.staff.id, b.jobId, 'CANCEL'))).status).toBe('CANCELLED');
     });
     it('does not infer employer access from a staff role, personal scope or another owned business', async () => {
@@ -2368,5 +2397,241 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect((await f.bookings.get(outsider, jobId)).jobId).toBe(jobId);
         expect((await f.bookings.act(outsider, jobId, 'CANCEL')).status).toBe('CANCELLED');
     });
+
+    // Synthetic local sessions exercise the actual Nest HTTP/controller/guard boundary.
+    // Stripe, routing and business eligibility remain isolated fixtures, not live acceptance.
+    async function staffHttpFixture(run: (f: any) => Promise<void>) {
+        const staff = await staffPurchaseFixture(false, outsider, false);
+        // Staff membership must work without changing the person's account role to DEALER.
+        await db.user.update({ where: { id: staff.staff.id }, data: { role: 'BUYER' } });
+        const f = await reservationFixture(3, 'INSTANT', true);
+        const checkout = await checkoutServices(f);
+        const client = new Proxy(db, {
+            get(target, key) {
+                if (key === 'onModuleDestroy') return async () => {};
+                const value = Reflect.get(target, key);
+                return typeof value === 'function' ? value.bind(target) : value;
+            },
+        });
+        const mod = await Test.createTestingModule({
+            imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 1000 }])],
+            controllers: [MarketplaceCatalogueController, ServiceCustomerPermissionsController, ServicesController],
+            providers: [
+                { provide: PrismaService, useValue: client },
+                { provide: AuthService, useValue: new AuthService(client, {} as any) },
+                { provide: PartnerAgreementService, useValue: new PartnerAgreementService(client) },
+                { provide: MarketplaceCatalogueService, useValue: f.market },
+                { provide: MarketplaceReservationsService, useValue: f.holds },
+                { provide: MarketplaceBookingsService, useValue: checkout.bookings },
+                { provide: ServiceCustomerPermissionsService, useValue: staff.permissions },
+                { provide: ServicesService, useValue: checkout.services },
+                { provide: TradeTeamService, useValue: new TradeTeamService(client, { create: jest.fn().mockResolvedValue({}) } as any) },
+            ],
+        }).compile();
+        const app = mod.createNestApplication({ logger: false });
+        const store = new session.MemoryStore(), secret = randomUUID();
+        const previous = {
+            enforce: process.env.PARTNER_AGREEMENT_ENFORCE,
+            legal: process.env.PARTNER_AGREEMENT_LEGAL_REVIEW_COMPLETE,
+        };
+        process.env.PARTNER_AGREEMENT_ENFORCE = 'false';
+        process.env.PARTNER_AGREEMENT_LEGAL_REVIEW_COMPLETE = 'false';
+        app.use(session({ store, secret, name: 'sid', resave: false, saveUninitialized: false }));
+        app.use(dealerWorkspaceMiddleware);
+        app.useGlobalPipes(new ValidationPipe({
+            whitelist: true, forbidNonWhitelisted: true, transform: true,
+            transformOptions: { enableImplicitConversion: true },
+        }));
+        try {
+            await app.init();
+            const headers: Record<string, string>[] = [];
+            for (const userId of [outsider, staff.staff.id]) {
+                const id = randomUUID();
+                await new Promise<void>((yes, no) => store.set(id, {
+                    cookie: { maxAge: 600000 }, userId,
+                }, (error: any) => error ? no(error) : yes()));
+                headers.push({ Cookie: 'sid=' + encodeURIComponent('s:' + signature.sign(id, secret)) });
+            }
+            const http = (actor: number, method: string, path: string, workspace: string | undefined = 'dealer:' + staff.business.id) => {
+                const req = (request(app.getHttpServer()) as any)[method](path).set(headers[actor]);
+                return workspace ? req.set('x-carmazium-workspace', workspace) : req;
+            };
+            const quotationBody = {
+                collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA',
+                vehicleType: 'CAR', vehicleCondition: 'RUNNING',
+                collectionAddress: '10 Synthetic Road B19 1ES',
+                destinationAddress: '20 Synthetic Road SW1A 1AA',
+            };
+            await run({
+                ...f, ...checkout, staff, app, http, quotationBody,
+                quotePath: '/services/marketplace/revisions/' + f.revision.id + '/quotations',
+                grantPath: '/services/customer-permissions/staff/' + staff.member.id,
+            });
+            expect(await db.user.findUniqueOrThrow({ where: { id: staff.staff.id } })).toMatchObject({ role: 'BUYER' });
+            expect(await db.contractorProfile.count({ where: { userId: staff.staff.id } })).toBe(0);
+        } finally {
+            await app.close();
+            await new Promise<void>((yes, no) => store.clear((error: any) => error ? no(error) : yes()));
+            if (previous.enforce === undefined) delete process.env.PARTNER_AGREEMENT_ENFORCE;
+            else process.env.PARTNER_AGREEMENT_ENFORCE = previous.enforce;
+            if (previous.legal === undefined) delete process.env.PARTNER_AGREEMENT_LEGAL_REVIEW_COMPLETE;
+            else process.env.PARTNER_AGREEMENT_LEGAL_REVIEW_COMPLETE = previous.legal;
+        }
+    }
+
+    it('HTTP staff purchases require explicit owner BOOK and PAY grants through quote, hold, booking and sandbox checkout', async () => {
+        await staffHttpFixture(async f => {
+            const grant = { canBook: true, canPay: false, expectedRevision: 0 };
+            await request(f.app.getHttpServer()).get('/services/customer-permissions/team').expect(401);
+            await request(f.app.getHttpServer()).post(f.quotePath).send(f.quotationBody).expect(401);
+            await f.http(1, 'put', f.grantPath).send(grant).expect(403);
+            await f.http(0, 'put', f.grantPath, 'personal').send(grant).expect(403);
+            await f.http(0, 'put', f.grantPath).send({ ...grant, canBook: 'true' }).expect(400);
+            await f.http(1, 'post', f.quotePath).send(f.quotationBody).expect(403);
+            expect(await db.marketplaceQuotationSnapshot.count({ where: { customerId: outsider } })).toBe(0);
+            await f.http(0, 'put', f.grantPath).send(grant).expect(200);
+
+            const q = (await f.http(1, 'post', f.quotePath).send(f.quotationBody).expect(201)).body.data;
+            expect(q.details.purchaseWorkspace).toBe('dealer:' + f.staff.business.id);
+            const h = (await f.http(1, 'post', '/services/marketplace/quotations/' + q.id + '/holds')
+                .send(f.request).expect(201)).body.data;
+            const purchase = await selectedPurchase('offer');
+            await f.http(1, 'get', '/services/marketplace/purchases/context').query({ category: 'delivery', ...purchase }).expect(403);
+            await f.http(1, 'post', '/services/marketplace/holds/' + h.id + '/booking')
+                .send({ ...vehicleBooking, ...purchase }).expect(403);
+            expect(await db.marketplaceBooking.count({ where: { holdId: h.id } })).toBe(0);
+            const b = (await f.http(1, 'post', '/services/marketplace/holds/' + h.id + '/booking')
+                .send(vehicleBooking).expect(201)).body.data;
+            const bookingPath = '/services/marketplace/bookings/' + b.jobId;
+            await f.http(1, 'get', bookingPath).expect(200)
+                .expect((r: any) => expect(r.body.data.paymentAvailable).toBe(false));
+            await f.http(1, 'post', bookingPath + '/checkout').expect(403);
+            expect(f.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+            expect(await db.servicePayment.count({ where: { jobId: b.jobId } })).toBe(0);
+
+            await f.http(0, 'put', f.grantPath).send({ canBook: true, canPay: true, expectedRevision: 1 }).expect(200);
+            await f.http(1, 'get', bookingPath).expect(200)
+                .expect((r: any) => expect(r.body.data.paymentAvailable).toBe(true));
+            const paid = await f.http(1, 'post', bookingPath + '/checkout').expect(201);
+            expect(paid.body.data).toMatchObject({ testMode: true, checkoutUrl: 'https://checkout.stripe.com/synthetic-test' });
+            await f.http(1, 'post', bookingPath + '/checkout').expect(201)
+                .expect((r: any) => expect(r.body.data).toEqual(paid.body.data));
+            expect(f.stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+            expect(await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: q.id } })).toMatchObject({ customerId: outsider });
+            expect(await db.marketplaceCapacityHold.findUniqueOrThrow({ where: { id: h.id }, include: { quotation: { select: { customerId: true } } } }))
+                .toMatchObject({ quotationId: q.id, quotation: { customerId: outsider } });
+            expect(await db.serviceJob.findUniqueOrThrow({ where: { id: b.jobId } })).toMatchObject({ customerId: outsider });
+            const payment = await db.servicePayment.findUniqueOrThrow({ where: { jobId: b.jobId } });
+            expect(payment.customerId).toBe(outsider);
+            expect(f.sessionsById.get(payment.stripeCheckoutSessionId).metadata.userId).toBe(outsider);
+            expect(await db.serviceJob.count({ where: { customerId: f.staff.staff.id } })).toBe(0);
+            const actions = await lifecycleActions(f.staff);
+            expect(actions.map(a => a.action)).toEqual(expect.arrayContaining([
+                'QUOTATION_CREATED', 'CAPACITY_HELD', 'BOOKING_CREATED', 'CHECKOUT_REQUESTED',
+            ]));
+            expect(actions.every(a => a.actorUserId === f.staff.staff.id && a.businessOwnerUserId === outsider)).toBe(true);
+            expect(actions.filter(a => a.action !== 'CHECKOUT_REQUESTED').every(a => a.grantRevision === 1)).toBe(true);
+            expect(actions.filter(a => a.action === 'CHECKOUT_REQUESTED').every(a => a.grantRevision === 2)).toBe(true);
+            expect(await db.marketplaceBookingEvent.findFirstOrThrow({ where: { jobId: b.jobId } }))
+                .toMatchObject({ actorUserId: f.staff.staff.id });
+        });
+    }, 120000);
+
+    it('HTTP staff purchases keep owner Personal quotations, holds and bookings private in every workspace', async () => {
+        await staffHttpFixture(async f => {
+            await f.http(0, 'put', f.grantPath).send({ canBook: true, canPay: true, expectedRevision: 0 }).expect(200);
+            const q = (await f.http(0, 'post', f.quotePath, 'personal').send(f.quotationBody).expect(201)).body.data;
+            expect(q.details.purchaseWorkspace).toBe('personal');
+            const quotePath = '/services/marketplace/quotations/' + q.id;
+            for (const [workspace, status] of [['dealer:' + f.staff.business.id, 403], ['personal', 404], ['', 404]] as const) {
+                await f.http(1, 'get', quotePath + '/availability?date=' + f.date, workspace).expect(status);
+                await f.http(1, 'post', quotePath + '/holds', workspace).send(f.request).expect(status);
+            }
+            expect(await db.marketplaceCapacityHold.count({ where: { quotationId: q.id } })).toBe(0);
+            const h = (await f.http(0, 'post', quotePath + '/holds', 'personal').send(f.request).expect(201)).body.data;
+            const holdPath = '/services/marketplace/holds/' + h.id;
+            await f.http(1, 'post', holdPath + '/booking').send(vehicleBooking).expect(403);
+            await f.http(1, 'post', holdPath + '/cancel').expect(403);
+            const b = (await f.http(0, 'post', holdPath + '/booking', 'personal').send(vehicleBooking).expect(201)).body.data;
+            const bookingPath = '/services/marketplace/bookings/' + b.jobId;
+            for (const [workspace, status] of [['dealer:' + f.staff.business.id, 403], ['personal', 404], ['', 404]] as const) {
+                await f.http(1, 'get', bookingPath, workspace).expect(status);
+                await f.http(1, 'post', bookingPath + '/checkout', workspace).expect(status);
+            }
+            await f.http(0, 'get', bookingPath, 'personal').expect(200);
+            expect(f.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+            expect(await db.servicePayment.count({ where: { jobId: b.jobId } })).toBe(0);
+            expect(await lifecycleActions(f.staff)).toEqual([]);
+        });
+    }, 120000);
+
+    it('HTTP staff purchases recheck revocation at conversion, payment and reopening an existing checkout', async () => {
+        await staffHttpFixture(async f => {
+            const grant = (canBook: boolean, canPay: boolean, expectedRevision: number) =>
+                f.http(0, 'put', f.grantPath).send({ canBook, canPay, expectedRevision }).expect(200);
+            await grant(true, true, 0);
+            const q = (await f.http(1, 'post', f.quotePath).send(f.quotationBody).expect(201)).body.data;
+            const h = (await f.http(1, 'post', '/services/marketplace/quotations/' + q.id + '/holds')
+                .send(f.request).expect(201)).body.data;
+            const conversion = '/services/marketplace/holds/' + h.id + '/booking';
+            await grant(false, false, 1);
+            await f.http(1, 'post', conversion).send(vehicleBooking).expect(403);
+            expect(await db.marketplaceBooking.count({ where: { holdId: h.id } })).toBe(0);
+            await grant(true, true, 2);
+            const b = (await f.http(1, 'post', conversion).send(vehicleBooking).expect(201)).body.data;
+            const bookingPath = '/services/marketplace/bookings/' + b.jobId;
+            await grant(false, false, 3);
+            await f.http(1, 'get', bookingPath).expect(403);
+            await f.http(1, 'post', bookingPath + '/checkout').expect(403);
+            expect(await db.servicePayment.count({ where: { jobId: b.jobId } })).toBe(0);
+            expect(f.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+
+            await grant(true, true, 4);
+            const checkout = (await f.http(1, 'post', bookingPath + '/checkout').expect(201)).body.data;
+            const payment = await db.servicePayment.findUniqueOrThrow({ where: { jobId: b.jobId } });
+            await grant(false, false, 5);
+            await f.http(1, 'get', bookingPath).expect(403);
+            await f.http(1, 'post', bookingPath + '/checkout').expect(403);
+            await f.http(1, 'post', f.quotePath).send(f.quotationBody).expect(403);
+            expect(await db.servicePayment.findUniqueOrThrow({ where: { jobId: b.jobId } })).toEqual(payment);
+            await f.http(0, 'get', bookingPath).expect(200);
+            await f.http(0, 'post', bookingPath + '/checkout').expect(201)
+                .expect((r: any) => expect(r.body.data).toEqual(checkout));
+            expect(f.stripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+            const actions = await lifecycleActions(f.staff);
+            expect(actions.map(a => [a.action, a.grantRevision])).toEqual(expect.arrayContaining([
+                ['QUOTATION_CREATED', 1], ['CAPACITY_HELD', 1], ['BOOKING_CREATED', 3], ['CHECKOUT_REQUESTED', 5],
+            ]));
+            expect(actions.every(a => a.actorUserId === f.staff.staff.id && a.businessOwnerUserId === outsider)).toBe(true);
+        });
+    }, 120000);
+
+    it('HTTP staff purchases cannot use legacy auction routes to bypass owner-only vehicle assignment', async () => {
+        await staffHttpFixture(async f => {
+            const auctionId = randomUUID();
+            const auctionRead = jest.spyOn(db.auction as any, 'findUnique');
+            const denied = async (workspace = 'dealer:' + f.staff.business.id) => {
+                await f.http(1, 'post', '/services/jobs/from-purchase', workspace)
+                    .send({ auctionId, deliveryPostcode: 'B1 1AA' }).expect(403);
+                await f.http(1, 'post', '/services/jobs/inspection/from-auction', workspace)
+                    .send({ auctionId }).expect(403);
+            };
+            try {
+                await denied();
+                await f.http(0, 'put', f.grantPath)
+                    .send({ canBook: true, canPay: true, expectedRevision: 0 }).expect(200);
+                await denied();
+                // Legacy clients with a DEALER account role must not infer employer authority.
+                await db.user.update({ where: { id: f.staff.staff.id }, data: { role: 'DEALER' } });
+                await denied('');
+                expect(auctionRead).not.toHaveBeenCalled();
+                expect(await db.serviceJob.count({ where: { customerId: { in: [outsider, f.staff.staff.id] } } })).toBe(0);
+                expect(await lifecycleActions(f.staff)).toEqual([]);
+            } finally {
+                auctionRead.mockRestore();
+                await db.user.update({ where: { id: f.staff.staff.id }, data: { role: 'BUYER' } });
+            }
+        });
+    }, 120000);
 
 });

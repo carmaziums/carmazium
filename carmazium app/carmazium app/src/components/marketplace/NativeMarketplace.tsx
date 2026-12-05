@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { NativePriceBreakdown } from './NativePriceBreakdown';
 import { ScrollView, Share, Text, View, useWindowDimensions } from 'react-native';
 import { PresentedProfileImage } from '../ProfileImagePresentation';
 import { ProfileReviewForm } from '../profile/ProfileReviewForm';
@@ -127,12 +128,14 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
     <MarketError message={request.error}/>{request.busy && <Text style={s.body}>Checking current providers and prices…</Text>}
     <MarketButton label={list ? 'Show grid' : 'Show list'} outline onPress={() => setList(v => !v)}/>
     {comparison && <Text style={s.body}>{expired ? 'Comparison expired. Compare again before selecting a price.' : comparison.message}</Text>}
+    {(comparison?.unavailablePriceCount || 0) > 0 && <Text style={[s.body, { fontWeight: '700' }]}>{comparison!.unavailablePriceCount} matching options could not be priced and are not included in these results.</Text>}
     {comparison?.routeMiles !== null && comparison?.routeMiles !== undefined && !expired && <Text style={s.body}>Road distance: {comparison.routeMiles.toFixed(1)} miles. {comparison.attribution}</Text>}
     {category === 'inspection' && comparison && <Text style={s.body}>Package scope varies. Review the included checks and duration before choosing.</Text>}
     {result && !request.busy && !cards.length && !expired && <Text style={s.body}>No eligible providers match these details.</Text>}
     <View style={s.row}>{cards.map((item, index) => <View key={item.provider.id + ':' + (item.package?.id || index)} style={[s.card, { width: !list && width >= 700 && fontScale <= 1.25 ? '48%' : '100%' }]}>
       <ProviderSummary provider={item.provider}/>
       {item.price && <Text style={s.total}>Estimated total {money(item.price.grossPence)}</Text>}
+      {item.price && <NativePriceBreakdown price={item.price} serviceLabel={item.package ? 'Package price' : 'Mileage / service charge'} showTotal={false}/>}
       {item.package && <View style={{ gap: 8 }}><Text style={s.title}>{item.package.name}</Text><Text style={s.body}>{item.package.durationMinutes} minutes · {item.package.description}</Text>{item.package.includedChecks.map((check, i) => <Text key={i} style={s.body}>• {check}</Text>)}</View>}
       <MarketButton label="View provider and get quote" onPress={() => select(item.provider, item.price ? item as ComparisonItem : undefined)}/>
     </View>)}</View>

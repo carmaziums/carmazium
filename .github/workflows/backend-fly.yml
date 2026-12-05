@@ -107,6 +107,12 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
+      redis:
+        image: redis:7.4
+        ports: ['16379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     defaults:
       run:
         working-directory: backend
@@ -137,6 +143,12 @@ jobs:
 
       - name: Test customer staff chat against the prepared disposable database
         run: npm test -- --runInBand src/chat/service-customer-chat.integration.spec.ts
+
+      - name: Test shared routing quota against disposable Redis
+        env:
+          TRADE_ROUTING_REDIS_TEST: '1'
+          TRADE_ROUTING_REDIS_URL: redis://127.0.0.1:16379/15
+        run: npm test -- --runInBand src/services/marketplace-routing-budget.integration.spec.ts
 
       - name: Rehearse full synthetic database backup and restore
         env:
