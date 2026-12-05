@@ -11,3 +11,5 @@ Use View receipts only during an outage. Correct mistaken receipt appends one eq
 Local evidence includes real PostgreSQL concurrent submissions, amount limits, stale reviews, retry, correction without Stripe, mode separation and tamper rejection. Rendered administrator tests cover pence conversion, confirmation, refresh and correction. Stripe and bank activity were synthetic. The release rehearsal restored the private records and rejected deletion.
 
 No collection, automatic offset, invoice, settlement execution, production migration or activation. Account-specific costs, live supplier eligibility, full authenticated journeys and release acceptance remain open.
+
+The review shows original commission, cumulative reversal and remaining commission separately. The reversal is the difference between rounded original and remaining commission. It is never an instruction to issue that cumulative credit again. Pending refund or dispute movements and inconsistent dispute direction withhold the balance. Formal invoicing still needs immutable numbering, issue details, existing-credit reconciliation and authenticated delivery.

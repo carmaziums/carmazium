@@ -18,7 +18,7 @@ it('reverses the entire commission on full loss and retains only the two supplie
 it('nets partial principal and fee recoveries once regardless of ordering or replay',()=>{
     const rows=[movement('dp_a',4000,-500,'b'),...loss.balance_transactions];
     const result=run({...loss,balance_transactions:rows});
-    expect(result).toMatchObject({commissionPence:360,lostPrincipalPence:6000,disputeFeePence:1000,supplierNetBeforeTransfersPence:2470});
+    expect(result).toMatchObject({originalCommissionPence:900,reversedCommissionPence:540,remainingServicePence:4000,commissionPence:360,lostPrincipalPence:6000,disputeFeePence:1000,supplierNetBeforeTransfersPence:2470});
     expect(run({...loss,balance_transactions:rows.reverse()})).toEqual(result);
 });
 it('restores commission and supplier earnings when all disputed amounts return',()=>{
@@ -27,6 +27,8 @@ it('restores commission and supplier earnings when all disputed amounts return',
 });
 it.each([{status:'under_review'},{livemode:true},{charge:'ch_other'},{status:'won'},{balance_transactions:[]},
     {balance_transactions:[...loss.balance_transactions,...loss.balance_transactions]},
+    {balance_transactions:[{...loss.balance_transactions[0],status:'pending'}]},
+    {balance_transactions:[{...loss.balance_transactions[0],reporting_category:'dispute_reversal'}]},
     {balance_transactions:[movement('dp_other',-10000,1500)]}])('withholds uncertain dispute allocations %p',change=>{
     expect(run({...loss,...change}).status).toBe('REVIEW_REQUIRED');
 });
@@ -50,4 +52,15 @@ it('subtracts a prior transfer and counts each confirmed reversal once',()=>{
     for(const history of [list(),list(transfer,transfer),list({...transfer,destination:'acct_b'}),
         list({...transfer,reversals:list(reversal,reversal)}),list({...transfer,amount_reversed:0})])
         expect(reviewTransferPosition(scope,history,-1670).status).toBe('REVIEW_REQUIRED');
+});
+
+it('credits the difference of rounded commission totals and holds pending refund movements', () => {
+    const refund = { object:'refund', id:'re_a', charge:'ch_a', payment_intent:'pi_a', currency:'gbp',
+        amount:1, status:'succeeded', balance_transaction:movement('re_a',-1,0) };
+    const read = () => reviewAdjustments({ ...original, grossPence:10006 },
+        { ...charge, amount:10006, amount_captured:10006, disputed:false, amount_refunded:1 }, list(refund), list());
+    expect(read()).toMatchObject({ originalCommissionPence:901, reversedCommissionPence:1,
+        remainingServicePence:10005, commissionPence:900, commissionVatPence:0 });
+    refund.balance_transaction.status = 'pending';
+    expect(read().status).toBe('REVIEW_REQUIRED');
 });

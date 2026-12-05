@@ -270,12 +270,13 @@ test('allocation review uses an authenticated read and clears prior figures when
   const h = await harness(t, async call => !call.url.endsWith('/payment-allocation') ? reply(job()) :
     open ? reply({status:'REVIEW_REQUIRED',reason:'DISPUTE_OPEN'}) : reply({
       status:'ALLOCATION_ONLY',currency:'gbp',grossPence:5000,refundedPence:0,lostPrincipalPence:5000,
-      commissionPence:0,commissionVatPence:0,processingFeePence:95,processingFeeReturnedPence:0,
+      originalCommissionPence:450,reversedCommissionPence:450,remainingServicePence:0,commissionPence:0,commissionVatPence:0,processingFeePence:95,processingFeeReturnedPence:0,
       retainedProcessingFeePence:95,disputeFeePence:1500,supplierNetBeforeTransfersPence:-1595,
       transferredPence:4455,reversedPence:4455,differenceBeforeOtherRecoveriesPence:-1595,recoveredPence:0,remainingPence:-1595,reviewId:'synthetic-review',receipts:[],
     }));
   const check = () => h.tree.root.findAllByType('button').find(b => flatten(b.props.children) === 'Check supplier balance');
   await act(async () => check().props.onClick());
+  assert.match(h.text(), /Commission reversed to date/);
   assert.match(h.text(), /-15.95/);
   assert.equal(h.calls.at(-1).options.headers.Authorization,'Bearer synthetic-admin-token');
   open = true;
@@ -300,7 +301,7 @@ test('administrator records a cleared receipt in pence and can correct it with S
     if (!call.url.endsWith('/payment-allocation')) return reply(job());
     if (rows.length) return reply({ status:'REVIEW_REQUIRED' });
     return reply({status:'ALLOCATION_ONLY',currency:'gbp',grossPence:5000,refundedPence:5000,lostPrincipalPence:0,
-      commissionPence:0,commissionVatPence:0,processingFeePence:150,processingFeeReturnedPence:0,
+      originalCommissionPence:450,reversedCommissionPence:450,remainingServicePence:0,commissionPence:0,commissionVatPence:0,processingFeePence:150,processingFeeReturnedPence:0,
       retainedProcessingFeePence:150,disputeFeePence:0,supplierNetBeforeTransfersPence:-150,
       transferredPence:0,reversedPence:0,differenceBeforeOtherRecoveriesPence:-150,recoveredPence:0,remainingPence:-150,reviewId:'review',receipts:[]});
   });

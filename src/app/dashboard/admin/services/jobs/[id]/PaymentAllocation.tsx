@@ -8,6 +8,9 @@ const labels = {
     grossPence: "Original payment",
     refundedPence: "Customer refunds",
     lostPrincipalPence: "Unrecovered chargeback",
+    remainingServicePence: "Service value after refunds and losses",
+    originalCommissionPence: "Original commission (9%)",
+    reversedCommissionPence: "Commission reversed to date",
     commissionPence: "Commission after reversals",
     commissionVatPence: "VAT on commission",
     processingFeePence: "Original processing fee",
@@ -88,7 +91,7 @@ export function PaymentAllocation({ id }: { id: string }) {
                 <dl className="mt-3 space-y-2">{fields.map(k => <div key={k} className="flex flex-wrap justify-between gap-2">
                     <dt>{labels[k]}</dt><dd className="font-semibold tabular-nums">{formatPence(result[k])}</dd>
                 </div>)}</dl>
-                <p className="mt-3">A negative balance may be owed by the supplier. A positive balance may be due to the supplier. Verify all collections before acting.</p>
+                <p className="mt-3">A negative balance may be owed by the supplier. A positive balance may be due to the supplier. Verify all collections before acting. Commission figures are cumulative. This review does not issue an invoice or credit note.</p>
                 {result.remainingPence < 0 && <fieldset disabled={busy} className="mt-4 grid gap-3">
                     <legend className="font-bold">Record money already received</legend>
                     <p>Only enter cleared external bank receipts for this booking. Stripe reversals are already counted. Use a unique bank reference without personal or bank account details.</p>

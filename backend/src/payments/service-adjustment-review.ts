@@ -1,4 +1,4 @@
-import { moneyPence } from '../services/marketplace-money';
+import { moneyPence, splitMarketplaceGross } from '../services/marketplace-money';
 import { calculateProviderProcessingSettlement, PROVIDER_PROCESSING_POLICY } from '../services/marketplace-provider-fees';
 
 type Original = { chargeId: string; paymentIntentId: string; grossPence: number; processingFeePence: number; testMode: boolean };
@@ -12,7 +12,7 @@ const complete = (list: any) => list?.object === 'list' && list.has_more === fal
 function movement(row: any, source: string, seen: Set<string>) {
     if (row?.object !== 'balance_transaction' || !id(row.id,'txn_') || seen.has(row.id) ||
         ref(row.source) !== source || row.currency !== 'gbp' || row.exchange_rate != null ||
-        !['pending','available'].includes(row.status) || !Number.isSafeInteger(row.amount) ||
+        row.status !== 'available' || !Number.isSafeInteger(row.amount) ||
         !Number.isSafeInteger(row.fee) || row.net !== row.amount - row.fee || !Array.isArray(row.fee_details)) throw Error();
     seen.add(row.id);
     moneyPence(Math.abs(row.amount)); moneyPence(Math.abs(row.fee));
@@ -61,7 +61,9 @@ export function reviewAdjustments(original: Original, charge: any, refunds: any,
             let principal = 0, fees = 0, withdrawn = 0;
             for (const row of dispute.balance_transactions) {
                 movement(row, dispute.id, seen);
-                if (row.type !== 'adjustment' || !['dispute','dispute_reversal'].includes(row.reporting_category))
+                if (row.type !== 'adjustment' || !['dispute','dispute_reversal'].includes(row.reporting_category) ||
+                    (row.amount < 0 && row.reporting_category !== 'dispute') ||
+                    (row.amount > 0 && row.reporting_category !== 'dispute_reversal'))
                     return review('DISPUTE_MOVEMENTS');
                 principal -= row.amount; fees += row.fee;
                 if (row.amount < 0) withdrawn -= row.amount;
@@ -74,7 +76,11 @@ export function reviewAdjustments(original: Original, charge: any, refunds: any,
         if (refunded + lost > grossPence || (refunded && lost)) return review('REFUND_DISPUTE_OVERLAP');
         const allocation = calculateProviderProcessingSettlement({ policyVersion: PROVIDER_PROCESSING_POLICY,
             grossPence, refundedPence: refunded + lost, processingFeePence, processingFeeReturnedPence: credits });
-        const facts = { currency: 'gbp', grossPence, refundedPence: refunded, processingFeePence,
+        // Difference of rounded totals keeps successive credits consistent to the penny.
+        const originalCommissionPence = splitMarketplaceGross(grossPence).platformFeePence;
+        const facts = { originalCommissionPence, remainingServicePence: allocation.remainingServicePence,
+            reversedCommissionPence: originalCommissionPence - allocation.platformFeePence,
+            currency: 'gbp', grossPence, refundedPence: refunded, processingFeePence,
             processingFeeReturnedPence: credits, retainedProcessingFeePence: allocation.retainedProcessingFeePence,
             lostPrincipalPence: lost, disputeFeePence: moneyPence(disputeFees) };
         // Commission is reversed on unrecovered principal. Report refunds and chargebacks separately.
