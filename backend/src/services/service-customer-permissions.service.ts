@@ -18,6 +18,8 @@ export class ServiceCustomerPermissionsService {
     private enabled() {
         if (this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') !== 'true') throw new NotFoundException('Service customer permissions are not available.');
     }
+    /** This reports delegation only; booking and checkout keep their own availability gates. */
+    private delegationActive() { return this.config.get('TRADEXCHANGE_STAFF_PURCHASES_ENABLED') === 'true'; }
     private async owner(userId: string) {
         const actor = await resolveDealerActor(this.db, userId);
         if (!actor?.isOwner || actor.ownerUserId !== userId) throw new ForbiddenException('Only the business owner can manage service purchase permissions.');
@@ -38,7 +40,7 @@ export class ServiceCustomerPermissionsService {
             select: { id: true, updatedAt: true, user: { select: { firstName: true, lastName: true, email: true } } }, orderBy: { createdAt: 'asc' } });
         const grants = await this.db.$queryRaw<Grant[]>(Prisma.sql`SELECT p.* FROM service_customer_permissions p
             JOIN dealer_staff s ON s.id = p."staffId" WHERE s."dealerProfileId" = ${owner.id}`);
-        return { businessId: owner.id, businessName: owner.companyName, ownerUserId: owner.userId, delegationActive: false,
+        return { businessId: owner.id, businessName: owner.companyName, ownerUserId: owner.userId, delegationActive: this.delegationActive(),
             members: members.map(m => ({ ...this.effective(m, grants.find(g => g.staffId === m.id)),
                 name: [m.user.firstName, m.user.lastName].filter(Boolean).join(' ') || m.user.email, email: m.user.email })) };
     }
@@ -70,7 +72,7 @@ export class ServiceCustomerPermissionsService {
             await tx.$executeRaw(Prisma.sql`INSERT INTO service_customer_permission_events
                 (id, "staffId", "businessOwnerUserId", "actorUserId", "canBook", "canPay", revision, "membershipUpdatedAt")
                 VALUES (${randomUUID()}, ${staffId}, ${owner.userId}, ${userId}, ${input.canBook}, ${input.canPay}, ${revision}, ${member.updatedAt})`);
-            return { businessId: owner.id, staffId, canBook: input.canBook, canPay: input.canPay, revision, delegationActive: false };
+            return { businessId: owner.id, staffId, canBook: input.canBook, canPay: input.canPay, revision, delegationActive: this.delegationActive() };
         });
     }
     /** Runtime scope: explicit workspace only; never infer an employer from a role.
@@ -91,7 +93,7 @@ export class ServiceCustomerPermissionsService {
             await tx.$queryRaw(Prisma.sql`SELECT id FROM users WHERE id = ${userId} FOR SHARE`);
         }
         const actor = await this.resolve(userId, action, tx ?? this.db, false);
-        if (actor.isStaff && this.config.get('TRADEXCHANGE_STAFF_PURCHASES_ENABLED') !== 'true')
+        if (actor.isStaff && !this.delegationActive())
             throw new ForbiddenException('Staff service purchases are not active yet.');
         if (expectedCustomerId && actor.customerId !== expectedCustomerId) throw new ForbiddenException('The purchasing account changed.');
         return actor;

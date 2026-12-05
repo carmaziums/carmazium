@@ -77,7 +77,7 @@ integration('Explicit owner grants for customer-side service purchases', () => {
         await http(0, 'get', '/team', 'personal').expect(403);
         await http(0, 'get', '/team', 'dealer:missing').expect(403);
         const result = await http(0, 'get', '/team').expect(200);
-        expect(result.body.data).toMatchObject({ businessId: business.id, ownerUserId: owner.id, delegationActive: false,
+        expect(result.body.data).toMatchObject({ businessId: business.id, ownerUserId: owner.id, delegationActive: true,
             members: [{ staffId: member.id, canBook: false, canPay: false, revision: 0 }] });
     });
     it.each(['ADMIN', 'SALES_AGENT', 'FINANCE_MANAGER'] as const)('gives %s no automatic booking/payment rights', async role => {

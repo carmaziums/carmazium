@@ -13,7 +13,10 @@ function Controls({ businessId }: { businessId: string }) {
     const state = useServiceCustomerPermissions(businessId);
     return <View style={styles.section} accessibilityLabel="Staff service purchases">
         <Text style={styles.heading}>Staff service purchases</Text>
-        <Text style={styles.body}>Only the owner can set these permissions. Staff purchases are not active yet; save access settings ready for activation.</Text>
+        <Text style={styles.body}>Only the owner can set these permissions.</Text>
+        {state.team && !state.loading && <Text style={styles.body}>{state.team.delegationActive
+            ? 'Owner-granted staff access is enabled. Staff must use this business account; booking and payment availability is checked separately.'
+            : 'Staff purchases are not active yet; save access settings ready for activation.'}</Text>}
         <Text style={styles.body}>Booking management and payments are separate. Dealer roles and provider-team permissions do not grant either.</Text>
         {state.loading && <Text style={styles.body}>Loading permissions…</Text>}
         {!!state.error && <Text accessibilityRole="alert" style={styles.body}>{state.error}</Text>}

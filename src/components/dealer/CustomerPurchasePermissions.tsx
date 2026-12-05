@@ -12,7 +12,10 @@ function Controls({ businessId }: { businessId: string }) {
     const state = useServiceCustomerPermissions(businessId);
     return <section aria-label="Staff service purchases" className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 space-y-4">
         <h3 className="text-xl font-bold text-[var(--text-primary)]">Staff service purchases</h3>
-        <p className="text-base text-[var(--text-secondary)]">Only the owner can set these permissions. Staff purchases are not active yet; save access settings ready for activation.</p>
+        <p className="text-base text-[var(--text-secondary)]">Only the owner can set these permissions.</p>
+        {state.team && !state.loading && <p role="status" className="text-base text-[var(--text-secondary)]">{state.team.delegationActive
+            ? 'Owner-granted staff access is enabled. Staff must use this business account; booking and payment availability is checked separately.'
+            : 'Staff purchases are not active yet; save access settings ready for activation.'}</p>}
         <p className="text-base text-[var(--text-secondary)]">Booking access covers managing the business’s service bookings. Payment access is separate. Dealer roles and provider-team permissions do not grant either.</p>
         {state.loading && <p role="status">Loading permissions…</p>}
         {state.error && <p role="alert" className="text-red-700 dark:text-red-300">{state.error}</p>}

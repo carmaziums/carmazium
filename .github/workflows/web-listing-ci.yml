@@ -249,8 +249,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Interactive mileage/adjustment suites use the native React renderer and run in Mobile Listing CI.
       - name: Trade Exchange editing and earnings regressions
-        run: node --test scripts/test-trade-marketplace-editing.test.mjs scripts/test-trade-pricing-applicability.test.mjs scripts/test-trade-mileage-editor.test.mjs scripts/test-trade-marketplace-adjustments.test.mjs
+        run: node --test scripts/test-trade-marketplace-editing.test.mjs scripts/test-trade-pricing-applicability.test.mjs
 
       - name: Seller gearbox and body-type regression tests
         run: npm run test:seller-specs

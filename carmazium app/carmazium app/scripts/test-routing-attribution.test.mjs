@@ -73,7 +73,8 @@ for (const inspection of [true, false]) {
         const Component = load(webPath + 'BusinessServices.tsx', { react: React, '@/lib/marketplaceVehicle': {}, 'next/navigation': {}, '@/context/AuthContext': {},
             '@/components/ui/Button': { Button: props => React.createElement('button', props) }, '@/lib/apiClient': { apiClient: async () => ({ data: quote(inspection) }) },
             '@/lib/tradeMarketplace': { money: () => '£50.00', quotationErrorMessage: error => error.message }, './ProviderCard': {},
-            './AddressQuotationForm': { AddressQuotationForm: () => null }, './QuotationPriceBreakdown': { QuotationPriceBreakdown: () => null }, './RoutingAttribution': { RoutingAttribution: web } },
+            './AddressQuotationForm': { AddressQuotationForm: () => null }, './QuotationAvailability': { QuotationAvailability: () => { throw new Error('Unavailable reservation must not render capacity'); } },
+            './QuotationPriceBreakdown': { QuotationPriceBreakdown: () => null }, './RoutingAttribution': { RoutingAttribution: web } },
             { window: { location: { search: '?' + params.toString() } } }, '\nexport { CalculatorForm };').CalculatorForm;
         const tree = await render(t, Component, { provider: provider(inspection), selectedVehicle: {} });
         await act(async () => tree.root.findByType('form').props.onSubmit({ preventDefault() {} }));

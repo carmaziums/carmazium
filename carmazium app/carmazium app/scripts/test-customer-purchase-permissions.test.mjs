@@ -77,3 +77,63 @@ for(const native of [false,true]){
  });
  test(p+': feature disabled makes no requests',async t=>{const h=await harness(t,native,undefined,false);assert.equal(h.calls.length,0);assert.equal(h.renderer.toJSON(),null)});
 }
+
+
+test('permission contracts accept only exact boolean delegation status in team and save responses',()=>{
+ const hooks=compile(source,{'react':React,'./apiClient':{apiClient:()=>{throw Error('No request expected')}}});
+ for(const active of [false,true]){
+  assert.equal(hooks.validateCustomerTeam({...team(),delegationActive:active},'business').delegationActive,active);
+  assert.doesNotThrow(()=>hooks.validateCustomerGrant({...grant,businessId:'business',revision:1,delegationActive:active},'business',grant));
+ }
+ for(const invalid of [undefined,null,'true','false',0,1,{},[]]){
+  assert.throws(()=>hooks.validateCustomerTeam({...team(),delegationActive:invalid},'business'),/could not be verified/);
+  assert.throws(()=>hooks.validateCustomerGrant({...grant,businessId:'business',revision:1,delegationActive:invalid},'business',grant),/could not be verified/);
+ }
+});
+for(const native of [false,true]){
+ const p=native?'native':'web',status=/not active yet|Owner-granted staff access is enabled/;
+ test(p+': enabled delegation remains explicit, separate from booking and payment availability',async t=>{
+  let saved={...grant};
+  const h=await harness(t,native,(_,o)=>{
+   if(o.method==='PUT'){const body=JSON.parse(o.body);saved={...saved,...body,revision:body.expectedRevision+1};return{data:{...saved,businessId:'business',delegationActive:true}}}
+   return{data:{...team('business',saved),delegationActive:true}};
+  });
+  assert.match(h.text(),/Owner-granted staff access is enabled/);
+  assert.match(h.text(),/booking and payment availability is checked separately/);
+  assert.doesNotMatch(h.text(),/not active yet/);
+  assert.equal(h.toggles()[0].props[native?'value':'checked'],false);
+  assert.equal(h.toggles()[1].props.disabled,true);
+  await act(async()=>h.toggle(0,true));await act(async()=>h.click('Save'));
+  assert.deepEqual(h.calls.find(c=>c.method==='PUT').body,{canBook:true,canPay:false,expectedRevision:0});
+  assert.equal(h.toggles()[1].props[native?'value':'checked'],false);
+  assert.match(h.text(),/Owner-granted staff access is enabled/);
+ });
+ test(p+': loading and failed refresh never retain a stale delegation status',async t=>{
+  const pending=deferred();let reads=0;
+  const h=await harness(t,native,()=>++reads===1?{data:{...team(),delegationActive:true}}:pending.promise);
+  assert.match(h.text(),/Owner-granted staff access is enabled/);
+  await act(async()=>h.click('Refresh'));assert.doesNotMatch(h.text(),status);
+  await act(async()=>pending.reject(new Error('Synthetic permission refresh failed')));
+  assert.match(h.text(),/Synthetic permission refresh failed/);assert.doesNotMatch(h.text(),status);
+  assert.equal(h.toggles().length,0);
+ });
+ test(p+': initial loading makes no claim until a verified inactive response arrives',async t=>{
+  const pending=deferred(),h=await harness(t,native,()=>pending.promise);
+  assert.match(h.text(),/Loading permissions/);assert.doesNotMatch(h.text(),status);assert.equal(h.toggles().length,0);
+  await act(async()=>pending.resolve({data:team()}));assert.match(h.text(),/not active yet/);
+ });
+ test(p+': malformed delegation status never displays enabled or inactive access',async t=>{
+  const h=await harness(t,native,()=>({data:{...team(),delegationActive:'true'}}));
+  assert.match(h.text(),/could not be verified/);assert.doesNotMatch(h.text(),status);assert.equal(h.toggles().length,0);
+ });
+ test(p+': save acknowledgement cannot override the fresh team execution status',async t=>{
+  let reads=0;
+  const h=await harness(t,native,(_,o)=>o.method==='PUT'
+   ?{data:{...grant,businessId:'business',revision:1,delegationActive:true}}
+   :{data:{...team('business',{...grant,revision:reads++?1:0}),delegationActive:reads===1}});
+  assert.match(h.text(),/Owner-granted staff access is enabled/);
+  await act(async()=>h.click('Save'));
+  assert.match(h.text(),/not active yet/);assert.doesNotMatch(h.text(),/Owner-granted staff access is enabled/);
+  assert.equal(h.toggles().length,2);
+ });
+}

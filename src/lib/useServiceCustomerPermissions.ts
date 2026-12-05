@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from './apiClient';
 
 export type CustomerGrant = { staffId: string; name: string; email: string; canBook: boolean; canPay: boolean; revision: number };
-export type CustomerPermissionTeam = { businessId: string; businessName: string; ownerUserId: string; delegationActive: false; members: CustomerGrant[] };
+export type CustomerPermissionTeam = { businessId: string; businessName: string; ownerUserId: string; delegationActive: boolean; members: CustomerGrant[] };
 const id = (v: unknown): v is string => typeof v === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(v);
 export function validateCustomerTeam(value: any, businessId: string): CustomerPermissionTeam {
     if (!value || value.businessId !== businessId || !id(value.ownerUserId) || typeof value.businessName !== 'string' ||
-        value.delegationActive !== false || !Array.isArray(value.members)) throw Error('Service purchase permissions could not be verified.');
+        typeof value.delegationActive !== 'boolean' || !Array.isArray(value.members)) throw Error('Service purchase permissions could not be verified.');
     const seen = new Set<string>();
     for (const m of value.members) {
         if (!m || !id(m.staffId) || seen.has(m.staffId) || typeof m.name !== 'string' || typeof m.email !== 'string' ||
@@ -17,7 +17,7 @@ export function validateCustomerTeam(value: any, businessId: string): CustomerPe
     return value;
 }
 export function validateCustomerGrant(value: any, businessId: string, draft: CustomerGrant) {
-    if (!value || value.businessId !== businessId || value.staffId !== draft.staffId || value.delegationActive !== false ||
+    if (!value || value.businessId !== businessId || value.staffId !== draft.staffId || typeof value.delegationActive !== 'boolean' ||
         value.canBook !== draft.canBook || value.canPay !== draft.canPay || value.revision !== draft.revision + 1)
         throw Error('The permission change could not be verified. Refresh before trying again.');
 }

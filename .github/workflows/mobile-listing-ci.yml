@@ -113,6 +113,7 @@ on:
       - "carmazium app/carmazium app/src/components/tradexchange/NativePriceAdjustments.tsx"
       - "carmazium app/carmazium app/src/components/tradexchange/NativeVatEditor.tsx"
       - "carmazium app/carmazium app/src/lib/tradeMarketplaceAdjustmentEditing.ts"
+      - "src/lib/tradeMarketplaceAdjustmentEditing.ts"
       - "scripts/test-trade-marketplace-adjustments.test.mjs"
       - "carmazium app/carmazium app/scripts/test-native-marketplace-routing-deadline.test.mjs"
       - "carmazium app/carmazium app/scripts/test-service-refund-review.test.mjs"

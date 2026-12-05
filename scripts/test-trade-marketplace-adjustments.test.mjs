@@ -3,10 +3,9 @@ import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import ts from 'typescript'
-import React from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-const require = createRequire(import.meta.url), root = path.resolve(import.meta.dirname, '..'), cache = new Map()
+// This suite runs in Mobile CI: resolve all React/SSR/renderer/TS dependencies from one installed package.
+const root = path.resolve(import.meta.dirname, '..'), require = createRequire(path.join(root, 'carmazium app/carmazium app/package.json')), cache = new Map()
+const ts = require('typescript'), React = require('react'), { renderToStaticMarkup } = require('react-dom/server')
 function load(file) {
     if (cache.has(file)) return cache.get(file)
     const exports = {}; cache.set(file, exports)
@@ -162,7 +161,7 @@ test('generated native helper retains exact shared implementation', () => {
     assert.ok(native.endsWith(source))
 })
 
-const requireNative = createRequire(path.join(root, 'carmazium app/carmazium app/package.json'))
+const requireNative = require
 const InteractiveReact = requireNative('react')
 const { act, create } = requireNative('react-test-renderer')
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
