@@ -38,7 +38,10 @@ const integration = process.env.TRADE_POSTGRES_TEST === '1' ? describe : describ
 integration('Provider drafts: actual PostgreSQL ownership, concurrency and immutable history', () => {
     let db: PrismaService, service: MarketplaceOfferingsService, owner: string, outsider: string, cap: string;
     beforeAll(async () => {
-        if (!process.env.DATABASE_URL?.includes('@127.0.0.1:5432/carmazium_damage_qa')) throw new Error('Disposable CI Postgres only.');
+        const database = new URL(process.env.DATABASE_URL || '');
+        if (database.hostname !== '127.0.0.1' || database.port !== '5432'
+            || !['/carmazium_damage_qa', '/carmazium_damage_qa_payment_recovery_20261205', '/carmazium_damage_qa_radius_regression_20261205'].includes(database.pathname))
+            throw new Error('Exact disposable CI/payment-recovery Postgres only.');
         db = new PrismaService();
         // db push prepares the complete disposable schema; replay the production
         // migration here as well to test its constraints, private grants and trigger.
@@ -674,8 +677,8 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         let release!: () => void, acquired!: () => void;
         const hold = new Promise<void>(resolve => { release = resolve; });
         const ready = new Promise<void>(resolve => { acquired = resolve; });
-        // Commit an eligibility change only after the competing request is waiting
-        // on a real PostgreSQL row lock. No timing-only assertion or mocked DB.
+        // Keep the real writer lock held until the competing admission has
+        // returned its controlled NOWAIT conflict and proven it wrote nothing.
         const blocker = db.$transaction(async tx => {
             if (change === 'kyc' || change === 'publication-kyc') {
                 const business = await tx.dealerProfile.findUniqueOrThrow({ where: { userId: owner } });
@@ -688,32 +691,35 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             acquired(); await hold;
         }, { timeout: 10_000 });
         await ready;
-        let finished = false;
-        const operation = (change === 'publication-kyc'
+        const request = () => change === 'publication-kyc'
             ? market.publish(owner, revision.id, 'PUBLISH')
-            : market.quote(outsider, revision.id, { collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'RUNNING' }))
-            .then(value => ({ ok: true, value }), error => ({ ok: false, error }))
-            .finally(() => { finished = true; });
-        // pg_stat_activity truncates long SELECT text; the rating subqueries can
-        // move FOR SHARE beyond its limit. Recognise the eligibility query prefix
-        // as well as the short, separate KYC lock query.
-        let observedLock = false;
-        try {
-            for (let attempt = 0; attempt < 80 && !finished; attempt++) {
-                const [state] = await db.$queryRaw<{ waiting: boolean }[]>(Prisma.sql`SELECT EXISTS (
-                    SELECT 1 FROM pg_stat_activity
-                    WHERE datname = current_database() AND pid <> pg_backend_pid()
-                      AND wait_event_type = 'Lock' AND (query LIKE 'SELECT r.id,%' OR query LIKE '%FOR SHARE%')
-                ) AS waiting`);
-                if (state.waiting) { observedLock = true; break; }
-                await new Promise(resolve => setTimeout(resolve, 25));
+            : market.quote(outsider, revision.id, { collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'RUNNING' });
+        const operation = request().then(value => ({ ok: true, value }), error => ({ ok: false, error }));
+        const assertNoAdmissionWrites = async () => {
+            expect(await db.marketplaceQuotationSnapshot.count({ where: { revisionId: revision.id } })).toBe(0);
+            expect(await db.marketplaceCapacityHold.count({ where: { quotation: { revisionId: revision.id } } })).toBe(0);
+            if (change === 'publication-kyc') {
+                const [published] = await db.$queryRaw<{ count: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS count
+                    FROM service_offering_publications WHERE "revisionId" = ${revision.id} AND action = 'PUBLISH'`);
+                expect(published.count).toBe(0);
             }
-        } finally { release(); await blocker; }
-        const result = await operation;
-        expect(observedLock).toBe(true);
-        expect(result.ok).toBe(false);
-        const [saved] = await db.$queryRaw<{ count: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS count FROM marketplace_quotation_snapshots WHERE "revisionId" = ${revision.id}`);
-        expect(saved.count).toBe(0);
+        };
+        let deadline: ReturnType<typeof setTimeout> | undefined;
+        try {
+            const result = await Promise.race([operation, new Promise<never>((_, reject) => {
+                deadline = setTimeout(() => reject(new Error('Admission waited while an eligibility writer held its lock')), 3000);
+            })]);
+            expect(result).toMatchObject({ ok: false, error: expect.any(ConflictException) });
+            if ('error' in result) expect(result.error.message).toContain('details are changing');
+            await assertNoAdmissionWrites(); // The writer is still uncommitted here.
+        } finally {
+            clearTimeout(deadline); release(); await blocker; await operation;
+        }
+        // A retry is evaluated against the committed change, not stale eligibility.
+        if (change === 'pause') await expect(request()).rejects.toBeInstanceOf(NotFoundException);
+        else if (change === 'publication-kyc') await expect(request()).rejects.toThrow('businessVerification');
+        else await expect(request()).rejects.toThrow('not currently eligible');
+        await assertNoAdmissionWrites();
         if (change === 'publication-kyc') {
             expect(route).not.toHaveBeenCalled();
             expect((await market.list({ businessUserId: owner })).items).toEqual([]);
@@ -1113,7 +1119,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(await db.servicePayment.count({ where: { jobId: legacy.id } })).toBe(0);
     });
 
-    it('waits for legacy acceptance and then rejects a competing hold for the last capacity', async () => {
+    it('rejects a competing hold during legacy acceptance and rechecks the committed last capacity', async () => {
         const f = await reservationFixture(), q = await f.quote();
         const provider = await db.contractorCapability.findUniqueOrThrow({ where: { id: cap } });
         let release!: () => void, acquired!: () => void;
@@ -1125,18 +1131,25 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             acquired(); await gate;
         }, { timeout: 10000 });
         await ready;
-        let finished = false;
-        const reservation = f.holds.reserve(outsider, q.id, f.request).then(value => ({ ok: true, value }), error => ({ ok: false, error })).finally(() => { finished = true; });
-        let waited = false;
+        const quoteCount = await db.marketplaceQuotationSnapshot.count({ where: { customerId: outsider } });
+        const reserve = () => f.holds.reserve(outsider, q.id, f.request);
+        const reservation = reserve().then(value => ({ ok: true, value }), error => ({ ok: false, error }));
+        let deadline: ReturnType<typeof setTimeout> | undefined;
         try {
-            for (let n = 0; n < 80 && !finished; n++) {
-                const [state] = await db.$queryRaw<{ waiting: boolean }[]>(Prisma.sql`SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND wait_event_type='Lock' AND query LIKE 'SELECT r.id,%') AS waiting`);
-                if (state.waiting) { waited = true; break; }
-                await new Promise(resolve => setTimeout(resolve, 25));
-            }
-        } finally { release(); await acceptance; }
-        expect(waited).toBe(true); expect((await reservation).ok).toBe(false);
+            const result = await Promise.race([reservation, new Promise<never>((_, reject) => {
+                deadline = setTimeout(() => reject(new Error('Admission waited while legacy acceptance held capacity')), 3000);
+            })]);
+            expect(result).toMatchObject({ ok: false, error: expect.any(ConflictException) });
+            if ('error' in result) expect(result.error.message).toContain('details are changing');
+            expect(await db.marketplaceCapacityHold.count({ where: { quotationId: q.id } })).toBe(0);
+            expect(await db.marketplaceQuotationSnapshot.count({ where: { customerId: outsider } })).toBe(quoteCount);
+        } finally {
+            clearTimeout(deadline); release(); await acceptance; await reservation;
+        }
+        expect((await f.holds.availability(outsider, q.id, f.date)).windows.every(window => window.remaining === 0)).toBe(true);
+        await expect(reserve()).rejects.toThrow('no longer available');
         expect(await db.marketplaceCapacityHold.count({ where: { quotationId: q.id } })).toBe(0);
+        expect(await db.marketplaceQuotationSnapshot.count({ where: { customerId: outsider } })).toBe(quoteCount);
     });
 
 
@@ -1555,6 +1568,14 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const { verifyRefundWebhookRecovery } = await import('./marketplace-refund-webhook.network-fixture');
         await verifyRefundWebhookRecovery(db, f, outsider, mode);
     }, 120000);
+
+    (process.env.TRADE_POST_TRANSFER_REFUND_NETWORK_TEST === '1' && process.env.TRADE_STRIPE_NETWORK_TEST === '1' ? it : it.skip)
+    ('recovers a real sandbox post-transfer refund after reversal response loss and keeps late events idempotent', async () => {
+        const fixture = await checkoutFixture();
+        await bindExistingSandboxProvider(process.env.TRADE_STRIPE_TEST_PROVIDER!);
+        const { verifyPostTransferRefundRecovery } = await import('./marketplace-post-transfer-refund.network-fixture');
+        await verifyPostTransferRefundRecovery(db, fixture, outsider);
+    }, 180000);
 
     (process.env.TRADE_STRIPE_NETWORK_TEST === '1' ? it : it.skip)('recovers a real sandbox Checkout after a deliberately lost creation response', async () => {
         const key = process.env.TRADE_STRIPE_TEST_KEY || '';

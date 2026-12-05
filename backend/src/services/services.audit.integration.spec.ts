@@ -18,7 +18,9 @@ integration('TradeXchange: real PostgreSQL transactions, synthetic Stripe only',
   const email = { sendBrandedEmail: jest.fn().mockResolvedValue({}) };
   const config = { get: (key: string) => key === 'FRONTEND_URL' ? 'https://synthetic.invalid' : undefined };
   beforeAll(async () => {
-    if (!process.env.DATABASE_URL?.includes('@127.0.0.1:5432/carmazium_damage_qa')) throw new Error('Disposable CI Postgres only.');
+    const database = new URL(process.env.DATABASE_URL || 'invalid:');
+    if (!['postgres:', 'postgresql:'].includes(database.protocol) || database.hostname !== '127.0.0.1' || database.port !== '5432'
+      || !['/carmazium_damage_qa', '/carmazium_damage_qa_payment_recovery_20261205'].includes(database.pathname)) throw new Error('Exact disposable CI Postgres database only.');
     db = new PrismaService();
     const baseline = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260919_tradexchange_admin_disputes_reviews_ops.sql'), 'utf8');
     await db.$executeRawUnsafe(baseline.slice(0, baseline.indexOf('create index')));
@@ -192,9 +194,231 @@ integration('TradeXchange: real PostgreSQL transactions, synthetic Stripe only',
     expect(stripe.refunds.create.mock.calls[0][0].amount).toBe(2000); expect(stripe.transfers.create.mock.calls[0][0].amount).toBe(7280);
   });
   it('post-payout refund reverses provider funds first and never transfers again', async () => {
-    const { j } = await job('RELEASED'); await service.openDispute(customer.id, j.id, 'Reported later'); await service.adminResolveDispute(customer.id, j.id, { outcome: 'REFUND' });
+    const { j, p } = await job('RELEASED'); mockOriginalRefundTransfer(j, p, 10000, 'trr_synthetic'); await service.openDispute(customer.id, j.id, 'Reported later'); await service.adminResolveDispute(customer.id, j.id, { outcome: 'REFUND' });
     expect(stripe.transfers.createReversal.mock.calls[0][1].amount).toBe(9100); expect(stripe.refunds.create.mock.calls[0][0].amount).toBe(10000); expect(stripe.transfers.create).not.toHaveBeenCalled(); expect((await current(j.id)).status).toBe('CANCELLED');
   });
+  function mockOriginalRefundTransfer(j: any, p: any, amount: number, reversalId: string) {
+    const remainingProvider = Math.round((p.grossPence - amount) * 0.91);
+    const metadata = { serviceJobId: j.id, servicePaymentId: p.id };
+    const reversal = { id: reversalId, amount: p.contractorPence - remainingProvider, currency: 'gbp', transfer: p.stripeTransferId, metadata };
+    const transfer = { id: p.stripeTransferId, amount: p.contractorPence, amount_reversed: reversal.amount, currency: 'gbp',
+      destination: providerUser.stripeConnectAccountId, source_transaction: 'ch_synthetic', transfer_group: 'service-job-' + j.id,
+      metadata, livemode: false, reversed: amount === p.grossPence, reversals: { data: [reversal], has_more: false } };
+    stripe.transfers.retrieve.mockResolvedValue(transfer);
+    stripe.paymentIntents.retrieve.mockResolvedValue({ id: p.stripePaymentIntentId, latest_charge: 'ch_synthetic',
+      status: 'succeeded', currency: 'gbp', amount: p.grossPence, amount_received: p.grossPence, livemode: false, metadata });
+  }
+
+  async function finalizedPostTransferRefund(amount = 2000) {
+    const { j, p } = await job('RELEASED');
+    const reversalId = 'trr_' + randomUUID();
+    mockOriginalRefundTransfer(j, p, amount, reversalId);
+    stripe.transfers.createReversal.mockResolvedValueOnce({ id: reversalId });
+    await service.openDispute(customer.id, j.id, 'Reported after provider transfer');
+    await service.adminResolveDispute(customer.id, j.id, { outcome: amount === p.grossPence ? 'REFUND' : 'PARTIAL_REFUND', refundAmountPence: amount });
+    const settled = await current(j.id), payment = settled.payment!;
+    const metadata = { serviceJobId: j.id, servicePaymentId: p.id };
+    const reversal = { id: payment.stripeReversalId!, amount: p.contractorPence - payment.contractorPence,
+      currency: 'gbp', transfer: p.stripeTransferId, metadata };
+    const transfer = { id: p.stripeTransferId!, amount: p.contractorPence, amount_reversed: reversal.amount,
+      currency: 'gbp', destination: providerUser.stripeConnectAccountId, source_transaction: 'ch_synthetic',
+      transfer_group: 'service-job-' + j.id, metadata, livemode: false, reversed: amount === p.grossPence,
+      reversals: { data: [reversal], has_more: false } };
+    const refund = { id: payment.stripeRefundId!, amount, status: 'succeeded', currency: 'gbp',
+      payment_intent: p.stripePaymentIntentId, charge: 'ch_synthetic', metadata };
+    const intent = { id: p.stripePaymentIntentId, latest_charge: 'ch_synthetic', currency: 'gbp',
+      amount: p.grossPence, amount_received: p.grossPence, status: 'succeeded', livemode: false, metadata };
+    stripe.transfers.retrieve.mockResolvedValue(transfer);
+    stripe.refunds.retrieve.mockResolvedValue(refund);
+    stripe.paymentIntents.retrieve.mockResolvedValue(intent);
+    return { j, p, settled, transfer, refund, intent, event: { id: transfer.id, metadata } };
+  }
+  it.each([2000, 10000])('a late canonical provider reversal leaves the finalized %ip refund unchanged', async amount => {
+    const f = await finalizedPostTransferRefund(amount);
+    const alert = jest.spyOn(service as any, 'notifyAdmins').mockResolvedValue(undefined);
+    try {
+      await service.reconcileSettlementEvent('transfer.reversed', f.event);
+      await service.reconcileSettlementEvent('transfer.reversed', f.event);
+      expect(await current(f.j.id)).toEqual(f.settled);
+      expect(alert).not.toHaveBeenCalled();
+      expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1);
+      expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+      expect(stripe.transfers.create).not.toHaveBeenCalled();
+    } finally { alert.mockRestore(); }
+  });
+
+
+  it.each([
+    ['additional reversal', (f: any) => { f.transfer.amount_reversed += 1; f.transfer.reversals.data.push({ ...f.transfer.reversals.data[0], id: 'trr_other', amount: 1 }); }],
+    ['truncated reversals', (f: any) => { f.transfer.reversals.has_more = true; }],
+    ['different reversal ID', (f: any) => { f.transfer.reversals.data[0].id = 'trr_unknown'; }],
+    ['reversal amount', (f: any) => { f.transfer.reversals.data[0].amount += 1; }],
+    ['reversal currency', (f: any) => { f.transfer.reversals.data[0].currency = 'usd'; }],
+    ['reversal ownership', (f: any) => { f.transfer.reversals.data[0].metadata = { servicePaymentId: 'another', serviceJobId: f.j.id }; }],
+    ['reversal transfer', (f: any) => { f.transfer.reversals.data[0].transfer = 'tr_another'; }],
+    ['transfer source charge', (f: any) => { f.transfer.source_transaction = 'ch_another'; }],
+    ['transfer destination', (f: any) => { f.transfer.destination = 'acct_another'; }],
+    ['transfer original amount', (f: any) => { f.transfer.amount += 1; }],
+    ['transfer currency', (f: any) => { f.transfer.currency = 'usd'; }],
+    ['transfer group', (f: any) => { f.transfer.transfer_group = 'service-job-another'; }],
+    ['refund ID', (f: any) => { f.refund.id = 're_another'; }],
+    ['refund amount', (f: any) => { f.refund.amount += 1; }],
+    ['refund status', (f: any) => { f.refund.status = 'failed'; }],
+    ['refund currency', (f: any) => { f.refund.currency = 'usd'; }],
+    ['refund charge', (f: any) => { f.refund.charge = 'ch_another'; }],
+    ['refund payment', (f: any) => { f.refund.payment_intent = 'pi_another'; }],
+    ['refund ownership', (f: any) => { f.refund.metadata = { servicePaymentId: 'another', serviceJobId: f.j.id }; }],
+    ['intent identity', (f: any) => { f.intent.id = 'pi_another'; }],
+    ['intent amount received', (f: any) => { f.intent.amount_received -= 1; }],
+    ['intent source charge', (f: any) => { f.intent.latest_charge = 'ch_another'; }],
+    ['intent mode', (f: any) => { f.intent.livemode = true; }],
+    ['missing canonical modes', (f: any) => { delete f.intent.livemode; delete f.transfer.livemode; }],
+  ])('a finalized refund still requires review for a mismatching %s', async (_name, mutate) => {
+    const f = await finalizedPostTransferRefund();
+    mutate(f);
+    const alert = jest.spyOn(service as any, 'notifyAdmins').mockResolvedValue(undefined);
+    try {
+      await service.reconcileSettlementEvent('transfer.reversed', f.event);
+      const actual = await current(f.j.id);
+      expect(actual.status).toBe('DISPUTED');
+      expect(actual.payment).toEqual(f.settled.payment);
+      expect(alert).toHaveBeenCalledTimes(1);
+      expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1);
+      expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+      expect(stripe.transfers.create).not.toHaveBeenCalled();
+    } finally { alert.mockRestore(); }
+  });
+
+  async function restoreRefundClaim(f: any) {
+    await db.serviceJob.update({ where: { id: f.j.id }, data: { status: 'DISPUTED' } });
+    await db.servicePayment.update({ where: { id: f.p.id }, data: {
+      status: 'RELEASED', stripeTransferId: 'claim:refund:' + f.p.id, originalTransferId: f.p.stripeTransferId,
+      contractorPence: f.p.contractorPence, platformFeePence: f.p.platformFeePence,
+      refundedAt: null, stripeReversalId: null, stripeRefundId: null, stripeRefundStatus: null,
+      settlementStartedAt: new Date(),
+    } });
+  }
+
+  it('recovers a lost successful reversal response without a second reversal', async () => {
+    const f = await finalizedPostTransferRefund();
+    await restoreRefundClaim(f);
+    stripe.refunds.create.mockClear().mockResolvedValueOnce(f.refund);
+    stripe.transfers.createReversal.mockClear();
+    await service.reconcileSettlementEvent('transfer.reversed', f.event);
+    const settled = await current(f.j.id);
+    expect(settled.status).toBe('RELEASED');
+    expect(settled.payment).toMatchObject({ stripeTransferId: f.p.stripeTransferId, stripeReversalId: f.transfer.reversals.data[0].id,
+      stripeRefundId: f.refund.id, stripeRefundStatus: 'succeeded', contractorPence: 7280, platformFeePence: 720 });
+    expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+    expect(stripe.transfers.create).not.toHaveBeenCalled();
+  });
+
+  it('re-reads finalized money after waiting for the job lock instead of using an earlier refund claim', async () => {
+    const f = await finalizedPostTransferRefund();
+    await restoreRefundClaim(f);
+    let releaseWriter!: () => void, announceWriter!: (pid: number) => void;
+    const hold = new Promise<void>(resolve => { releaseWriter = resolve; });
+    const started = new Promise<number>(resolve => { announceWriter = resolve; });
+    const writer = db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM service_jobs WHERE id = ${f.j.id} FOR UPDATE`;
+      const [{ pid }] = await tx.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`;
+      const final = f.settled.payment!;
+      await tx.servicePayment.update({ where: { id: f.p.id }, data: {
+        status: final.status, stripeTransferId: final.stripeTransferId, originalTransferId: final.originalTransferId,
+        contractorPence: final.contractorPence, platformFeePence: final.platformFeePence, refundedAt: final.refundedAt,
+        stripeReversalId: final.stripeReversalId, stripeRefundId: final.stripeRefundId, stripeRefundStatus: final.stripeRefundStatus,
+        settlementStartedAt: final.settlementStartedAt, updatedAt: final.updatedAt,
+      } });
+      await tx.serviceJob.update({ where: { id: f.j.id }, data: { status: f.settled.status, updatedAt: f.settled.updatedAt } });
+      announceWriter(pid);
+      await hold;
+    }, { timeout: 10000 });
+    const writerPid = await started;
+    stripe.transfers.retrieve.mockClear();
+    const replay = service.reconcileSettlementEvent('transfer.reversed', f.event);
+    let observedLock = false;
+    try {
+      const deadline = Date.now() + 3000;
+      while (Date.now() < deadline) {
+        const [{ waiting }] = await db.$queryRaw<Array<{ waiting: number }>>`SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE ${writerPid} = ANY(pg_blocking_pids(pid))`;
+        if (waiting > 0) { observedLock = true; break; }
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      expect(observedLock).toBe(true);
+      expect(stripe.transfers.retrieve).not.toHaveBeenCalled();
+    } finally { releaseWriter(); await writer; await replay; }
+    expect(await current(f.j.id)).toEqual(f.settled);
+    expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1);
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+  });
+
+
+  it.each(['DISPUTED', 'CANCELLED', 'EXPIRED'] as const)('a known late refund reversal preserves independent %s history', async status => {
+    const f = await finalizedPostTransferRefund();
+    await db.serviceJob.update({ where: { id: f.j.id }, data: { status, cancelReason: 'Independent case history must remain' } });
+    if (status === 'DISPUTED') await db.servicePayment.update({ where: { id: f.p.id },
+      data: { externalDisputeId: 'dp_independent', externalDisputeStatus: 'needs_response' } });
+    const before = await current(f.j.id), alert = jest.spyOn(service as any, 'notifyAdmins').mockResolvedValue(undefined);
+    try {
+      await service.reconcileSettlementEvent('transfer.reversed', f.event);
+      expect(await current(f.j.id)).toEqual(before);
+      expect(alert).not.toHaveBeenCalled();
+    } finally { alert.mockRestore(); }
+  });
+  it('canonical Stripe lookup failure rolls back reversal reconciliation without changing money or history', async () => {
+    const f = await finalizedPostTransferRefund();
+    stripe.transfers.retrieve.mockRejectedValueOnce(new Error('Synthetic bounded canonical timeout'));
+    const alert = jest.spyOn(service as any, 'notifyAdmins').mockResolvedValue(undefined);
+    try {
+      await expect(service.reconcileSettlementEvent('transfer.reversed', f.event)).rejects.toThrow('Synthetic bounded canonical timeout');
+      expect(await current(f.j.id)).toEqual(f.settled);
+      expect(alert).not.toHaveBeenCalled();
+    } finally { alert.mockRestore(); }
+  });
+  it.each([false, true])('an additional provider reversal blocks held-refund reconciliation and admin retry (refund already recorded: %s)', async recorded => {
+    const f = await finalizedPostTransferRefund();
+    await restoreRefundClaim(f);
+    await db.servicePayment.update({ where: { id: f.p.id }, data: { stripeReversalId: f.transfer.reversals.data[0].id,
+      ...(recorded ? { stripeRefundId: f.refund.id, stripeRefundStatus: 'pending' } : {}) } });
+    f.transfer.amount_reversed += 1;
+    f.transfer.reversals.data.push({ ...f.transfer.reversals.data[0], id: 'trr_unknown_additional', amount: 1 });
+    stripe.refunds.create.mockClear().mockResolvedValueOnce(f.refund);
+    stripe.transfers.createReversal.mockClear();
+    stripe.refunds.retrieve.mockClear();
+    await service.reconcileSettlementEvent('transfer.reversed', f.event);
+    const held = await current(f.j.id);
+    await (service as any).reconcileHeldSettlement(f.p.id);
+    expect(await current(f.j.id)).toEqual(held);
+    await expect(service.adminResolveDispute(customer.id, f.j.id, { outcome: 'PARTIAL_REFUND', refundAmountPence: 2000 }))
+      .rejects.toThrow('Provider transfer does not match');
+    expect(await current(f.j.id)).toEqual(held);
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+    expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
+    expect(stripe.transfers.create).not.toHaveBeenCalled();
+  });
+
+  it('an additional reversal during the refund response keeps the claim held before finalization', async () => {
+    const f = await finalizedPostTransferRefund();
+    await restoreRefundClaim(f);
+    await db.servicePayment.update({ where: { id: f.p.id }, data: { stripeReversalId: f.transfer.reversals.data[0].id } });
+    stripe.transfers.createReversal.mockClear();
+    stripe.refunds.create.mockClear().mockImplementationOnce(async () => {
+      f.transfer.amount_reversed += 1;
+      f.transfer.reversals.data.push({ ...f.transfer.reversals.data[0], id: 'trr_added_during_refund', amount: 1 });
+      return f.refund;
+    });
+    const retry = () => service.adminResolveDispute(customer.id, f.j.id, { outcome: 'PARTIAL_REFUND', refundAmountPence: 2000 });
+    await expect(retry()).rejects.toThrow('Provider transfer does not match');
+    const held = await current(f.j.id);
+    expect(held).toMatchObject({ status: 'DISPUTED', payment: { stripeTransferId: 'claim:refund:' + f.p.id,
+      stripeRefundId: f.refund.id, stripeRefundStatus: 'succeeded', refundedAt: null, contractorPence: 9100, platformFeePence: 900 } });
+    await expect(retry()).rejects.toThrow('Provider transfer does not match');
+    expect(await current(f.j.id)).toEqual(held);
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+    expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
+  });
+
   it('an unresolved refund amount cannot change', async () => {
     const { j } = await job('DISPUTED'); stripe.refunds.create.mockRejectedValue(new Error('lost'));
     await expect(service.adminResolveDispute(customer.id, j.id, { outcome: 'PARTIAL_REFUND', refundAmountPence: 2000 })).rejects.toThrow();

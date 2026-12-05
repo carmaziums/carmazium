@@ -1,10 +1,20 @@
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { requireUkPostcode, normaliseUkPostcode } from './service-validation';
 import { requireMarketplaceAddress, resolvedAddressMatchesPostcode } from './marketplace-address';
+import type { ApprovedOperatingBase } from './business-operating-base.service';
 
 type HttpClient = { post?: (url: string, body: Record<string, unknown>, config: { headers: Record<string, string>; timeout: number; maxRedirects: number }) => Promise<{ data: any }>; get: (url: string, config: { params: Record<string, string>; timeout: number; maxRedirects: number }) => Promise<{ data: any }> };
 const UNVERIFIED_ADDRESS = 'The full address could not be verified to a UK property. Check the building, street and postcode before booking.';
 const MAX_REQUEST_ENDPOINTS = 16;
+const MAX_REQUEST_BASE_LEGS = 32;
+type RouteWaypoint = { placeId: string } | { location: { latLng: { latitude: number; longitude: number } } };
+export type MarketplaceBaseLeg = 'BASE_TO_COLLECTION' | 'DESTINATION_TO_BASE';
+/** Safe measurement only; base authority and endpoint geometry remain request-private. */
+export type MarketplaceBaseRoadLeg = Readonly<{
+    leg: MarketplaceBaseLeg; distanceMillimetres: number;
+    source: 'GOOGLE_ROUTES' | 'GOOGLE_DISTANCE_MATRIX'; attribution: string;
+    precision: 'ADDRESS_ESTIMATE';
+}>;
 
 /** Backend request memory only. Never persist or return this provider content over HTTP. */
 export type VerifiedMarketplaceEndpoint = Readonly<{
@@ -19,6 +29,10 @@ export type MarketplaceRoadRoute = {
 };
 export interface MarketplaceRoutingRequest {
     verifyProperty(postcode: string, address: string): Promise<VerifiedMarketplaceEndpoint>;
+    /** Internal only: caller must resolve current base authority and recheck it before committing a quote.
+     * The property must have been verified by this exact context. At most 32 distinct directed legs.
+     * Consumers must preflight comparison scope; never truncate or rank only the first 32 routes. */
+    approvedBaseRoute(base: ApprovedOperatingBase, property: VerifiedMarketplaceEndpoint, leg: MarketplaceBaseLeg): Promise<MarketplaceBaseRoadLeg>;
     postcodeRoute(collectionPostcode: string, destinationPostcode: string): Promise<MarketplaceRoadRoute>;
     addressRoute(collectionPostcode: string, destinationPostcode: string, collectionAddress: string, destinationAddress: string): Promise<MarketplaceRoadRoute>;
     /** Release request-local provider content; always call in the owning request's finally block. */
@@ -47,26 +61,29 @@ export class MarketplaceRoadRouting {
         }
     }
 
-    private async request(endpoint: 'geocode' | 'distancematrix', params: Record<string, string>) {
+    private async request(endpoint: 'geocode' | 'distancematrix', params: Record<string, string>, assertActive: () => void = () => {}) {
         this.enabled();
         await this.budget?.consume();
+        assertActive();
+        let data: any;
         try {
-            const { data } = await this.http.get(`https://maps.googleapis.com/maps/api/${endpoint}/json`, {
+            ({ data } = await this.http.get(`https://maps.googleapis.com/maps/api/${endpoint}/json`, {
                 params: { ...params, key: this.config.googleMapsApiKey! },
                 timeout: 5000, maxRedirects: 0,
-            });
-            return data;
+            }));
         } catch {
             // Axios errors contain private addresses and API keys. Never log/return them.
             throw new ServiceUnavailableException('The road route could not be verified. Please try again before booking.');
         }
+        assertActive();
+        return data;
     }
 
     /** Keep provider-derived place IDs/coordinates in request memory only.
      * A postcode/locality centroid or a partial match is not a property address.
      */
-    private async propertyEndpoint(address: string, postcode: string, propertyRequired: boolean): Promise<VerifiedMarketplaceEndpoint> {
-        const data = await this.request('geocode', { address, components: 'country:GB', language: 'en', region: 'uk' });
+    private async propertyEndpoint(address: string, postcode: string, propertyRequired: boolean, assertActive: () => void): Promise<VerifiedMarketplaceEndpoint> {
+        const data = await this.request('geocode', { address, components: 'country:GB', language: 'en', region: 'uk' }, assertActive);
         if (data?.status === 'ZERO_RESULTS') throw new BadRequestException(UNVERIFIED_ADDRESS);
         if (data?.status !== 'OK') throw new ServiceUnavailableException('The address verification service is unavailable.');
         if (!Array.isArray(data.results) || data.results.length !== 1) throw new BadRequestException(UNVERIFIED_ADDRESS);
@@ -97,6 +114,8 @@ export class MarketplaceRoadRouting {
      */
     createRequestContext(): MarketplaceRoutingRequest {
         const endpoints = new Map<string, Promise<VerifiedMarketplaceEndpoint>>();
+        const properties = new Map<VerifiedMarketplaceEndpoint, string>();
+        const baseLegs = new Map<string, Promise<MarketplaceBaseRoadLeg>>();
         let disposed = false;
         const active = () => {
             if (disposed) throw new ServiceUnavailableException('The road routing request has ended.');
@@ -107,8 +126,9 @@ export class MarketplaceRoadRouting {
             const existing = endpoints.get(key);
             if (existing) return existing;
             if (endpoints.size >= MAX_REQUEST_ENDPOINTS) throw new ServiceUnavailableException('Too many locations for one road routing request.');
-            const pending = this.propertyEndpoint(address, postcode, propertyRequired).then(endpoint => {
+            const pending = this.propertyEndpoint(address, postcode, propertyRequired, active).then(endpoint => {
                 active();
+                if (propertyRequired) properties.set(endpoint, postcode);
                 return endpoint;
             });
             endpoints.set(key, pending);
@@ -121,9 +141,40 @@ export class MarketplaceRoadRouting {
                 const fullAddress = requireMarketplaceAddress(address, normalized, 'Vehicle location address');
                 return resolve(fullAddress, normalized, true);
             },
+            approvedBaseRoute: async (base: ApprovedOperatingBase, property: VerifiedMarketplaceEndpoint, leg: MarketplaceBaseLeg) => {
+                active();
+                const postcode = properties.get(property);
+                if (!postcode) throw new BadRequestException('The property must be verified in this road routing request.');
+                if (!['BASE_TO_COLLECTION', 'DESTINATION_TO_BASE'].includes(leg)) {
+                    throw new BadRequestException('A supported operating-base route direction is required.');
+                }
+                const id = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 128 && value.trim() === value;
+                const bounded = (value: unknown, min: number, max: number) =>
+                    typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+                if (!base || !id(base.businessId) || !id(base.submissionId) || !Number.isSafeInteger(base.revision) || base.revision < 1 ||
+                    !base.point || !bounded(base.point.latitude, 49, 61) || !bounded(base.point.longitude, -9, 2.5) ||
+                    !bounded(base.point.accuracyMetres, 1, 100)) {
+                    throw new BadRequestException('A verified current UK operating base is required for this road leg.');
+                }
+                // Copy before yielding: resolver objects must not be able to alter an in-flight request.
+                const point = { latitude: base.point.latitude, longitude: base.point.longitude };
+                const key = JSON.stringify([base.businessId, base.submissionId, base.revision,
+                    point.latitude, point.longitude, base.point.accuracyMetres, property.placeId, postcode, property.point.latitude, property.point.longitude, leg]);
+                const existing = baseLegs.get(key);
+                if (existing) return existing;
+                if (baseLegs.size >= MAX_REQUEST_BASE_LEGS) {
+                    throw new ServiceUnavailableException('Too many operating-base road legs for one request. Refine the provider search before comparing prices.');
+                }
+                const pending = this.baseRoute(point, property, postcode, leg, active).then(result => {
+                    active();
+                    return Object.freeze({ ...result, leg, precision: 'ADDRESS_ESTIMATE' as const });
+                });
+                baseLegs.set(key, pending);
+                return pending;
+            },
             postcodeRoute: async (collectionPostcode: string, destinationPostcode: string) => {
                 active();
-                return this.route(collectionPostcode, destinationPostcode, undefined, resolve);
+                return this.route(collectionPostcode, destinationPostcode, undefined, resolve, active);
             },
             addressRoute: async (collectionPostcode: string, destinationPostcode: string, collectionAddress: string, destinationAddress: string) => {
                 active();
@@ -133,9 +184,9 @@ export class MarketplaceRoadRouting {
                 return this.route(collection, destination, {
                     collection: requireMarketplaceAddress(collectionAddress, collection, 'Collection address'),
                     destination: requireMarketplaceAddress(destinationAddress, destination, 'Destination address'),
-                }, resolve);
+                }, resolve, active);
             },
-            dispose: () => { disposed = true; endpoints.clear(); },
+            dispose: () => { disposed = true; endpoints.clear(); properties.clear(); baseLegs.clear(); },
         });
     }
 
@@ -164,18 +215,27 @@ export class MarketplaceRoadRouting {
      * Both endpoints are geocoded and checked before routing by verified place ID.
      * Traffic-unaware DRIVE and a narrow field mask avoid premium route features.
      */
-    private async currentRoute(collection: string, destination: string, addresses: { collection: string; destination: string } | undefined, resolve: EndpointResolver) {
+    private async currentRoute(collection: string, destination: string, addresses: { collection: string; destination: string } | undefined, resolve: EndpointResolver, assertActive: () => void) {
         if (!this.http.post) throw new ServiceUnavailableException('The road routing service is unavailable.');
         const fromInput = addresses?.collection ?? collection + ', UK';
         const toInput = addresses?.destination ?? destination + ', UK';
         const from = await resolve(fromInput, collection, !!addresses);
         const same = collection === destination && fromInput.toUpperCase() === toInput.toUpperCase();
         const to = same ? from : await resolve(toInput, destination, !!addresses);
+        const result = await this.currentRouteDistance({ placeId: from.placeId }, { placeId: to.placeId }, assertActive);
+        return { collectionPostcode: collection, destinationPostcode: destination, ...result,
+            precision: addresses ? 'ADDRESS_ESTIMATE' as const : 'POSTCODE_ESTIMATE' as const };
+    }
+
+    private async currentRouteDistance(origin: RouteWaypoint, destination: RouteWaypoint, assertActive: () => void = () => {}) {
+        this.enabled();
+        if (!this.http.post) throw new ServiceUnavailableException('The road routing service is unavailable.');
         let data: any;
         await this.budget?.consume();
+        assertActive();
         try {
             ({ data } = await this.http.post('https://routes.googleapis.com/directions/v2:computeRoutes', {
-                origin: { placeId: from.placeId }, destination: { placeId: to.placeId }, travelMode: 'DRIVE',
+                origin, destination, travelMode: 'DRIVE',
                 routingPreference: 'TRAFFIC_UNAWARE', computeAlternativeRoutes: false,
                 languageCode: 'en-GB', units: 'METRIC',
             }, {
@@ -187,6 +247,7 @@ export class MarketplaceRoadRouting {
             // Upstream errors can contain credentials and private location data.
             throw new ServiceUnavailableException('The road route could not be verified. Please try again before booking.');
         }
+        assertActive();
         if (Array.isArray(data?.routes) && data.routes.length === 0 && !data.error) {
             throw new BadRequestException('No supported driving route was found for those postcodes.');
         }
@@ -199,16 +260,49 @@ export class MarketplaceRoadRouting {
             legMetres > 100_000_000 || Math.abs(legMetres - metres) > 1 || (metres === 0 && legMetres !== 0)) {
             throw new ServiceUnavailableException('The road routing service returned an unverifiable route.');
         }
-        return { collectionPostcode: collection, destinationPostcode: destination,
-            distanceMillimetres: metres * 1000, source: 'GOOGLE_ROUTES' as const,
-            attribution: 'Google Maps', precision: addresses ? 'ADDRESS_ESTIMATE' as const : 'POSTCODE_ESTIMATE' as const };
+        return { distanceMillimetres: metres * 1000, source: 'GOOGLE_ROUTES' as const, attribution: 'Google Maps' };
     }
 
-    private async route(collectionPostcode: string, destinationPostcode: string, addresses: { collection: string; destination: string } | undefined, resolve: EndpointResolver) {
+    /** Direct first-party coordinates are sent only to the existing route provider.
+     * Google may snap them to a nearby road; this is an estimate, not an access-point guarantee.
+     * No reverse geocoding, persistent cache, logging, fallback or extra route is introduced. */
+    private async baseRoute(point: { latitude: number; longitude: number }, property: VerifiedMarketplaceEndpoint,
+        postcode: string, leg: MarketplaceBaseLeg, assertActive: () => void) {
+        this.enabled();
+        const outbound = leg === 'BASE_TO_COLLECTION';
+        if (this.config.routingApi === 'ROUTES') {
+            const base = { location: { latLng: point } }, customer = { placeId: property.placeId };
+            return this.currentRouteDistance(outbound ? base : customer, outbound ? customer : base, assertActive);
+        }
+        const coordinate = point.latitude + ',' + point.longitude, customer = 'place_id:' + property.placeId;
+        const data = await this.request('distancematrix', {
+            origins: outbound ? coordinate : customer, destinations: outbound ? customer : coordinate,
+            mode: 'driving', units: 'imperial', language: 'en', region: 'uk',
+        }, assertActive);
+        if (data?.status !== 'OK') throw new ServiceUnavailableException('The road routing service is unavailable.');
+        const ukAddress = (value: unknown) => typeof value === 'string' && /[,\s](?:UK|United Kingdom)\s*$/i.test(value);
+        if (!Array.isArray(data.origin_addresses) || data.origin_addresses.length !== 1 ||
+            !Array.isArray(data.destination_addresses) || data.destination_addresses.length !== 1 ||
+            !Array.isArray(data.rows) || data.rows.length !== 1 ||
+            !Array.isArray(data.rows[0]?.elements) || data.rows[0].elements.length !== 1 ||
+            !ukAddress(data.origin_addresses[0]) || !ukAddress(data.destination_addresses[0]) ||
+            !resolvedAddressMatchesPostcode(outbound ? data.destination_addresses[0] : data.origin_addresses[0], postcode)) {
+            throw new ServiceUnavailableException('The road route could not confirm the UK operating base and verified property.');
+        }
+        const element = data.rows[0].elements[0];
+        if (element?.status !== 'OK') throw new BadRequestException('No supported driving route was found for this operating-base leg.');
+        const metres = element.distance?.value;
+        if (!Number.isSafeInteger(metres) || metres < 0 || metres > 100_000_000) {
+            throw new ServiceUnavailableException('The road routing service returned an invalid distance.');
+        }
+        return { distanceMillimetres: metres * 1000, source: 'GOOGLE_DISTANCE_MATRIX' as const, attribution: 'Google Maps' };
+    }
+
+    private async route(collectionPostcode: string, destinationPostcode: string, addresses: { collection: string; destination: string } | undefined, resolve: EndpointResolver, assertActive: () => void) {
         const collection = requireUkPostcode(collectionPostcode, 'Collection postcode');
         const destination = requireUkPostcode(destinationPostcode, 'Destination postcode');
         this.enabled();
-        if (this.config.routingApi === 'ROUTES') return this.currentRoute(collection, destination, addresses, resolve);
+        if (this.config.routingApi === 'ROUTES') return this.currentRoute(collection, destination, addresses, resolve, assertActive);
         let origins = `${collection}, UK`, destinations = `${destination}, UK`;
         if (addresses) {
             const from = await resolve(addresses.collection, collection, true);
@@ -218,7 +312,7 @@ export class MarketplaceRoadRouting {
         }
         const data = await this.request('distancematrix', {
             origins, destinations, mode: 'driving', units: 'imperial', language: 'en', region: 'uk',
-        });
+        }, assertActive);
         if (data?.status !== 'OK') throw new ServiceUnavailableException('The road routing service is unavailable.');
         // A single journey must return exactly one origin, destination and element.
         // Check postcode estimates too: geocoder corrections must not silently price another place.

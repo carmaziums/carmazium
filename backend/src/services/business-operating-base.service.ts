@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -23,11 +24,12 @@ const canonicalJsonValue = (value: any): any => Array.isArray(value) ? value.map
     value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalJsonValue(value[key])])) : value;
 const conflict = () => new ConflictException('The operating-base source or review changed. Reload and review the current business evidence.');
 
-/** Phase 1 private evidence authority only. Never supplies public locations,
- * enables BASE_RADIUS, publishes a service or changes accepted jobs. */
+/** Private shared-business location authority. Does not publish services,
+ * toggle activation flags, expose public locations or alter accepted jobs. */
 @Injectable()
 export class BusinessOperatingBaseService {
-    constructor(private readonly db: PrismaService, private readonly documents: KycDocumentsService) {}
+    constructor(private readonly db: PrismaService, private readonly documents: KycDocumentsService,
+        @Optional() private readonly config?: ConfigService) {}
 
     private async context(userId: string, capabilityId: string, admin: boolean, client: Client = this.db) {
         const actor = await client.user.findUnique({ where: { id: userId }, select: { role: true, deletedAt: true } });
@@ -160,7 +162,8 @@ export class BusinessOperatingBaseService {
         let privateProofAvailable = false;
         try { this.proof(business); privateProofAvailable = true; } catch {}
         return { businessId: business.id, currentRevision: business.operatingBaseRevision,
-            radiusCoverageEnabled: false,
+            // Global feature activation only; approval, publication and other gates remain separate.
+            radiusCoverageEnabled: this.config?.get('TRADEXCHANGE_BASE_RADIUS_COVERAGE_ENABLED') === 'true',
             addresses: { BUSINESS_ADDRESS: business.businessAddress, KYC_TRADING_ADDRESS: business.kyc?.tradingAddress ?? null },
             privateProofAvailable, submissions: submissions.map(submission => this.view(submission, business)) };
     }

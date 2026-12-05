@@ -280,7 +280,7 @@ export class MarketplaceBookingsService {
             await tx.$queryRaw(Prisma.sql`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${'service-job:' + customerId}, 0))`);
             const active = await tx.serviceJob.count({ where: { customerId, status: { in: ['OPEN','ACCEPTED','PAID','IN_PROGRESS','COMPLETED','DISPUTED'] } } });
             if (active >= 10) throw new ConflictException('Complete or cancel an existing service booking before creating another.');
-            const row = await this.catalogue.lockReservationRevision(tx, original.quotation.revisionId, true);
+            const row = await this.catalogue.lockReservationRevision(tx, original.quotation.revisionId, true, original.quotation.details);
             const hold = await tx.marketplaceCapacityHold.findUniqueOrThrow({ where: { id: holdId }, include: { cancellation: true, booking: true, quotation: true } });
             if (hold.booking) {
                 const b = await this.record(tx, hold.booking.jobId, customerId);

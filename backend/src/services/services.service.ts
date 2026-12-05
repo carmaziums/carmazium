@@ -2244,7 +2244,8 @@ export class ServicesService {
         const split = this.split(remaining);
         // A post-payout refund first recovers the provider share. A failed/unknown
         // reversal keeps the case locked rather than spending another customer's funds.
-        if (originalTransfer && !payment.stripeReversalId) {
+        let reversalId = payment.stripeReversalId;
+        if (originalTransfer && !reversalId) {
             this.assertSettlementRetryWindow(startedAt);
             const reversal = await stripe.transfers.createReversal(originalTransfer, {
                 amount: payment.contractorPence - split.contractorPence,
@@ -2256,7 +2257,9 @@ export class ServicesService {
                 data: { stripeReversalId: reversal.id },
             });
             if (reversalRecorded.count !== 1) throw new ConflictException('Refund reconciliation already changed the payment claim.');
+            reversalId = reversal.id;
         }
+        if (originalTransfer) await this.assertRefundTransfer(stripe, payment, originalTransfer, amount!, reversalId);
         let refund;
         if (payment.stripeRefundId) {
             refund = await stripe.refunds.retrieve(payment.stripeRefundId);
@@ -2301,7 +2304,9 @@ export class ServicesService {
             });
             if (transferRecorded.count !== 1) throw new ConflictException('Refund reconciliation already changed the payment claim.');
         }
+        if (originalTransfer) await this.assertRefundTransfer(stripe, payment, originalTransfer, amount!, reversalId);
         await this.prisma.$transaction(async tx => {
+            await tx.$queryRaw`SELECT id FROM service_jobs WHERE id = ${jobId} FOR UPDATE`;
             const finalized = await tx.servicePayment.updateMany({
                 where: { id: payment.id, stripeTransferId: claimToken },
                 data: {
@@ -2488,6 +2493,7 @@ export class ServicesService {
         // same idempotency key and then completes this transaction; a refund or
         // dispute cannot claim the same held payment in the meantime.
         await this.prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM service_jobs WHERE id = ${jobId} FOR UPDATE`;
             const paymentFinalized = await tx.servicePayment.updateMany({
                 where: { id: job.payment!.id, status: ServicePaymentStatus.PAID, stripeTransferId: claimToken },
                 data: { status: ServicePaymentStatus.RELEASED, stripeTransferId: transferId, releasedAt: new Date() },
@@ -2585,24 +2591,105 @@ export class ServicesService {
             });
             if (recorded.count !== 1) return; // A concurrent settlement already finalized this claim.
         } else if (type === 'transfer.reversed') {
-            const transfer = await stripe.transfers.retrieve(object.id);
-            if (![payment.originalTransferId, payment.stripeTransferId, payment.settlementTransferId].includes(transfer.id)) return;
-            const reversal = transfer.reversals?.data.find(r => r.metadata?.servicePaymentId === payment.id && r.metadata?.serviceJobId === payment.jobId);
-            const expected = payment.contractorPence - this.split(payment.grossPence - payment.refundAmountPence).contractorPence;
-            if (payment.stripeTransferId === `claim:refund:${payment.id}` && reversal && reversal.amount === expected) {
-                const recorded = await this.prisma.servicePayment.updateMany({
-                    where: { id: payment.id, stripeTransferId: `claim:refund:${payment.id}`, refundAmountPence: payment.refundAmountPence },
-                    data: { stripeReversalId: reversal.id },
-                });
-                if (recorded.count !== 1) return; // A concurrent settlement already finalized this claim.
-            } else {
-                await this.prisma.serviceJob.updateMany({ where: { id: payment.jobId, status: { notIn: [ServiceJobStatus.CANCELLED, ServiceJobStatus.EXPIRED] } }, data: { status: ServiceJobStatus.DISPUTED, cancelReason: 'Provider transfer reversed; reconcile the Stripe settlement before resolving.' } });
+            const outcome = await this.reconcileTransferReversal(stripe, payment.id, object.id);
+            if (outcome === 'review') {
                 await this.notifyAdmins('SERVICE_TRANSFER_REVERSED', 'Provider transfer reversed',
                     `Review Stripe reconciliation for service job ${payment.jobId}.`, '/dashboard/admin/services?tab=disputes');
-                return;
             }
+            if (outcome !== 'reconcile') return;
         }
         await this.reconcileHeldSettlement(payment.id);
+    }
+
+    private matchRefundTransfer(payment: any, transfer: any, destination: string | null | undefined, reversalId?: string | null) {
+        const id = (value: any) => typeof value === 'string' ? value : value?.id;
+        const metadataMatches = (value: any) => value?.metadata?.servicePaymentId === payment.id && value.metadata.serviceJobId === payment.jobId;
+        const original = this.split(payment.grossPence);
+        const remaining = this.split(payment.grossPence - payment.refundAmountPence);
+        const expected = original.contractorPence - remaining.contractorPence;
+        const reversals = transfer?.reversals?.data;
+        const reversal = Array.isArray(reversals) && reversals.length === 1 ? reversals[0] : null;
+        const source = id(transfer?.source_transaction);
+        return Number.isSafeInteger(payment.refundAmountPence) && payment.refundAmountPence > 0
+            && payment.refundAmountPence <= payment.grossPence && expected > 0
+            && transfer?.id === payment.originalTransferId && transfer.amount === original.contractorPence
+            && transfer.currency === 'gbp' && !!destination && id(transfer.destination) === destination
+            && transfer.transfer_group === 'service-job-' + payment.jobId && metadataMatches(transfer)
+            && typeof source === 'string' && source.startsWith('ch_')
+            && transfer.amount_reversed === expected && transfer.reversed === (expected === transfer.amount)
+            && transfer.reversals?.has_more === false && reversal && metadataMatches(reversal)
+            && (!reversalId || reversal.id === reversalId)
+            && reversal.amount === expected && reversal.currency === 'gbp' && id(reversal.transfer) === transfer.id ? reversal : null;
+    }
+
+    /** A held claim must not spend or finalize after an additional external reversal.
+     * Recheck before the refund request and again before database finalization. */
+    private async assertRefundTransfer(stripe: any, payment: any, originalTransferId: string, amount: number, reversalId: string | null) {
+        const provider = await this.prisma.contractorProfile.findUnique({ where: { id: payment.contractorId }, include: { user: true } });
+        const [transfer, intent] = await Promise.all([
+            stripe.transfers.retrieve(originalTransferId, { timeout: 4000, maxNetworkRetries: 0 }),
+            stripe.paymentIntents.retrieve(payment.stripePaymentIntentId, { timeout: 4000, maxNetworkRetries: 0 }),
+        ]);
+        const id = (value: any) => typeof value === 'string' ? value : value?.id;
+        const matched = reversalId && this.matchRefundTransfer({ ...payment, originalTransferId, refundAmountPence: amount }, transfer,
+            provider?.user.stripeConnectAccountId, reversalId);
+        if (!matched || intent?.id !== payment.stripePaymentIntentId || id(intent.latest_charge) !== id(transfer.source_transaction)
+            || intent.status !== 'succeeded' || intent.currency !== 'gbp' || intent.amount_received !== payment.grossPence
+            || typeof intent.livemode !== 'boolean' || intent.livemode !== transfer.livemode) {
+            throw new ConflictException('Provider transfer does not match the approved refund; retain the claim for manual Stripe reconciliation.');
+        }
+    }
+
+    /** Replays of an already settled refund are harmless only when every canonical
+     * money reference still agrees. Unknown/additional reversals retain manual review. */
+    private async reconcileTransferReversal(stripe: any, paymentId: string, transferId: string) {
+        const discovered = await this.prisma.servicePayment.findUnique({ where: { id: paymentId }, select: { jobId: true } });
+        if (!discovered) return 'ignored';
+        return this.prisma.$transaction(async tx => {
+            // Match claim acquisition and finalization: job, then payment.
+            await tx.$queryRaw`SELECT id FROM service_jobs WHERE id = ${discovered.jobId} FOR UPDATE`;
+            await tx.$queryRaw`SELECT id FROM service_payments WHERE id = ${paymentId} FOR UPDATE`;
+            const current = await tx.servicePayment.findUnique({ where: { id: paymentId }, include: { job: true, contractor: { include: { user: true } } } });
+            if (!current || current.jobId !== discovered.jobId) return 'ignored';
+            const transfer = await stripe.transfers.retrieve(transferId, { timeout: 4000, maxNetworkRetries: 0 });
+            if (transfer.id !== transferId || ![current.originalTransferId, current.stripeTransferId, current.settlementTransferId].includes(transfer.id)) return 'ignored';
+            const id = (value: any) => typeof value === 'string' ? value : value?.id;
+            const metadataMatches = (value: any) => value?.metadata?.servicePaymentId === current.id && value.metadata.serviceJobId === current.jobId;
+            const remaining = this.split(current.grossPence - current.refundAmountPence);
+            const original = this.split(current.grossPence);
+            const reversal = this.matchRefundTransfer(current, transfer, current.contractor.user.stripeConnectAccountId, current.stripeReversalId);
+            const source = id(transfer.source_transaction);
+            const validTransfer = !!reversal;
+            const claim = 'claim:refund:' + current.id;
+            if (validTransfer && current.stripeTransferId === claim && current.contractorPence === original.contractorPence) {
+                const intent = await stripe.paymentIntents.retrieve(current.stripePaymentIntentId, { timeout: 4000, maxNetworkRetries: 0 });
+                if (intent.id === current.stripePaymentIntentId && id(intent.latest_charge) === source
+                    && intent.status === 'succeeded' && intent.currency === 'gbp' && intent.amount_received === current.grossPence
+                    && typeof intent.livemode === 'boolean' && intent.livemode === transfer.livemode) {
+                    await tx.servicePayment.update({ where: { id: current.id }, data: { stripeReversalId: reversal.id } });
+                    return 'reconcile';
+                }
+            }
+            const finalized = current.stripeTransferId === current.originalTransferId && !!current.refundedAt
+                && current.stripeRefundStatus === 'succeeded' && !!current.stripeRefundId && !!current.stripePaymentIntentId
+                && current.status === (current.refundAmountPence === current.grossPence ? ServicePaymentStatus.REFUNDED : ServicePaymentStatus.RELEASED)
+                && current.contractorPence === remaining.contractorPence && current.platformFeePence === remaining.platformFeePence;
+            if (validTransfer && finalized && reversal.id === current.stripeReversalId) {
+                const [refund, intent] = await Promise.all([
+                    stripe.refunds.retrieve(current.stripeRefundId, { timeout: 4000, maxNetworkRetries: 0 }),
+                    stripe.paymentIntents.retrieve(current.stripePaymentIntentId, { timeout: 4000, maxNetworkRetries: 0 }),
+                ]);
+                if (refund.id === current.stripeRefundId && refund.status === 'succeeded' && refund.currency === 'gbp'
+                    && refund.amount === current.refundAmountPence && metadataMatches(refund)
+                    && id(refund.payment_intent) === current.stripePaymentIntentId && id(refund.charge) === source
+                    && intent.id === current.stripePaymentIntentId && id(intent.latest_charge) === source
+                    && intent.status === 'succeeded' && intent.currency === 'gbp' && intent.amount_received === current.grossPence
+                    && typeof intent.livemode === 'boolean' && intent.livemode === transfer.livemode) return 'ignored';
+            }
+            await tx.serviceJob.updateMany({ where: { id: current.jobId, status: { notIn: [ServiceJobStatus.CANCELLED, ServiceJobStatus.EXPIRED] } },
+                data: { status: ServiceJobStatus.DISPUTED, cancelReason: current.job.cancelReason || 'Provider transfer reversed; reconcile the Stripe settlement before resolving.' } });
+            return 'review';
+        }, { timeout: 12000 });
     }
 
     private async reconcileHeldSettlement(paymentId: string) {

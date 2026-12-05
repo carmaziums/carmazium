@@ -38,6 +38,7 @@ describe('TradeXchange payment hardening', () => {
             }),
         };
         prisma = {
+            $queryRaw: jest.fn().mockResolvedValue([]),
             servicePayment: {
                 findUnique: jest.fn(),
                 update: jest.fn().mockResolvedValue({}),

@@ -101,3 +101,21 @@ describe('Private operating-base withdrawal and resolver boundaries', () => {
         expect(sql.strings.join('')).not.toContain(suspiciousId);
     });
 });
+
+describe('Operating-base global radius activation disclosure', () => {
+    it.each([undefined, false, true, 'false', 'TRUE', '1', 'true'])(
+        'reports only the strict global flag, preserving two-argument construction: %p', async flag => {
+            const db = { businessOperatingBaseSubmission: { findMany: jest.fn().mockResolvedValue([]) } };
+            const documents = { signPath: jest.fn() };
+            const service = flag === undefined ? new BusinessOperatingBaseService(db as any, documents as any)
+                : new BusinessOperatingBaseService(db as any, documents as any, { get: (key: string) =>
+                    key === 'TRADEXCHANGE_BASE_RADIUS_COVERAGE_ENABLED' ? flag : undefined } as any);
+            jest.spyOn(service as any, 'context').mockResolvedValue({ id: 'business', operatingBaseRevision: 0,
+                businessAddress: '10 Synthetic Road B19 1ES', kyc: null });
+            const result = await service.get('owner', 'capability');
+            expect(result.radiusCoverageEnabled).toBe(flag === 'true');
+            expect(result.submissions).toEqual([]);
+            expect(result).not.toHaveProperty('eligible');
+            expect(documents.signPath).not.toHaveBeenCalled();
+        });
+});

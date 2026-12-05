@@ -64,7 +64,7 @@ export class MarketplaceReservationsService {
             const customerId = actor.customerId;
             const quote = await this.quotation(tx, customerId, id);
             permissions.assertQuotation(actor, quote);
-            const row = await this.catalogue.lockReservationRevision(tx, quote.revisionId);
+            const row = await this.catalogue.lockReservationRevision(tx, quote.revisionId, false, quote.details);
             const now = new Date(); this.validateQuote(quote, now);
             const { windows } = await this.options(tx, row, date, now);
             const packageId = (quote.details as Record<string, unknown>).packageId;
@@ -89,7 +89,7 @@ export class MarketplaceReservationsService {
             const customerId = actor.customerId;
             const quote = await this.quotation(tx, customerId, id);
             permissions.assertQuotation(actor, quote);
-            const row = await this.catalogue.lockReservationRevision(tx, quote.revisionId, true);
+            const row = await this.catalogue.lockReservationRevision(tx, quote.revisionId, true, quote.details);
             const now = new Date(); this.validateQuote(quote, now);
             if (row.businessUserId === customerId) throw new ConflictException('You cannot reserve your own service.');
             const snapshot = quote.snapshot as { price?: { grossPence?: number } };
