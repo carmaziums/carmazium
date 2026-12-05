@@ -9,7 +9,7 @@ import ts from 'typescript';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const nativeRoot = path.resolve(import.meta.dirname, '..'), repo = path.resolve(nativeRoot, '../..');
 const actor = '10000000-0000-4000-8000-000000000001', other = '20000000-0000-4000-8000-000000000001';
-const document = (id = actor) => ({ version: 'provider-fees-2026-12-05-v2', sha256: 'a'.repeat(64), text: '9% commission plus processing fees. Provider bears retained refund fees.', expectedActorId: id, acceptance: null, settlementActivated: false });
+const document = (id = actor) => ({ version: 'provider-fees-2026-12-05-v3', sha256: 'a'.repeat(64), text: '9% commission plus processing fees. Provider bears retained refund fees.', expectedActorId: id, acceptance: null, settlementActivated: false });
 const receipt = () => ({ id: '30000000-0000-4000-8000-000000000001', policyVersion: document().version, documentSha256: document().sha256, channel: 'WEB', acceptedAt: '2026-12-05T12:00:00.000Z' });
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => { resolve=a; reject=b; }); return {promise,resolve,reject}; };
 function harness(platform, enabled=true) {

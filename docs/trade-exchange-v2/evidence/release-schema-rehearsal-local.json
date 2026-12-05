@@ -6,7 +6,7 @@
   "productionTouched": false,
   "externalCalls": 0,
   "candidateDbPush": false,
-  "candidateSha": "4ec18aa0d00c60caa949cc2fc135074ae7376a80",
+  "candidateSha": "5d5586f898300cc1b519e8c761fda9e4846135c6",
   "migrationHashes": {
     "backend/prisma/migrations/20261202150000_service_offering_drafts/migration.sql": "0307e13e2b029e44d10124ad3ef599380189b473227f5eae49bac525b99a9fe0",
     "backend/prisma/migrations/20261202180000_marketplace_publication_quotes/migration.sql": "ecc7edadf1eabeea6ddfd4cf92027d51d54ee64c684b84cb239b8c6642290890",
@@ -239,7 +239,7 @@
   "implementationHashes": {
     "scripts/tradexchange-release-schema.cjs": "588938e4eb53347bb3cb8e664dd6b7a937d8c9a72e4cf302ab2621f7bdabe2ae",
     "scripts/tradexchange-release-rehearsal.cjs": "1be6a610e2b9dba554e516ed0390b45215f88c174f9e9da962a3f4f8572dad7c",
-    "src/services/services.service.ts": "430724e383aa121254be77550364498ce1d156596cea7d21f32f1d19ee6aa460",
+    "src/services/services.service.ts": "4554502f6455793439b01d803a16b805b7ce1182c0fe5455ee87a02fb7967b70",
     "src/services/marketplace-legacy-capacity.ts": "8a126d52b9f11af7393ef0f1c6d96e7b948770019781ea76ec930d89464de66b"
   },
   "migrationChecks": {
@@ -247,7 +247,7 @@
     "manual": 6,
     "candidate": 18
   },
-  "backupSha256": "cfc40a388e3ca9a2bc0181eeae8c0b67c2708f481d38dd113bbcfba097545a65",
+  "backupSha256": "b0e0312bcb8df6755e4e6dfef69f61459de10796ada80eb654d53d02d39e4ed5",
   "restoredTables": [
     {
       "table": "account_partner_notices",

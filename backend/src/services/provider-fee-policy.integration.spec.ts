@@ -1,3 +1,5 @@
+import { PROVIDER_FEE_POLICY_V2_VERSION, PROVIDER_FEE_POLICY_V2_SHA256, PROVIDER_FEE_POLICY_V2_TEXT } from './provider-fee-policy.document';
+import { reviewPaymentAdjustments } from '../payments/service-payment-fee-accounting';
 import { ServicesService } from './services.service';
 import { bindServicePaymentFeePolicy, reconcileServicePaymentFeeEvidence } from '../payments/service-payment-fee-accounting';
 import { quotationProviderFeePolicy } from './marketplace-fee-policy-snapshot';
@@ -75,7 +77,17 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
         expect(await db.serviceJob.count()).toBe(jobs); expect(await db.servicePayment.count()).toBe(payments);
     });
 
-    it('requires new explicit consent for v2 and preserves the exact v1 receipt', async () => {
+    it('retains v2 while requiring fresh consent for chargeback commission reversal', async () => {
+        const { user, provider } = await owner();
+        await db.providerFeeAcceptance.create({ data: { id: randomUUID(), contractorId: provider.id, actorUserId: user.id,
+            policyVersion: PROVIDER_FEE_POLICY_V2_VERSION, documentSha256: PROVIDER_FEE_POLICY_V2_SHA256,
+            documentText: PROVIDER_FEE_POLICY_V2_TEXT, channel: 'WEB' } });
+        expect((await service.status(user.id)).acceptance).toBeNull();
+        expect(PROVIDER_FEE_POLICY_TEXT).toContain('reverses commission');
+        await service.accept(user.id, input(user.id));
+        expect(await rows(provider.id)).toHaveLength(2);
+    });
+    it('requires new explicit consent for current terms and preserves the exact v1 receipt', async () => {
         const { user, provider } = await owner();
         const oldId = randomUUID();
         await db.$executeRaw(Prisma.sql`INSERT INTO provider_fee_acceptances (id, "contractorId", "actorUserId", "policyVersion", "documentSha256", "documentText", channel)
@@ -190,6 +202,21 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
             reconcile: () => reconcileServicePaymentFeeEvidence(db, stripe, payment.id, true),
         };
     }
+    it('reviews a verified allocation without changing payment history and rejects concurrent changes', async () => {
+        const f = await feePayment(); await f.bind(); await f.paid(); await f.reconcile();
+        const original = await db.servicePayment.findUniqueOrThrow({ where: { id: f.payment.id } });
+        const empty = async () => ({ object: 'list', has_more: false, data: [] });
+        const charge = { ...f.charge, balance_transaction: f.balance.id, refunded: false, disputed: false, amount_refunded: 0 };
+        const stripe: any = { transfers: { list: empty }, refunds: { list: empty }, disputes: { list: empty }, charges: { retrieve: async () => charge } };
+        const read = () => reviewPaymentAdjustments(db, f.job.id, true, async () => stripe);
+        expect(await read()).toMatchObject({ status: 'ALLOCATION_ONLY', commissionPence: 900, supplierNetBeforeTransfersPence: 8930 });
+        expect(await db.servicePayment.findUniqueOrThrow({ where: { id: f.payment.id } })).toEqual(original);
+        stripe.charges.retrieve = async () => {
+            await db.servicePayment.update({ where: { id: f.payment.id }, data: { externalDisputeId: 'dp_race' } });
+            return charge;
+        };
+        expect(await read()).toEqual({ status: 'REVIEW_REQUIRED', reason: 'PAYMENT_CHANGED' });
+    });
     const feeRows = (paymentId: string) => db.$queryRaw<any[]>(Prisma.sql`SELECT * FROM service_payment_fee_evidence WHERE "paymentId"=${paymentId}`);
     const policyRows = (paymentId: string) => db.$queryRaw<any[]>(Prisma.sql`SELECT * FROM service_payment_fee_policies WHERE "paymentId"=${paymentId}`);
     it('binds one policy across concurrent retries before charging and never changes the agreed amount', async () => {

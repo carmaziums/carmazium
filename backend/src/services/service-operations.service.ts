@@ -1213,6 +1213,10 @@ export class ServiceOperationsService {
         );
     }
 
+    adminPaymentAllocation(jobId: string) {
+        return this.services.adminPaymentAllocation(jobId);
+    }
+
     async adminResolveDispute(
         adminId: string,
         jobId: string,

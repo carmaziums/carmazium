@@ -67,6 +67,9 @@ async function harness(t, respond) {
     '@/components/ui/Button': { Button: 'Button' }, '@/context/AuthContext': { useAuth: () => auth },
     '@/components/services/JobBits': { JobRoute: host, JobStatusBadge: host, JobTiming: host, JobVehicles: host },
     '@/lib/servicesApi': { SERVICE_LABELS: { DELIVERY: 'Delivery' }, formatPence: n => '£' + (n / 100).toFixed(2) },
+    './PaymentAllocation': compile('src/app/dashboard/admin/services/jobs/[id]/PaymentAllocation.tsx', {
+      react: React, '@/lib/apiClient': api, '@/lib/servicesApi': { formatPence: n => (n / 100).toFixed(2) },
+    }),
     '@/lib/serviceOperationsApi': operations,
   });
   let tree;
@@ -260,4 +263,24 @@ test('the separate case-note field retains its 4000-character allowance and endp
   assert.ok(posts[0].url.endsWith('/case-entry'));
   assert.deepEqual(JSON.parse(posts[0].options.body), { kind: 'NOTE', note });
   assert.equal(h.prompts.length, 0);
+});
+
+test('allocation review uses an authenticated read and clears prior figures when the dispute reopens', async t => {
+  let open = false;
+  const h = await harness(t, async call => !call.url.endsWith('/payment-allocation') ? reply(job()) :
+    open ? reply({status:'REVIEW_REQUIRED',reason:'DISPUTE_OPEN'}) : reply({
+      status:'ALLOCATION_ONLY',currency:'gbp',grossPence:5000,refundedPence:0,lostPrincipalPence:5000,
+      commissionPence:0,commissionVatPence:0,processingFeePence:95,processingFeeReturnedPence:0,
+      retainedProcessingFeePence:95,disputeFeePence:1500,supplierNetBeforeTransfersPence:-1595,
+      transferredPence:4455,reversedPence:4455,differenceBeforeOtherRecoveriesPence:-1595,
+    }));
+  const check = () => h.tree.root.findAllByType('button').find(b => flatten(b.props.children) === 'Check supplier balance');
+  await act(async () => check().props.onClick());
+  assert.match(h.text(), /-15.95/);
+  assert.equal(h.calls.at(-1).options.headers.Authorization,'Bearer synthetic-admin-token');
+  open = true;
+  await act(async () => check().props.onClick());
+  assert.match(h.text(), /still open/);
+  assert.doesNotMatch(h.text(), /-15.95/);
+  assert.ok(h.calls.every(c => c.method === 'GET'));
 });

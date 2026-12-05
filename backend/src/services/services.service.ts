@@ -1,4 +1,4 @@
-import { reconcileServicePaymentFeeEvidence } from '../payments/service-payment-fee-accounting';
+import { reviewPaymentAdjustments, reconcileServicePaymentFeeEvidence } from '../payments/service-payment-fee-accounting';
 import { assertQuotationFeeSettlementReady } from './marketplace-fee-policy-snapshot';
 import { CustomerAction, ServiceCustomerActor, ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertMarketplaceJobPurchase } from './marketplace-purchase';
@@ -2810,6 +2810,10 @@ export class ServicesService {
 
 
     /** Read-only Stripe evidence collection; no settlement or refund action. */
+    async adminPaymentAllocation(jobId: string) {
+        return reviewPaymentAdjustments(this.prisma, jobId, this.payments.isStripeInTestMode(), () => this.payments.getStripeClient());
+    }
+
     private async captureProviderProcessingFee(paymentId: string) {
         const stripe = await this.payments.getStripeClient();
         const reader = {

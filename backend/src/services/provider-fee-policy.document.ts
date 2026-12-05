@@ -14,8 +14,8 @@ export const PROVIDER_FEE_POLICY_V1_TEXT = [
     'Connect account, payout, foreign-exchange and dispute charges are outside this processing-fee allocation.',
 ].join('\n');
 export const PROVIDER_FEE_POLICY_V1_SHA256 = createHash('sha256').update(PROVIDER_FEE_POLICY_V1_TEXT, 'utf8').digest('hex');
-export const PROVIDER_FEE_POLICY_VERSION = 'provider-fees-2026-12-05-v2' as const;
-export const PROVIDER_FEE_POLICY_TEXT = PROVIDER_FEE_POLICY_V1_TEXT.replace(
+export const PROVIDER_FEE_POLICY_V2_VERSION = 'provider-fees-2026-12-05-v2' as const;
+export const PROVIDER_FEE_POLICY_V2_TEXT = PROVIDER_FEE_POLICY_V1_TEXT.replace(
     'Connect account, payout, foreign-exchange and dispute charges are outside this processing-fee allocation.',
     'Connect account, payout and foreign-exchange charges are outside this processing-fee allocation.',
 ) + '\n' + [
@@ -23,6 +23,10 @@ export const PROVIDER_FEE_POLICY_TEXT = PROVIDER_FEE_POLICY_V1_TEXT.replace(
     'An open or challenged dispute is not a final loss. A liability record does not itself authorise an automatic debit or a deduction from unrelated bookings.',
     'CarMazium confirmed on 5 December 2026 that it is not VAT registered. No VAT is added to its commission under this version. The provider remains responsible for the VAT treatment of its own services.',
 ].join('\n');
+export const PROVIDER_FEE_POLICY_V2_SHA256 = createHash('sha256').update(PROVIDER_FEE_POLICY_V2_TEXT, 'utf8').digest('hex');
+export const PROVIDER_FEE_POLICY_VERSION = 'provider-fees-2026-12-05-v3' as const;
+export const PROVIDER_FEE_POLICY_TEXT = PROVIDER_FEE_POLICY_V2_TEXT + '\n' +
+    'CarMazium reverses commission on the unrecovered amount of a finally lost chargeback, just as for a refund. Commission is 9% of the remaining service value. Later recoveries and credits are reconciled once.';
 export const PROVIDER_FEE_POLICY_SHA256 = createHash('sha256').update(PROVIDER_FEE_POLICY_TEXT, 'utf8').digest('hex');
 export const providerFeePolicyDocument = () => ({
     version: PROVIDER_FEE_POLICY_VERSION,

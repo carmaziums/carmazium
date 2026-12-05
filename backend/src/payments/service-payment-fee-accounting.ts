@@ -1,3 +1,5 @@
+import { PROVIDER_FEE_POLICY_V2_VERSION, PROVIDER_FEE_POLICY_V2_SHA256, PROVIDER_FEE_POLICY_V2_TEXT } from '../services/provider-fee-policy.document';
+import { reviewAdjustments, reviewTransferPosition } from './service-adjustment-review';
 import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -34,12 +36,16 @@ async function context(tx: Db, paymentId: string): Promise<Context> {
     if (rows.length !== 1) throw conflict();
     return rows[0];
 }
-function assertConsent(c: Context) {
+function assertConsent(c: Context, historical = false) {
     const { payment: p, job: j, quotation: q, acceptance: a } = c;
     const proof = q?.details?.providerFeePolicy, acceptedAt = iso(a?.acceptedAt), quotedAt = iso(q?.createdAt);
+    const previous = historical && a?.policyVersion === PROVIDER_FEE_POLICY_V2_VERSION;
+    const version = previous ? PROVIDER_FEE_POLICY_V2_VERSION : PROVIDER_FEE_POLICY_VERSION;
+    const hash = previous ? PROVIDER_FEE_POLICY_V2_SHA256 : PROVIDER_FEE_POLICY_SHA256;
+    const terms = previous ? PROVIDER_FEE_POLICY_V2_TEXT : PROVIDER_FEE_POLICY_TEXT;
     if (!proof || typeof proof !== 'object' || Array.isArray(proof) || !a || !acceptedAt || !quotedAt ||
-        acceptedAt > quotedAt || a.policyVersion !== PROVIDER_FEE_POLICY_VERSION || a.documentSha256 !== PROVIDER_FEE_POLICY_SHA256 ||
-        a.documentText !== PROVIDER_FEE_POLICY_TEXT || !['WEB','NATIVE'].includes(a.channel) ||
+        acceptedAt > quotedAt || a.policyVersion !== version || a.documentSha256 !== hash ||
+        a.documentText !== terms || !['WEB','NATIVE'].includes(a.channel) ||
         p.customerId !== j.customerId || p.customerId !== q.customerId || p.contractorId !== j.contractorId ||
         p.contractorId !== a.contractorId || p.contractorId !== c.capabilityContractorId ||
         p.grossPence !== j.agreedAmountPence || p.grossPence !== q.snapshot?.price?.grossPence ||
@@ -49,7 +55,7 @@ function assertConsent(c: Context) {
         })) throw conflict();
 }
 function assertPolicy(c: Context) {
-    assertConsent(c);
+    assertConsent(c, true);
     const f = c.policy;
     if (!f || f.paymentId !== c.payment.id || f.quotationId !== c.quotation.id || f.acceptanceId !== c.acceptance.id ||
         f.allocationVersion !== PROVIDER_PROCESSING_POLICY || typeof f.testMode !== 'boolean' ||
@@ -135,4 +141,53 @@ export async function reconcileServicePaymentFeeEvidence(db: PrismaService, stri
             throw new ConflictException('Stored processor fee evidence differs; manual reconciliation is required.');
         return evidence;
     });
+}
+
+/** Administrator diagnostic only. No charge, transfer, recovery or invoice writes. */
+export async function reviewPaymentAdjustments(db: PrismaService, jobId: string, testMode: boolean,
+    client: () => Promise<import('stripe').default>) {
+    const inspect = async (tx: Db) => {
+        const payment = await tx.servicePayment.findUnique({ where: { jobId }, select: { id: true, contractor: { select: { user: { select: { stripeConnectAccountId: true } } } }, feePolicy: { include: { evidence: true } } } });
+        if (!payment) return null;
+        const c = await context(tx, payment.id);
+        if (!payment.feePolicy && !hasQuotationProviderFeePolicy(c.quotation?.details)) return null;
+        assertConsent(c);
+        const b = binding(c), e = payment.feePolicy?.evidence;
+        if (!e || b.testMode !== testMode || b.approvedFeeSource !== 'STANDARD_CARD_BALANCE_TRANSACTION' ||
+            !['PAID','RELEASED','REFUNDED'].includes(c.payment.status) ||
+            e.paymentIntentId !== b.paymentIntentId || e.checkoutSessionId !== b.checkoutSessionId ||
+            e.grossPence !== b.grossPence) throw conflict();
+        return { e, scope: { jobId, paymentId: payment.id, chargeId: e.chargeId, grossPence: e.grossPence, testMode,
+            destination: payment.contractor.user.stripeConnectAccountId, released: !!c.payment.releasedAt || c.payment.status === 'RELEASED',
+            transferIds: [c.payment.originalTransferId, c.payment.stripeTransferId, c.payment.settlementTransferId].filter(Boolean),
+            reversalId: c.payment.stripeReversalId }, updatedAt: c.payment.updatedAt, refund: c.payment.refundAmountPence,
+            dispute: c.payment.externalDisputeId, disputeStatus: c.payment.externalDisputeStatus,
+            refundStatus: c.payment.stripeRefundStatus, refundId: c.payment.stripeRefundId };
+    };
+    const snapshot = () => db.$transaction(inspect, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    const before = await snapshot();
+    if (!before) return { status: 'NO_POLICY_PAYMENT' };
+    const options = { timeout: 5000, maxNetworkRetries: 0 };
+    const charge = before.e.chargeId;
+    try {
+        const stripe = await client();
+        const [transfers, refunds, disputes] = await Promise.all([
+            stripe.transfers.list({ transfer_group: 'service-job-' + jobId, limit: 100 }, options),
+            stripe.refunds.list({ charge, limit: 100, expand: ['data.balance_transaction'] }, options),
+            stripe.disputes.list({ charge, limit: 100 }, options),
+        ]);
+        const current = await stripe.charges.retrieve(charge, {}, options);
+        if (JSON.stringify(await snapshot()) !== JSON.stringify(before))
+            return { status: 'REVIEW_REQUIRED', reason: 'PAYMENT_CHANGED' };
+        if (current.balance_transaction !== before.e.balanceTransactionId ||
+            current.amount_refunded !== before.refund ||
+            (before.refundId && !refunds.data.some(r => r.id === before.refundId && r.status === before.refundStatus)) ||
+            (before.dispute && !disputes.data.some(d => d.id === before.dispute && d.status === before.disputeStatus)))
+            return { status: 'REVIEW_REQUIRED', reason: 'LOCAL_HISTORY' };
+        const allocation = reviewAdjustments({ ...before.e, testMode }, current, refunds, disputes);
+        if (allocation.status !== 'ALLOCATION_ONLY') return allocation;
+        const position = reviewTransferPosition(before.scope, transfers, allocation.supplierNetBeforeTransfersPence);
+        if (position.status !== 'ALLOCATION_ONLY') return position;
+        return { ...allocation, ...position };
+    } catch { throw new ConflictException('Payment adjustment evidence could not be verified. Retry the review.'); }
 }

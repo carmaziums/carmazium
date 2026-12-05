@@ -293,6 +293,14 @@ export class AdminServiceOperationsController {
         return new StandardResponse(await this.operations.adminDeleteDisputeDocument(id, entryId));
     }
 
+    @Get('jobs/:id/payment-allocation')
+    @Header('Cache-Control', 'private, no-store')
+    @Throttle({ default: { limit: 10, ttl: 60000 } })
+    @ApiOperation({ summary: 'Review supplier allocation before transfers and recoveries' })
+    async paymentAllocation(@Param('id') id: string) {
+        return new StandardResponse(await this.operations.adminPaymentAllocation(id));
+    }
+
     @Post('jobs/:id/resolve')
     @Throttle({ default: { limit: 5, ttl: 60_000 } })
     @ApiOperation({ summary: 'Resolve a disputed service job through the audited settlement workflow' })

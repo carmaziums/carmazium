@@ -2,6 +2,10 @@
 
 Existing draft PR [#1061](https://github.com/carmaziums/carmazium/pull/1061), branch feat/tradexchange-direct-bookings. No merge, production deployment, store upload or payment activation. Component verification remains **63.21% / 36.79% remaining**; compound gates stay open.
 
+## Latest supplier decision and administrator review
+
+The director confirmed commission reversal on finally lost chargeback principal. Current consent is v3. The administrator can review the supplier difference after verified transfers and reversals. This supersedes earlier v2 references below. [Calculation, tests and limits](CHARGEBACK_COMMISSION_REVIEW_2026-12-05.md). No collection, invoice or release was activated.
+
 ## Completed continuation
 
 - Canonical fee evidence reader at 206b123b1 validates paid receipt, charge and balance-transaction bindings. Unknown/unreviewed fees remain pending/review; no estimated fee is treated as actual.

@@ -215,7 +215,7 @@ function checkedFeeReceipt(value: unknown, document: Pick<ProviderFeeDisclosure,
 export function checkedFeeDisclosure(value: unknown, expectedActorId: string): ProviderFeeDisclosure {
     const row = value as ProviderFeeDisclosure
     if (!row || !expectedActorId || row.expectedActorId !== expectedActorId ||
-        row.version !== 'provider-fees-2026-12-05-v2' || typeof row.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(row.sha256) ||
+        row.version !== 'provider-fees-2026-12-05-v3' || typeof row.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(row.sha256) ||
         typeof row.text !== 'string' || !row.text.trim() || row.text.length > 16384 ||
         row.settlementActivated !== false || row.acceptance === undefined)
         throw Error('The current account or fee disclosure could not be verified. Reload before accepting.')
