@@ -20,7 +20,7 @@ async function harness(t,api) {
     modules['./QuotationPriceBreakdown']=breakdown;
     const attribution={};runInNewContext(ts.transpileModule(readFileSync(new URL('../../../src/components/tradexchange/marketplace/RoutingAttribution.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText,{exports:attribution,React,require:name=>modules[name]});
     modules['./RoutingAttribution']=attribution;
-    const exports={};runInNewContext(code,{exports,React,URLSearchParams,Date,setInterval:fn=>(tick=fn,1),clearInterval:()=>{},require:name=>{assert.ok(Object.hasOwn(modules,name),name);return modules[name];}});
+    const exports={};runInNewContext(code,{exports,React,URLSearchParams,Date,setTimeout:fn=>(tick=fn,1),clearTimeout:()=>{},require:name=>{assert.ok(Object.hasOwn(modules,name),name);return modules[name];}});
     let query=new URLSearchParams({category:'delivery',collectionPostcode:'B19 1ES',destinationPostcode:'SW1A 1AA',vehicleType:'CAR'}),renderer;
     await act(async()=>{renderer=create(React.createElement(exports.MarketplaceComparison,{query}));});
     t.after(async()=>act(async()=>renderer.unmount()));

@@ -16,13 +16,14 @@ export const marketStyles = StyleSheet.create({
     action: { minHeight: 48, opacity: 1, backgroundColor: Colors.accentDeep },
     outline: { minHeight: 48, opacity: 1, backgroundColor: Colors.bgSurface },
 });
-export function MarketButton({ label, onPress, disabled, outline = false }: {
+export function MarketButton({ label, onPress, disabled, outline = false, accessibilityLabel }: {
     label: string;
+    accessibilityLabel?: string;
     onPress: () => void;
     disabled?: boolean;
     outline?: boolean;
 }) {
-    return <Button label={label} onPress={onPress} disabled={disabled} variant={outline || disabled ? 'outline' : 'primary'} style={outline || disabled ? marketStyles.outline : marketStyles.action} textStyle={{ fontSize: 16, lineHeight: 24 }}/>;
+    return <Button label={label} accessibilityLabel={accessibilityLabel} onPress={onPress} disabled={disabled} variant={outline || disabled ? 'outline' : 'primary'} style={outline || disabled ? marketStyles.outline : marketStyles.action} textStyle={{ fontSize: 16, lineHeight: 24 }}/>;
 }
 export function MarketField({ label, value, onChange, maxLength = 120, disabled = false, multiline = false }: {
     label: string;
@@ -47,14 +48,14 @@ export function MarketChoice({ label, value, options, onChange, disabled = false
     const [open, setOpen] = useState(false);
     const choice = options.find(o => o.value === value);
     return <View style={{ gap: 8 }}><Text style={marketStyles.body}>{label}</Text>
-    <MarketButton label={choice?.label || 'Choose ' + label.toLowerCase()} outline disabled={disabled} onPress={() => setOpen(true)}/>
+    <MarketButton label={choice?.label || 'Choose ' + label.toLowerCase()} accessibilityLabel={label + ': ' + (choice?.label || 'Choose an option')} outline disabled={disabled} onPress={() => setOpen(true)}/>
     <ListPickerSheet visible={open && !disabled} title={label} options={options.map(o => o.label)} selected={choice ? [choice.label] : []} allLabel="Choose an option" onChange={items => { if (!disabled)
         onChange(options.find(o => o.label === items[0])?.value || ''); }} onClose={() => setOpen(false)}/>
   </View>;
 }
 export function MarketError({ message }: {
     message: string;
-}) { return message ? <Text accessibilityRole="alert" style={marketStyles.body}>{message}</Text> : null; }
+}) { return message ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={marketStyles.body}>{message}</Text> : null; }
 export function useMarketRequest() {
     const scope = useRef({ active: true, version: 0, pending: false });
     const [busy, setBusy] = useState(false), [error, setError] = useState('');

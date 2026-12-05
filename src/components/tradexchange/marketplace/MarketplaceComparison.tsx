@@ -15,8 +15,10 @@ export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: 
     const [result, setResult] = useState<ComparisonResult | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
     const [clock, setClock] = useState(Date.now())
     const request = useRef(0), inFlight = useRef(false), submitted = useRef<ComparisonRequest | null>(null)
+    const summary = useRef<HTMLParagraphElement>(null), failure = useRef<HTMLParagraphElement>(null)
+    const pageFocus = useRef<HTMLElement | null>(null)
     const queryKey = query.toString()
-    function invalidate() { request.current++; inFlight.current = false; submitted.current = null; setBusy(false); setResult(null); setError('') }
+    function invalidate() { pageFocus.current = null; request.current++; inFlight.current = false; submitted.current = null; setBusy(false); setResult(null); setError('') }
     useEffect(() => {
         invalidate()
         const params = new URLSearchParams(queryKey)
@@ -24,10 +26,24 @@ export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: 
         setCollection(params.get('collectionPostcode') || ''); setDestination(params.get('destinationPostcode') || ''); setVehicle(params.get('vehicleType') || '')
     }, [queryKey])
     useEffect(() => () => { request.current++ }, [])
-    useEffect(() => { if (!result) return; const timer = setInterval(() => setClock(Date.now()), 1000); return () => clearInterval(timer) }, [result])
+    useEffect(() => {
+        if (!result) return
+        const remaining = Date.parse(result.expiresAt) - Date.now()
+        if (!Number.isFinite(remaining) || remaining <= 0) return
+        const timer = setTimeout(() => setClock(Date.now()), Math.min(remaining, 2_147_483_647))
+        return () => clearTimeout(timer)
+    }, [result, clock])
+    useEffect(() => {
+        const previous = pageFocus.current
+        if (!previous || busy || !result && !error) return
+        pageFocus.current = null
+        // A removed page button loses focus to body. Do not interrupt someone who moved on.
+        if (document.activeElement === document.body || document.activeElement === previous) (error ? failure : summary).current?.focus()
+    }, [busy, result, error])
     async function calculate(event?: React.FormEvent, page = 1) {
         event?.preventDefault()
         if (inFlight.current) return
+        pageFocus.current = !event && typeof document !== 'undefined' ? document.activeElement as HTMLElement : null
         const body: ComparisonRequest = page > 1 && submitted.current ? { ...submitted.current, page: String(page) } : {
             ...Object.fromEntries(discoveryKeys.filter(key => query.has(key)).map(key => [key, query.get(key)!])),
             category, collectionPostcode: collection, vehicleType: vehicle,
@@ -42,7 +58,7 @@ export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: 
         } catch (e) { if (ticket === request.current) setError(quotationErrorMessage(e)) }
         finally { if (ticket === request.current) { inFlight.current = false; setBusy(false) } }
     }
-    const expired = !!result && clock >= Date.parse(result.expiresAt)
+    const expired = !!result && (!Number.isFinite(Date.parse(result.expiresAt)) || clock >= Date.parse(result.expiresAt))
     return <section aria-labelledby="compare-service-prices" className="space-y-5 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 text-[var(--text-primary)]">
         <div><h2 id="compare-service-prices" className="text-2xl font-bold">Compare prices for your journey</h2>
             <p className="mt-2 text-base">Enter the details once to compare published prices from eligible businesses. Sign in to calculate. No booking or payment is made.</p>
@@ -58,10 +74,10 @@ export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: 
             <label className="text-sm font-semibold">Preferred service date (optional)<input type="date" className={field} value={date} onChange={e => setDate(e.target.value)} /></label>
             <Button type="submit" disabled={busy} className="min-h-12 self-end bg-[#c91620] disabled:opacity-100 disabled:bg-[var(--bg-input)] disabled:text-[var(--text-primary)]">{busy ? 'Comparing prices…' : 'Compare published prices'}</Button>
         </form>
-        {busy && <p role="status">Calculating the same journey for eligible providers…</p>}
-        {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-900 dark:bg-red-950 dark:text-red-100">{error}</p>}
+        <p ref={summary} tabIndex={-1} role="status" aria-atomic="true">{busy ? 'Calculating the same journey for eligible providers…' : result ? expired ? 'Comparison expired — calculate again' : `Page ${result.page}: ${result.total} ${result.details.category === 'inspection' ? 'package' : 'provider'} prices · Lowest total first` : ''}</p>
+        {error && <p ref={failure} tabIndex={-1} role="alert" className="rounded-xl bg-red-50 p-4 text-red-900 dark:bg-red-950 dark:text-red-100">{error}</p>}
         {result && <div className="space-y-5">
-            <div role="status"><h3 className="text-xl font-bold">{expired ? 'Comparison expired — calculate again' : result.total + (result.details.category === 'inspection' ? ' package prices' : ' provider prices') + ' · Lowest total first'}</h3>
+            <div><h3 className="text-xl font-bold">{expired ? 'Comparison expired — calculate again' : result.total + (result.details.category === 'inspection' ? ' package prices' : ' provider prices') + ' · Lowest total first'}</h3>
                 <p className="mt-2">{result.message}</p>
                 {(result.unavailablePriceCount || 0) > 0 && <p role="status" className="mt-2 font-semibold">{result.unavailablePriceCount} matching options could not be priced and are not included in these results.</p>}
                 {result.discoveryAttribution && <p className="mt-2 text-sm">{result.discoveryAttribution}</p>}

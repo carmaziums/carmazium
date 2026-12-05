@@ -98,7 +98,13 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
             ...(details.preferredDate ? { preferredDate: details.preferredDate } : {}), ...(name.trim() ? { name: name.trim() } : {}), page: String(page) }), value => { setComparison(value); setNow(Date.now()); });
     }
     useEffect(() => { browse(); }, [category]);
-    useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+    useEffect(() => {
+        if (!comparison) return;
+        const remaining = Date.parse(comparison.expiresAt) - Date.now();
+        if (!Number.isFinite(remaining) || remaining <= 0) return;
+        const timer = setTimeout(() => setNow(Date.now()), Math.min(remaining, 2_147_483_647));
+        return () => clearTimeout(timer);
+    }, [comparison, now]);
     const expired = !!comparison && (!liveUntil(comparison.expiresAt) || now >= Date.parse(comparison.expiresAt));
     const cards = comparison && !expired ? comparison.items : catalogue?.items.map(provider => ({ provider, package: null, price: null })) || [];
     const result = comparison || catalogue;
@@ -127,9 +133,9 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
     </View>
     {!!result?.discoveryAttribution && <Text style={s.body}>{result.discoveryAttribution}</Text>}
     {comparison && <Text style={s.body}>Provider location filters apply. Comparison remains lowest total first.</Text>}
-    <MarketError message={request.error}/>{request.busy && <Text style={s.body}>Checking current providers and prices…</Text>}
+    <MarketError message={request.error}/><Text accessibilityLiveRegion="polite" style={s.body}>{request.busy ? 'Checking current providers and prices…' : result ? `Page ${result.page}: ${result.total} matching ${comparison ? 'prices' : 'providers'}` : ''}</Text>
     <MarketButton label={list ? 'Show grid' : 'Show list'} outline onPress={() => setList(v => !v)}/>
-    {comparison && <Text style={s.body}>{expired ? 'Comparison expired. Compare again before selecting a price.' : comparison.message}</Text>}
+    {comparison && <Text accessibilityLiveRegion="polite" style={s.body}>{expired ? 'Comparison expired. Compare again before selecting a price.' : comparison.message}</Text>}
     {(comparison?.unavailablePriceCount || 0) > 0 && <Text style={[s.body, { fontWeight: '700' }]}>{comparison!.unavailablePriceCount} matching options could not be priced and are not included in these results.</Text>}
     {comparison && !expired && <NativeRoutingAttribution routeMiles={comparison.routeMiles} attribution={comparison.attribution}/>}
     {category === 'inspection' && comparison && <Text style={s.body}>Package scope varies. Review the included checks and duration before choosing.</Text>}

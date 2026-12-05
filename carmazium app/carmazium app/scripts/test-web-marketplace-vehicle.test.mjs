@@ -51,7 +51,7 @@ async function harness(t,{category='delivery',query,override,guest=false}={}){
   const exports={};cache.set(file,exports);
   const code=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
   const window={get location(){return location;},scrollY:0,addEventListener(){},removeEventListener(){},scrollTo(){}};
-  runInNewContext(code,{exports,React,URL,URLSearchParams,Error,Date,process:{env:{NEXT_PUBLIC_TRADEXCHANGE_MARKETPLACE_ENABLED:'true'}},window,sessionStorage:{getItem:()=>null,setItem:(k,v)=>stored.push({k,v})},document:{addEventListener(){},removeEventListener(){},getElementById:()=>null},requestAnimationFrame:fn=>(fn(),1),cancelAnimationFrame(){},setInterval:()=>1,clearInterval(){},require:name=>{
+  runInNewContext(code,{exports,React,URL,URLSearchParams,Error,Date,process:{env:{NEXT_PUBLIC_TRADEXCHANGE_MARKETPLACE_ENABLED:'true'}},window,sessionStorage:{getItem:()=>null,setItem:(k,v)=>stored.push({k,v})},document:{addEventListener(){},removeEventListener(){},getElementById:()=>null},requestAnimationFrame:fn=>(fn(),1),cancelAnimationFrame(){},setInterval:()=>1,clearInterval(){},setTimeout:()=>1,clearTimeout(){},require:name=>{
    if(name in modules)return modules[name];
    let p=name.startsWith('@/')?resolve(src,name.slice(2)):name.startsWith('.')?resolve(dirname(file),name):null;
    if(!p)throw Error('Unexpected import '+name);

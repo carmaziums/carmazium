@@ -40,7 +40,7 @@ async function harness(t,{category='delivery',signedIn=true,override,component='
   const exports={};cache.set(file,exports);
   const modules={react:React,'react-native':{...natives,StyleSheet:{create:x=>x},useWindowDimensions:()=>({width:390,fontScale:1}),Share:{share:async x=>shares.push(x)}}};
   const code=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
-  runInNewContext(code,{exports,React,Error,Date:Clock,URL,URLSearchParams,process:{env:{EXPO_PUBLIC_TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED:geography?'true':'false'}},setInterval:fn=>(timers.push(fn),timers.length),clearInterval(){},require:name=>{
+  runInNewContext(code,{exports,React,Error,Date:Clock,URL,URLSearchParams,process:{env:{EXPO_PUBLIC_TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED:geography?'true':'false'}},setInterval:fn=>(timers.push(fn),timers.length),clearInterval(){},setTimeout:fn=>(timers.push(fn),timers.length),clearTimeout(){},require:name=>{
    if(name in modules)return modules[name];
    if(name==='expo-location')return {requestForegroundPermissionsAsync:async()=>({status:'denied'})};
    if(name.endsWith('/context/LocationContext'))return {useLocation:()=>({postcode:'B19 1ES'})};
