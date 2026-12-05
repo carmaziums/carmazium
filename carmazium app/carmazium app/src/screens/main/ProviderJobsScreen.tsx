@@ -108,7 +108,7 @@ export const ProviderJobsScreen: React.FC<Props> = ({ navigation, route }) => {
     const myQuote = job.quotes?.[0];
     const assigned = tab === 'assigned';
     const trailing = assigned && job.contractorAmountPence != null
-      ? `${formatPence(job.contractorAmountPence)} provider amount`
+      ? `${formatPence(job.contractorAmountPence)} before further deductions`
       : marketplaceExperienceEnabled ? 'Booking details'
       : myQuote?.status === 'ACTIVE'
         ? `Your quote ${formatPence(myQuote.amountPence)}`
@@ -376,7 +376,7 @@ const styles = StyleSheet.create({
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   metaText: { flex: 1, fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.textSecondary, lineHeight: 20 },
   cardFooter: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: Colors.whiteAlpha08, paddingTop: 11, marginTop: 2 },
-  trailing: { fontFamily: FontFamily.bold, fontSize: FontSize.xs, color: Colors.accent },
+  trailing: { flexShrink: 1, fontFamily: FontFamily.bold, fontSize: FontSize.xs, color: Colors.accent },
   openRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   openText: { fontFamily: FontFamily.bold, fontSize: FontSize.size10, color: Colors.accent, letterSpacing: 0.6 },
   center: { flexGrow: 1, minHeight: 160, alignItems: 'center', justifyContent: 'center' },

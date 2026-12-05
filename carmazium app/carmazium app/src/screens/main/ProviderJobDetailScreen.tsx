@@ -521,7 +521,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
 
         {isMine && job.agreedAmountPence != null && (!job.directBooking || job.payment) ? (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>{refundFailed ? "Recorded provider allocation" : "Your payout"}</Text>
+            <Text style={styles.cardTitle}>{refundFailed ? "Recorded provider allocation" : "Your share before any processing fees or adjustments"}</Text>
             {paymentEvidence ? (
               <>
                 <Text style={styles.payoutAmount}>{formatPence(paymentEvidence.contractorPence)}</Text>
@@ -531,7 +531,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
                   <Info label={refundFailed ? "Recorded remaining service amount" : "Remaining service amount"} value={formatPence(paymentEvidence.netServicePence)} />
                 </> : null}
                 <Info label="CarMazium fee (9%)" value={formatPence(paymentEvidence.platformFeePence)} />
-                <Info label="Provider allocation (91%)" value={formatPence(paymentEvidence.contractorPence)} />
+                <Info label="Share after commission (91%)" value={formatPence(paymentEvidence.contractorPence)} />
               </>
             ) : (
               <Text accessibilityRole="alert" style={styles.warningText}>
@@ -772,7 +772,7 @@ const styles = StyleSheet.create({
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   infoText: { flex: 1, fontFamily: FontFamily.medium, color: Colors.textSecondary, fontSize: FontSize.size12 },
   infoLine: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, borderBottomWidth: 1, borderBottomColor: Colors.whiteAlpha08, paddingBottom: 9 },
-  infoLabel: { fontFamily: FontFamily.medium, color: Colors.textMuted, fontSize: FontSize.xs },
+  infoLabel: { maxWidth: "55%", flexShrink: 1, fontFamily: FontFamily.medium, color: Colors.textMuted, fontSize: FontSize.xs },
   infoValue: { flex: 1, fontFamily: FontFamily.medium, color: Colors.white, fontSize: FontSize.xs, textAlign: 'right' },
   vehicleRow: { flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 3 },
   vehicleTitle: { fontFamily: FontFamily.bold, color: Colors.white, fontSize: FontSize.size12 },

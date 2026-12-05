@@ -652,7 +652,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
                   <Info icon="cash-outline" label={refundFailed ? "Recorded remaining service amount" : "Remaining service amount"} value={formatPence(paymentEvidence.netServicePence)} />
                 </> : null}
                 <Info icon="cash-outline" label="CarMazium service fee (9%)" value={formatPence(paymentEvidence.platformFeePence)} />
-                <Info icon="cash-outline" label="Provider allocation (91%)" value={formatPence(paymentEvidence.contractorPence)} />
+                <Info icon="cash-outline" label="Provider allocation (91%) before any processing fees or adjustments" value={formatPence(paymentEvidence.contractorPence)} />
               </View>
             ) : (
               <Text accessibilityRole="alert" style={styles.muted}>

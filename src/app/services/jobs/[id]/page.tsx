@@ -497,7 +497,7 @@ function JobDetail({ id }: { id: string }) {
                                         <div className="flex justify-between gap-3"><dt>{refundFailed ? 'Recorded remaining service amount' : 'Remaining service amount'}</dt><dd className="font-semibold">{formatPence(paymentEvidence.netServicePence)}</dd></div>
                                     </>}
                                     <div className="flex justify-between gap-3"><dt>CarMazium service fee (9%)</dt><dd className="font-semibold">{formatPence(paymentEvidence.platformFeePence)}</dd></div>
-                                    <div className="flex justify-between gap-3"><dt>Provider allocation (91%)</dt><dd className="font-semibold">{formatPence(paymentEvidence.contractorPence)}</dd></div>
+                                    <div className="flex justify-between gap-3"><dt>Provider allocation (91%) before any processing fees or adjustments</dt><dd className="font-semibold">{formatPence(paymentEvidence.contractorPence)}</dd></div>
                                 </dl>
                             ) : (
                                 <p role="status" className="text-xs text-amber-600 dark:text-amber-300 mt-3">

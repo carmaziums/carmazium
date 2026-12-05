@@ -162,7 +162,7 @@ function ContractorJobDetail({ id }: { id: string }) {
                                             </p>
                                         )}
                                         {amountPence >= 100 && platformFeePence == null && (
-                                            <p className="text-[11px] text-[var(--text-muted)] mb-3">The current platform fee and provider payout will be confirmed from TradeXchange when the quote is accepted.</p>
+                                            <p className="text-[11px] text-[var(--text-muted)] mb-3">Check the agreed commission when accepting a quote. Processing fees and later adjustments can change your final payment.</p>
                                         )}
                                         <Button className="w-full" disabled={busy !== null || quotePence === null}
                                             onClick={() => run("quote", () => upsertQuote(job.id, { amountPence, message: message.trim() || undefined }), hasOpenQuote ? "Quote updated." : "Quote sent. The customer has been notified.")}>
@@ -198,7 +198,7 @@ function ContractorJobDetail({ id }: { id: string }) {
 
                                 {isMine && job.agreedAmountPence != null && (!job.directBooking || !!job.payment) && (
                                     <div className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">{refundFailed ? "Recorded provider allocation" : "Your payout"}</p>
+                                        <p className="text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">{refundFailed ? "Recorded provider allocation" : "Your share before any processing fees or adjustments"}</p>
                                         {paymentEvidence ? (
                                             <div className="space-y-2">
                                                 <p className="text-3xl font-black font-heading">{formatPence(paymentEvidence.contractorPence)}</p>
@@ -209,7 +209,7 @@ function ContractorJobDetail({ id }: { id: string }) {
                                                         <div className="flex justify-between gap-2"><dt>{refundFailed ? 'Recorded remaining service amount' : 'Remaining service amount'}</dt><dd>{formatPence(paymentEvidence.netServicePence)}</dd></div>
                                                     </>}
                                                     <div className="flex justify-between gap-2"><dt>CarMazium fee (9%)</dt><dd>{formatPence(paymentEvidence.platformFeePence)}</dd></div>
-                                                    <div className="flex justify-between gap-2"><dt>Provider allocation (91%)</dt><dd>{formatPence(paymentEvidence.contractorPence)}</dd></div>
+                                                    <div className="flex justify-between gap-2"><dt>Provider allocation (91%) before any processing fees or adjustments</dt><dd>{formatPence(paymentEvidence.contractorPence)}</dd></div>
                                                 </dl>
                                             </div>
                                         ) : <p role="status" className="text-sm text-amber-600 dark:text-amber-300">Payment breakdown needs verification. Refresh or contact support before relying on this payout amount.</p>}

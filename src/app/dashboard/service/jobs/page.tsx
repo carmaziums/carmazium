@@ -207,7 +207,7 @@ function ProviderJobs() {
                                         ? <span className="text-xs font-bold text-emerald-500">Your quote: {formatPence(myQuote.amountPence)}</span>
                                         : <span className="text-xs font-bold text-primary">{j._count?.quotes ?? 0} quote{(j._count?.quotes ?? 0) === 1 ? "" : "s"} so far</span>
                                     : j.agreedAmountPence != null
-                                        ? <span className="text-xs font-bold">{formatPence(j.contractorAmountPence ?? j.agreedAmountPence)} to your business</span>
+                                        ? <span className="text-xs font-bold">{j.contractorAmountPence == null ? "Provider share unavailable" : formatPence(j.contractorAmountPence) + " before any processing fees or adjustments"}</span>
                                         : undefined
                                 return <JobListCard key={j.id} job={j} href={`/dashboard/service/jobs/${j.id}`} trailing={trailing} />
                             })}

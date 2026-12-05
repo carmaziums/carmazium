@@ -237,7 +237,7 @@ for (const [name, status, directBookingStatus, expected] of [
 test('fixed-price provider work preserves assigned history without new bidding or posting entry points',async()=>{
  let feedReads=0;const rows=[{...job('direct'),directBooking:true,contractorAmountPence:4550},job('retained')];
  const h=await render('ProviderJobsScreen',{__marketplace:true,getJobFeedPage:async()=>{feedReads++;throw Error('New bidding feed must not run');},getAssignedJobsPage:async()=>({items:rows,nextCursor:null}),formatPence:p=>'£'+(p/100).toFixed(2)});
- assert.equal(feedReads,0);assert.match(text(h.tree),/Synthetic work direct/);assert.match(text(h.tree),/Synthetic work retained/);assert.match(text(h.tree),/£45.50 provider amount/);
+ assert.equal(feedReads,0);assert.match(text(h.tree),/Synthetic work direct/);assert.match(text(h.tree),/Synthetic work retained/);assert.match(text(h.tree),/£45\.50 before further deductions/);
  assert.doesNotMatch(text(h.tree),/Send a quote|compete for|post a job here|Available \(|0 quotes|payout/);
  assert.equal(h.tree.root.findAllByType('Press').filter(n=>n.props.accessibilityRole==='tab').length,0);
  const card=h.tree.root.findAllByType('Press').find(n=>n.findAllByType('Text').some(v=>v.children.join('')==='Synthetic work direct'));
