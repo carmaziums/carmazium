@@ -1,0 +1,833 @@
+{
+  "date": "2026-12-05",
+  "scope": "LOCAL_SYNTHETIC_RELEASE_REHEARSAL",
+  "success": true,
+  "baseSha": "17c237dec1c069bed74656239b1ea77829eb8890",
+  "productionTouched": false,
+  "externalCalls": 0,
+  "candidateDbPush": false,
+  "candidateSha": "b96d3f2445825c33867fd338110a4d2cdc5d9c97",
+  "migrationHashes": {
+    "backend/prisma/migrations/20261202150000_service_offering_drafts/migration.sql": "0307e13e2b029e44d10124ad3ef599380189b473227f5eae49bac525b99a9fe0",
+    "backend/prisma/migrations/20261202180000_marketplace_publication_quotes/migration.sql": "ecc7edadf1eabeea6ddfd4cf92027d51d54ee64c684b84cb239b8c6642290890",
+    "backend/prisma/migrations/20261202220000_marketplace_capacity_holds/migration.sql": "daa24cf5e0aaeea8f8ce14ec2dfea7d42e95bda087754815fe9a26b3e7fb005f",
+    "backend/prisma/migrations/20261202223000_marketplace_direct_bookings/migration.sql": "a361e9493a33ebc70d119301f264015445e8fa372ad4037c73e2fea80fb51647",
+    "backend/prisma/migrations/20261202235000_unified_account_reputation/migration.sql": "0acde1123870f764f7bae81f4f734e4190e8e62a5609e31f3f83ed4107ebd40f",
+    "backend/prisma/migrations/20261203024500_marketplace_completion_proofs/migration.sql": "46e5a4d423324ca16473c423846efe53f01742ae8b4a52d3197d98a71f7fedf7",
+    "backend/prisma/migrations/20261203170000_account_partner_notice/migration.sql": "7fb010cbd8c6741c4eca41cf9fbf5909971058ebe7232414b9b7b00af6eeac13",
+    "backend/prisma/migrations/20261203235000_marketplace_coverage_index/migration.sql": "ac1c9628adc0a46a9964250ed4558773818eaa487f0a649734ecd1a5a5a06d2a",
+    "backend/prisma/migrations/20261204090000_marketplace_discovery_index/migration.sql": "cc979c25caf6cbccca229c90f30b0ec5bd651ecfbd073b519538b853393f4eac",
+    "backend/prisma/migrations/20261204113000_service_liability_evidence_types/migration.sql": "b348d5518d6a99b004592e06f3274c158db024427965cd2396d1aae382fbd6d1",
+    "backend/prisma/migrations/20261204180000_simpledms_observation_state/migration.sql": "7daff9cb89e4d61c24eb0aebaccb3e30c030842a93ef18ebd4f758d9ceca94c8",
+    "backend/prisma/migrations/20261204210000_service_customer_permissions/migration.sql": "aebe43a7b8cb04dec222d79ea0643e06cf426198a8f60cc62bc36252a3a226c8",
+    "backend/prisma/migrations/20261204215000_service_customer_action_events/migration.sql": "cfeb15ec32b0b5b2bd7fa23c392ae089d59fefdeddab943884a6b6ca44042897",
+    "backend/prisma/migrations/20261204223000_service_customer_lifecycle_actions/migration.sql": "8199683a8064e893cd9566e1c662347225cf2e00eb71de4b3e93d7a8aad36fb9",
+    "backend/prisma/migrations/20261205010000_service_customer_chat_actions/migration.sql": "2ed37010718a4f045c00bae04c25bf7563f1b6ab925127e4fd2fda109508bf66",
+    "backend/prisma/migrations/20261205040000_business_operating_base_phase_one/migration.sql": "6cfc5d04968df7b49439c72a4d9b89f508e327da5d9351c0fe31da92a10f75e8",
+    "backend/prisma/migrations/20261205050000_business_operating_base_withdrawal/migration.sql": "21d4f2cae660e4ad8836c4a60e908dac6b8f7a6119d2e957a6fde855299b0116",
+    "backend/prisma/manual-migrations/20260913_trade_exchange_admin_operations.sql": "8e57e7e438634b31d8c9ac694b70b8f25908d47fc86b524456698ef59f29574c",
+    "backend/prisma/manual-migrations/20260913_trade_exchange_team_roles.sql": "3cbb8e14078eecc5acc217e95f020edf05ca0fcce74ac0832bf6a456e3f46544",
+    "backend/prisma/manual-migrations/20260919_tradexchange_provider_verification.sql": "f50017883d9337e97472b76137ec7aa90fd95a9c73f0a25dd3394d19088d16fd",
+    "backend/prisma/manual-migrations/20260919_tradexchange_private_documents.sql": "6d39619e3798c46936c05edae8fe65ee1db8b65c636ab9d89da8aa8a390c54b5",
+    "backend/prisma/manual-migrations/20260919_tradexchange_admin_disputes_reviews_ops.sql": "6b1e2a3fd0c9b39c97c8d6afb7c56d31e236936fad2a6bfd29e033122ad474fd",
+    "backend/prisma/manual-migrations/20261107_tradexchange_audit_settlement_and_job_changes.sql": "3935e9143fd09829228997621462428b2bdd2fae0006adc76bc8f45f0e0ec497"
+  },
+  "baseSchemaSha256": "d4f7adafc275b5615d58331a01754a758c0b9d84bd541595261650fd568295da",
+  "candidateSchemaSha256": "f0ef0d4358a97b7711bf8d5226e8f8d8e61de285f8f25bca8f2fefe0f4bc8003",
+  "appliedFoundation": [
+    {
+      "file": "backend/prisma/migrations/20261202150000_service_offering_drafts/migration.sql",
+      "appliedSqlSha256": "0307e13e2b029e44d10124ad3ef599380189b473227f5eae49bac525b99a9fe0"
+    },
+    {
+      "file": "backend/prisma/migrations/20261202180000_marketplace_publication_quotes/migration.sql",
+      "appliedSqlSha256": "ecc7edadf1eabeea6ddfd4cf92027d51d54ee64c684b84cb239b8c6642290890"
+    }
+  ],
+  "appliedManual": [
+    {
+      "file": "backend/prisma/manual-migrations/20260913_trade_exchange_admin_operations.sql",
+      "appliedSqlSha256": "8e57e7e438634b31d8c9ac694b70b8f25908d47fc86b524456698ef59f29574c"
+    },
+    {
+      "file": "backend/prisma/manual-migrations/20260913_trade_exchange_team_roles.sql",
+      "appliedSqlSha256": "3cbb8e14078eecc5acc217e95f020edf05ca0fcce74ac0832bf6a456e3f46544"
+    },
+    {
+      "file": "backend/prisma/manual-migrations/20260919_tradexchange_provider_verification.sql",
+      "appliedSqlSha256": "f50017883d9337e97472b76137ec7aa90fd95a9c73f0a25dd3394d19088d16fd"
+    },
+    {
+      "file": "backend/prisma/manual-migrations/20260919_tradexchange_private_documents.sql",
+      "appliedSqlSha256": "e96b86026710bdf23596486c7f6e146c566ad4578f330043d56cff3b7a7f775d"
+    },
+    {
+      "file": "backend/prisma/manual-migrations/20260919_tradexchange_admin_disputes_reviews_ops.sql",
+      "appliedSqlSha256": "6b1e2a3fd0c9b39c97c8d6afb7c56d31e236936fad2a6bfd29e033122ad474fd"
+    },
+    {
+      "file": "backend/prisma/manual-migrations/20261107_tradexchange_audit_settlement_and_job_changes.sql",
+      "appliedSqlSha256": "3935e9143fd09829228997621462428b2bdd2fae0006adc76bc8f45f0e0ec497"
+    }
+  ],
+  "oldSchemaRejectedBeforeDeployment": true,
+  "reviewProvenancePreflight": {
+    "validHistoryPassed": true,
+    "ambiguousHistoryRejectedWithoutGuessing": true
+  },
+  "appliedCandidate": [
+    {
+      "file": "backend/prisma/migrations/20261202220000_marketplace_capacity_holds/migration.sql",
+      "appliedSqlSha256": "daa24cf5e0aaeea8f8ce14ec2dfea7d42e95bda087754815fe9a26b3e7fb005f"
+    },
+    {
+      "file": "backend/prisma/migrations/20261202223000_marketplace_direct_bookings/migration.sql",
+      "appliedSqlSha256": "a361e9493a33ebc70d119301f264015445e8fa372ad4037c73e2fea80fb51647"
+    },
+    {
+      "file": "backend/prisma/migrations/20261202235000_unified_account_reputation/migration.sql",
+      "appliedSqlSha256": "0acde1123870f764f7bae81f4f734e4190e8e62a5609e31f3f83ed4107ebd40f"
+    },
+    {
+      "file": "backend/prisma/migrations/20261203024500_marketplace_completion_proofs/migration.sql",
+      "appliedSqlSha256": "46e5a4d423324ca16473c423846efe53f01742ae8b4a52d3197d98a71f7fedf7"
+    },
+    {
+      "file": "backend/prisma/migrations/20261203170000_account_partner_notice/migration.sql",
+      "appliedSqlSha256": "7fb010cbd8c6741c4eca41cf9fbf5909971058ebe7232414b9b7b00af6eeac13"
+    },
+    {
+      "file": "backend/prisma/migrations/20261203235000_marketplace_coverage_index/migration.sql",
+      "appliedSqlSha256": "ac1c9628adc0a46a9964250ed4558773818eaa487f0a649734ecd1a5a5a06d2a"
+    },
+    {
+      "file": "backend/prisma/migrations/20261204090000_marketplace_discovery_index/migration.sql",
+      "appliedSqlSha256": "cc979c25caf6cbccca229c90f30b0ec5bd651ecfbd073b519538b853393f4eac"
+    },
+    {
+      "file": "backend/prisma/migrations/20261204113000_service_liability_evidence_types/migration.sql",
+      "appliedSqlSha256": "b348d5518d6a99b004592e06f3274c158db024427965cd2396d1aae382fbd6d1"
+    },
+    {
+      "file": "backend/prisma/migrations/20261204180000_simpledms_observation_state/migration.sql",
+      "appliedSqlSha256": "7daff9cb89e4d61c24eb0aebaccb3e30c030842a93ef18ebd4f758d9ceca94c8"
+    },
+    {
+      "file": "backend/prisma/migrations/20261204210000_service_customer_permissions/migration.sql",
+      "appliedSqlSha256": "aebe43a7b8cb04dec222d79ea0643e06cf426198a8f60cc62bc36252a3a226c8"
+    },
+    {
+      "file": "backend/prisma/migrations/20261204215000_service_customer_action_events/migration.sql",
+      "appliedSqlSha256": "cfeb15ec32b0b5b2bd7fa23c392ae089d59fefdeddab943884a6b6ca44042897"
+    },
+    {
+      "file": "backend/prisma/migrations/20261204223000_service_customer_lifecycle_actions/migration.sql",
+      "appliedSqlSha256": "8199683a8064e893cd9566e1c662347225cf2e00eb71de4b3e93d7a8aad36fb9"
+    },
+    {
+      "file": "backend/prisma/migrations/20261205010000_service_customer_chat_actions/migration.sql",
+      "appliedSqlSha256": "2ed37010718a4f045c00bae04c25bf7563f1b6ab925127e4fd2fda109508bf66"
+    },
+    {
+      "file": "backend/prisma/migrations/20261205040000_business_operating_base_phase_one/migration.sql",
+      "appliedSqlSha256": "6cfc5d04968df7b49439c72a4d9b89f508e327da5d9351c0fe31da92a10f75e8"
+    },
+    {
+      "file": "backend/prisma/migrations/20261205050000_business_operating_base_withdrawal/migration.sql",
+      "appliedSqlSha256": "21d4f2cae660e4ad8836c4a60e908dac6b8f7a6119d2e957a6fde855299b0116"
+    }
+  ],
+  "existingHistoryPreserved": [
+    {
+      "table": "marketplace_quotation_snapshots",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_case_entries",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_jobs",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_offering_publications",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_offering_revisions",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_payments",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_settlement_operations",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "users",
+      "rows": "4",
+      "checksumMatch": true
+    }
+  ],
+  "schemaContract": {
+    "tables": {
+      "count": 39,
+      "sha256": "7979e4b8f2d4fb4b194d1d7c61ad9f082de8843b81bc6e01a5f7d38a520795a3"
+    },
+    "columns": {
+      "count": 586,
+      "sha256": "8ec330edd1a0107c31b2e846b1c8a1f3366d4d36253519c7e9f08bc01dfcf505"
+    },
+    "constraints": {
+      "count": 186,
+      "sha256": "0bbdb55b0d2090381f15de9ef534efe831a518a8cddda4c0a98d566f6f72c95e"
+    },
+    "indexes": {
+      "count": 147,
+      "sha256": "7c6d1a9b0a0f976ada5c345e4b74059bb2b69b6a24910a44c71f2861f2cc0cd8"
+    },
+    "triggers": {
+      "count": 31,
+      "sha256": "a06c2d7b0c2d703d87ec54d0e4cae0a818335da8af5bdf6a6611133b1b65dc48"
+    },
+    "policies": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "exposure": {
+      "count": 78,
+      "sha256": "14a0cd2084873f8e9f3749e5e89e7d8712ae0c2162aaa53cd6c7e13f5f00c206"
+    },
+    "publicGrants": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "sequenceAccess": {
+      "count": 4,
+      "sha256": "e8adbc01895b742acb3be2caff612da5c793766a48861c786cb1cef0a7d7553c"
+    },
+    "functions": {
+      "count": 22,
+      "sha256": "29bc5177ad7fe4ea90174c7855a3bcd3823dd24ff4e348f42231aa7d1712a141"
+    }
+  },
+  "implementationHashes": {
+    "scripts/tradexchange-release-schema.cjs": "fcf982541acec56c805a4e1d411d591fa17e25905b3a64d791addeff1e8bd179",
+    "scripts/tradexchange-release-rehearsal.cjs": "59d21bee437625789fe6190ae2e829024b1988de4910112699fc1ec19da0aa7c",
+    "src/services/services.service.ts": "c312cac6234a259305defc776ef0296c161c50740c337e3a263a6c4046ab67e6",
+    "src/services/marketplace-legacy-capacity.ts": "8a126d52b9f11af7393ef0f1c6d96e7b948770019781ea76ec930d89464de66b"
+  },
+  "migrationChecks": {
+    "foundation": 2,
+    "manual": 6,
+    "candidate": 15
+  },
+  "backupSha256": "c5880566f737e3ce4d6caf2cc75972f8e86fba24e7815da067eaa088a5de0cf7",
+  "restoredTables": [
+    {
+      "table": "account_partner_notices",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "address_verifications",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "ai_reports",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "analytics_events",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "approved_auction_conversions",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "auctions",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "bids",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "blog_posts",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "broadcast_campaigns",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "broadcast_deliveries",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "business_operating_base_reviews",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "business_operating_base_submissions",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "business_operating_base_withdrawals",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "chat_blocks",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "chat_reports",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "chat_rooms",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "contractor_capabilities",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "contractor_profiles",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "damage_records",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "dealer_invites",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "dealer_kycs",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "dealer_profiles",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "dealer_purchase_reconciliations",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "dealer_staff",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "delivery_requests",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "dispute_cases",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "dispute_read_states",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "email_captures",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "featured_boosts",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "finance_applications",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "finance_listing_routes",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "finance_providers",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "finance_referrals",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "guest_listing_enquiries",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "hpi_report_email_requests",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "hpi_reports",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "insurance_quotes",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "leads",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "listings",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "market_price_data",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "marketing_popup",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "marketplace_booking_events",
+      "rows": "2",
+      "checksumMatch": true
+    },
+    {
+      "table": "marketplace_bookings",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "marketplace_capacity_cancellations",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "marketplace_capacity_holds",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "marketplace_completion_challenges",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "marketplace_completion_proofs",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "marketplace_discovery_locations",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "marketplace_quotation_snapshots",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "messages",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "notifications",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "offers",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "partner_agreement_acceptances",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "partner_profiles",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "price_estimate_cache",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "purchase_inspection_notes",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "purchase_listing_snapshots",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "sale_cancellation_evidence",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "sale_cancellation_requests",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "sales",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "seller_conversion_consents",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "seller_profiles",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "seller_reviews",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_capability_status_history",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_case_entries",
+      "rows": "2",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_customer_action_events",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_customer_permission_events",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_customer_permissions",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_job_vehicles",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_jobs",
+      "rows": "2",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_lead_recipients",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_leads",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_offering_publications",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_offering_revisions",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_payment_audit_events",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_payments",
+      "rows": "2",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_quotes",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_reviews",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "service_settlement_operations",
+      "rows": "1",
+      "checksumMatch": true
+    },
+    {
+      "table": "sessions",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "simpledms_observation_states",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "support_notes",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "terms_acceptances",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "terms_notice_deliveries",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "trade_service_team_action_log",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "trade_service_team_permissions",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "transactions",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "users",
+      "rows": "4",
+      "checksumMatch": true
+    },
+    {
+      "table": "vehicles",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "warranty_order_messages",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "warranty_orders",
+      "rows": "0",
+      "checksumMatch": true
+    },
+    {
+      "table": "watchlist_items",
+      "rows": "0",
+      "checksumMatch": true
+    }
+  ],
+  "restoredSequences": [
+    {
+      "name": "marketplace_booking_events_sequence_seq",
+      "stateMatch": true
+    },
+    {
+      "name": "service_offering_publications_sequence_seq",
+      "stateMatch": true
+    }
+  ],
+  "historySequenceAllocationVerifiedAndRestored": true,
+  "readOnlyPreflightCli": {
+    "passed": true,
+    "writesDisabledAtDatabaseSession": true
+  },
+  "flagsOffCompatibility": {
+    "flagsOffHistory": true,
+    "legacyCapacityProtected": true
+  },
+  "negativeSchemaProbes": [
+    {
+      "name": "disabled immutable trigger",
+      "rejected": true,
+      "rolledBack": true
+    },
+    {
+      "name": "rebound immutable trigger",
+      "rejected": true,
+      "rolledBack": true
+    },
+    {
+      "name": "widened audit vocabulary",
+      "rejected": true,
+      "rolledBack": true
+    },
+    {
+      "name": "public table grant",
+      "rejected": true,
+      "rolledBack": true
+    },
+    {
+      "name": "private sequence grant",
+      "rejected": true,
+      "rolledBack": true
+    },
+    {
+      "name": "client column grant",
+      "rejected": true,
+      "rolledBack": true
+    },
+    {
+      "name": "private row policy",
+      "rejected": true,
+      "rolledBack": true
+    },
+    {
+      "name": "disabled private RLS",
+      "rejected": true,
+      "rolledBack": true
+    },
+    {
+      "name": "missing partial challenge index",
+      "rejected": true,
+      "rolledBack": true
+    }
+  ],
+  "immutableProbes": [
+    {
+      "name": "quotation history",
+      "rejected": true
+    },
+    {
+      "name": "accepted booking",
+      "rejected": true
+    },
+    {
+      "name": "permission history",
+      "rejected": true
+    },
+    {
+      "name": "base withdrawal history",
+      "rejected": true
+    },
+    {
+      "name": "completion proof",
+      "rejected": true
+    },
+    {
+      "name": "completion evidence",
+      "rejected": true
+    },
+    {
+      "name": "direct bidding",
+      "rejected": true
+    },
+    {
+      "name": "unknown audit action",
+      "rejected": true
+    }
+  ],
+  "prerequisiteProbes": [
+    {
+      "name": "one active completion challenge",
+      "rejected": true,
+      "rowsPreserved": true
+    },
+    {
+      "name": "completion evidence requires paid work",
+      "rejected": true,
+      "rowsPreserved": true
+    },
+    {
+      "name": "completion evidence requires private file",
+      "rejected": true,
+      "rowsPreserved": true
+    },
+    {
+      "name": "liability validation never scrubs incompatible history",
+      "rejected": true,
+      "rowsPreserved": true
+    }
+  ],
+  "paymentAuditTransitionRolledBack": true,
+  "preservedAfterRollbackProbes": true,
+  "cleanup": {
+    "ownedDatabasesDropped": 2,
+    "remaining": "0",
+    "temporaryDirectoryRemoved": true
+  },
+  "postVerificationFormatting": {
+    "file": "backend/scripts/tradexchange-release-rehearsal.cjs",
+    "executedSha256": "59d21bee437625789fe6190ae2e829024b1988de4910112699fc1ec19da0aa7c",
+    "committedSha256": "72b953054f27e0aff0f32aa557ebc62e8894749fdbe91c7e38d2d504cd86a2cd",
+    "change": "Removed trailing whitespace on one blank line only; recorded execution and its source hash remain unchanged."
+  }
+}

@@ -27,9 +27,9 @@ The exact additive migrations were rehearsed using PostgreSQL 17 with 17 integra
 Backup SHA-256: c63d9e633c27bc817c0a90335fcf3ef6352eb172b402eb3072a8ecdb2c48e00a.
 See evidence/release-migration-restore.json.
 
-This does not certify a production backup. No production migration was applied. Fly deployment has no automatic schema reconciliation/release command. Disabled marketplace routes reject before accessing new tables. Activation requires the controlled production backup/migration step and its verification.
+This does not certify a production backup. No production migration was applied. Fly deployment has no automatic schema reconciliation/release command. **Superseded on 5 December:** the current backend's existing history, capacity and lifecycle paths access additive schema even with new creation flags off. The controlled backup, migration and verification step is required before deploying that backend, not merely before activation. See [the current schema preflight and restore rehearsal](RELEASE_SCHEMA_PREFLIGHT.md).
 
-Rollback: keep all new flags off and revert the code merge if required. Preserve additive tables, historical records, confirmed quotes and finances; do not DROP data as rollback.
+**Rollback guidance superseded on 5 December:** keeping creation flags off preserves a pause only while compatible handlers continue serving existing obligations. An older backend needs its own compatibility verification before code rollback; the earlier unconditional instruction to revert the merge is withdrawn. Preserve additive tables, historical records, confirmed quotes and finances; do not DROP data as rollback.
 
 ## Remaining activation requirements
 Complete eligible provider publication and real-routing/quotation/booking journeys, capacity/completion/refund/dispute safeguards, regulated test-payment and reconciliation acceptance, approved tax/fee/payout arrangements, controlled production migration, and supported native-device validation before the corresponding activation. Dashboard activation remains a separate controlled flag rollout; this record does not claim it is visible in production.

@@ -86,6 +86,9 @@ jobs:
       - name: Test evaluation language assertions
         run: node --test evaluations/evaluation-text.test.cjs
 
+      - name: Test isolated release schema and restore contract guards
+        run: node --test scripts/test-tradexchange-release-schema.test.mjs
+
       - name: Build backend
         run: npm run build
 
