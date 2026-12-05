@@ -16,7 +16,7 @@ import { FontFamily, FontSize } from '../../constants/typography';
  * completed CarMazium sale, handover, delivery or service job between the two
  * accounts, and recalculates the seller's rating and reliability score.
  */
-export const ProfileReviewForm: React.FC<{ profileUserId: string; onSaved?: () => void }> = ({ profileUserId, onSaved }) => {
+export const ProfileReviewForm: React.FC<{ profileUserId: string; onSaved?: () => void; onSignIn?: () => void }> = ({ profileUserId, onSaved, onSignIn }) => {
   const navigation = useNavigation<any>();
   const myId = useAuthStore((s) => s.user?.id ?? null);
   const signedIn = useAuthStore((s) => s.isAuthenticated);
@@ -40,7 +40,7 @@ export const ProfileReviewForm: React.FC<{ profileUserId: string; onSaved?: () =
           style={styles.action}
           textStyle={styles.actionText}
           size="sm"
-          onPress={() => openSignIn(navigation, 'Login', { name: 'SellerProfile', params: { sellerId: profileUserId } })}
+          onPress={onSignIn ?? (() => openSignIn(navigation, 'Login', { name: 'SellerProfile', params: { sellerId: profileUserId } }))}
         />
       </View>
     );

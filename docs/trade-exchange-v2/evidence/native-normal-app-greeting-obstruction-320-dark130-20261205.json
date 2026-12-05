@@ -1,0 +1,56 @@
+﻿{
+    "capturedAt":  "2026-12-05T06:16:41.9068605Z",
+    "source":  "Fresh Android uiautomator hierarchy",
+    "sourceCommit":  "97a21dfa4edf489de1e2b40c0437156ab5a84dfe",
+    "viewport":  {
+                     "pixels":  "480x960",
+                     "widthDp":  320,
+                     "densityDpi":  240,
+                     "fontScale":  1.3,
+                     "theme":  "dark"
+                 },
+    "nodes":  [
+                  {
+                      "label":  "Service prices",
+                      "bounds":  "[24,152][456,210]",
+                      "tap":  "false",
+                      "enabled":  "true"
+                  },
+                  {
+                      "label":  "Service configuration is not available.",
+                      "bounds":  "[24,493][456,587]",
+                      "tap":  "false",
+                      "enabled":  "true"
+                  },
+                  {
+                      "label":  "Reload saved prices",
+                      "bounds":  "[24,611][456,697]",
+                      "tap":  "true",
+                      "enabled":  "true"
+                  },
+                  {
+                      "label":  "Reload saved prices",
+                      "bounds":  "[84,630][395,677]",
+                      "tap":  "false",
+                      "enabled":  "true"
+                  },
+                  {
+                      "label":  "Mazium greeting. How can I help you today?",
+                      "bounds":  "[360,696][456,672]",
+                      "tap":  "false",
+                      "enabled":  "true"
+                  },
+                  {
+                      "label":  "Permanently dismiss Mazium greeting",
+                      "bounds":  "[392,696][434,602]",
+                      "tap":  "true",
+                      "enabled":  "true"
+                  },
+                  {
+                      "label":  "Open MaziuM AI assistant",
+                      "bounds":  "[360,696][456,792]",
+                      "tap":  "true",
+                      "enabled":  "true"
+                  }
+              ]
+}

@@ -33,14 +33,18 @@ function configuration(env = process.env) {
     if (!emails.length || emails.length > 10 || emails.some(v => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))
         || new Set(emails).size !== emails.length)
         throw Error('Distinct existing-account email allowlist required');
-    for (const key of ['TRADE_NATIVE_NORMAL_APP_STAFF', 'TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES', 'TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS']) {
+    for (const key of ['TRADE_NATIVE_NORMAL_APP_STAFF', 'TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES', 'TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS', 'TRADE_NATIVE_NORMAL_APP_PUBLICATION']) {
         if (env[key] !== undefined && !['0', '1'].includes(env[key])) throw Error('QA option must be explicitly 0 or 1');
     }
+    if (env.TRADE_NATIVE_NORMAL_APP_PUBLICATION === '1' &&
+        (env.TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS !== '1' || env.TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES !== '1'))
+        throw Error('QA publication requires explicit owner drafts and synthetic routes');
     return Object.freeze({
         databaseUrl: url.toString(), emails: Object.freeze(emails), project: PROJECT,
         anon: env.SUPABASE_ANON_KEY, staff: env.TRADE_NATIVE_NORMAL_APP_STAFF === '1',
         fixtureRoutes: env.TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES === '1',
         providerDrafts: env.TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS === '1',
+        publication: env.TRADE_NATIVE_NORMAL_APP_PUBLICATION === '1',
     });
 }
 
@@ -59,7 +63,9 @@ const WRITES = [
     ['PUT', /^\/services\/customer-permissions\/staff\/[^/]+$/],
     ['PUT', /^\/services\/capabilities\/[^/]+\/(transport-settings|offerings\/inspection)$/],
 ];
-function routeAllowed(method, route) {
+function routeAllowed(method, route, settings = {}) {
+    if (method === 'POST' && /^\/services\/marketplace\/revisions\/[0-9a-f-]{36}\/publication$/i.test(route))
+        return settings.publication === true && settings.providerDrafts === true && settings.fixtureRoutes === true;
     return method === 'GET' ? READS.some(pattern => pattern.test(route))
         : WRITES.some(([verb, pattern]) => verb === method && pattern.test(route));
 }
@@ -233,7 +239,7 @@ async function buildApplication(db, settings, identities) {
         response.setHeader('Cache-Control', 'no-store');
         if (request.method === 'GET' && request.path === '/health')
             return response.json({ status: 'ok', scope: 'isolated normal-app QA', paymentsEnabled: false });
-        if (!routeAllowed(request.method, request.path))
+        if (!routeAllowed(request.method, request.path, settings))
             return response.status(403).json({ message: 'This operation is outside the isolated normal-app QA scope.' });
         next();
     });

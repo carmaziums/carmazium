@@ -14,3 +14,13 @@ for(const service of ['delivery','inspection'])test(service+' unresolved URL sta
  assert.match(html,/<p role="status" class="min-h-screen p-8">Loading service providers…<\/p>/);
  assert.doesNotMatch(html,/>Loaded</);
 });
+const comparisonSource=readFileSync(new URL('../src/components/tradexchange/marketplace/MarketplaceComparison.tsx',import.meta.url),'utf8');
+const comparisonCode=ts.transpileModule(comparisonSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022}}).outputText;
+for(const category of ['inspection','delivery','collection','recovery','UNKNOWN',null])test('comparison first server render uses '+(category||'missing category')+' without waiting for effects',()=>{
+ const exports={},categories=['delivery','collection','recovery','inspection'],modules={react:React,'@/lib/marketplaceVehicle':{},'@/components/ui/Button':{Button:p=>React.createElement('button',p)},'./ProviderCard':{},'./QuotationPriceBreakdown':{},'./RoutingAttribution':{},'@/lib/tradeMarketplace':{discoveryKeys:[],serviceCategories:categories,serviceLabels:Object.fromEntries(categories.map(c=>[c,c])),vehicleTypes:['CAR'],vehicleConditions:['RUNNING','NON_RUNNING','DAMAGED']}};
+ runInNewContext(comparisonCode,{exports,React,Date,URLSearchParams,require:name=>{if(!(name in modules))throw Error('Unexpected import '+name);return modules[name]}});
+ const query=new URLSearchParams(category?{category}:{}),html=renderToString(React.createElement(exports.MarketplaceComparison,{query}));
+ const expected=categories.includes(category)?category:'delivery';assert.ok(html.includes('value="'+expected+'" selected=""'));
+ if(category==='inspection'){assert.match(html,/Vehicle location postcode/);assert.doesNotMatch(html,/Destination postcode|Vehicle condition|Collection postcode/)}
+ else{assert.match(html,/Destination postcode/);assert.match(html,/Vehicle condition/);assert.match(html,/Collection postcode/)}
+});

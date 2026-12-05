@@ -45,6 +45,8 @@ on:
       - "scripts/test-service-request-status.test.mjs"
       - "scripts/test-tradexchange-marketplace-seo.test.mjs"
       - "scripts/test-marketplace-loading-layout.test.mjs"
+      - "scripts/test-release-web-lab-cleanup.test.mjs"
+      - "scripts/qa/verify-tradexchange-release-web.cjs"
       - "src/components/chat/RoleMessagesInbox.tsx"
       - "src/app/dashboard/**/messages/page.tsx"
       - "src/app/services/finance/**"
@@ -268,7 +270,7 @@ jobs:
         run: node --test scripts/test-website-introduction.test.mjs
 
       - name: Service setup and provider partnership routing
-        run: node --test scripts/test-service-setup-routing.test.mjs scripts/test-service-job-form-validation.test.mjs scripts/test-tradexchange-audit.test.mjs scripts/test-tradexchange-ux-canonical.test.mjs scripts/test-tradexchange-ux-homepage.test.mjs scripts/test-tradexchange-ux-auctions.test.mjs scripts/test-tradexchange-ux-transport.test.mjs scripts/test-tradexchange-ux-inspection.test.mjs scripts/test-tradexchange-marketplace-seo.test.mjs scripts/test-marketplace-loading-layout.test.mjs scripts/test-tradexchange-ux-commercial.test.mjs scripts/test-tradexchange-ux-dashboards.test.mjs scripts/test-tradexchange-ux-lifecycle.test.mjs scripts/test-mazium-knowledge-sources.test.mjs
+        run: node --test scripts/test-service-setup-routing.test.mjs scripts/test-service-job-form-validation.test.mjs scripts/test-tradexchange-audit.test.mjs scripts/test-tradexchange-ux-canonical.test.mjs scripts/test-tradexchange-ux-homepage.test.mjs scripts/test-tradexchange-ux-auctions.test.mjs scripts/test-tradexchange-ux-transport.test.mjs scripts/test-tradexchange-ux-inspection.test.mjs scripts/test-tradexchange-marketplace-seo.test.mjs scripts/test-marketplace-loading-layout.test.mjs scripts/test-release-web-lab-cleanup.test.mjs scripts/test-tradexchange-ux-commercial.test.mjs scripts/test-tradexchange-ux-dashboards.test.mjs scripts/test-tradexchange-ux-lifecycle.test.mjs scripts/test-mazium-knowledge-sources.test.mjs
 
       - name: Caravan buyer facts exclude motor-vehicle reports
         run: node --test scripts/test-caravan-buyer-information.test.mjs

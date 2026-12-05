@@ -6,6 +6,7 @@ import { MainStackParamList } from '../../navigation/MainStackNavigator';
 import { WebsiteTopBar } from '../../components/WebsiteTopBar';
 import { MarketButton, MarketChoice, marketStyles as s } from '../../components/marketplace/MarketplaceFields';
 import { NativePriceRuleEditor } from '../../components/tradexchange/NativePriceRuleEditor';
+import { NativeServicePublication } from '../../components/tradexchange/NativeServicePublication';
 import { NativeTransportVehicleConditions } from '../../components/tradexchange/NativeTransportVehicleConditions';
 import { useAuthStore } from '../../store/authStore';
 import { useNativeWorkspace } from '../../lib/useNativeWorkspace';
@@ -23,6 +24,7 @@ export function ProviderPricingScreen({ navigation }: Props) {
 }
 export function OwnerProviderPricing({ scope, navigation }: { scope: PricingScope; navigation: Props['navigation'] }) {
     const focused = useIsFocused(), generation = useRef(0), active = useRef(false), pending = useRef(false), discard = useRef(false), draftDirty = useRef(false), invalidFields = useRef<Record<string, boolean>>({});
+    const publicationUnconfirmed = useRef(false);
     const draftChangeRevision = useRef(0), renderedDraftRevision = draftChangeRevision.current;
     const [bundle, setBundle] = useState<OwnerPricing | null>(null), [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false), [reloadRequired, setReloadRequired] = useState(false);
     const [error, setError] = useState(''), [notice, setNotice] = useState(''), [section, setSection] = useState('transport'), [target, setTarget] = useState<'shared' | TransportCategory>('shared'), [packageId, setPackageId] = useState('');
@@ -30,7 +32,7 @@ export function OwnerProviderPricing({ scope, navigation }: { scope: PricingScop
     const [verified, setVerified] = useState(false), [editorRevision, setEditorRevision] = useState(0);
     const [invalid, setInvalid] = useState<Record<string, boolean>>({});
     const apply = useCallback((next: OwnerPricing) => {
-        draftChangeRevision.current++;
+        draftChangeRevision.current++; publicationUnconfirmed.current = false;
         const delivery = next.capabilities.find(cap => cap.serviceType === 'DELIVERY'), inspectionCapability = next.capabilities.find(cap => cap.serviceType === 'INSPECTION');
         const nextInspection = next.rows.find(row => row.capabilityId === inspectionCapability?.id && row.category === 'inspection')?.configuration ?? blankConfiguration('inspection');
         setBundle(next); setTransport(transportSettingsFromRows(next.rows.filter(row => row.capabilityId === delivery?.id), blankConfiguration('delivery')));
@@ -53,7 +55,7 @@ export function OwnerProviderPricing({ scope, navigation }: { scope: PricingScop
         if (pending.current) { Alert.alert('Pricing update in progress', 'Wait for the result before leaving this screen.'); return; }
         Alert.alert('Unsaved service prices', 'Discard your changes and leave?', [{ text: 'Keep editing', style: 'cancel' }, { text: 'Discard changes', style: 'destructive', onPress: () => { if (!active.current) return; try { assertPricingScope(scope); } catch { return; } discard.current = true; navigation.dispatch(event.data.action); } }]);
     }), [navigation, scope, dirty, busy]);
-    const change = (work: () => void) => { if (!active.current || !verified || pending.current || reloadRequired) return; try { assertPricingScope(scope); } catch { return; } draftChangeRevision.current++; work(); draftDirty.current = true; setDirty(true); setNotice(''); };
+    const change = (work: () => void) => { if (!active.current || !verified || pending.current || reloadRequired || publicationUnconfirmed.current) return; try { assertPricingScope(scope); } catch { return; } draftChangeRevision.current++; work(); draftDirty.current = true; setDirty(true); setNotice(''); };
     const reportInvalid = useCallback((field: string, value: boolean) => {
         const next = { ...invalidFields.current }; if (value) next[field] = true; else delete next[field]; invalidFields.current = next; setInvalid(next);
         if (value) { draftDirty.current = true; setDirty(true); }
@@ -69,8 +71,28 @@ export function OwnerProviderPricing({ scope, navigation }: { scope: PricingScop
         ? { ...previous, defaults: { ...previous.defaults, transportVehicleConditions } }
         : { ...previous, overrides: { ...previous.overrides, [target]: { ...previous.overrides[target], transportVehicleConditions } } }));
     const updateTransportPrice = (pricing: PriceRule) => change(() => setTransport(previous => target === 'shared' ? { ...previous, defaults: { ...previous.defaults, pricing } } : { ...previous, overrides: { ...previous.overrides, [target]: { ...previous.overrides[target], pricing } } }));
+    function beginPublicationRequest() {
+        if (!active.current || !focused || !verified || pending.current || reloadRequired || publicationUnconfirmed.current || draftDirty.current ||
+            Object.keys(invalidFields.current).length || !bundle) throw new Error('Save or reload before checking publication.');
+        assertPricingScope(scope);
+        const request = ++generation.current, draftRevision = draftChangeRevision.current;
+        pending.current = true; setBusy(true);
+        return {
+            assertCurrent() {
+                assertPricingScope(scope);
+                if (!active.current || request !== generation.current || draftDirty.current ||
+                    draftChangeRevision.current !== draftRevision) throw new Error('The saved service changed. Check it again.');
+            },
+            finish(unconfirmed: boolean) {
+                if (!active.current || request !== generation.current) return;
+                try { assertPricingScope(scope); } catch { return; }
+                if (unconfirmed) { publicationUnconfirmed.current = true; setReloadRequired(true); }
+                pending.current = false; setBusy(false);
+            },
+        };
+    }
     async function save() {
-        if (!active.current || !verified || pending.current || reloadRequired || !bundle || !dirty || renderedDraftRevision !== draftChangeRevision.current || Object.keys(invalidFields.current).length || !complete) return;
+        if (!active.current || !verified || pending.current || reloadRequired || publicationUnconfirmed.current || !bundle || !dirty || renderedDraftRevision !== draftChangeRevision.current || Object.keys(invalidFields.current).length || !complete) return;
         const capabilityId = section === 'transport' ? delivery?.id : inspectionCapability?.id; if (!capabilityId) return;
         try { assertPricingScope(scope); } catch { return; } const request = ++generation.current; pending.current = true; setBusy(true); setError(''); setNotice('');
         try {
@@ -101,6 +123,7 @@ export function OwnerProviderPricing({ scope, navigation }: { scope: PricingScop
                 </View> : section === 'inspection' && inspectionCapability ? <View style={s.card}>{inspection.inspectionPackages.length ? <><MarketChoice label="Inspection package" value={packageId} disabled={locked || dirty} options={inspection.inspectionPackages.map(pkg => ({ value: pkg.id, label: pkg.name }))} onChange={value => { setPackageId(value); setInvalid({}); }}/>{packageValue && <NativePriceRuleEditor key={'inspection:' + packageId + ':' + editorRevision} value={packageValue.pricing} inspection disabled={locked} onInvalid={reportInvalid} onChange={pricing => change(() => setInspection(previous => ({ ...previous, inspectionPackages: previous.inspectionPackages.map(pkg => pkg.id === packageId ? { ...pkg, pricing } : pkg) })))}/>}</> : <Text style={s.body}>No inspection packages are configured. Existing package details must be prepared before editing their prices here.</Text>}</View> : null}
                 {!conditionsEditable ? <Text accessibilityRole="alert" style={s.body}>These saved vehicle condition settings cannot be edited here. They have been retained. Reload compatible settings before saving.</Text> : !complete && <Text accessibilityRole="alert" style={s.body}>Choose when every charge and discount applies before saving.</Text>}
                 <MarketButton label="Save draft prices" disabled={locked || !dirty || Object.keys(invalid).length > 0 || !complete} onPress={() => void save()}/>
+                <NativeServicePublication key={editorRevision} scope={scope} bundle={bundle} blocked={busy || dirty || reloadRequired || !verified || !focused || Object.keys(invalid).length > 0} beginRequest={beginPublicationRequest}/>
             </>}
         </View>}
     </ScrollView></View>;

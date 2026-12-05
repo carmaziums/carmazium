@@ -36,6 +36,9 @@ for (const [name, changes, message] of [
     ['implicit staff activation', { TRADE_NATIVE_NORMAL_APP_STAFF: 'true' }, /explicitly/],
     ['implicit synthetic routing', { TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES: 'true' }, /explicitly/],
     ['implicit provider drafts', { TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS: 'true' }, /explicitly/],
+    ['implicit publication', { TRADE_NATIVE_NORMAL_APP_PUBLICATION: 'true' }, /explicitly/],
+    ['publication without owner drafts', { TRADE_NATIVE_NORMAL_APP_PUBLICATION: '1', TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES: '1' }, /publication requires/],
+    ['publication without synthetic routes', { TRADE_NATIVE_NORMAL_APP_PUBLICATION: '1', TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS: '1' }, /publication requires/],
 ]) test('normal-app QA rejects ' + name + ' before any connection', () => {
     assert.throws(() => configuration({ ...valid, ...changes }), message);
 });
@@ -45,6 +48,7 @@ test('normal-app QA keeps staff execution and synthetic routes explicitly off by
     assert.equal(settings.staff, false);
     assert.equal(settings.fixtureRoutes, false);
     assert.equal(settings.providerDrafts, false);
+    assert.equal(settings.publication, false);
     assert.equal(configuration({ ...valid, TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS: '1' }).providerDrafts, true);
     assert.equal(configuration({ ...valid, TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS: '0' }).providerDrafts, false);
     assert.deepEqual(settings.emails, ['owner@example.test', 'staff@example.test']);
@@ -301,4 +305,24 @@ test('compiled owner draft reads require explicit QA opt-in without widening pub
             if (value === undefined) delete process.env[key]; else process.env[key] = value;
         }
     }
+});
+
+
+test('isolated publication opt-in admits only the canonical revision action and keeps money and evidence blocked', () => {
+    const settings = configuration({ ...valid, TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS: '1',
+        TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES: '1', TRADE_NATIVE_NORMAL_APP_PUBLICATION: '1' });
+    const route = '/services/marketplace/revisions/' + ownerId + '/publication';
+    assert.equal(settings.publication, true);
+    assert.equal(routeAllowed('POST', route, settings), true);
+    for (const change of [{ publication: false }, { publication: 'true' }, { providerDrafts: false }, { fixtureRoutes: false }])
+        assert.equal(routeAllowed('POST', route, { ...settings, ...change }), false);
+    for (const [method, path] of [['PUT', route], ['DELETE', route], ['POST', route + '/extra'],
+        ['POST', '/services/marketplace/revisions/not-a-revision/publication'],
+        ['POST', '/services/marketplace/bookings/' + ownerId + '/checkout'],
+        ['POST', '/services/operations/jobs/' + ownerId + '/completion-evidence'],
+        ['PATCH', '/users/me'], ['POST', '/admin/services/operations/capabilities/' + ownerId + '/approve']])
+        assert.equal(routeAllowed(method, path, settings), false, method + ' ' + path);
+    const off = configuration({ ...valid, TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS: '1',
+        TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES: '1', TRADE_NATIVE_NORMAL_APP_PUBLICATION: '0' });
+    assert.equal(routeAllowed('POST', route, off), false);
 });

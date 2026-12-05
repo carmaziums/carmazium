@@ -1,0 +1,198 @@
+▲ Next.js 16.1.3 (webpack)
+- Experiments (use with caution):
+  · optimizePackageImports
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 65s
+  Running TypeScript ...
+  Collecting page data using 21 workers ...
+  Generating static pages using 21 workers (0/147) ...
+  Generating static pages using 21 workers (36/147) 
+  Generating static pages using 21 workers (73/147) 
+  Generating static pages using 21 workers (110/147) 
+✓ Generating static pages using 21 workers (147/147) in 3.1s
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)                                              Revalidate  Expire
+┌ ○ /                                                            5m      1y
+├ ○ /_not-found
+├ ○ /about
+├ ƒ /api/account-profile
+├ ƒ /api/app-links/android
+├ ƒ /api/app-links/apple
+├ ƒ /api/app-version
+├ ƒ /api/blog/revalidate
+├ ƒ /api/build-version
+├ ƒ /api/delivery-distance
+├ ○ /app-support
+├ ○ /apple-icon.png
+├ ○ /auctions
+├ ○ /auctions/browse
+├ ○ /auctions/how-it-works
+├ ƒ /auctions/live/[id]
+├ ƒ /auctions/won/[id]
+├ ○ /auth/accept-invite
+├ ○ /auth/callback
+├ ○ /auth/forgot-password
+├ ○ /auth/login
+├ ○ /auth/onboarding
+├ ○ /auth/registration-complete
+├ ○ /auth/reset-password
+├ ○ /auth/signup
+├ ○ /auth/verify-email
+├ ○ /become-a-partner
+├ ƒ /blog
+├ ƒ /blog/[slug]
+├ ƒ /blog/rss.xml
+├ ƒ /blog/tag/[tag]
+├ ○ /business-partner-agreement
+├ ○ /business-spotlight
+├ ○ /business-spotlight/resolve-automotive
+├ ○ /business-spotlight/simpledms
+├ ƒ /buy-cars
+├ ƒ /buy-cars/[slug]
+├ ○ /checkout
+├ ○ /checkout/cancel
+├ ○ /checkout/success
+├ ○ /compare
+├ ○ /contact
+├ ○ /cookie-policy
+├ ○ /dashboard
+├ ○ /dashboard/admin
+├ ○ /dashboard/admin/ai-reports
+├ ○ /dashboard/admin/analytics
+├ ○ /dashboard/admin/app
+├ ○ /dashboard/admin/auctions
+├ ○ /dashboard/admin/auctions/historical-reconciliation
+├ ○ /dashboard/admin/blog
+├ ƒ /dashboard/admin/blog/[id]/edit
+├ ○ /dashboard/admin/blog/new
+├ ○ /dashboard/admin/cancellations
+├ ○ /dashboard/admin/commercial
+├ ○ /dashboard/admin/dealer-verification
+├ ○ /dashboard/admin/dealers
+├ ○ /dashboard/admin/finance-providers
+├ ○ /dashboard/admin/free-listings
+├ ○ /dashboard/admin/handovers
+├ ○ /dashboard/admin/hpi
+├ ○ /dashboard/admin/listings
+├ ○ /dashboard/admin/marketing-popup
+├ ○ /dashboard/admin/messages
+├ ○ /dashboard/admin/services
+├ ƒ /dashboard/admin/services/jobs/[id]
+├ ƒ /dashboard/admin/services/leads/[id]
+├ ƒ /dashboard/admin/services/providers/[id]
+├ ○ /dashboard/admin/transactions
+├ ○ /dashboard/admin/users
+├ ○ /dashboard/admin/warranty-orders
+├ ○ /dashboard/buyer
+├ ○ /dashboard/buyer/bids
+├ ○ /dashboard/buyer/history
+├ ƒ /dashboard/buyer/messages
+├ ○ /dashboard/buyer/offers
+├ ○ /dashboard/buyer/settings
+├ ○ /dashboard/buyer/watchlist
+├ ○ /dashboard/cancellations
+├ ○ /dashboard/dealer
+├ ○ /dashboard/dealer/add-listing
+├ ○ /dashboard/dealer/analytics
+├ ○ /dashboard/dealer/auctions
+├ ○ /dashboard/dealer/auctions/shortlisted
+├ ○ /dashboard/dealer/auctions/won
+├ ○ /dashboard/dealer/bids
+├ ○ /dashboard/dealer/crm
+├ ○ /dashboard/dealer/earnings
+├ ○ /dashboard/dealer/finance
+├ ○ /dashboard/dealer/inventory
+├ ○ /dashboard/dealer/messages
+├ ○ /dashboard/dealer/my-offers
+├ ○ /dashboard/dealer/offers
+├ ○ /dashboard/dealer/purchases
+├ ƒ /dashboard/dealer/purchases/[id]
+├ ƒ /dashboard/dealer/purchases/[id]/seller
+├ ○ /dashboard/dealer/purchases/history
+├ ƒ /dashboard/dealer/purchases/reconciled/[id]
+├ ○ /dashboard/dealer/purchases/retail
+├ ○ /dashboard/dealer/put-on-auction
+├ ○ /dashboard/dealer/settings
+├ ○ /dashboard/dealer/team
+├ ○ /dashboard/dealer/wishlist
+├ ○ /dashboard/enquiries
+├ ○ /dashboard/finance
+├ ○ /dashboard/finance/applications
+├ ○ /dashboard/finance/messages
+├ ○ /dashboard/finance/settings
+├ ○ /dashboard/insurance
+├ ○ /dashboard/insurance/messages
+├ ○ /dashboard/insurance/quotes
+├ ○ /dashboard/insurance/settings
+├ ○ /dashboard/partner
+├ ○ /dashboard/seller
+├ ○ /dashboard/seller/add-listing
+├ ○ /dashboard/seller/auctions
+├ ○ /dashboard/seller/earnings
+├ ○ /dashboard/seller/listings
+├ ƒ /dashboard/seller/messages
+├ ○ /dashboard/seller/offers
+├ ○ /dashboard/seller/performance
+├ ○ /dashboard/seller/settings
+├ ○ /dashboard/service
+├ ○ /dashboard/service/capabilities
+├ ƒ /dashboard/service/capabilities/[id]/matching
+├ ƒ /dashboard/service/capabilities/[id]/verification
+├ ○ /dashboard/service/jobs
+├ ƒ /dashboard/service/jobs/[id]
+├ ○ /dashboard/service/leads
+├ ƒ /dashboard/service/leads/[id]
+├ ○ /dashboard/service/messages
+├ ○ /dashboard/service/settings
+├ ○ /dashboard/user
+├ ○ /dashboard/warranties
+├ ○ /delete-account
+├ ƒ /download-app
+├ ○ /editorial-policy
+├ ○ /how-it-works
+├ ○ /icon.png
+├ ○ /manifest.webmanifest
+├ ○ /notifications
+├ ○ /pricing
+├ ○ /pricing/traders
+├ ○ /privacy-policy
+├ ○ /profile
+├ ƒ /profile/[id]
+├ ○ /report-problem
+├ ○ /reviews
+├ ○ /robots.txt
+├ ○ /search                                                      5m      1y
+├ ○ /sell
+├ ○ /sell/auction-submitted
+├ ƒ /seller/[id]
+├ ƒ /seller/[id]/listings
+├ ○ /services/delivery
+├ ○ /services/delivery/new
+├ ƒ /services/finance
+├ ○ /services/inspection
+├ ○ /services/inspection/new
+├ ○ /services/jobs
+├ ƒ /services/jobs/[id]
+├ ○ /services/leads
+├ ƒ /services/leads/[id]
+├ ○ /services/warranty
+├ ○ /services/warranty/order
+├ ○ /services/warranty/terms
+├ ○ /sitemap.xml                                                 5m      1y
+├ ○ /terms
+├ ○ /terms-review
+├ ○ /used-car-types                                              5m      1y
+├ ƒ /used-cars
+├ ƒ /used-cars/in/[slug]
+├ ƒ /used-cars/make/[slug]
+└ ƒ /vehicle/[id]
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

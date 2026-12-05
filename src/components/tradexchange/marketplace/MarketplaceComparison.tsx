@@ -9,7 +9,7 @@ import { discoveryKeys, compareProviders, comparisonJourney, money, quotationErr
 
 const field = 'mt-1 min-h-12 w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-3 text-[var(--text-primary)]'
 export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: URLSearchParams; selectedVehicle?: MarketplaceVehicle }) {
-    const [category, setCategory] = useState<ServiceCategory>('delivery')
+    const [category, setCategory] = useState<ServiceCategory>(() => serviceCategories.includes(query.get('category') as ServiceCategory) ? query.get('category') as ServiceCategory : 'delivery')
     const [collection, setCollection] = useState(''), [destination, setDestination] = useState(''), [vehicle, setVehicle] = useState('')
     const [condition, setCondition] = useState('RUNNING'), [date, setDate] = useState('')
     const [result, setResult] = useState<ComparisonResult | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
