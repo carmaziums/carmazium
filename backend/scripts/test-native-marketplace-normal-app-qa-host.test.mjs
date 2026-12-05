@@ -326,3 +326,124 @@ test('isolated publication opt-in admits only the canonical revision action and 
         TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES: '1', TRADE_NATIVE_NORMAL_APP_PUBLICATION: '0' });
     assert.equal(routeAllowed('POST', route, off), false);
 });
+
+
+test('saved-provider QA requires explicit opt-in and admits only canonical personal bookmark routes', () => {
+    assert.equal(configuration(valid).savedProviders, false);
+    assert.equal(configuration({ ...valid, TRADE_NATIVE_NORMAL_APP_SAVED_PROVIDERS: '0' }).savedProviders, false);
+    assert.throws(() => configuration({ ...valid, TRADE_NATIVE_NORMAL_APP_SAVED_PROVIDERS: 'true' }), /explicitly/);
+    const settings = configuration({ ...valid, TRADE_NATIVE_NORMAL_APP_SAVED_PROVIDERS: '1' });
+    assert.equal(settings.savedProviders, true);
+    for (const [method, route] of [['GET','/services/marketplace/saved-providers'], ['GET','/services/marketplace/saved-providers/providers'], ['POST','/services/marketplace/saved-providers/comparison'], ['PUT','/services/marketplace/saved-providers/'+ownerId], ['DELETE','/services/marketplace/saved-providers/'+ownerId]]) {
+        assert.equal(routeAllowed(method,route),false);
+        assert.equal(routeAllowed(method,route,settings),true);
+    }
+    for (const [method, route] of [['POST','/services/marketplace/saved-providers'], ['DELETE','/services/marketplace/saved-providers'], ['PUT','/services/marketplace/saved-providers/foreign'], ['GET','/services/marketplace/saved-providers/other'], ['PUT','/services/marketplace/saved-providers/'+ownerId+'/extra'], ['POST','/services/marketplace/bookings/'+ownerId+'/checkout'], ['POST','/users/elevate'], ['DELETE','/users/me']]) assert.equal(routeAllowed(method,route,settings),false);
+});
+
+
+test('public profile QA is off by default and requires an explicit canonical subset', async () => {
+    const { publicProfileScope } = require(hostPath);
+    assert.equal(configuration(valid).publicProfileReads, false);
+    assert.deepEqual(configuration(valid).publicProfileIds, []);
+    for (const changes of [
+        { TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_READS: 'true' },
+        { TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_READS: '1' },
+        { TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_IDS: ownerId },
+        { TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_READS: '0', TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_IDS: ownerId },
+        { TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_READS: '1', TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_IDS: ownerId + ',' + ownerId },
+        { TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_READS: '1', TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_IDS: ' ' + ownerId },
+        { TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_READS: '1', TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_IDS: 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA' },
+        { TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_READS: '1', TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_IDS: 'business-id' },
+    ]) assert.throws(() => configuration({ ...valid, ...changes }), /explicit|Public profile QA/);
+    const settings = configuration({ ...valid, TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_READS: '1', TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_IDS: ownerId });
+    const identities = await preparedIdentities({ user: { findMany: async () => [owner, staff] } }, settings);
+    assert.deepEqual([...publicProfileScope(settings, identities)], [ownerId]);
+    assert.throws(() => publicProfileScope(settings, new Map([[staff.email, staffId]])), /subset/);
+    await assert.rejects(() => preparedIdentities({ user: { findMany: async () => [owner, staff] } },
+        { ...settings, publicProfileIds: ['33333333-3333-4333-8333-333333333333'] }), /subset/);
+    await assert.rejects(() => buildApplication({}, { ...settings, publicProfileIds: [staffId] }, new Map([[owner.email, ownerId]])), /subset/);
+});
+
+test('anonymous public profile exception accepts only exact public routes and bounded query strings', () => {
+    const { publicProfileReadAllowed } = require(hostPath), ids = new Set([ownerId]);
+    for (const suffix of ['', '/reviews', '/reviews/given']) {
+        for (const query of [{}, { page: '1', limit: '20' }, { page: '1000', limit: '50' }])
+            assert.equal(publicProfileReadAllowed({ method: 'GET', path: '/profiles/' + ownerId + suffix, query }, ids), true);
+        for (const query of [{ page: '0' }, { page: '1001' }, { limit: '51' }, { limit: '-1' }, { limit: '1.2' },
+            { limit: '01' }, { limit: '1e1' }, { limit: 20 }, { limit: ['20', '20'] }, { limit: '9007199254740992' },
+            { includePrivate: 'true' }, { userId: staffId }, []])
+            assert.equal(publicProfileReadAllowed({ method: 'GET', path: '/profiles/' + ownerId + suffix, query }, ids), false);
+    }
+    for (const [method, route] of [
+        ['POST', '/profiles/' + ownerId + '/reviews'], ['HEAD', '/profiles/' + ownerId],
+        ['GET', '/profiles/' + staffId], ['GET', '/profiles/me/reviews/given'],
+        ['GET', '/profiles/' + ownerId + '/'], ['GET', '/profiles/' + ownerId + '/reviews/private'],
+        ['GET', '/profiles/' + ownerId + '?limit=20'], ['GET', '/profiles/' + ownerId + '/%72eviews'],
+        ['GET', '/services/marketplace/providers'], ['GET', '/users/me'], ['GET', '/admin/users'],
+    ]) assert.equal(publicProfileReadAllowed({ method, path: route, query: {} }, ids), false, method + ' ' + route);
+});
+
+test('public boundary never creates an identity and leaves old factory settings anonymous-denied', async () => {
+    const { identityBoundary } = require(hostPath), f = boundaryFixture();
+    const request = { method: 'GET', path: '/profiles/' + ownerId, headers: {}, query: {} };
+    for (const settings of [undefined, {}, { publicProfileReads: false, publicProfileIds: [] },
+        { publicProfileReads: true, publicProfileIds: [ownerId] }]) {
+        const reply = { code: 0, status(code) { this.code = code; return this; }, json() { return this; } };
+        let granted = false;
+        await identityBoundary(f.auth, f.db, f.identities, settings)(request, reply, () => { granted = true; });
+        assert.equal(granted ? 200 : reply.code, settings?.publicProfileReads === true ? 200 : 401);
+        assert.equal(Object.hasOwn(request, 'user'), false);
+        assert.equal(Object.hasOwn(request, 'session'), false);
+    }
+    assert.deepEqual(f.reads(), [0, 0]);
+});
+
+test('actual HTTP public reads still use canonical visibility gates and cannot expose private or unlisted routes', async () => {
+    const request = require('supertest');
+    const prior = { url: process.env.SUPABASE_URL, anon: process.env.SUPABASE_ANON_KEY,
+        service: process.env.SUPABASE_SERVICE_KEY, serviceRole: process.env.SUPABASE_SERVICE_ROLE_KEY };
+    const originalFetch = globalThis.fetch;
+    let host, visible = true, reads = 0;
+    try {
+        process.env.SUPABASE_URL = PROJECT; process.env.SUPABASE_ANON_KEY = valid.SUPABASE_ANON_KEY;
+        delete process.env.SUPABASE_SERVICE_KEY; delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+        globalThis.fetch = async () => { throw Error('External network is forbidden in public-profile host tests'); };
+        const db = { user: { findFirst: async query => {
+            reads++; assert.deepEqual(query.where, { id: ownerId, deletedAt: null, showPublicProfile: true, isEmailVerified: true });
+            return visible ? { ...owner, firstName: 'Synthetic', lastName: 'Owner', showPublicProfile: true,
+                role: 'BUYER', createdAt: new Date('2026-01-01'), isAddressVerified: false, location: null,
+                profileImage: null, dealerProfile: null, contractorProfile: null, financePartnerProfile: null,
+                insurancePartnerProfile: null, sellerProfile: null } : null;
+        } }, sellerReview: { findMany: async query => {
+            assert.equal(query.where.publicOnly, undefined);
+            assert.deepEqual(query.where.sellerProfile.user, { isEmailVerified: true, deletedAt: null, showPublicProfile: true });
+            return [];
+        }, count: async () => 0 }, $transaction: async promises => Promise.all(promises),
+        onModuleInit: async () => {}, onModuleDestroy: async () => {} };
+        const settings = configuration({ ...valid, TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_READS: '1', TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_IDS: ownerId });
+        host = await buildApplication(db, settings, new Map([[owner.email, ownerId]])); await host.app.init();
+        const http = request(host.app.getHttpServer());
+        const profile = await http.get('/profiles/' + ownerId).expect(200);
+        assert.equal(profile.body.data.displayName, 'Synthetic Owner');
+        assert.equal(Object.hasOwn(profile.body.data, 'email'), false);
+        await http.get('/profiles/' + ownerId + '/reviews?limit=20').expect(200);
+        await http.get('/profiles/' + ownerId + '/reviews/given?limit=20').expect(200);
+        const before = reads;
+        for (const route of ['/profiles/' + staffId, '/profiles/me/reviews/given', '/users/me',
+            '/profiles/' + ownerId + '?includePrivate=true', '/profiles/' + ownerId + '/reviews?limit=51',
+            '/profiles/' + ownerId + '/reviews?limit=20&limit=20']) await http.get(route).expect(401);
+        await http.post('/profiles/' + ownerId + '/reviews').send({ rating: 5 }).expect(403);
+        assert.equal(reads, before);
+        visible = false;
+        for (const suffix of ['', '/reviews', '/reviews/given'])
+            await http.get('/profiles/' + ownerId + suffix).expect(404);
+    } finally {
+        if (host) { await host.app.close(); await host.clearSessions(); }
+        globalThis.fetch = originalFetch;
+        for (const [key, value] of [['SUPABASE_URL', prior.url], ['SUPABASE_ANON_KEY', prior.anon],
+            ['SUPABASE_SERVICE_KEY', prior.service], ['SUPABASE_SERVICE_ROLE_KEY', prior.serviceRole]]) {
+            if (value === undefined) delete process.env[key]; else process.env[key] = value;
+        }
+    }
+});

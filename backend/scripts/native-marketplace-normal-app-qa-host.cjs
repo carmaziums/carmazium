@@ -33,18 +33,24 @@ function configuration(env = process.env) {
     if (!emails.length || emails.length > 10 || emails.some(v => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))
         || new Set(emails).size !== emails.length)
         throw Error('Distinct existing-account email allowlist required');
-    for (const key of ['TRADE_NATIVE_NORMAL_APP_STAFF', 'TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES', 'TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS', 'TRADE_NATIVE_NORMAL_APP_PUBLICATION']) {
+    for (const key of ['TRADE_NATIVE_NORMAL_APP_STAFF', 'TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES', 'TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS', 'TRADE_NATIVE_NORMAL_APP_PUBLICATION', 'TRADE_NATIVE_NORMAL_APP_SAVED_PROVIDERS', 'TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_READS']) {
         if (env[key] !== undefined && !['0', '1'].includes(env[key])) throw Error('QA option must be explicitly 0 or 1');
     }
     if (env.TRADE_NATIVE_NORMAL_APP_PUBLICATION === '1' &&
         (env.TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS !== '1' || env.TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES !== '1'))
         throw Error('QA publication requires explicit owner drafts and synthetic routes');
+    const publicProfileReads = env.TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_READS === '1';
+    const publicProfileIds = env.TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_IDS
+        ? env.TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_IDS.split(',') : [];
+    validatePublicProfileConfiguration(publicProfileReads, publicProfileIds);
     return Object.freeze({
+        publicProfileReads, publicProfileIds: Object.freeze(publicProfileIds),
         databaseUrl: url.toString(), emails: Object.freeze(emails), project: PROJECT,
         anon: env.SUPABASE_ANON_KEY, staff: env.TRADE_NATIVE_NORMAL_APP_STAFF === '1',
         fixtureRoutes: env.TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES === '1',
         providerDrafts: env.TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS === '1',
         publication: env.TRADE_NATIVE_NORMAL_APP_PUBLICATION === '1',
+        savedProviders: env.TRADE_NATIVE_NORMAL_APP_SAVED_PROVIDERS === '1',
     });
 }
 
@@ -64,10 +70,44 @@ const WRITES = [
     ['PUT', /^\/services\/capabilities\/[^/]+\/(transport-settings|offerings\/inspection)$/],
 ];
 function routeAllowed(method, route, settings = {}) {
+    if (route.startsWith('/services/marketplace/saved-providers')) {
+        if (settings.savedProviders !== true) return false;
+        if (method === 'GET') return /^\/services\/marketplace\/saved-providers(?:\/providers)?$/.test(route);
+        if (method === 'POST') return route === '/services/marketplace/saved-providers/comparison';
+        return ['PUT', 'DELETE'].includes(method) && /^\/services\/marketplace\/saved-providers\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(route);
+    }
     if (method === 'POST' && /^\/services\/marketplace\/revisions\/[0-9a-f-]{36}\/publication$/i.test(route))
         return settings.publication === true && settings.providerDrafts === true && settings.fixtureRoutes === true;
     return method === 'GET' ? READS.some(pattern => pattern.test(route))
         : WRITES.some(([verb, pattern]) => verb === method && pattern.test(route));
+}
+
+// Opt-in is only appropriate for separately prepared synthetic public profile data.
+// IDs are User IDs, not DealerProfile/business IDs. Genuine public gates still run.
+function validatePublicProfileConfiguration(enabled, ids) {
+    if (!Array.isArray(ids) || ids.length > 10 || new Set(ids).size !== ids.length ||
+        ids.some(id => typeof id !== 'string' || !uuid.test(id) || id !== id.toLowerCase()) ||
+        (enabled === true ? ids.length === 0 : ids.length !== 0))
+        throw Error('Public profile QA requires explicit canonical IDs and opt-in');
+}
+function publicProfileScope(settings = {}, identities) {
+    const ids = settings.publicProfileIds ?? [];
+    validatePublicProfileConfiguration(settings.publicProfileReads, ids);
+    if (settings.publicProfileReads !== true) return new Set();
+    const prepared = new Set(identities.values());
+    if (ids.some(id => !prepared.has(id)))
+        throw Error('Public profile QA IDs must be a subset of prepared synthetic identities');
+    return new Set(ids);
+}
+function publicProfileReadAllowed(request, ids) {
+    if (request.method !== 'GET' || !ids.size) return false;
+    const match = /^\/profiles\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/reviews(?:\/given)?)?$/.exec(request.path);
+    if (!match || !ids.has(match[1])) return false;
+    const query = request.query ?? {};
+    if (!query || typeof query !== 'object' || Array.isArray(query)) return false;
+    return Object.entries(query).every(([key, value]) =>
+        ['page', 'limit'].includes(key) && typeof value === 'string' && /^[1-9][0-9]*$/.test(value) &&
+        Number.isSafeInteger(Number(value)) && Number(value) <= (key === 'limit' ? 50 : 1000));
 }
 
 async function preparedIdentities(db, settings) {
@@ -79,7 +119,9 @@ async function preparedIdentities(db, settings) {
         !uuid.test(row.id) || row.deletedAt || !row.isEmailVerified
         || !settings.emails.includes(row.email.toLowerCase())))
         throw Error('Prepare exact existing verified identities in the disposable database first');
-    return new Map(rows.map(row => [row.email.toLowerCase(), row.id]));
+    const identities = new Map(rows.map(row => [row.email.toLowerCase(), row.id]));
+    publicProfileScope(settings, identities);
+    return identities;
 }
 
 // Never supplies req.user or bypasses SessionAuthGuard. The controller still authenticates.
@@ -127,9 +169,13 @@ function responseStatusDiagnostics(_request, response, next) {
     next();
 }
 
-function identityBoundary(auth, db, identities) {
+function identityBoundary(auth, db, identities, settings = {}) {
+    const publicIds = publicProfileScope(settings, identities);
     return async (request, response, next) => {
         try {
+            // Only the three genuinely public controller reads may be anonymous.
+            // Never attach an identity or bypass a controller's SessionAuthGuard.
+            if (publicProfileReadAllowed(request, publicIds)) return next();
             const status = await authorizeRequest(request, auth, db, identities);
             if (status !== 200) return response.status(status).json({ message: status === 401
                 ? 'A verified existing-account bearer session is required.'
@@ -142,6 +188,7 @@ function identityBoundary(auth, db, identities) {
 }
 
 async function buildApplication(db, settings, identities) {
+    publicProfileScope(settings, identities);
     if (process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)
         throw Error('Private storage keys are forbidden in normal-app QA');
     req('reflect-metadata');
@@ -159,6 +206,7 @@ async function buildApplication(db, settings, identities) {
     const Agreement = get('partner-agreement/partner-agreement.service', 'PartnerAgreementService');
     const Catalogue = get('services/marketplace-catalogue.service', 'MarketplaceCatalogueService');
     const Reservations = get('services/marketplace-reservations.service', 'MarketplaceReservationsService');
+    const Saved = settings.savedProviders === true ? get('services/marketplace-saved-providers.service', 'MarketplaceSavedProvidersService') : null;
     const Bookings = get('services/marketplace-bookings.service', 'MarketplaceBookingsService');
     const Permissions = get('services/service-customer-permissions.service', 'ServiceCustomerPermissionsService');
     const Services = get('services/services.service', 'ServicesService');
@@ -210,6 +258,7 @@ async function buildApplication(db, settings, identities) {
         [Offerings, new Offerings(db, flags)],
         [Operations, new Operations(db, services, notifications, flags)],
         [Bases, new Bases(db, documents)],
+        ...(Saved ? [[Saved, new Saved(db, flags, catalogue)]] : []),
     ];
     const mod = await Test.createTestingModule({
         imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 1000 }])],
@@ -219,6 +268,7 @@ async function buildApplication(db, settings, identities) {
             get('dealers/dealers.controller', 'DealersController'),
             get('partner-agreement/partner-agreement.controller', 'PartnerAgreementController'),
             get('services/marketplace-catalogue.controller', 'MarketplaceCatalogueController'),
+            ...(Saved ? [get('services/marketplace-saved-providers.controller', 'MarketplaceSavedProvidersController')] : []),
             get('services/service-customer-permissions.controller', 'ServiceCustomerPermissionsController'),
             get('services/services.controller', 'ServicesController'),
             get('services/marketplace-offerings.controller', 'MarketplaceOfferingsController'),
@@ -230,7 +280,7 @@ async function buildApplication(db, settings, identities) {
     }).compile();
     const app = mod.createNestApplication({ logger: false });
     const store = new session.MemoryStore();
-    app.enableCors({ origin: ORIGINS, credentials: true, methods: ['GET', 'POST', 'PUT', 'OPTIONS'] });
+    app.enableCors({ origin: ORIGINS, credentials: true, methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'] });
     app.use(responseStatusDiagnostics);
     app.use(express.json({ limit: '64kb' }));
     app.use(session({ store, secret: randomBytes(32).toString('hex'), name: 'sid',
@@ -243,7 +293,7 @@ async function buildApplication(db, settings, identities) {
             return response.status(403).json({ message: 'This operation is outside the isolated normal-app QA scope.' });
         next();
     });
-    app.use(identityBoundary(auth, db, identities));
+    app.use(identityBoundary(auth, db, identities, settings));
     app.use(workspace);
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true,
         transformOptions: { enableImplicitConversion: true } }));
@@ -287,7 +337,7 @@ async function main() {
     }
 }
 
-module.exports = { responseStatusDiagnostics, identityBoundary, configuration, preparedIdentities, authorizeRequest, routeAllowed, identityDatabase, buildApplication, DATABASE, PROJECT };
+module.exports = { publicProfileScope, publicProfileReadAllowed, responseStatusDiagnostics, identityBoundary, configuration, preparedIdentities, authorizeRequest, routeAllowed, identityDatabase, buildApplication, DATABASE, PROJECT };
 if (require.main === module) main().catch(() => {
     // Never log tokens, request bodies, DB URLs or third-party error traces.
     console.error('Normal-app QA host refused to start or stopped; verify opt-in, exact disposable database, public project configuration and prepared identities.');
