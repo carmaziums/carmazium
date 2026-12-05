@@ -40,11 +40,11 @@ integration('Customer staff chat: real PostgreSQL grants, messages and immutable
             ['service_customer_permissions', '20261204210000_service_customer_permissions'],
             ['service_customer_action_events', '20261204215000_service_customer_action_events'],
         ]) {
-            const [row] = await db.$queryRaw<any[]>(Prisma.sql`SELECT to_regclass(${'public.' + table}) AS name`);
+            const [row] = await db.$queryRaw<any[]>(Prisma.sql`SELECT to_regclass(${'public.' + table})::text AS name`);
             if (!row.name) for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations', migration, 'migration.sql'), 'utf8').split('-- statement-break'))
                 await db.$executeRawUnsafe(sql);
         }
-        const [index] = await db.$queryRaw<any[]>(Prisma.sql`SELECT to_regclass('public.service_customer_chat_message_idx') AS name`);
+        const [index] = await db.$queryRaw<any[]>(Prisma.sql`SELECT to_regclass('public.service_customer_chat_message_idx')::text AS name`);
         if (!index.name) for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261205010000_service_customer_chat_actions/migration.sql'), 'utf8').split('-- statement-break'))
             await db.$executeRawUnsafe(sql);
         permissions = new ServiceCustomerPermissionsService(db, config as any);
