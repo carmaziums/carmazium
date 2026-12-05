@@ -15,6 +15,7 @@ export function NativePriceBreakdown({ price, serviceLabel = 'Mileage / service 
     const renderedDiscounts = discountRows.map(d => row('discount-' + d.id, d.label, d.amountPence, true));
     return <View style={{ gap: 8 }}>
         {price.minimumPence !== undefined && row('floor', 'Minimum booking charge (price floor)', price.minimumPence)}
+        {price.customerChargePolicy === 'CUSTOMER_SERVICE_3_V1' && <Text style={s.body}>If your service is refunded, we refund the same proportion of the 3% service charge. A full refund includes the whole charge.</Text>}
         {row('service', serviceLabel, price.servicePence)}
         {row('base', 'Base / call-out', price.basePence)}
         {charges.filter(c => c.minimumIncludes).map(c => row('charge-' + c.id, c.label + ' (counts towards minimum)', c.amountPence))}

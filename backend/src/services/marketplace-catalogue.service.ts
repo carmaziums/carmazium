@@ -1,5 +1,5 @@
 import { CUSTOMER_CHARGE_PREVIEW, CUSTOMER_CHARGE_POLICY, customerChargeSplit } from './marketplace-customer-charge';
-import { PROVIDER_FEE_SNAPSHOTS_FLAG, quotationProviderFeePolicy, hasQuotationProviderFeePolicy, assertSandboxQuotation, providerFeeSandbox } from './marketplace-fee-policy-snapshot';
+import { assertSandboxDatabase, PROVIDER_FEE_SNAPSHOTS_FLAG, quotationProviderFeePolicy, hasQuotationProviderFeePolicy, assertSandboxQuotation, providerFeeSandbox } from './marketplace-fee-policy-snapshot';
 import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertServiceAcceptingNewRequests } from './service-availability';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
@@ -584,8 +584,13 @@ export class MarketplaceCatalogueService {
             if (marketplaceEligibility(current).length) throw new ConflictException('The provider’s eligibility changed. Please search again.');
             assertQuotationOperatingBase(current, details);
             this.assertQuotedCondition(current, details);
-            if (this.customerChargePreview()) details.customerChargePolicy = CUSTOMER_CHARGE_POLICY;
-            else if (this.config.get(PROVIDER_FEE_SNAPSHOTS_FLAG) === 'true')
+            if (this.customerChargePreview()) {
+                details.customerChargePolicy = CUSTOMER_CHARGE_POLICY;
+                if (providerFeeSandbox(this.config)) {
+                    await assertSandboxDatabase(tx,this.config);
+                    details.customerChargeConsent = await quotationProviderFeePolicy(tx,current,new Date(),true);
+                }
+            } else if (this.config.get(PROVIDER_FEE_SNAPSHOTS_FLAG) === 'true')
                 details.providerFeePolicy = await quotationProviderFeePolicy(tx, current);
             if (Date.now() >= new Date(snapshot.expiresAt).getTime()) throw new ConflictException('This quotation expired. Please calculate the price again.');
             await tx.$executeRaw(Prisma.sql`INSERT INTO marketplace_quotation_snapshots (id, "customerId", "revisionId", snapshot, details, "expiresAt") VALUES (${snapshot.id}, ${customerId}, ${id}, ${JSON.stringify(snapshot)}::jsonb, ${JSON.stringify(details)}::jsonb, ${new Date(snapshot.expiresAt)})`);

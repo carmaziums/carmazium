@@ -26,5 +26,6 @@ export function QuotationPriceBreakdown({ price, serviceLabel = 'Mileage / servi
             {price.customerChargePolicy === 'CUSTOMER_SERVICE_3_V1' && row('customer-charge', 'Customer service charge (3%)', price.customerServiceChargePence!)}
             {showTotal && <div className="flex justify-between gap-4 font-bold"><dt>Total</dt><dd className="whitespace-nowrap">{money(price.grossPence)}</dd></div>}
         </dl>
+        {price.customerChargePolicy === "CUSTOMER_SERVICE_3_V1" && <p className="mt-2 text-sm">If your service is refunded, we refund the same proportion of the 3% service charge. A full refund includes the whole charge.</p>}
     </div>
 }

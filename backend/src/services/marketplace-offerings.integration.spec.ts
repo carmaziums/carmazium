@@ -1989,6 +1989,42 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect((await f.quote()).price.grossPence).toBe(5000);
     });
 
+    it('requires separate owner consent for proportional customer charges and keeps receipts private', async () => {
+        const {ProviderFeePolicyService}=await import('./provider-fee-policy.service');
+        const f=await reservationFixture(1,'INSTANT');
+        const config=(f.market as any).config, prior=config.get.bind(config);
+        const flags:Record<string,string>={
+            NODE_ENV:'test', DATABASE_URL:process.env.DATABASE_URL!, STRIPE_SECRET_KEY:'sk_test_synthetic',
+            TRADEXCHANGE_PROVIDER_FEE_ACCEPTANCE_ENABLED:'true', TRADEXCHANGE_PROVIDER_FEE_POLICY_SNAPSHOTS_ENABLED:'true',
+            TRADEXCHANGE_PROVIDER_FEE_SANDBOX_ENABLED:'true', TRADEXCHANGE_SANDBOX_CHECKOUT_ENABLED:'true',
+            TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED:'true', TRADEXCHANGE_MARKETPLACE_ENABLED:'true',
+            TRADEXCHANGE_PROCESSING_FEE_SOURCE:'STANDARD_CARD_BALANCE_TRANSACTION',
+        };
+        config.get=(key:string)=>flags[key] ?? prior(key);
+        const consent=new ProviderFeePolicyService(db,config);
+        const accept=(p:{version:string;sha256:string})=>consent.accept(owner,{
+            expectedActorId:owner,version:p.version,sha256:p.sha256,channel:'WEB',accepted:true,
+        });
+        const old=await consent.status(owner),oldReceipt=await accept(old);
+        flags.TRADEXCHANGE_CUSTOMER_CHARGE_PREVIEW_ENABLED='true';
+        const next=await consent.status(owner);
+        expect(next.acceptance).toBeNull();
+        expect(next.text).toContain('full refund returns the entire service charge');
+        await expect(accept(old)).rejects.toThrow('changed');
+        await expect(f.quote()).rejects.toThrow('must accept');
+        const receipt=await accept(next);
+        expect(receipt.id).not.toBe(oldReceipt.id);
+        expect((await accept(next)).id).toBe(receipt.id);
+        const quote=await f.quote();
+        expect(quote.reservationAvailable).toBe(false);
+        expect(JSON.stringify(quote)).not.toContain(receipt.id);
+        const stored=await db.marketplaceQuotationSnapshot.findUniqueOrThrow({where:{id:quote.id}});
+        expect(stored.details).toMatchObject({customerChargeConsent:{acceptanceId:receipt.id,
+            documentSha256:next.sha256,allocationVersion:'CUSTOMER_SERVICE_3_V1'}});
+        flags.TRADEXCHANGE_CUSTOMER_CHARGE_PREVIEW_ENABLED='false';
+        expect((await consent.status(owner)).acceptance?.id).toBe(oldReceipt.id);
+    });
+
     async function currentFeeBooking() {
         const { ProviderFeePolicyService } = await import('./provider-fee-policy.service');
         const { providerFeePolicyDocument } = await import('./provider-fee-policy.document');

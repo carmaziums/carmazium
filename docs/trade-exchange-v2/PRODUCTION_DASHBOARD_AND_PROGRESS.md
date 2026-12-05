@@ -22,6 +22,8 @@ Actual production Chrome at 320/360/390/430/768/1024/1440px: 2/2/2/2/3/3/4 colum
 Viewport testing does not establish physical Android/iPhone acceptance.
 
 ## Weighted component assessment
+
+[5 December reconciliation of all 15 remaining criteria and the new refund exercise](PROPORTIONAL_REFUNDS_2026-12-05.md).
 This reconciles demonstrated component acceptance using existing issue checklists and the director's weights. It is not a percentage of live customer journeys or commercial readiness. Earlier 0% complete-journey reports used a different measure: the new Find → Compare → Calculate → Book → Pay → Complete journey still has not passed final acceptance.
 
 The table is the current assessment; dated checkpoints below retain their historical percentages. Partial compound criteria earn no credit. Evidence includes explicitly scoped staging and integration tests. Procedural constraints (no unauthorised paid activation; do not equate compilation with acceptance) are not scored deliverables. P2 remains tracked separately in #1056 with no separate weight in the existing register.

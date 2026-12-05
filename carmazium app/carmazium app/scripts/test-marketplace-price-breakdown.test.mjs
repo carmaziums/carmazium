@@ -70,6 +70,7 @@ for (const platform of ['web', 'native']) {
     test(platform + ' itemises the customer charge once and includes it in the total', async t => {
         const h = await render(t, platform, { ...price(), customerChargePolicy:'CUSTOMER_SERVICE_3_V1',
             supplierPricePence:10000, customerServiceChargePence:300, grossPence:10300 });
+        assert.match(h.all,/refund the same proportion/);
         assert.deepEqual(h.rows.slice(-3), [
             {label:'Service price including any VAT', amount:'£100.00'},
             {label:'Customer service charge (3%)', amount:'£3.00'},

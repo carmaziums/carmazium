@@ -39,3 +39,34 @@ export function customerChargeCheckoutItems(price: ReturnType<typeof customerCha
     return [item('Trade Exchange service', expected.supplierPricePence),
         item('CarMazium customer service charge (3%)', expected.customerServiceChargePence)];
 }
+
+// Use the original rounded charge as the pool. Differences between cumulative
+// entitlements prevent repeated small refunds from losing or creating pennies.
+// Inputs are service-only amounts. Prior refunds must be confirmed and reconciled.
+export function customerChargeRefund(price: Parameters<typeof customerChargeCheckoutItems>[0],
+    priorServiceRefundPence: number, nextServiceRefundPence: number) {
+    customerChargeCheckoutItems(price);
+    moneyPence(priorServiceRefundPence);
+    moneyPence(nextServiceRefundPence);
+    const through = priorServiceRefundPence + nextServiceRefundPence;
+    if (!nextServiceRefundPence || through > price.supplierPricePence)
+        throw new Error('Refund exceeds the remaining service amount or is empty.');
+    const cumulativeCharge = (p: number) => roundRatio(
+        BigInt(price.customerServiceChargePence) * BigInt(p), BigInt(price.supplierPricePence));
+    const chargeRefundPence = cumulativeCharge(through) - cumulativeCharge(priorServiceRefundPence);
+    const before = splitMarketplaceGross(price.supplierPricePence - priorServiceRefundPence);
+    const after = splitMarketplaceGross(price.supplierPricePence - through);
+    return {
+        serviceRefundPence: nextServiceRefundPence,
+        chargeRefundPence,
+        customerRefundPence: nextServiceRefundPence + chargeRefundPence,
+        commissionCreditPence: before.platformFeePence - after.platformFeePence,
+        supplierReductionPence: before.contractorPence - after.contractorPence,
+        cumulativeServiceRefundPence: through,
+        cumulativeCustomerRefundPence: through + cumulativeCharge(through),
+        remainingCustomerPence: price.grossPence - through - cumulativeCharge(through),
+        remainingSupplierPence: after.contractorPence,
+        remainingCommissionPence: after.platformFeePence,
+        remainingChargePence: price.customerServiceChargePence - cumulativeCharge(through),
+    };
+}

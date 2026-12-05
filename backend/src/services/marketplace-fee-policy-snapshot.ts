@@ -1,7 +1,8 @@
 import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PROVIDER_PROCESSING_POLICY } from './marketplace-provider-fees';
-import { PROVIDER_FEE_POLICY_VERSION, PROVIDER_FEE_POLICY_SHA256, PROVIDER_FEE_POLICY_TEXT } from './provider-fee-policy.document';
+import { CUSTOMER_CHARGE_POLICY } from './marketplace-customer-charge';
+import { customerChargeTerms, providerFeePolicyDocument } from './provider-fee-policy.document';
 
 export const PROVIDER_FEE_SNAPSHOTS_FLAG = 'TRADEXCHANGE_PROVIDER_FEE_POLICY_SNAPSHOTS_ENABLED';
 type Provider = { capabilityId: string; businessUserId: string };
@@ -9,23 +10,24 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Called only inside the quotation transaction after catalogue authority locks.
  * The append-only acceptance is private; publicQuotationDetails excludes it.
  */
-export async function quotationProviderFeePolicy(tx: Prisma.TransactionClient, provider: Provider, now = new Date()) {
+export async function quotationProviderFeePolicy(tx: Prisma.TransactionClient, provider: Provider, now = new Date(), customerCharge = false) {
+    const policy = customerCharge ? customerChargeTerms() : providerFeePolicyDocument();
     const rows = await tx.$queryRaw<any[]>(Prisma.sql`SELECT a.*
         FROM provider_fee_acceptances a
         JOIN contractor_capabilities c ON c."contractorId" = a."contractorId"
         JOIN contractor_profiles p ON p.id = a."contractorId"
         WHERE c.id = ${provider.capabilityId} AND p."userId" = ${provider.businessUserId}
           AND a."actorUserId" = ${provider.businessUserId}
-          AND a."policyVersion" = ${PROVIDER_FEE_POLICY_VERSION}`);
+          AND a."policyVersion" = ${policy.version}`);
     const a = rows[0], acceptedAt = a?.acceptedAt instanceof Date ? a.acceptedAt : new Date(NaN);
     if (rows.length !== 1 || !uuid.test(a?.id ?? '') || !uuid.test(a?.contractorId ?? '') ||
-        a.actorUserId !== provider.businessUserId || a.policyVersion !== PROVIDER_FEE_POLICY_VERSION ||
-        a.documentSha256 !== PROVIDER_FEE_POLICY_SHA256 || a.documentText !== PROVIDER_FEE_POLICY_TEXT ||
+        a.actorUserId !== provider.businessUserId || a.policyVersion !== policy.version ||
+        a.documentSha256 !== policy.sha256 || a.documentText !== policy.text ||
         !['WEB', 'NATIVE'].includes(a.channel) || !Number.isFinite(acceptedAt.getTime()) || acceptedAt > now)
         throw new ConflictException('The provider must accept the current fee policy before a new quotation can be saved.');
     return { acceptanceId: a.id as string, contractorId: a.contractorId as string, actorUserId: a.actorUserId as string,
-        termsVersion: PROVIDER_FEE_POLICY_VERSION, documentSha256: PROVIDER_FEE_POLICY_SHA256,
-        acceptedAt: acceptedAt.toISOString(), allocationVersion: PROVIDER_PROCESSING_POLICY };
+        termsVersion: policy.version, documentSha256: policy.sha256,
+        acceptedAt: acceptedAt.toISOString(), allocationVersion: customerCharge ? CUSTOMER_CHARGE_POLICY : PROVIDER_PROCESSING_POLICY };
 }
 export function hasQuotationProviderFeePolicy(details: unknown): boolean {
     return !!details && typeof details === 'object' && Object.prototype.hasOwnProperty.call(details, 'providerFeePolicy');
@@ -59,15 +61,20 @@ export function providerFeeSandbox(config: Settings): boolean {
     } catch { return false; }
 }
 
+export async function assertSandboxDatabase(tx: Prisma.TransactionClient, config: Settings) {
+    if (!providerFeeSandbox(config)) throw new ConflictException('Sandbox configuration required.');
+    const db = await tx.$queryRaw<{name:string}[]>(Prisma.sql`SELECT current_database() AS name`);
+    if ('/' + db[0]?.name !== new URL(String(config.get('DATABASE_URL'))).pathname)
+        throw new ConflictException('The sandbox database does not match the configured test database.');
+}
+
 export async function assertSandboxQuotation(tx: Prisma.TransactionClient, config: Settings, details: unknown,
     provider: Provider, requireMarked = false) {
     if (!hasQuotationProviderFeePolicy(details) || !providerFeeSandbox(config)) {
         assertQuotationFeeSettlementReady(details, requireMarked);
         return;
     }
-    const db = await tx.$queryRaw<{name:string}[]>(Prisma.sql`SELECT current_database() AS name`);
-    if ('/' + db[0]?.name !== new URL(String(config.get('DATABASE_URL'))).pathname)
-        throw new ConflictException('The sandbox database does not match the configured test database.');
+    await assertSandboxDatabase(tx,config);
     const expected = await quotationProviderFeePolicy(tx,provider);
     const proof = (details as any).providerFeePolicy;
     if (!proof || Object.keys(proof).length !== Object.keys(expected).length ||
