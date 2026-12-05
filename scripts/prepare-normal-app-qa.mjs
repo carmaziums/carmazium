@@ -63,7 +63,7 @@ export function buildNormalAppQa({ app, eas, ...dispatch }) {
     delete expo.android.googleServicesFile;
     if (isRecord(expo.ios)) delete expo.ios.googleServicesFile;
     expo.updates = { enabled: false, checkAutomatically: 'NEVER', fallbackToCacheTimeout: 0 };
-    // Never load a production keystore, development launcher, or production OTA URL.
+    // Remove inherited signing/development options; explicitly suppress Expo's automatic dev-client scheme.
     expo.plugins = expo.plugins.filter(plugin => !/(?:^|\/)withAndroidReleaseSigning(?:\.js)?$/.test(pluginName(plugin)) && pluginName(plugin) !== 'expo-dev-client' && pluginName(plugin) !== NORMAL_QA_PLUGIN);
     const build = props[0][1].android;
     build.enableProguardInReleaseBuilds = false;
@@ -72,7 +72,9 @@ export function buildNormalAppQa({ app, eas, ...dispatch }) {
     for (const plugin of expo.plugins) {
         if (Array.isArray(plugin) && plugin[0] === '@stripe/stripe-react-native') plugin[1] = { ...plugin[1], merchantIdentifier: 'merchant.uk.carmazium.qa', enableGooglePay: false };
     }
-    expo.plugins.push(NORMAL_QA_PLUGIN);
+    // Installed expo-dev-client is also applied automatically by Expo prebuild. Removing its explicit
+    // plugin entry alone restores addGeneratedScheme=true and adds exp+carmazium-normal-qa.
+    expo.plugins.push(['expo-dev-client', { addGeneratedScheme: false }], NORMAL_QA_PLUGIN);
     if (expo.extra) delete expo.extra.eas;
     delete expo.owner;
     expo.extra = { ...expo.extra, normalAppQa: { sourceSha: dispatch.sourceSha, apiOrigin: NORMAL_QA_API, nativeStripePaymentsEnabled: false } };

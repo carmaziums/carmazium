@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { buildNormalAppQa, buildNormalQaEntry, validateNormalQaDispatch, validateNormalQaSourceFiles, NORMAL_QA_REF, NORMAL_QA_API, NORMAL_QA_SUPABASE, NORMAL_QA_PLUGIN } from './prepare-normal-app-qa.mjs';
-import { verifyNormalQaApkEvidence, resolveNormalQaNetworkPolicy } from './verify-normal-app-qa-apk.mjs';
+import { verifyNormalQaApkEvidence, resolveNormalQaNetworkPolicy, normalQaFailureDiagnostics } from './verify-normal-app-qa-apk.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const native = path.join(root, 'carmazium app/carmazium app');
@@ -43,6 +43,7 @@ test('normal configuration is cloned, isolated and uses only fixed public enviro
     assert.equal(expo.owner, undefined); assert.equal(expo.extra.eas, undefined); assert.equal(expo.extra.retained, 'value');
     assert.equal(expo.plugins.some(p => p === './plugins/withAndroidReleaseSigning' || p === 'expo-dev-client'), false);
     assert.equal(expo.plugins.filter(p => p === NORMAL_QA_PLUGIN).length, 1);
+    assert.deepEqual(expo.plugins.filter(p => Array.isArray(p) && p[0] === 'expo-dev-client'), [['expo-dev-client', { addGeneratedScheme: false }]]);
     const build = expo.plugins.find(p => p[0] === 'expo-build-properties')[1].android;
     assert.equal(build.usesCleartextTraffic, false); assert.equal(build.enableProguardInReleaseBuilds, false); assert.equal(build.enableShrinkResourcesInReleaseBuilds, false);
     const stripe = expo.plugins.find(p => p[0] === '@stripe/stripe-react-native')[1];
@@ -53,6 +54,13 @@ test('normal configuration is cloned, isolated and uses only fixed public enviro
     assert.equal(result.evidence.nativeStripePaymentsEnabled, false);
     assert.match(result.evidence.hostedCheckoutAuthority, /isolated server/);
     assert.equal(JSON.stringify(result.evidence).includes(input.eas.build.development.env.EXPO_PUBLIC_SUPABASE_ANON_KEY), false);
+});
+test('QA explicitly disables the installed automatic dev-client scheme regardless of inherited options', () => {
+    for (const inherited of ['expo-dev-client', ['expo-dev-client', { addGeneratedScheme: true, launchMode: 'most-recent' }]]) {
+        const input = fixtures(); input.app.expo.plugins.push(inherited);
+        const plugins = buildNormalAppQa(input).manifest.expo.plugins;
+        assert.deepEqual(plugins.filter(p => (Array.isArray(p) ? p[0] : p) === 'expo-dev-client'), [['expo-dev-client', { addGeneratedScheme: false }]]);
+    }
 });
 test('public auth project and anon role are strictly allowlisted', () => {
     for (const claims of [{ role: 'service_role', ref: 'bwtnzmevjlowwronylxm' }, { role: 'anon', ref: 'other' }, {}, null]) {
@@ -165,6 +173,38 @@ test('compiled artifact validates exact debug certificate, source, bundled JS, n
     const report = verifyNormalQaApkEvidence(artifact());
     assert.equal(report.signingCertificateSha256, certificate); assert.equal(report.otaEnabled, false);
     assert.deepEqual(report.cleartextHosts, ['127.0.0.1']);
+});
+test('manifest-level outbound queries do not count as incoming application links', () => {
+    const input = artifact();
+    input.manifestXml = input.manifestXml.replace('A: android:scheme(0x01010027)="https"', 'A: android:scheme(0x01010027)="https"\n        A: android:host="carmazium.com"');
+    assert.doesNotThrow(() => verifyNormalQaApkEvidence(input));
+    input.manifestXml = input.manifestXml.replace('"https"', '"carmazium-qa"').replace('          A: android:scheme(0x01010027)="carmazium-qa"', '');
+    assert.throws(() => verifyNormalQaApkEvidence(input), /missing QA scheme/);
+});
+test('unexpected incoming generated scheme remains rejected under application intent filters', () => {
+    const input = artifact(); input.manifestXml += '        E: data\n          A: android:scheme="exp+carmazium-normal-qa"\n';
+    assert.throws(() => verifyNormalQaApkEvidence(input), /unexpected app links/);
+});
+test('sanitized failure diagnostics retain query ownership, incoming schemes and exact policy binding', () => {
+    const input = artifact(), result = normalQaFailureDiagnostics(input);
+    const manifest = result.compiledManifestStructure.children[0];
+    const query = manifest.children.find(n => n.element === 'queries'), app = manifest.children.find(n => n.element === 'application');
+    assert.equal(query.children[0].children[0].attributes['android:scheme'], 'https');
+    assert.equal(app.children.find(n => n.element === 'activity').children[0].children[0].attributes['android:scheme'], 'carmazium-qa');
+    assert.equal(result.networkEntry, input.networkEntry);
+    assert.ok(result.policyResourceTable.some(line => line.includes('0x7f120001') && line.includes('normal_qa_network_security')));
+    assert.ok(result.policyResourceTable.includes(input.networkEntry));
+    assert.equal(result.badging.package, 'uk.carmazium.qa');
+    assert.match(JSON.stringify(result.compiledNetworkPolicyStructure), /127\.0\.0\.1/);
+});
+test('failure diagnostics omit arbitrary manifest metadata, unrelated resource values and bundle bytes', () => {
+    const input = artifact(), secret = 'sk_test_DIAGNOSTIC_MUST_NOT_LEAK';
+    input.manifestXml += '    E: meta-data\n      A: android:name="private.metadata"\n      A: android:value="' + secret + '"\n';
+    input.resourceTable += '        resource 0x7f120002 uk.carmazium.qa:string/private: t=0x03\n          (string8) "' + secret + '"\n';
+    input.badging += "\napplication-label:'" + secret + "'";
+    input.bundle = Buffer.from(secret);
+    const text = JSON.stringify(normalQaFailureDiagnostics(input));
+    assert.ok(!text.includes(secret)); assert.match(text, /omittedAttributes/);
 });
 test('aapt raw diagnostic suffix is accepted without overriding compiled values', () => {
     const input = artifact();

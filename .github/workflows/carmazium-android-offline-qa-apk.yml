@@ -199,6 +199,15 @@ jobs:
             echo '**Do not use this build for real transactions, customer data, production bidding, Stripe payments, Play Store upload or daily use.** This QA build still reads from the current live backend and authorisation service.'
           } >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Preserve sanitized normal QA guard failure diagnostics
+        if: failure() && github.event.inputs.qa_mode == 'normal-loopback'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarMazium-Normal-QA-Guard-Diagnostics
+          path: qa-apk/normal-app-qa-diagnostics.json
+          retention-days: 7
+          if-no-files-found: warn
+
       - name: Publish APK as private workflow artifact for reviewer
         uses: actions/upload-artifact@v4
         with:

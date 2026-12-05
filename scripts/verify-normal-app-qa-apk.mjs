@@ -32,6 +32,37 @@ const stringValue = value => /^"([^"]*)"/.exec(value || '')?.[1];
 const booleanValue = (value, enabled) => new RegExp('^\\(type 0x12\\)0x' + (enabled ? 'ffffffff' : '0') + '$').test(value || '');
 const only = (nodes, message) => { if (nodes.length !== 1) throw Error(message); return nodes[0]; };
 
+// Failure evidence deliberately omits arbitrary metadata/resource values and all bundle bytes.
+export function normalQaFailureDiagnostics({ manifestXml, networkXml, resourceTable, badging, sourceSha, networkEntry }) {
+    const safeName = value => typeof value === 'string' && /^[A-Za-z0-9_.$:/+-]{1,240}$/.test(value) ? value : '[redacted]';
+    const structure = node => {
+        const attrs = {}, omittedAttributes = [];
+        for (const [key, value] of Object.entries(node.attrs)) {
+            if (['android:name', 'android:scheme', 'android:host', 'android:port', 'package', 'src'].includes(key)) attrs[key] = safeName(stringValue(value));
+            else if (['android:exported', 'android:autoVerify', 'android:networkSecurityConfig', 'android:usesCleartextTraffic', 'cleartextTrafficPermitted', 'includeSubdomains'].includes(key) && /^(?:@0x[0-9a-f]+|\(type 0x12\)0x(?:ffffffff|0))$/i.test(value)) attrs[key] = value;
+            else if (key === 'android:value' && stringValue(node.attrs['android:name']) === 'expo.modules.updates.ENABLED' && /^(?:\(type 0x12\)0x(?:ffffffff|0))$/i.test(value)) attrs[key] = value;
+            else omittedAttributes.push(key);
+        }
+        return { element: node.name, attributes: attrs, ...(omittedAttributes.length ? { omittedAttributes } : {}),
+            ...(node.texts.length ? { text: node.texts.map(text => text === '127.0.0.1' ? text : '[redacted]') } : {}), children: node.children.map(structure) };
+    };
+    const policyResourceTable = [];
+    let pendingPolicy = false;
+    for (const line of String(resourceTable || '').split(/\r?\n/)) {
+        if (/^\s*config [A-Za-z0-9_() .\[\]=:-]+:$/.test(line)) { policyResourceTable.push(line.trim()); pendingPolicy = false; }
+        else if (/^\s*(?:spec )?resource 0x[0-9a-f]+ uk\.carmazium\.qa:xml\/normal_qa_network_security: [A-Za-z0-9_() .\[\]=:-]*$/i.test(line)) { policyResourceTable.push(line.trim()); pendingPolicy = true; }
+        else if (pendingPolicy && line.trim()) { const value = /^\s*\(string(?:8|16)\) "(res\/[A-Za-z0-9_./-]+\.xml)"\s*$/.exec(line); policyResourceTable.push(value ? value[1] : '[unrecognized policy value omitted]'); pendingPolicy = false; }
+    }
+    return { formatVersion: 1, sourceSha: /^[a-f0-9]{40}$/.test(sourceSha || '') ? sourceSha : null,
+        status: 'APK verification failed; this diagnostic is not an approved artifact',
+        badging: { package: safeName(/package: name='([^']+)'/.exec(badging || '')?.[1]), versionCode: /versionCode='(\d+)'/.exec(badging || '')?.[1] || null,
+            launchableActivity: safeName(/launchable-activity: name='([^']+)'/.exec(badging || '')?.[1]) },
+        compiledManifestStructure: structure(xmlTree(manifestXml || '')),
+        compiledNetworkPolicyStructure: networkXml ? structure(xmlTree(networkXml)) : null,
+        networkEntry: /^res\/[A-Za-z0-9_./-]+\.xml$/.test(networkEntry || '') ? networkEntry : null,
+        policyResourceTable, omitted: ['arbitrary metadata values', 'unrelated resource strings', 'bundled JavaScript', 'APK bytes', 'credentials'] };
+}
+
 // AAPT/AGP may shorten the packaged path while retaining the resource name/ID.
 // Resolve its single default string value rather than guessing a source-tree ZIP path.
 export function resolveNormalQaNetworkPolicy({ manifestXml, resourceTable, entries }) {
@@ -120,15 +151,23 @@ function main() {
     const manifestXml = execute(aapt, ['dump', 'xmltree', apk, 'AndroidManifest.xml']);
     const resourceTable = execute(aapt, ['dump', '--values', 'resources', apk]);
     const entries = execute('unzip', ['-Z1', apk]).trim().split(/\r?\n/);
-    const policy = resolveNormalQaNetworkPolicy({ manifestXml, resourceTable, entries });
-    console.log('Resolved compiled QA network policy: ' + policy.resourceId + ' -> ' + policy.entry);
-    const evidence = verifyNormalQaApkEvidence({
-        badging: execute(aapt, ['dump', 'badging', apk]),
-        manifestXml, resourceTable, entries, networkEntry: policy.entry,
-        networkXml: execute(aapt, ['dump', 'xmltree', apk, policy.entry]),
-        signerText, expectedCertificateSha256, sourceSha: process.env.GITHUB_SHA,
-        bundle: execFileSync('unzip', ['-p', apk, 'assets/index.android.bundle'], { maxBuffer: 100 * 1024 * 1024 }),
-    });
+    const badging = execute(aapt, ['dump', 'badging', apk]);
+    let policy, networkXml, evidence;
+    try {
+        policy = resolveNormalQaNetworkPolicy({ manifestXml, resourceTable, entries });
+        console.log('Resolved compiled QA network policy: ' + policy.resourceId + ' -> ' + policy.entry);
+        networkXml = execute(aapt, ['dump', 'xmltree', apk, policy.entry]);
+        evidence = verifyNormalQaApkEvidence({ badging, manifestXml, resourceTable, entries, networkEntry: policy.entry,
+            networkXml, signerText, expectedCertificateSha256, sourceSha: process.env.GITHUB_SHA,
+            bundle: execFileSync('unzip', ['-p', apk, 'assets/index.android.bundle'], { maxBuffer: 100 * 1024 * 1024 }) });
+    } catch (error) {
+        let diagnostics;
+        try { diagnostics = normalQaFailureDiagnostics({ badging, manifestXml, resourceTable, networkXml, networkEntry: policy?.entry, sourceSha: process.env.GITHUB_SHA }); }
+        catch { diagnostics = { formatVersion: 1, status: 'APK verification failed; compiled diagnostic parsing failed', sourceSha: /^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA || '') ? process.env.GITHUB_SHA : null }; }
+        fs.writeFileSync(path.join(path.dirname(apk), 'normal-app-qa-diagnostics.json'), JSON.stringify(diagnostics, null, 2) + '\n');
+        console.error('Sanitized normal-app-qa-diagnostics.json written; rejected APK is not approved.');
+        throw error;
+    }
     const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
     if (config.sourceSha !== process.env.GITHUB_SHA || config.package !== NORMAL_QA_PACKAGE) throw Error('APK source evidence does not match this run.');
     const nativePath = path.join(process.env.GITHUB_WORKSPACE, 'carmazium app/carmazium app');
