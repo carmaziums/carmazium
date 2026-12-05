@@ -28,6 +28,7 @@ import {
 import { WebsiteTopBar } from '../../components/WebsiteTopBar';
 import { loadProviderJobLists, type ProviderJobLists } from '../../lib/tradeXchangeProviderJobLoad';
 import { Button } from '../../components/Button';
+import { requestStatusLabel } from '../../lib/serviceRequestViews';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'ProviderJobs'>;
 type Tab = 'open' | 'assigned';
@@ -35,7 +36,6 @@ type Filter = 'ALL' | 'DELIVERY' | 'INSPECTION';
 
 const FILTERS: Filter[] = ['ALL', 'DELIVERY', 'INSPECTION'];
 
-const statusLabel = (status: ServiceJob['status']) => ({ OPEN: 'Open for quotes', ACCEPTED: 'Awaiting payment', PAID: 'Paid — ready', IN_PROGRESS: 'In progress', COMPLETED: 'Awaiting confirmation', RELEASED: 'Complete', CANCELLED: 'Cancelled', EXPIRED: 'Expired', DISPUTED: 'Disputed' }[status] ?? status);
 
 const routeText = (job: ServiceJob) => {
   if (job.serviceType === 'INSPECTION') {
@@ -137,7 +137,7 @@ export const ProviderJobsScreen: React.FC<Props> = ({ navigation, route }) => {
             </View>
           </View>
           <View style={styles.statusPill}>
-            <Text style={styles.statusText}>{statusLabel(job.status)}</Text>
+            <Text style={styles.statusText}>{requestStatusLabel(job)}</Text>
           </View>
         </View>
 

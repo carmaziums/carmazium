@@ -7,6 +7,7 @@ import { completeWithProof, issueCompletionCode } from './marketplace-completion
 import { assertServiceCheckoutBinding } from '../payments/service-checkout-receipt';
 import { lockLegacyServiceCapacity } from './marketplace-legacy-capacity';
 import { splitMarketplaceGross } from './marketplace-money';
+import { marketplacePendingBookingStatus } from './marketplace-booking-status';
 import { ServiceJobAlertsService } from './service-job-alerts.service';
 import { dealerServiceEligibilityWhere, assertDealerServiceReady } from './dealer-service-eligibility';
 import {
@@ -979,17 +980,17 @@ export class ServicesService {
         return job;
     }
 
-    private async directBookingMetadata<T extends { id: string; status: string }>(jobs: T[]) {
+    private async directBookingMetadata<T extends { id: string; status: string; acceptedAt?: Date | null }>(jobs: T[]) {
         if (!jobs.length) return jobs;
         const bookings = await this.prisma.marketplaceBooking.findMany({
             where: { jobId: { in: jobs.map(job => job.id) } },
-            select: { jobId: true, events: { orderBy: { sequence: 'desc' }, take: 1, select: { action: true } } },
+            select: { jobId: true, mode: true, events: { orderBy: { sequence: 'desc' }, take: 1, select: { action: true } } },
         });
         const byId = new Map(bookings.map(b => [b.jobId, b]));
         return jobs.map(job => {
             const booking = byId.get(job.id);
-            return { ...job, directBooking: !!booking, directBookingStatus: booking && job.status === 'ACCEPTED'
-                ? booking.events[0]?.action === 'REQUESTED' ? 'AWAITING_PROVIDER' : 'AWAITING_PAYMENT' : undefined };
+            return { ...job, directBooking: !!booking,
+                directBookingStatus: booking ? marketplacePendingBookingStatus(job, booking) : undefined };
         });
     }
 

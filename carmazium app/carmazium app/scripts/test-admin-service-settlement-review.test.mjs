@@ -1,0 +1,213 @@
+// Actual admin page -> serviceOperationsApi -> apiClient -> fetchWithRetry.
+// Fetch responses and token provision are controlled locally; this is not a live HTTP/authentication claim.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import React from 'react';
+import { act, create } from 'react-test-renderer';
+import ts from 'typescript';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const read = path => readFileSync(new URL('../../../' + path, import.meta.url), 'utf8');
+const flatten = value => typeof value === 'string' || typeof value === 'number' ? String(value)
+  : Array.isArray(value) ? value.map(flatten).join(' ') : value ? flatten(value.children) : '';
+const gate = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
+const reply = (data, status = 200) => new Response(JSON.stringify(status < 400 ? { data } : { message: data }), {
+  status, headers: { 'Content-Type': 'application/json' },
+});
+const errorText = 'Refund response was lost. Keep the existing settlement for reconciliation.';
+function job(id = 'job-one', title = 'Synthetic admin case', held = false) {
+  return { id, title, status: 'DISPUTED', serviceType: 'DELIVERY', createdAt: '2026-12-01T10:00:00Z',
+    vehicles: [], quotes: [], caseEntries: [], paymentAuditEvents: [],
+    payment: { grossPence: 5000, contractorPence: 4550, platformFeePence: 450, status: 'RELEASED' },
+    settlementOperations: held ? [{ id: 'operation', outcome: 'PARTIAL_REFUND', status: 'REQUIRES_RECONCILIATION',
+      createdAt: '2026-12-05T10:00:00Z', attemptCount: 1, externalReference: 'synthetic-reversal',
+      error: errorText, note: 'Synthetic review' }] : [],
+  };
+}
+async function harness(t, respond) {
+  const auth = { user: { id: 'admin-one', email: 'admin@example.invalid' }, profile: null };
+  const params = { id: 'job-one' }, calls = [], prompts = [];
+  let promptAnswers = ['Synthetic review', '20.00'], mounted = true;
+  const fetch = async (url, options = {}) => {
+    assert.ok(String(url).startsWith('http://127.0.0.1:41237/admin/services/operations/jobs/'), 'No external URL');
+    const call = { url: String(url), method: options.method || 'GET', options };
+    calls.push(call);
+    return respond(call, calls);
+  };
+  const globals = { React, Response, Request, Headers, FormData, AbortController, AbortSignal, DOMException,
+    URL, URLSearchParams, setTimeout, clearTimeout, fetch,
+    process: { env: { NEXT_PUBLIC_API_URL: 'http://127.0.0.1:41237' } },
+    prompt: label => { prompts.push(label); return promptAnswers.shift() ?? null; },
+    confirm: () => true,
+  };
+  function compile(path, modules = {}) {
+    const exports = {};
+    runInNewContext(ts.transpileModule(read(path), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2022 },
+    }).outputText, { ...globals, exports, require: name => {
+      assert.ok(Object.hasOwn(modules, name), 'Unexpected dependency ' + name); return modules[name];
+    } });
+    return exports;
+  }
+  const retry = compile('src/lib/fetchWithRetry.ts');
+  const api = compile('src/lib/apiClient.ts', {
+    './dashboardWorkspace': { workspaceRequestHeader: () => ({}) },
+    './workspaceCompatibility': { ensureWorkspaceSupport: async () => { throw Error('Unexpected workspace probe'); } },
+    './supabase': { getAccessToken: async () => 'synthetic-admin-token', refreshAccessToken: async () => null, supabase: {} },
+    './fetchWithRetry': retry,
+  });
+  const operations = compile('src/lib/serviceOperationsApi.ts', { './apiClient': api });
+  const host = props => React.createElement('host', props, props.children);
+  const page = compile('src/app/dashboard/admin/services/jobs/[id]/page.tsx', {
+    react: React, 'next/link': { __esModule: true, default: host }, 'next/navigation': { useParams: () => params },
+    'lucide-react': new Proxy({}, { get: () => host }),
+    '@/components/dashboard/DashboardSidebar': { DashboardSidebar: () => null },
+    '@/components/ui/Button': { Button: 'Button' }, '@/context/AuthContext': { useAuth: () => auth },
+    '@/components/services/JobBits': { JobRoute: host, JobStatusBadge: host, JobTiming: host, JobVehicles: host },
+    '@/lib/servicesApi': { SERVICE_LABELS: { DELIVERY: 'Delivery' }, formatPence: n => '£' + (n / 100).toFixed(2) },
+    '@/lib/serviceOperationsApi': operations,
+  });
+  let tree;
+  await act(async () => { tree = create(React.createElement(page.default)); });
+  const unmount = async () => { if (mounted) { mounted = false; await act(async () => tree.unmount()); } };
+  t.after(unmount);
+  const button = label => tree.root.findAllByType('Button').find(node => flatten(node.props.children) === label);
+  return { tree, calls, prompts, button, text: () => flatten(tree.toJSON()), unmount,
+    answers: values => { promptAnswers = values; },
+    update: async transition => {
+      if (transition === 'unmount') return unmount();
+      if (transition === 'job') params.id = 'job-two';
+      if (transition === 'account') auth.user = { id: 'admin-two', email: 'other@example.invalid' };
+      if (transition === 'signout') auth.user = null;
+      await act(async () => tree.update(React.createElement(page.default)));
+    },
+  };
+}
+const partialButton = 'Partial refund and settle remainder';
+const settlementButtons = ['Release payment to provider', 'Refund customer in full', partialButton];
+
+test('uncertain partial refund refreshes operation history and keeps the original error without retrying POST', async t => {
+  const h = await harness(t, async (call, calls) => call.method === 'POST'
+    ? Promise.reject(Error(errorText)) : reply(job('job-one', 'Synthetic admin case', calls.some(c => c.method === 'POST'))));
+  await act(async () => h.button(partialButton).props.onClick());
+  assert.deepEqual(h.calls.map(c => c.method), ['GET', 'POST', 'GET']);
+  const mutation = h.calls[1];
+  assert.equal(mutation.url, 'http://127.0.0.1:41237/admin/services/operations/jobs/job-one/resolve');
+  assert.equal(mutation.options.headers.Authorization, 'Bearer synthetic-admin-token');
+  assert.equal(mutation.options.credentials, 'include');
+  assert.deepEqual(JSON.parse(mutation.options.body), { outcome: 'PARTIAL_REFUND', note: 'Synthetic review', refundAmountPence: 2000 });
+  assert.match(h.text(), /REQUIRES RECONCILIATION/);
+  assert.ok(h.text().includes(errorText));
+  assert.match(h.text(), /synthetic-reversal/);
+  assert.equal(h.tree.root.findAll(node => node.props.role === 'alert').length, 1);
+});
+
+test('failed follow-up read keeps both errors and blocks settlement until explicit successful refresh', async t => {
+  let failed = true, posted = false;
+  const h = await harness(t, async call => {
+    if (call.method === 'POST') { posted = true; return reply(errorText, 409); }
+    return posted && failed ? reply('Case read unavailable', 400) : reply(job('job-one', 'Synthetic admin case', posted));
+  });
+  await act(async () => h.button(partialButton).props.onClick());
+  assert.ok(h.text().includes(errorText));
+  assert.match(h.text(), /Case read unavailable.*displayed case details may be out of date/);
+  for (const label of settlementButtons) assert.equal(h.button(label).props.disabled, true);
+  await act(async () => h.button('Refund customer in full').props.onClick());
+  assert.equal(h.calls.filter(c => c.method === 'POST').length, 1, 'Stale resolution handler must not submit');
+  failed = false;
+  await act(async () => h.button('Refresh case details').props.onClick());
+  assert.ok(h.text().includes(errorText));
+  assert.doesNotMatch(h.text(), /Case read unavailable|may be out of date/);
+  assert.match(h.text(), /REQUIRES RECONCILIATION/);
+  assert.equal(h.calls.filter(c => c.method === 'POST').length, 1, 'Refresh only reads');
+});
+
+test('successful POST with unavailable detail cannot silently show completion or offer another settlement', async t => {
+  let posted = false, unavailable = true;
+  const h = await harness(t, async call => {
+    if (call.method === 'POST') { posted = true; return reply({ success: true, settlementOperationId: 'operation' }); }
+    if (posted && unavailable) return reply('Canonical detail unavailable', 400);
+    const current = job();
+    if (posted) { current.status = 'CANCELLED'; current.payment.status = 'REFUNDED'; current.caseEntries = [{ id: 'resolution', kind: 'RESOLUTION', note: 'Synthetic resolved history', createdAt: current.createdAt }]; }
+    return reply(current);
+  });
+  h.answers(['Synthetic full refund']);
+  await act(async () => h.button('Refund customer in full').props.onClick());
+  assert.match(h.text(), /Canonical detail unavailable|may be out of date/);
+  for (const label of settlementButtons) assert.equal(h.button(label).props.disabled, true);
+  assert.doesNotMatch(h.text(), /Synthetic resolved history/);
+  unavailable = false;
+  await act(async () => h.button('Refresh case details').props.onClick());
+  assert.match(h.text(), /Synthetic resolved history/);
+  assert.equal(h.button('Refund customer in full'), undefined);
+  assert.equal(h.calls.filter(c => c.method === 'POST').length, 1);
+});
+
+test('two rapid settlement clicks produce one mutation while the first response is pending', async t => {
+  const pending = gate();
+  const h = await harness(t, async call => call.method === 'POST' ? pending.promise : reply(job()));
+  const click = h.button(partialButton).props.onClick;
+  let first;
+  await act(async () => { first = click(); await click(); });
+  assert.equal(h.calls.filter(c => c.method === 'POST').length, 1);
+  await act(async () => { pending.resolve(reply(errorText, 409)); await first; });
+  assert.equal(h.calls.filter(c => c.method === 'POST').length, 1);
+});
+
+for (const transition of ['job', 'account', 'signout', 'unmount']) {
+  test('initial detail response after ' + transition + ' cannot expose the previous case', async t => {
+    const pending = gate(); let reads = 0;
+    const h = await harness(t, async () => ++reads === 1 ? pending.promise : reply(job('job-two', 'CURRENT CASE')));
+    await h.update(transition);
+    await act(async () => pending.resolve(reply(job('job-one', 'PREVIOUS PRIVATE CASE'))));
+    assert.doesNotMatch(h.text(), /PREVIOUS PRIVATE CASE/);
+    if (transition === 'job' || transition === 'account') assert.match(h.text(), /CURRENT CASE/);
+    else assert.equal(h.tree.toJSON(), null);
+  });
+  test('settlement response after ' + transition + ' cannot refresh or alter the new view', async t => {
+    const pending = gate(); let reads = 0;
+    const h = await harness(t, async call => call.method === 'POST' ? pending.promise
+      : reply(job(++reads === 1 ? 'job-one' : 'job-two', reads === 1 ? 'PREVIOUS CASE' : 'CURRENT CASE')));
+    let submitting;
+    await act(async () => { submitting = h.button(partialButton).props.onClick(); });
+    await h.update(transition);
+    const count = h.calls.length;
+    await act(async () => { pending.resolve(reply(errorText, 409)); await submitting; });
+    assert.equal(h.calls.length, count, 'No stale follow-up GET or retry');
+    assert.doesNotMatch(h.text(), /PREVIOUS CASE|Refund response was lost/);
+    if (transition === 'job' || transition === 'account') assert.match(h.text(), /CURRENT CASE/);
+    else assert.equal(h.tree.toJSON(), null);
+  });
+}
+for (const transition of ['job', 'account']) test('in-flight reconciliation read after ' + transition + ' cannot replace current history', async t => {
+  const pending = gate(); let reads = 0;
+  const h = await harness(t, async call => {
+    if (call.method === 'POST') return reply(errorText, 409);
+    reads++;
+    return reads === 2 ? pending.promise : reply(job(reads === 1 ? 'job-one' : 'job-two', reads === 1 ? 'PREVIOUS CASE' : 'CURRENT CASE'));
+  });
+  let submitting;
+  await act(async () => { submitting = h.button(partialButton).props.onClick(); });
+  await h.update(transition);
+  await act(async () => { pending.resolve(reply(job('job-one', 'STALE RECONCILIATION', true))); await submitting; });
+  assert.match(h.text(), /CURRENT CASE/);
+  assert.doesNotMatch(h.text(), /STALE RECONCILIATION|synthetic-reversal/);
+  assert.equal(h.calls.filter(c => c.method === 'POST').length, 1);
+});
+
+for (const action of ['settlement', 'refresh']) test('retained ' + action + ' callback after unmount cannot dispatch requests', async t => {
+  let posted = false;
+  const h = await harness(t, async call => {
+    if (call.method === 'POST') { posted = true; return reply(errorText, 409); }
+    return posted ? reply('Case read unavailable', 400) : reply(job());
+  });
+  if (action === 'refresh') await act(async () => h.button(partialButton).props.onClick());
+  const retained = h.button(action === 'refresh' ? 'Refresh case details' : partialButton).props.onClick;
+  await h.unmount();
+  const requests = h.calls.length, prompts = h.prompts.length;
+  await act(async () => retained());
+  assert.equal(h.calls.length, requests);
+  assert.equal(h.prompts.length, prompts);
+});

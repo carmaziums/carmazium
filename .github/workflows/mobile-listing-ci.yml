@@ -115,6 +115,9 @@ on:
       - "carmazium app/carmazium app/src/lib/tradeMarketplaceAdjustmentEditing.ts"
       - "src/lib/tradeMarketplaceAdjustmentEditing.ts"
       - "scripts/test-trade-marketplace-adjustments.test.mjs"
+      - "scripts/test-trade-pricing-legs.test.mjs"
+      - "carmazium app/carmazium app/src/components/tradexchange/NativeBillableLegs.tsx"
+      - "carmazium app/carmazium app/scripts/test-admin-service-settlement-review.test.mjs"
       - "carmazium app/carmazium app/scripts/test-native-marketplace-routing-deadline.test.mjs"
       - "carmazium app/carmazium app/scripts/test-service-refund-review.test.mjs"
       - "carmazium app/carmazium app/scripts/provider-pricing-emulator-fixture.mjs"
@@ -212,12 +215,12 @@ jobs:
         run: npm run test:seller-specs
 
       - name: Dashboard customisation and native service flows
-        run: node --test scripts/test-chat-workspace.test.mjs scripts/test-native-workspace.test.mjs scripts/test-purchase-service-entry.test.mjs scripts/test-capability-emulator-fixture.test.mjs scripts/test-team-emulator-fixture.test.mjs scripts/test-team-request-lifecycle.test.mjs scripts/test-customer-purchase-permissions.test.mjs scripts/test-marketplace-geography.test.mjs scripts/test-provider-completed-stats.test.mjs scripts/test-dealer-self-collection.test.mjs scripts/test-native-marketplace-journey.test.mjs scripts/test-quotation-lifecycle.test.mjs scripts/test-web-marketplace-vehicle.test.mjs scripts/test-native-direct-booking.test.mjs scripts/test-marketplace-comparison.test.mjs scripts/test-native-marketplace-routing-deadline.test.mjs scripts/test-service-refund-review.test.mjs scripts/test-marketplace-price-breakdown.test.mjs scripts/test-dashboard-solid-colours.test.mjs scripts/test-dashboard-cards.test.mjs scripts/test-web-dashboard-cards.test.mjs scripts/test-native-service-completion.test.mjs scripts/test-partner-service-parity.test.mjs scripts/test-provider-pricing.test.mjs scripts/test-customer-service-lifecycle.test.mjs scripts/test-completion-readability.test.mjs scripts/test-completion-request-lifecycle.test.mjs scripts/test-tradexchange-directory-parity.test.mjs scripts/test-tradexchange-entry-links.test.mjs
+        run: node --test scripts/test-chat-workspace.test.mjs scripts/test-native-workspace.test.mjs scripts/test-purchase-service-entry.test.mjs scripts/test-capability-emulator-fixture.test.mjs scripts/test-team-emulator-fixture.test.mjs scripts/test-team-request-lifecycle.test.mjs scripts/test-customer-purchase-permissions.test.mjs scripts/test-marketplace-geography.test.mjs scripts/test-provider-completed-stats.test.mjs scripts/test-dealer-self-collection.test.mjs scripts/test-native-marketplace-journey.test.mjs scripts/test-quotation-lifecycle.test.mjs scripts/test-web-marketplace-vehicle.test.mjs scripts/test-native-direct-booking.test.mjs scripts/test-marketplace-comparison.test.mjs scripts/test-native-marketplace-routing-deadline.test.mjs scripts/test-service-refund-review.test.mjs scripts/test-admin-service-settlement-review.test.mjs scripts/test-marketplace-price-breakdown.test.mjs scripts/test-dashboard-solid-colours.test.mjs scripts/test-dashboard-cards.test.mjs scripts/test-web-dashboard-cards.test.mjs scripts/test-native-service-completion.test.mjs scripts/test-partner-service-parity.test.mjs scripts/test-provider-pricing.test.mjs scripts/test-customer-service-lifecycle.test.mjs scripts/test-completion-readability.test.mjs scripts/test-completion-request-lifecycle.test.mjs scripts/test-tradexchange-directory-parity.test.mjs scripts/test-tradexchange-entry-links.test.mjs
 
       - name: Operating-base evidence and mileage editor regressions
         run: |
           node --test scripts/test-operating-base-panels.test.mjs scripts/test-admin-evidence-review.test.mjs scripts/test-marketplace-radius-disclosure.test.mjs scripts/test-routing-attribution.test.mjs scripts/test-native-operating-base.test.mjs
-          node --test ../../scripts/test-trade-mileage-editor.test.mjs ../../scripts/test-trade-marketplace-adjustments.test.mjs
+          node --test ../../scripts/test-trade-mileage-editor.test.mjs ../../scripts/test-trade-marketplace-adjustments.test.mjs ../../scripts/test-trade-pricing-legs.test.mjs
 
       - name: Shared marketplace contract parity
         run: |

@@ -41,6 +41,8 @@ on:
       - "carmazium app/carmazium app/src/components/ServiceJobChanges.tsx"
       - "src/app/services/jobs/**"
       - "src/lib/serviceRequestViews.ts"
+      - "src/components/services/JobBits.tsx"
+      - "scripts/test-service-request-status.test.mjs"
       - "src/components/chat/RoleMessagesInbox.tsx"
       - "src/app/dashboard/**/messages/page.tsx"
       - "src/app/services/finance/**"
@@ -251,7 +253,7 @@ jobs:
 
       # Interactive mileage/adjustment suites use the native React renderer and run in Mobile Listing CI.
       - name: Trade Exchange editing and earnings regressions
-        run: node --test scripts/test-trade-marketplace-editing.test.mjs scripts/test-trade-pricing-applicability.test.mjs
+        run: node --test scripts/test-trade-marketplace-editing.test.mjs scripts/test-trade-pricing-applicability.test.mjs scripts/test-service-request-status.test.mjs
 
       - name: Seller gearbox and body-type regression tests
         run: npm run test:seller-specs

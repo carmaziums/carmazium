@@ -112,7 +112,7 @@ export function NativeCapacity({ quote, initialDate = '', vehicle = {}, onBooked
 }) {
     const [date, setDate] = useState(initialDate), [windows, setWindows] = useState<Window[] | null>(null), [selected, setSelected] = useState(''), [accepted, setAccepted] = useState(false);
     const [hold, setHold] = useState<Hold | null>(null), [released, setReleased] = useState(false), [registration, setRegistration] = useState(vehicle.vehicleRegistration || ''), [description, setDescription] = useState(vehicle.vehicleDetails || '');
-    const [now, setNow] = useState(Date.now()), [attempted, setAttempted] = useState(false), [bookingAttempted, setBookingAttempted] = useState(false), request = useMarketRequest();
+    const [now, setNow] = useState(Date.now()), [attempted, setAttempted] = useState(false), [bookingAttempted, setBookingAttempted] = useState(false), [bookedJobId, setBookedJobId] = useState<string | null>(null), request = useMarketRequest();
     const holdInput = useRef<{
         date: string;
         startMinute: number;
@@ -189,7 +189,7 @@ export function NativeCapacity({ quote, initialDate = '', vehicle = {}, onBooked
             if (!value || !safeId(value.jobId) || value.href !== '/services/jobs/' + value.jobId || value.viewer !== 'customer' || value.grossPence !== quote.price.grossPence)
                 throw new Error('Booking destination could not be verified. Retry to recover the same booking.');
             return value.jobId;
-        }, id => { finished.current = true; onBooked(id); });
+        }, id => { finished.current = true; setBookedJobId(id); onBooked(id); });
     }
     function release() {
         if (viewVersion !== request.scope.current.version || !hold || finished.current || released)
@@ -206,8 +206,16 @@ export function NativeCapacity({ quote, initialDate = '', vehicle = {}, onBooked
             return result;
         }, () => { finished.current = true; setReleased(true); });
     }
-    return <View style={{ gap: 12 }}><Text accessibilityRole="header" style={s.title}>Check availability</Text>
-    {!eligible ? <Text style={s.body}>Address confirmation and server availability are required.</Text> : released ? <Text style={s.body}>Your hold has been released. Recalculate to continue.</Text> : hold ? <View style={{ gap: 12 }}>
+    function viewBooking() {
+        if (!request.scope.current.active || viewVersion !== request.scope.current.version || request.scope.current.pending || !finished.current || !bookedJobId)
+            return;
+        onBooked(bookedJobId);
+    }
+    return <View style={{ gap: 12 }}><Text accessibilityRole="header" style={s.title}>{bookedJobId ? 'Booking created' : 'Check availability'}</Text>
+    {bookedJobId ? <View style={{ gap: 12 }}>
+      <Text style={s.body}>Your direct booking has been created. View the booking for its current status.</Text>
+      <MarketButton label="View booking" disabled={request.busy} onPress={viewBooking}/>
+    </View> : !eligible ? <Text style={s.body}>Address confirmation and server availability are required.</Text> : released ? <Text style={s.body}>Your hold has been released. Recalculate to continue.</Text> : hold ? <View style={{ gap: 12 }}>
       <Text style={s.body}>{expired ? 'The quotation or hold expired. Only an existing booking can be recovered.' : 'Capacity held until ' + new Date(hold.expiresAt).toLocaleTimeString('en-GB', { timeZone: 'Europe/London' }) + ' (UK time).'}</Text>
       <Text style={s.body}>{hold.message}</Text><MarketButton label="Release hold" outline disabled={request.busy} onPress={release}/>
       {hold.bookingAvailable === true && (!expired || bookingAttempted) && <>

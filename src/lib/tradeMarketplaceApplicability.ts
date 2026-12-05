@@ -1,9 +1,9 @@
 import { vehicleTypes, vehicleConditions, type AdjustmentWhen, type PriceRule } from './tradeMarketplace'
-import { supportsEditablePricingModel } from './tradeMarketplaceMileageEditing'
+import { supportsEditableBillableLegs } from './tradeMarketplaceMileageEditing'
 
 /** The editor never rewrites a condition shape it cannot represent. */
 export function supportsAdjustmentEditing(rule: PriceRule): boolean {
-    if (!supportsEditablePricingModel(rule.model) || rule.billableLegs.some(leg => leg !== 'COLLECTION_TO_DESTINATION')) return false
+    if (!supportsEditableBillableLegs(rule)) return false
     const policy = rule.adjustmentApplicability
     if (policy === undefined) return true
     if (!policy || policy.schemaVersion !== 1 || Object.keys(policy).some(key => !['schemaVersion', 'charges', 'discounts'].includes(key))) return false

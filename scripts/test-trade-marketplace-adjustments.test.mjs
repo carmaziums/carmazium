@@ -128,7 +128,7 @@ test('requires explicit complete applicability and blocks unsupported inspection
 test('unsupported or malformed items remain read-only without throwing or changing input', () => {
     for (const value of [null, { ...rule(), charges: undefined }, { ...rule(), charges: [null] }, { ...rule(), charges: ['unexpected'] },
         { ...rule(), model: { kind: 'HOURLY', pencePerHour: 100 } },
-        { ...rule(), model: { kind: 'MILEAGE', pencePerMile: 100 }, billableLegs: ['BASE_TO_COLLECTION', 'COLLECTION_TO_DESTINATION'] },
+        { ...rule(), model: { kind: 'MILEAGE', pencePerMile: 100 }, billableLegs: ['UNKNOWN_LEG'] },
         { ...rule(), charges: [{ id: 'a', label: 'Future', amountPence: 1, minimumIncludes: true, future: 1 }] }]) {
         const before = JSON.stringify(value)
         assert.equal(supportsAdjustmentAmounts(value), false)
@@ -288,6 +288,7 @@ test('web new single-mileage prices require an explicit VAT choice before creati
     assert.equal(editorButton(h.tree, 'Set price').props.disabled, true)
     assert.equal(h.state.value, null)
     await input(h, 'Provider VAT treatment', 'NONE')
+    await act(async () => editorField(h.tree, 'Collection to destination').props.onChange({ target: { checked: true } }))
     await press(h, 'Set price')
     assert.deepEqual(h.state.value.tax, { mode: 'NONE' })
     await h.close()

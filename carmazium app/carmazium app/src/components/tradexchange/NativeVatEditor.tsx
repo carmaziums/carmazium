@@ -19,17 +19,17 @@ function editableTax(tax: PriceRule['tax']) {
         (tax.mode === 'NONE' || Number.isSafeInteger(tax.basisPoints) && tax.basisPoints >= 0 && tax.basisPoints <= 10000);
 }
 /** An isolated explicit tax choice; never infer the business's VAT status or a default rate. */
-export function NativeVatEditor({ value, onChange, onInvalid, disabled }: {
-    value: PriceRule; onChange: (value: PriceRule) => void; onInvalid: (field: string, invalid: boolean) => void; disabled: boolean;
+export function NativeVatEditor({ value, onChange, onInvalid, disabled, canBeginDraft }: {
+    value: PriceRule; onChange: (value: PriceRule) => void; onInvalid: (field: string, invalid: boolean) => void; disabled: boolean; canBeginDraft?: () => boolean;
 }) {
     const [draft, setDraft] = useState<VatDraft | null>(null), [error, setError] = useState('');
-    const draftRef = useRef(draft), current = useRef({ value, onChange, onInvalid, disabled });
-    draftRef.current = draft; current.current = { value, onChange, onInvalid, disabled };
+    const draftRef = useRef(draft), current = useRef({ value, onChange, onInvalid, disabled, canBeginDraft });
+    draftRef.current = draft; current.current = { value, onChange, onInvalid, disabled, canBeginDraft };
     useEffect(() => { if (!draft) current.current.onInvalid('vatDraft', false); }, [draft]);
     useEffect(() => () => current.current.onInvalid('vatDraft', false), []);
     const open = () => {
         const props = current.current;
-        if (props.disabled || draftRef.current || !editableTax(props.value.tax)) return;
+        if (props.disabled || draftRef.current || !editableTax(props.value.tax) || props.canBeginDraft?.() === false) return;
         const next = { mode: props.value.tax.mode, rate: props.value.tax.mode === 'NONE' ? '' : (props.value.tax.basisPoints / 100).toFixed(2) };
         draftRef.current = next; setDraft(next); setError(''); props.onInvalid('vatDraft', true);
     };

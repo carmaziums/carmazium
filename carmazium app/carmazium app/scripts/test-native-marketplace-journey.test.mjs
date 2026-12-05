@@ -218,3 +218,47 @@ test('native complete comparison does not imply omitted prices',async t=>{
  const h=await harness(t);await h.press('Compare journey prices');
  assert.doesNotMatch(h.text(),/matching options could not be priced/);
 });
+
+
+test('verified native booking success replaces recovery and release with View booking',async t=>{
+ const h=await harness(t);await openQuote(h);await hold(h);await h.set('Vehicle registration','TEST123');await h.press('Create direct booking');
+ assert.deepEqual(h.bookings,['job-delivery']);assert.equal(!!h.button('Recover direct booking'),false,'Successful booking must remove recovery controls');assert.equal(!!h.button('Release hold'),false);
+ assert.ok(h.button('View booking'));assert.match(h.text(),/Your direct booking has been created/);
+});
+
+test('verified native booking View action survives quotation expiry without another HTTP request',async t=>{
+ const h=await harness(t);await openQuote(h);await hold(h);await h.set('Vehicle registration','TEST123');await h.press('Create direct booking');
+ const requests=h.calls.length;await h.advance(700000);assert.ok(h.button('View booking'));assert.equal(!!h.button('Recover direct booking'),false);assert.equal(!!h.button('Release hold'),false);
+ await h.press('View booking');assert.deepEqual(h.bookings,['job-delivery','job-delivery']);assert.equal(h.calls.length,requests);
+});
+test('retained native book and release callbacks are inert after verified success',async t=>{
+ const h=await harness(t);await openQuote(h);await hold(h);await h.set('Vehicle registration','TEST123');
+ const book=h.button('Create direct booking').props.onPress,release=h.button('Release hold').props.onPress;
+ await h.press('Create direct booking');const requests=h.calls.length;
+ await act(async()=>{book();release();book()});assert.equal(h.calls.length,requests);assert.deepEqual(h.bookings,['job-delivery']);assert.ok(h.button('View booking'));
+});
+test('retained native View booking callbacks cannot navigate after account change or job-screen unmount',async t=>{
+ for(const change of ['account','unmount','quote']){
+  const h=await harness(t);await openQuote(h);await hold(h);await h.set('Vehicle registration','TEST123');await h.press('Create direct booking');
+  const view=h.button('View booking').props.onPress,requests=h.calls.length;
+  if(change==='account')await h.account('different-customer');else if(change==='quote')await h.set('Full collection address','Changed address');else await h.unmount();
+  await act(async()=>view());assert.deepEqual(h.bookings,['job-delivery'],change);
+  assert.equal(h.calls.filter(call=>call.path.endsWith('/booking')).length,1);assert.equal(h.calls.filter(call=>call.path.endsWith('/cancel')).length,0);
+  if(change!=='account')assert.equal(h.calls.length,requests);
+ }
+});
+test('unverified native booking responses retain recovery until a verified success',async t=>{
+ for(const patch of [{href:'https://example.com'},{href:'/services/jobs/other'},{jobId:'../other'},{viewer:'provider'},{grossPence:1}]){
+  let attempts=0;const h=await harness(t,{override:path=>path.endsWith('/booking')&&++attempts===1?{data:{jobId:'job-delivery',href:'/services/jobs/job-delivery',viewer:'customer',grossPence:6250,...patch}}:undefined});
+  await openQuote(h);await hold(h);await h.set('Vehicle registration','TEST123');await h.press('Create direct booking');
+  assert.equal(h.bookings.length,0);assert.equal(!!h.button('View booking'),false);assert.ok(h.button('Recover direct booking'));assert.ok(h.button('Release hold'));
+  await h.press('Recover direct booking');assert.deepEqual(h.bookings,['job-delivery']);assert.ok(h.button('View booking'));assert.equal(!!h.button('Recover direct booking'),false);
+  const calls=h.calls.filter(call=>call.path.endsWith('/booking'));assert.equal(calls.length,2);assert.deepEqual(calls[0].body,calls[1].body);assert.equal(h.calls.filter(call=>call.path.endsWith('/cancel')).length,0);
+ }
+});
+test('lost native booking response keeps recovery and switches to navigation only after success',async t=>{
+ let attempts=0;const h=await harness(t,{override:path=>path.endsWith('/booking')&&++attempts===1?Promise.reject(Error('Response lost')):undefined});
+ await openQuote(h);await hold(h);await h.set('Vehicle registration','TEST123');await h.press('Create direct booking');assert.equal(!!h.button('View booking'),false);assert.ok(h.button('Recover direct booking'));
+ await h.advance(700000);await h.press('Recover direct booking');assert.ok(h.button('View booking'));assert.equal(!!h.button('Release hold'),false);
+ const requests=h.calls.length;await h.press('View booking');assert.equal(h.calls.length,requests);assert.deepEqual(h.bookings,['job-delivery','job-delivery']);
+});

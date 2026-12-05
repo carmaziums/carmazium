@@ -63,10 +63,10 @@ test('an empty selected-vehicles draft requires a visible selection before form 
     const conditionOnly = setAdjustmentWhen(next, 'charges', 'private-charge-key', { kind: 'MATCH', vehicleConditions: ['RUNNING'] })
     assert.doesNotMatch(render(conditionOnly), /type="checkbox"[^>]*required/)
 })
-test('unsupported models, depot routes and future condition shapes remain read-only and cannot be rewritten', () => {
+test('unsupported models, unknown routes and future condition shapes remain read-only and cannot be rewritten', () => {
     const bad = [
         { ...rule(), model: { kind: 'HOURLY', pencePerHour: 5000 } },
-        { ...rule(), billableLegs: ['BASE_TO_COLLECTION', 'COLLECTION_TO_DESTINATION'] },
+        { ...rule(), billableLegs: ['UNKNOWN_LEG'] },
         { ...rule(), adjustmentApplicability: { schemaVersion: 2, charges: [], discounts: [] } },
         { ...rule(), adjustmentApplicability: { schemaVersion: 1, charges: [{ id: 'private-charge-key', when: { kind: 'MATCH', coupon: 'code' } }], discounts: [] } },
         { ...rule(), adjustmentApplicability: { schemaVersion: 1, charges: [{ id: 'unknown-key', when: { kind: 'ALWAYS' } }], discounts: [] } },

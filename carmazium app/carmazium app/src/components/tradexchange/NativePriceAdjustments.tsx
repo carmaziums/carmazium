@@ -35,18 +35,18 @@ function Applicability({ label, when, onChange, disabled, inspection }: { label:
     </View>;
 }
 type Editor = { group: AdjustmentGroup; replaceId: string | null; draft: AdjustmentDraft };
-export function NativePriceAdjustments({ value, onChange, onInvalid, disabled, inspection }: {
-    value: PriceRule; onChange: (value: PriceRule) => void; onInvalid: (field: string, invalid: boolean) => void; disabled: boolean; inspection: boolean;
+export function NativePriceAdjustments({ value, onChange, onInvalid, disabled, inspection, canBeginDraft }: {
+    value: PriceRule; onChange: (value: PriceRule) => void; onInvalid: (field: string, invalid: boolean) => void; disabled: boolean; inspection: boolean; canBeginDraft?: () => boolean;
 }) {
     const [editor, setEditor] = useState<Editor | null>(null), [error, setError] = useState('');
-    const draftRef = useRef(editor), current = useRef({ value, onChange, onInvalid, disabled, inspection });
-    draftRef.current = editor; current.current = { value, onChange, onInvalid, disabled, inspection };
+    const draftRef = useRef(editor), current = useRef({ value, onChange, onInvalid, disabled, inspection, canBeginDraft });
+    draftRef.current = editor; current.current = { value, onChange, onInvalid, disabled, inspection, canBeginDraft };
     // Keep Save blocked through the commit that applies/cancels the isolated row draft.
     useEffect(() => { if (!editor) current.current.onInvalid('adjustmentDraft', false); }, [editor]);
     useEffect(() => () => current.current.onInvalid('adjustmentDraft', false), []);
     const editable = supportsAdjustmentAmounts(value);
     const begin = (group: AdjustmentGroup, id: string | null) => {
-        if (current.current.disabled || draftRef.current) return;
+        if (current.current.disabled || draftRef.current || current.current.canBeginDraft?.() === false) return;
         try {
             const draft = id === null ? blankAdjustmentDraft(current.current.value, group) : priceAdjustmentDraft(current.current.value, group, id);
             const next = { group, replaceId: id, draft }; draftRef.current = next; setEditor(next); setError('');

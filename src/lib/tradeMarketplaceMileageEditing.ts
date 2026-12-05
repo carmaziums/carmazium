@@ -49,3 +49,34 @@ export function supportsEditablePricingModel(model: PriceRule['model']): boolean
     if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== 'object' || !exactKeys(row, ['upToMiles', 'pencePerMile']) || !validPence(row.pencePerMile) || (row.upToMiles !== null && !Number.isSafeInteger(row.upToMiles)))) return false
     try { parseMileageDraft(model.kind, mileageDraftFromModel(model)); return true } catch { return false }
 }
+
+export type BillableLeg = PriceRule['billableLegs'][number]
+export const billableLegChoices = [
+    { value: 'BASE_TO_COLLECTION', label: 'Operating base to collection' },
+    { value: 'COLLECTION_TO_DESTINATION', label: 'Collection to destination' },
+    { value: 'DESTINATION_TO_BASE', label: 'Destination to operating base' },
+] as const
+/** Every chosen road leg is counted once. Never infer a customer leg or remove duplicates. */
+export function parseBillableLegs(legs: readonly unknown[]): BillableLeg[] {
+    if (!Array.isArray(legs) || legs.length < 1 || legs.length > 3 ||
+        new Set(legs).size !== legs.length || legs.some(leg => !billableLegChoices.some(choice => choice.value === leg))) {
+        throw new Error('Choose at least one journey part, with each part selected only once.')
+    }
+    return [...legs] as BillableLeg[]
+}
+export function supportsEditableBillableLegs(rule: Pick<PriceRule, 'model' | 'billableLegs'>): boolean {
+    if (!rule || typeof rule !== 'object' || !supportsEditablePricingModel(rule.model) || !Array.isArray(rule.billableLegs)) return false
+    if (rule.model.kind === 'FIXED') return rule.billableLegs.length === 0
+    try { parseBillableLegs(rule.billableLegs); return true } catch { return false }
+}
+/** Changes only the selected legs; callers keep incomplete choices in a separate draft. */
+export function setBillableLegs(rule: PriceRule, legs: readonly BillableLeg[]): PriceRule {
+    if (!supportsEditableBillableLegs(rule) || rule.model.kind === 'FIXED') throw new Error('These journey parts cannot be edited here. Existing settings are preserved.')
+    return { ...structuredClone(rule), billableLegs: parseBillableLegs(legs) }
+}
+/** A fixed replacement intentionally clears legs; a mileage replacement never supplies a hidden default. */
+export function replacePricingModel(rule: PriceRule, model: PriceRule['model'], mileageLegs?: readonly BillableLeg[]): PriceRule {
+    if (!supportsEditableBillableLegs(rule) || !supportsEditablePricingModel(model)) throw new Error('This pricing method cannot be edited here. Existing settings are preserved.')
+    const billableLegs = model.kind === 'FIXED' ? [] : parseBillableLegs(mileageLegs ?? (rule.model.kind === 'FIXED' ? [] : rule.billableLegs))
+    return { ...structuredClone(rule), model: structuredClone(model), billableLegs }
+}

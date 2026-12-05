@@ -14,6 +14,7 @@ import { MarketplaceReservationsService } from './marketplace-reservations.servi
 import { londonMinuteToUtc, reservationWindows } from './marketplace-reservation-calendar';
 import { postcodeArea } from './service-validation';
 import { splitMarketplaceGross } from './marketplace-money';
+import { marketplacePendingBookingStatus } from './marketplace-booking-status';
 import { assertServiceCheckoutBinding } from '../payments/service-checkout-receipt';
 
 const include = {
@@ -174,8 +175,8 @@ export class MarketplaceBookingsService {
         return b;
     }
     private response(b: Awaited<ReturnType<MarketplaceBookingsService['record']>>, userId: string, canPay = true) {
-        const action = b.events[0]?.action;
-        const status = b.job.status !== 'ACCEPTED' ? b.job.status : action === 'REQUESTED' ? 'AWAITING_PROVIDER' : 'AWAITING_PAYMENT';
+        const status = b.job.status !== 'ACCEPTED' ? b.job.status
+            : marketplacePendingBookingStatus(b.job, b) ?? 'STATUS_UNAVAILABLE';
         const paymentAvailable = canPay && this.sandboxCheckoutEnabled() && b.job.customerId === userId && status === 'AWAITING_PAYMENT' && b.job.expiresAt > new Date();
         return { jobId: b.jobId, status, mode: b.mode, grossPence: b.job.agreedAmountPence,
             platformFeePence: b.job.platformFeePence, providerPence: b.job.contractorAmountPence,
@@ -184,7 +185,8 @@ export class MarketplaceBookingsService {
             canConfirm: this.config.get('TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED') === 'true' && this.config.get('TRADEXCHANGE_MARKETPLACE_ENABLED') === 'true' && b.job.contractor?.userId === userId && status === 'AWAITING_PROVIDER' && b.job.expiresAt > new Date(),
             canCancel: b.job.status === 'ACCEPTED' && (!b.job.payment || b.job.payment.status === 'PENDING'),
             paymentAvailable, testMode: this.sandboxCheckoutEnabled(), href: b.job.customerId === userId ? '/services/jobs/' + b.jobId : '/dashboard/service/jobs/' + b.jobId,
-            message: status === 'AWAITING_PROVIDER' ? 'Your selected provider must confirm this direct booking. No bidding or payment has occurred.' :
+            message: status === 'STATUS_UNAVAILABLE' ? 'The booking confirmation needs review. Refresh the booking status or contact support before payment or work.' :
+                status === 'AWAITING_PROVIDER' ? 'Your selected provider must confirm this direct booking. No bidding or payment has occurred.' :
                 status === 'AWAITING_PAYMENT' ? (paymentAvailable ? 'Sandbox test booking. Use test payment details only. No live payment or real service is authorised.' : 'The provider and price are confirmed. Checkout is not active; do not begin work or pay outside this test flow.') :
                 status === 'EXPIRED' ? 'This booking expired without confirmed payment. Check current availability and calculate a new price before booking again.' :
                 'View the booking status and history. No competitive quotes are requested.' };

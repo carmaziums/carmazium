@@ -4,8 +4,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { parsePounds, type PriceRule } from '@/lib/tradeMarketplace'
 import { supportsAdjustmentEditing } from '@/lib/tradeMarketplaceApplicability'
-import { blankMileageDraft, mileageDraftFromModel, parseMileageDraft, type MileageModelKind, type MileageRowDraft } from '@/lib/tradeMarketplaceMileageEditing'
+import { blankMileageDraft, mileageDraftFromModel, parseMileageDraft, parseBillableLegs, replacePricingModel, type BillableLeg, type MileageModelKind, type MileageRowDraft } from '@/lib/tradeMarketplaceMileageEditing'
 import { PricingAdjustmentsEditor } from './PricingAdjustmentsEditor'
+import { BillableLegChoices, PricingLegsEditor } from './PricingLegsEditor'
 
 const input = 'mt-1 w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] px-3 py-2.5 min-h-11'
 type EditableKind = 'FIXED' | 'MILEAGE' | MileageModelKind
@@ -38,7 +39,7 @@ function MileageRows({ kind, rows, onChange }: { kind: MileageModelKind; rows: M
             {row.upToMiles !== null && <Button type="button" variant="outline" onClick={() => onChange(rows.filter((_, i) => i !== index))}>Remove rate {index + 1}</Button>}
         </fieldset>)}
         <Button type="button" variant="outline" disabled={rows.length >= 100} onClick={() => onChange([...rows.slice(0, -1), { upToMiles: '', poundsPerMile: '' }, rows[rows.length - 1]])}>Add mileage limit</Button>
-        <p className="text-sm text-[var(--text-muted)]">Use increasing whole-mile limits from 1 to 50,000. The final range always covers longer journeys. Road mileage is collection to destination only.</p>
+        <p className="text-sm text-[var(--text-muted)]">Use increasing whole-mile limits from 1 to 50,000. The final range always covers longer journeys. The rates apply to the combined distance of your selected journey parts.</p>
     </div>
 }
 function useModelDraft(initial: PriceRule['model'] | null, fixedOnly: boolean) {
@@ -71,20 +72,34 @@ function ModelFields({ draft, fixedOnly }: { draft: ModelDraft; fixedOnly: boole
             <Field label={draft.kind === 'MILEAGE' ? 'Your rate per mile (£)' : 'Your fixed price (£)'}><input aria-label={draft.kind === 'MILEAGE' ? 'Your rate per mile (£)' : 'Your fixed price (£)'} className={input} inputMode="decimal" value={draft.amount} onChange={e => draft.setAmount(e.target.value)}/></Field>}
     </div>
 }
-function Replacement({ value, fixedOnly, onApply, onCancel }: { value: PriceRule; fixedOnly: boolean; onApply: (model: PriceRule['model']) => void; onCancel: () => void }) {
-    const draft = useModelDraft(value.model, fixedOnly)
+function Replacement({ value, fixedOnly, onApply, onCancel }: { value: PriceRule; fixedOnly: boolean; onApply: (rule: PriceRule) => void; onCancel: () => void }) {
+    const draft = useModelDraft(value.model, fixedOnly), [legs, setLegs] = useState<BillableLeg[]>(() => [...value.billableLegs])
+    const original = useRef(JSON.stringify({ model: value.model, legs: value.billableLegs }))
+    const live = useRef({ value, model: draft.model, legs, onApply }); live.current = { value, model: draft.model, legs, onApply }
+    let next: PriceRule | null = null, error = draft.error
+    try {
+        if (original.current !== JSON.stringify({ model: value.model, legs: value.billableLegs })) throw new Error('The pricing method or journey parts changed while you were editing. Cancel and reopen this replacement.')
+        if (draft.model) next = replacePricingModel(value, draft.model, legs)
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Complete the pricing replacement.' }
     return <fieldset className="space-y-4 rounded-xl border border-[var(--border-default)] p-4">
         <legend className="font-bold">Replace pricing method or rates</legend>
         <p className="text-sm">Your current rule stays unchanged until you apply this replacement. Minimum, call-out, VAT, charges and discounts will be retained.</p>
         <ModelFields draft={draft} fixedOnly={fixedOnly}/>
-        {draft.error && <p role="alert" className="text-sm">{draft.error}</p>}
-        <div className="flex flex-wrap gap-3"><Button type="button" disabled={!draft.model} onClick={() => { if (draft.model) onApply(draft.model) }}>Apply replacement</Button><Button type="button" variant="outline" onClick={onCancel}>Cancel replacement</Button></div>
+        {draft.kind !== 'FIXED' ? <BillableLegChoices selected={legs} onChange={setLegs}/> : value.billableLegs.length > 0 && <p className="text-sm">Applying a fixed price removes the mileage journey parts. Switching back before applying keeps your current selections.</p>}
+        {error && <p role="alert" className="text-sm">{error}</p>}
+        <div className="flex flex-wrap gap-3"><Button type="button" className="min-h-11 disabled:opacity-100 disabled:bg-[var(--bg-input)] disabled:text-[var(--text-primary)]" disabled={!next} onClick={() => {
+            const current = live.current
+            if (!current.model || original.current !== JSON.stringify({ model: current.value.model, legs: current.value.billableLegs })) return
+            let applied: PriceRule
+            try { applied = replacePricingModel(current.value, current.model, current.legs) } catch { return }
+            current.onApply(applied)
+        }}>Apply replacement</Button><Button type="button" variant="outline" onClick={onCancel}>Cancel replacement</Button></div>
         <p className="text-sm">Apply or cancel this replacement before saving the service.</p>
         <input className="sr-only" aria-label="Finish changing the pricing method" tabIndex={-1} required value="" onChange={() => {}} ref={node => { node?.setCustomValidity('Apply or cancel the pricing method change before saving.') }}/>
     </fieldset>
 }
 function NewPrice({ fixedOnly, onChange }: { fixedOnly: boolean; onChange: (value: PriceRule) => void }) {
-    const draft = useModelDraft(null, fixedOnly)
+    const draft = useModelDraft(null, fixedOnly), [legs, setLegs] = useState<BillableLeg[]>([])
     const [minimum, setMinimum] = useState(''), [base, setBase] = useState(''), [taxMode, setTaxMode] = useState(''), [taxRate, setTaxRate] = useState('')
     const complex = multipleRates(draft.kind)
     let rule: PriceRule | null = null, error = draft.error
@@ -97,12 +112,13 @@ function NewPrice({ fixedOnly, onChange }: { fixedOnly: boolean; onChange: (valu
                 if (basisPoints > 10000) throw new Error('VAT rate must be between 0 and 100%.')
                 tax = { mode: taxMode as 'INCLUSIVE' | 'EXCLUSIVE', basisPoints }
             }
-            rule = { version: 'draft', model: draft.model, billableLegs: draft.kind === 'FIXED' ? [] : ['COLLECTION_TO_DESTINATION'],
+            rule = { version: 'draft', model: draft.model, billableLegs: draft.kind === 'FIXED' ? [] : parseBillableLegs(legs),
                 minimumPence: complex ? parsePounds(minimum) : 0, basePence: complex ? parsePounds(base) : 0,
                 discountTiming: 'BEFORE_MINIMUM', charges: [], discounts: [], tax }
         }
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Complete the price settings.' }
     return <div className="space-y-4"><ModelFields draft={draft} fixedOnly={fixedOnly}/>
+        {draft.kind !== 'FIXED' && <BillableLegChoices selected={legs} onChange={setLegs}/>}
         <div className="grid gap-4 sm:grid-cols-2">
             {complex && <><Field label="Minimum booking charge (£)"><input aria-label="Minimum booking charge (£)" className={input} inputMode="decimal" value={minimum} onChange={e => setMinimum(e.target.value)}/></Field>
             <Field label="Additional base / call-out (£)"><input aria-label="Additional base / call-out (£)" className={input} inputMode="decimal" value={base} onChange={e => setBase(e.target.value)}/></Field></>}
@@ -111,19 +127,19 @@ function NewPrice({ fixedOnly, onChange }: { fixedOnly: boolean; onChange: (valu
             <p className="text-sm sm:col-span-2">{complex ? 'Enter your minimum and call-out charge explicitly, including 0 when none applies. ' : ''}Choose the VAT treatment that applies to your business.</p>
         </div>
         {error && <p role="alert" className="text-sm">{error}</p>}
-        <Button type="button" variant="outline" disabled={!rule} onClick={() => { if (rule) onChange(rule) }}>Set price</Button>
+        <Button type="button" variant="outline" className="min-h-11 disabled:opacity-100 disabled:bg-[var(--bg-input)] disabled:text-[var(--text-primary)]" disabled={!rule} onClick={() => { if (rule) onChange(rule) }}>Set price</Button>
         {!complex && <p className="text-sm text-[var(--text-muted)]">Enter your price. Then confirm minimum charges and VAT below.</p>}
     </div>
 }
 export function PriceRuleEditor({ value, onChange, fixedOnly = false }: { value: PriceRule | null; onChange: (value: PriceRule) => void; fixedOnly?: boolean }) {
-    const [replacing, setReplacing] = useState(false), [adjustmentPending, setAdjustmentPending] = useState(false)
+    const [replacing, setReplacing] = useState(false), [adjustmentPending, setAdjustmentPending] = useState(false), [legsPending, setLegsPending] = useState(false)
     if (!value) return <NewPrice fixedOnly={fixedOnly} onChange={onChange}/>
     if (!supportsAdjustmentEditing(value) || (fixedOnly && value.model.kind !== 'FIXED')) return <p className="rounded-xl border p-4">This service has pricing rules that cannot be edited here. They are preserved when other settings are saved.</p>
     const model = value.model
     return <div className="space-y-5">
         {replacing ? <Replacement value={value} fixedOnly={fixedOnly} onCancel={() => setReplacing(false)} onApply={next => {
-            onChange({ ...value, model: next, billableLegs: next.kind === 'FIXED' ? [] : ['COLLECTION_TO_DESTINATION'] }); setReplacing(false)
-        }}/> : !fixedOnly && <Button type="button" variant="outline" disabled={adjustmentPending} onClick={() => setReplacing(true)}>Change pricing method or rates</Button>}
+            onChange(next); setReplacing(false)
+        }}/> : !fixedOnly && <Button type="button" variant="outline" disabled={adjustmentPending || legsPending} onClick={() => setReplacing(true)}>Change pricing method or rates</Button>}
         <fieldset disabled={replacing} className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
                 {model.kind === 'MILEAGE' && <Amount label="Price per road mile (£)" value={model.pencePerMile} onChange={n => onChange({ ...value, model: { kind: 'MILEAGE', pencePerMile: n } })}/>}
@@ -137,9 +153,10 @@ export function PriceRuleEditor({ value, onChange, fixedOnly = false }: { value:
                 <Amount label="Additional base / call-out (£)" value={value.basePence} onChange={n => onChange({ ...value, basePence: n })}/>
                 <Field label="Provider VAT treatment"><select aria-label="Provider VAT treatment" className={input} value={value.tax.mode} onChange={e => onChange({ ...value, tax: e.target.value === 'NONE' ? { mode: 'NONE' } : { mode: e.target.value as 'INCLUSIVE' | 'EXCLUSIVE', basisPoints: value.tax.mode === 'NONE' ? 0 : value.tax.basisPoints } })}><option value="NONE">No VAT charged</option><option value="INCLUSIVE">VAT included in prices</option><option value="EXCLUSIVE">VAT added to prices</option></select></Field>
                 {value.tax.mode !== 'NONE' && <Field label="VAT rate (%)"><input aria-label="VAT rate (%)" className={input} required type="number" min={0} max={100} step="0.01" value={value.tax.basisPoints / 100} onChange={e => { try { const basisPoints = parsePounds(e.target.value); if (basisPoints > 10000) throw new Error(); e.target.setCustomValidity(''); onChange({ ...value, tax: { mode: value.tax.mode as 'INCLUSIVE' | 'EXCLUSIVE', basisPoints } }) } catch { e.target.setCustomValidity('Enter a valid VAT rate from 0 to 100%.') } }}/></Field>}
-                <p className="sm:col-span-2 text-sm text-[var(--text-muted)]">Your minimum is a price floor, not an extra fee. We add the call-out to the mileage or fixed charge, then apply the minimum once. {model.kind !== 'FIXED' && 'Mileage pricing uses collection to destination only. '}Confirm your VAT treatment before publication.</p>
+                <p className="sm:col-span-2 text-sm text-[var(--text-muted)]">Your minimum is a price floor, not an extra fee. We add the call-out to the mileage or fixed charge, then apply the minimum once. {model.kind !== 'FIXED' && 'Mileage pricing uses your selected journey parts. '}Confirm your VAT treatment before publication.</p>
             </div>
-            <PricingAdjustmentsEditor value={value} onChange={onChange} inspection={fixedOnly} onPendingChange={setAdjustmentPending}/>
+            {model.kind !== 'FIXED' && <PricingLegsEditor value={value} onChange={onChange} disabled={adjustmentPending || replacing} onPendingChange={setLegsPending}/>}
+            <fieldset disabled={legsPending}><PricingAdjustmentsEditor value={value} onChange={onChange} inspection={fixedOnly} onPendingChange={setAdjustmentPending}/></fieldset>
         </fieldset>
     </div>
 }

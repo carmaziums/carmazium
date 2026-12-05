@@ -13,20 +13,20 @@ describe('Direct bookings in existing job history and legacy endpoints', () => {
     }
     it('retains direct booking navigation when new creation is disabled', async () => {
         const { prisma, service } = setup(false);
-        prisma.marketplaceBooking.findMany.mockResolvedValue([{ jobId: 'direct', events: [{ action: 'CONFIRMED' }] }]);
-        const jobs = await (service as any).directBookingMetadata([{ id: 'direct', status: 'ACCEPTED' }, { id: 'legacy', status: 'OPEN' }]);
+        prisma.marketplaceBooking.findMany.mockResolvedValue([{ jobId: 'direct', mode: 'INSTANT', events: [{ action: 'CONFIRMED' }] }]);
+        const jobs = await (service as any).directBookingMetadata([{ id: 'direct', status: 'ACCEPTED', acceptedAt: new Date() }, { id: 'legacy', status: 'OPEN' }]);
         expect(jobs[0]).toMatchObject({ directBooking: true, directBookingStatus: 'AWAITING_PAYMENT' });
         expect(jobs[1]).toMatchObject({ directBooking: false });
     });
     it('distinguishes pending provider confirmation without changing legacy or cancelled statuses', async () => {
         const { prisma, service } = setup();
         prisma.marketplaceBooking.findMany.mockResolvedValue([
-            { jobId: 'pending', events: [{ action: 'REQUESTED' }] },
-            { jobId: 'confirmed', events: [{ action: 'CONFIRMED' }] },
+            { jobId: 'pending', mode: 'PROVIDER_CONFIRMED', events: [{ action: 'REQUESTED' }] },
+            { jobId: 'confirmed', mode: 'PROVIDER_CONFIRMED', events: [{ action: 'CONFIRMED' }] },
             { jobId: 'cancelled', events: [{ action: 'CANCELLED' }] },
         ]);
         const items = await (service as any).directBookingMetadata([
-            { id: 'pending', status: 'ACCEPTED' }, { id: 'confirmed', status: 'ACCEPTED' },
+            { id: 'pending', status: 'ACCEPTED', acceptedAt: null }, { id: 'confirmed', status: 'ACCEPTED', acceptedAt: new Date() },
             { id: 'cancelled', status: 'CANCELLED' }, { id: 'legacy', status: 'ACCEPTED' },
         ]);
         expect(items.map((j: any) => j.directBookingStatus)).toEqual(['AWAITING_PROVIDER', 'AWAITING_PAYMENT', undefined, undefined]);

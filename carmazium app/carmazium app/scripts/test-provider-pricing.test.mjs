@@ -12,7 +12,7 @@ const defer = () => { let resolve, reject; const promise = new Promise((a,b) => 
 const rule = () => ({version:'old',model:{kind:'MILEAGE',pencePerMile:125},billableLegs:['COLLECTION_TO_DESTINATION'],basePence:500,minimumPence:5000,discountTiming:'BEFORE_MINIMUM',tax:{mode:'INCLUSIVE',basisPoints:2000},charges:[{id:'charge-private',label:'Large vehicle',amountPence:1000,minimumIncludes:true}],discounts:[{id:'discount-private',label:'Small vehicle saving',kind:'PERCENT',basisPoints:500}]});
 const config = () => ({schemaVersion:1,title:'Vehicle delivery',description:'Retained description',vehicleTypes:['CAR','VAN'],collectionCoverage:{kind:'POSTCODE_AREAS',areas:['B']},destinationCoverage:{kind:'UK_NATIONWIDE'},pricing:rule(),inspectionPackages:[],availability:{timeZone:'Europe/London',weekly:[{day:1,startMinute:540,endMinute:1020,capacity:2}],unavailableDates:[],bookingMode:'PROVIDER_CONFIRMED'}});
 function harness(options={}) {
- const state={snapshot:{userId:'owner',selected:'dealer:business',version:7},auth:{user:{id:'owner',isDealerStaff:true}},focused:true,profile:{id:'owner',role:'DEALER',dealerProfile:{id:'business',userId:'owner',companyName:'Synthetic owner business'},contractorProfile:{id:'contractor',userId:'owner'}},mine:{profile:{id:'contractor'},capabilities:[{id:'delivery-cap',contractorId:'contractor',serviceType:'DELIVERY',status:'APPROVED'},{id:'inspection-cap',contractorId:'contractor',serviceType:'INSPECTION',status:'APPROVED'}]},rows:[],calls:[],alerts:[],listener:null,...options};
+ const state={snapshot:{userId:'owner',selected:'dealer:business',version:7},auth:{user:{id:'owner',isDealerStaff:true}},focused:true,profile:{id:'owner',role:'DEALER',dealerProfile:{id:'business',userId:'owner',companyName:'Synthetic owner business'},contractorProfile:{id:'contractor',userId:'owner'}},mine:{profile:{id:'contractor'},capabilities:[{id:'delivery-cap',contractorId:'contractor',serviceType:'DELIVERY',status:'APPROVED'},{id:'inspection-cap',contractorId:'contractor',serviceType:'INSPECTION',status:'APPROVED'}]},rows:[],calls:[],alerts:[],focusTags:[],listener:null,...options};
  state.rows=options.rows??[{id:'delivery-r1',capabilityId:'delivery-cap',category:'delivery',revision:1,configuration:config()},{id:'recovery-r1',capabilityId:'delivery-cap',category:'recovery',revision:1,configuration:{...config(),pricing:{...rule(),model:{kind:'MILEAGE',pencePerMile:250}}}},{id:'inspection-r1',capabilityId:'inspection-cap',category:'inspection',revision:1,configuration:{...config(),title:'Inspection',pricing:null,inspectionPackages:[{id:'package',name:'Full inspection',description:'Retain',includedChecks:['Mechanics'],durationMinutes:60,vehicleTypes:['CAR'],pricing:{...rule(),model:{kind:'FIXED',pricePence:20000},billableLegs:[]}}]}}];
  const services={getPartnerProfile:async()=>{state.calls.push({kind:'profile'});return state.profileHook?await state.profileHook():clone(state.profile)},getMyCapabilities:async()=>{state.calls.push({kind:'capabilities'});return state.capabilityHook?await state.capabilityHook():clone(state.mine)}};
  async function apiClient(url,request={}) {
@@ -31,7 +31,7 @@ function harness(options={}) {
   const code=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
   function req(name) {
    if(name==='react')return React;
-   if(name==='react-native')return {Text:'Text',View:'View',TextInput:'TextInput',TouchableOpacity:'Press',ScrollView:'ScrollView',ActivityIndicator:'Loading',Alert:{alert:(...args)=>state.alerts.push(args)},StyleSheet:{create:x=>x}};
+   if(name==='react-native')return {Text:'Text',View:'View',TextInput:'TextInput',TouchableOpacity:'Press',ScrollView:'ScrollView',ActivityIndicator:'Loading',findNodeHandle:node=>node?.fixtureNativeTag??null,AccessibilityInfo:{setAccessibilityFocus:tag=>state.focusTags.push(tag)},Alert:{alert:(...args)=>state.alerts.push(args)},StyleSheet:{create:x=>x}};
    if(name==='@react-navigation/native')return {useFocusEffect:callback=>React.useEffect(()=>state.focused?callback():undefined,[callback,state.focused]),useIsFocused:()=>state.focused};
    if(name.endsWith('/servicesApi'))return services;
    if(name.endsWith('/apiClient'))return {apiClient};
@@ -253,7 +253,8 @@ test('new tiered prices require explicit minimum, base and VAT before a draft ca
  await act(async()=>choice(view.tree,'Pricing method').props.onChange('TIERED_MILEAGE'));await act(async()=>field(view.tree,'Distance rate 1 in pounds').props.onChangeText('1.00'));
  await act(async()=>choice(view.tree,'Provider VAT treatment').props.onChange('NONE'));assert.equal(button(view.tree,'Set draft price').props.disabled,true);
  await act(async()=>field(view.tree,'New minimum booking charge in pounds').props.onChangeText('50'));assert.equal(button(view.tree,'Set draft price').props.disabled,true);
- await act(async()=>field(view.tree,'New base charge in pounds').props.onChangeText('0'));assert.equal(button(view.tree,'Set draft price').props.disabled,false);
+ await act(async()=>field(view.tree,'New base charge in pounds').props.onChangeText('0'));assert.equal(button(view.tree,'Set draft price').props.disabled,true);
+ await act(async()=>field(view.tree,'Collection to destination').props.onPress());assert.equal(button(view.tree,'Set draft price').props.disabled,false);
  await act(async()=>button(view.tree,'Set draft price').props.onPress());await act(async()=>button(view.tree,'Save draft prices').props.onPress());
  const saved=JSON.parse(h.state.calls.find(c=>c.kind==='write').request.body).settings.defaults.pricing;
  assert.deepEqual(saved.model,{kind:'TIERED_MILEAGE',tiers:[{upToMiles:null,pencePerMile:100}]});assert.equal(saved.minimumPence,5000);assert.equal(saved.basePence,0);assert.deepEqual(saved.tax,{mode:'NONE'});await view.close();
@@ -430,4 +431,160 @@ test('applying a native adjustment cannot race a stale Save into persisting the 
  await act(async()=>{button(view.tree,'Apply adjustment').props.onPress();staleSave()});
  assert.equal(h.state.calls.filter(call=>call.kind==='write').length,0);
  await press(view.tree,'Save draft prices');assert.equal(writtenPrice(h).charges[0].amountPence,987);await view.close();
+});
+
+
+const legValues=['BASE_TO_COLLECTION','COLLECTION_TO_DESTINATION','DESTINATION_TO_BASE'];
+const legLabels=['Operating base to collection','Collection to destination','Destination to operating base'];
+const toggleLeg=async(tree,index)=>act(async()=>field(tree,legLabels[index]).props.onPress());
+async function pricingEditor(initial,extra={}) {
+ const h=harness(),{NativePriceRuleEditor}=h.load('src/components/tradexchange/NativePriceRuleEditor.tsx');
+ const state={value:clone(initial),writes:[],invalid:{},focusTags:h.state.focusTags,...extra};let update;
+ function Host(){const [value,setValue]=React.useState(state.value);update=next=>{state.value=next;setValue(next)};return React.createElement(NativePriceRuleEditor,{value,inspection:!!state.inspection,disabled:!!state.disabled,onChange:next=>{state.writes.push(clone(next));update(next)},onInvalid:(key,value)=>{state.invalid[key]=value}})}
+ let tree;await act(async()=>{tree=create(React.createElement(Host),{createNodeMock:element=>element.type==='Text'&&element.props.accessibilityRole==='header'?{fixtureNativeTag:7}:null})});
+ return {tree,state,async update(next){await act(async()=>update(clone(next)))},async close(){await act(async()=>tree.unmount())}};
+}
+test('all seven journey-leg sets stay exact and editable for all three native mileage models',async()=>{
+ for(const model of [{kind:'MILEAGE',pencePerMile:125},{kind:'TIERED_MILEAGE',tiers:[{upToMiles:10,pencePerMile:200},{upToMiles:null,pencePerMile:100}]},{kind:'BANDED_MILEAGE',bands:[{upToMiles:10,pencePerMile:200},{upToMiles:null,pencePerMile:100}]}]){
+  for(let mask=1;mask<8;mask++){
+   const legs=legValues.filter((_,index)=>mask&(1<<index)).reverse(),initial={...rule(),model,billableLegs:legs,futureOwnerNote:{retain:'exact'}};
+   const view=await pricingEditor(initial);assert.equal(view.state.writes.length,0);assert.ok(button(view.tree,'Edit billable journey legs'));
+   await enter(view.tree,'Minimum booking charge (£)','65.43');
+   assert.deepEqual(view.state.value,{...initial,minimumPence:6543});assert.deepEqual(view.state.value.billableLegs,legs);
+   await press(view.tree,'Edit billable journey legs');
+   for(let index=0;index<3;index++){const check=field(view.tree,legLabels[index]);assert.equal(check.props.accessibilityRole,'checkbox');assert.equal(check.props.accessibilityState.checked,legs.includes(legValues[index]));assert.ok(check.props.style.some(style=>style?.minHeight>=44));}
+   await press(view.tree,'Cancel journey leg changes');assert.deepEqual(view.state.value,{...initial,minimumPence:6543});await view.close();
+  }
+ }
+});
+test('native journey drafts block Save and competing editors without an implicit rule change',async()=>{
+ const h=harness();onlyDelivery(h);const initial=clone(h.state.rows[0].configuration.pricing),view=await h.mount();
+ const staleMethod=button(view.tree,'Change pricing method or distance rates').props.onPress;
+ await press(view.tree,'Edit billable journey legs');assert.equal(button(view.tree,'Save draft prices').props.disabled,true);
+ for(const label of ['Change pricing method or distance rates','Edit VAT treatment','Add charge','Add discount'])assert.equal(button(view.tree,label).props.disabled,true,label);
+ await act(async()=>staleMethod());assert.equal(button(view.tree,'Apply replacement'),undefined);
+ await toggleLeg(view.tree,1);assert.equal(button(view.tree,'Apply journey legs').props.disabled,true);assert.match(texts(view.tree),/Choose at least one journey leg/);
+ await press(view.tree,'Cancel journey leg changes');assert.deepEqual(h.state.rows[0].configuration.pricing,initial);assert.equal(h.state.calls.filter(call=>call.kind==='write').length,0);await view.close();
+});
+test('native provider-only leg apply retains latest unrelated fields and unknown configuration',async()=>{
+ const initial={...rule(),futurePricingNote:{retain:true}},view=await pricingEditor(initial);
+ await press(view.tree,'Edit billable journey legs');await toggleLeg(view.tree,1);await toggleLeg(view.tree,2);await toggleLeg(view.tree,0);
+ const latest={...initial,minimumPence:6789,tax:{mode:'NONE'},futurePricingNote:{retain:'updated'}};
+ await view.update(latest);await press(view.tree,'Apply journey legs');
+ assert.deepEqual(view.state.value,{...latest,billableLegs:['DESTINATION_TO_BASE','BASE_TO_COLLECTION']});
+ assert.equal(view.state.invalid.billableLegDraft,false);await view.close();
+});
+test('native leg edits fail closed if the parent changes the saved model or leg binding',async()=>{
+ for(const change of ['model','legs']){
+  const view=await pricingEditor(rule());await press(view.tree,'Edit billable journey legs');await toggleLeg(view.tree,0);
+  const latest=change==='model'?{...rule(),model:{kind:'MILEAGE',pencePerMile:999}}:{...rule(),billableLegs:['DESTINATION_TO_BASE']};
+  await view.update(latest);assert.equal(button(view.tree,'Apply journey legs').props.disabled,true);
+  await press(view.tree,'Apply journey legs');assert.equal(view.state.writes.length,0);assert.deepEqual(view.state.value,latest);assert.match(texts(view.tree),/changed. Cancel and reopen/);
+  await press(view.tree,'Cancel journey leg changes');await view.close();
+ }
+});
+test('native leg callbacks cannot apply an empty draft, duplicate apply, cancelled draft or unmounted draft',async()=>{
+ const view=await pricingEditor(rule());await press(view.tree,'Edit billable journey legs');
+ const oldApply=button(view.tree,'Apply journey legs').props.onPress;
+ await act(async()=>{field(view.tree,legLabels[1]).props.onPress();oldApply()});assert.equal(view.state.writes.length,0);
+ await toggleLeg(view.tree,0);await act(async()=>{oldApply();oldApply()});assert.equal(view.state.writes.length,1);assert.deepEqual(view.state.value.billableLegs,['BASE_TO_COLLECTION']);
+ await press(view.tree,'Edit billable journey legs');const cancelled=button(view.tree,'Apply journey legs').props.onPress;await press(view.tree,'Cancel journey leg changes');await act(async()=>cancelled());assert.equal(view.state.writes.length,1);
+ await press(view.tree,'Edit billable journey legs');const unmounted=button(view.tree,'Apply journey legs').props.onPress;await view.close();await act(async()=>unmounted());assert.equal(view.state.writes.length,1);
+});
+test('native leg apply cannot race a stale Save into writing the preceding rule',async()=>{
+ const h=harness();onlyDelivery(h);const view=await h.mount();await enter(view.tree,'Minimum booking charge (£)','60');
+ const staleSave=button(view.tree,'Save draft prices').props.onPress;
+ await press(view.tree,'Edit billable journey legs');await toggleLeg(view.tree,1);await toggleLeg(view.tree,0);
+ await act(async()=>{button(view.tree,'Apply journey legs').props.onPress();staleSave()});assert.equal(h.state.calls.filter(call=>call.kind==='write').length,0);
+ await press(view.tree,'Save draft prices');assert.deepEqual(writtenPrice(h).billableLegs,['BASE_TO_COLLECTION']);assert.equal(writtenPrice(h).minimumPence,6000);await view.close();
+});
+test('native replacement preserves provider legs through temporary FIXED and mileage mode switches',async()=>{
+ const initial={...rule(),billableLegs:['DESTINATION_TO_BASE','BASE_TO_COLLECTION'],futurePricingNote:{retain:true}},view=await pricingEditor(initial);
+ await press(view.tree,'Change pricing method or distance rates');assert.equal(button(view.tree,'Edit billable journey legs').props.disabled,true);
+ await choose(view.tree,'Pricing method','FIXED');await enter(view.tree,'New price in pounds','99');assert.match(texts(view.tree),/Applying a fixed price removes all billable distance legs/);
+ await choose(view.tree,'Pricing method','BANDED_MILEAGE');await enter(view.tree,'Distance rate 1 in pounds','2.50');
+ for(const index of [0,2])assert.equal(field(view.tree,legLabels[index]).props.accessibilityState.checked,true);
+ assert.equal(field(view.tree,legLabels[1]).props.accessibilityState.checked,false);
+ await press(view.tree,'Apply replacement');assert.deepEqual(view.state.value,{...initial,model:{kind:'BANDED_MILEAGE',bands:[{upToMiles:null,pencePerMile:250}]}});await view.close();
+});
+test('native FIXED-to-mileage replacement requires explicit leg choice and applying FIXED clears legs',async()=>{
+ const initial={...rule(),model:{kind:'FIXED',pricePence:5000},billableLegs:[]},view=await pricingEditor(initial);
+ assert.equal(button(view.tree,'Edit billable journey legs'),undefined);
+ await press(view.tree,'Change pricing method or distance rates');await choose(view.tree,'Pricing method','MILEAGE');await enter(view.tree,'New price in pounds','1.25');
+ assert.equal(button(view.tree,'Apply replacement').props.disabled,true);for(const label of legLabels)assert.equal(field(view.tree,label).props.accessibilityState.checked,false);
+ await toggleLeg(view.tree,2);await press(view.tree,'Apply replacement');assert.deepEqual(view.state.value.billableLegs,['DESTINATION_TO_BASE']);
+ await press(view.tree,'Change pricing method or distance rates');await choose(view.tree,'Pricing method','FIXED');await enter(view.tree,'New price in pounds','70');await press(view.tree,'Apply replacement');
+ assert.deepEqual(view.state.value,{...initial,model:{kind:'FIXED',pricePence:7000}});await view.close();
+});
+test('native new mileage rules require explicit legs and preserve selection across fixed drafts',async()=>{
+ for(const kind of ['MILEAGE','TIERED_MILEAGE','BANDED_MILEAGE']){
+  const view=await pricingEditor(null);await choose(view.tree,'Pricing method',kind);
+  if(kind==='MILEAGE')await enter(view.tree,'New price in pounds','1.25');else{await enter(view.tree,'Distance rate 1 in pounds','1.25');await enter(view.tree,'New minimum booking charge in pounds','50');await enter(view.tree,'New base charge in pounds','0')}
+  await choose(view.tree,'Provider VAT treatment','NONE');assert.equal(button(view.tree,'Set draft price').props.disabled,true);
+  await toggleLeg(view.tree,0);await choose(view.tree,'Pricing method','FIXED');await enter(view.tree,'New price in pounds','50');await choose(view.tree,'Pricing method',kind);
+  assert.equal(field(view.tree,legLabels[0]).props.accessibilityState.checked,true);assert.equal(field(view.tree,legLabels[1]).props.accessibilityState.checked,false);
+  await press(view.tree,'Set draft price');assert.deepEqual(view.state.value.billableLegs,['BASE_TO_COLLECTION']);assert.equal(view.state.value.model.kind,kind);
+  assert.equal('mileageBasis' in view.state.value,false);assert.equal('minimumIncludesBase' in view.state.value,false);await view.close();
+ }
+});
+test('native new rule and model replacement use latest leg choices when stale Apply callbacks run',async()=>{
+ for(const initial of [null,rule()]){
+  const view=await pricingEditor(initial);if(initial)await press(view.tree,'Change pricing method or distance rates');
+  else{await choose(view.tree,'Pricing method','MILEAGE');await enter(view.tree,'New price in pounds','1.25');await choose(view.tree,'Provider VAT treatment','NONE');await toggleLeg(view.tree,1)}
+  const label=initial?'Apply replacement':'Set draft price',stale=button(view.tree,label).props.onPress;
+  await act(async()=>{field(view.tree,legLabels[1]).props.onPress();stale()});assert.equal(view.state.writes.length,0);
+  await toggleLeg(view.tree,0);await press(view.tree,label);assert.deepEqual(view.state.value.billableLegs,['BASE_TO_COLLECTION']);await view.close();
+ }
+});
+test('native replacement preserves latest unrelated fields and rejects a changed structural binding',async()=>{
+ const view=await pricingEditor(rule());await press(view.tree,'Change pricing method or distance rates');await choose(view.tree,'Pricing method','BANDED_MILEAGE');await enter(view.tree,'Distance rate 1 in pounds','2.50');
+ await view.update({...rule(),basePence:999,futureValue:{keep:true}});await press(view.tree,'Apply replacement');assert.equal(view.state.value.basePence,999);assert.deepEqual(view.state.value.futureValue,{keep:true});
+ await press(view.tree,'Change pricing method or distance rates');const latest={...view.state.value,billableLegs:['BASE_TO_COLLECTION']};await view.update(latest);assert.equal(button(view.tree,'Apply replacement').props.disabled,true);await press(view.tree,'Apply replacement');assert.equal(view.state.writes.length,1);assert.deepEqual(view.state.value,latest);await view.close();
+});
+test('native malformed and future leg shapes remain read-only without normalization',async()=>{
+ for(const legs of [[],['BASE_TO_COLLECTION','BASE_TO_COLLECTION'],['FUTURE_LEG'],null,undefined]){
+  const initial={...rule(),billableLegs:legs},view=await pricingEditor(initial);assert.equal(button(view.tree,'Edit billable journey legs'),undefined);assert.equal(button(view.tree,'Change pricing method or distance rates'),undefined);assert.equal(view.state.writes.length,0);assert.match(texts(view.tree),/cannot be edited here/);await view.close();
+ }
+ const fixed=await pricingEditor({...rule(),model:{kind:'FIXED',pricePence:1000}});assert.equal(button(fixed.tree,'Change pricing method or distance rates'),undefined);await fixed.close();
+});
+test('native inspection remains fixed-only and never renders journey leg choices',async()=>{
+ const initial={...rule(),model:{kind:'FIXED',pricePence:10000},billableLegs:[]},view=await pricingEditor(initial,{inspection:true});
+ assert.equal(button(view.tree,'Change pricing method or distance rates'),undefined);assert.equal(button(view.tree,'Edit billable journey legs'),undefined);
+ await enter(view.tree,'Fixed service price (£)','120');assert.deepEqual(view.state.value,{...initial,model:{kind:'FIXED',pricePence:12000}});await view.close();
+ const fresh=await pricingEditor(null,{inspection:true});assert.deepEqual(choice(fresh.tree,'Pricing method').props.options.map(option=>option.value),['FIXED']);assert.equal(fresh.tree.root.findAllByProps({accessibilityRole:'checkbox'}).length,0);await fresh.close();
+});
+test('native adjustment and VAT drafts prevent journey and model replacement while retaining their raw input',async()=>{
+ for(const kind of ['adjustment','vat']){
+  const view=await pricingEditor(rule());await press(view.tree,kind==='adjustment'?'Add charge':'Edit VAT treatment');
+  const inputLabel=kind==='adjustment'?'Adjustment amount in pounds':'VAT rate percent';await enter(view.tree,inputLabel,'1.999');
+  assert.equal(button(view.tree,'Edit billable journey legs').props.disabled,true);assert.equal(button(view.tree,'Change pricing method or distance rates').props.disabled,true);
+  assert.equal(field(view.tree,inputLabel).props.value,'1.999');await press(view.tree,kind==='adjustment'?'Cancel adjustment':'Cancel VAT changes');
+  assert.equal(button(view.tree,'Edit billable journey legs').props.disabled,false);await view.close();
+ }
+});
+
+test('native retained editor openers cannot create competing drafts before React commits',async()=>{
+ const openers=[['Edit billable journey legs','billableLegDraft'],['Change pricing method or distance rates','modelDraft'],['Add charge','adjustmentDraft'],['Edit VAT treatment','vatDraft']];
+ for(const [first,fieldName]of openers){
+  const view=await pricingEditor(rule()),callbacks=openers.map(([label])=>button(view.tree,label).props.onPress);
+  await act(async()=>{button(view.tree,first).props.onPress();callbacks.forEach(callback=>callback())});
+  assert.deepEqual(Object.entries(view.state.invalid).filter(([,value])=>value).map(([key])=>key),[fieldName],first);
+  await view.close();
+ }
+});
+test('retained native Apply callbacks preserve newer parent amounts VAT and pricing version',async()=>{
+ for(const replacement of [false,true]){
+  const view=await pricingEditor(rule());await press(view.tree,replacement?'Change pricing method or distance rates':'Edit billable journey legs');
+  await toggleLeg(view.tree,0);const retainedApply=button(view.tree,replacement?'Apply replacement':'Apply journey legs').props.onPress;
+  const latest={...rule(),basePence:1001,minimumPence:6789,tax:{mode:'EXCLUSIVE',basisPoints:1750},version:'new-owner-revision',futureNote:{retained:true}};
+  await view.update(latest);await act(async()=>retainedApply());
+  assert.deepEqual(view.state.value,{...latest,billableLegs:['COLLECTION_TO_DESTINATION','BASE_TO_COLLECTION']});
+  await view.close();
+ }
+});
+
+test('native journey leg Apply and Cancel return accessibility focus to the section heading',async()=>{
+ const view=await pricingEditor(rule());await press(view.tree,'Edit billable journey legs');await press(view.tree,'Cancel journey leg changes');
+ assert.deepEqual(view.state.focusTags,[7]);await press(view.tree,'Edit billable journey legs');await toggleLeg(view.tree,0);await press(view.tree,'Apply journey legs');
+ assert.deepEqual(view.state.focusTags,[7,7]);await view.close();
 });

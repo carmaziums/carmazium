@@ -160,6 +160,7 @@ test('new multi-rate prices require explicit minimum, base and VAT with an enter
     await enter(h.tree, 'VAT rate (%)', '100.01')
     assert.equal(button(h.tree, 'Set price').props.disabled, true)
     await enter(h.tree, 'VAT rate (%)', '20')
+    await act(async () => field(h.tree, 'Collection to destination').props.onChange({ target: { checked: true } }))
     await click(h.tree, 'Set price')
     assert.equal(h.state.value.minimumPence, 0); assert.equal(h.state.value.basePence, 0)
     assert.deepEqual(h.state.value.tax, { mode: 'EXCLUSIVE', basisPoints: 2000 })
@@ -173,6 +174,7 @@ test('new whole-journey pricing can explicitly choose no VAT', async () => {
     await enter(h.tree, 'Minimum booking charge (£)', '50')
     await enter(h.tree, 'Additional base / call-out (£)', '15')
     await enter(h.tree, 'Provider VAT treatment', 'NONE')
+    await act(async () => field(h.tree, 'Collection to destination').props.onChange({ target: { checked: true } }))
     await click(h.tree, 'Set price')
     assert.deepEqual(h.state.value.model, { kind: 'BANDED_MILEAGE', bands: [{ upToMiles: null, pencePerMile: 230 }] })
     assert.deepEqual(h.state.value.tax, { mode: 'NONE' })
@@ -191,9 +193,9 @@ test('inspection remains fixed-only and unsupported rules remain untouched', asy
         await h.close()
     }
 })
-test('customer-leg restriction and future adjustment predicates stay read-only', async () => {
+test('invalid legs and future adjustment predicates stay read-only', async () => {
     for (const initial of [
-        { ...rule(), billableLegs: ['BASE_TO_COLLECTION', 'COLLECTION_TO_DESTINATION'] },
+        { ...rule(), billableLegs: ['UNKNOWN_LEG'] },
         { ...rule(), adjustmentApplicability: { schemaVersion: 2, charges: [], discounts: [] } },
         { ...rule(), adjustmentApplicability: { schemaVersion: 1, charges: [{ id: 'large', when: { kind: 'TIME_OF_DAY' } }], discounts: [] } },
     ]) {

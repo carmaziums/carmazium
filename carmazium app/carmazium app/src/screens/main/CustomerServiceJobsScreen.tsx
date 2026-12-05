@@ -26,13 +26,12 @@ import {
 import { IconButton } from '../../components/IconButton';
 import { HamburgerButton } from '../../components/HamburgerButton';
 import { Button } from '../../components/Button';
-import { REQUEST_FILTERS, requestMatches, requestNextStep, type RequestFilter } from '../../lib/serviceRequestViews';
+import { REQUEST_FILTERS, requestMatches, requestNextStep, requestStatusLabel, type RequestFilter } from '../../lib/serviceRequestViews';
 import { getServiceSettings } from '../../lib/servicesApi';
 import { useAuthStore } from '../../store/authStore';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'CustomerServiceJobs'>;
 
-const statusLabel = (status: ServiceJob['status']) => ({ OPEN: 'Open for quotes', ACCEPTED: 'Awaiting payment', PAID: 'Paid — ready', IN_PROGRESS: 'In progress', COMPLETED: 'Awaiting confirmation', RELEASED: 'Complete', CANCELLED: 'Cancelled', EXPIRED: 'Expired', DISPUTED: 'Disputed' }[status]);
 
 const locationText = (job: ServiceJob) => {
   if (job.serviceType === 'INSPECTION') {
@@ -135,7 +134,7 @@ const CustomerRequests: React.FC<Props> = ({ navigation }) => {
           <Text style={styles.metaText}>{job.requestedFor ? `Wanted ${new Date(job.requestedFor).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : 'As soon as possible'}</Text>
         </View>
         <View style={styles.statusPill}>
-          <Text style={styles.statusText}>{statusLabel(job.status)}</Text>
+          <Text style={styles.statusText}>{requestStatusLabel(job)}</Text>
         </View>
       </View>
 

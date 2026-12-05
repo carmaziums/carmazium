@@ -15,7 +15,8 @@ async function render(name,overrides={}){
  const services={SERVICE_LABELS:{DELIVERY:'Delivery & Recovery',INSPECTION:'Vehicle Inspections'},getPartnerProfile:async()=>profile,getPartnerTeam:async()=>({capabilities:[cap('DELIVERY'),cap('INSPECTION')],stripeConnect:{complete:true}}),getMyCapabilities:async()=>({profile:null,capabilities:[cap('DELIVERY'),cap('INSPECTION')],stripeConnect:{complete:true}}),applyPartnerCapability:async type=>{calls.push(type);return cap(type,'PENDING');},updatePartnerServicePreference:async(key,enabled)=>{calls.push({key,enabled});},...overrides};
  const modules={'../../components/tradexchange/ProviderPricingEntry':{ProviderPricingEntry:()=>null},'../../components/DashboardCards':{DashboardCards:()=>{throw Error('Disabled business dashboard must not render in legacy provider tests');}},react:React,'react-native':{Platform:{OS:'android'},...Object.fromEntries(['View','Text','ScrollView','TextInput','StatusBar','ActivityIndicator','Switch'].map(n=>[n,n])),StyleSheet:{create:x=>x},useWindowDimensions:()=>({width:600,fontScale:1}),Alert:{alert(){}},Linking:{openURL:async()=>{}},AppState:{addEventListener:()=>({remove(){}})}},'@react-navigation/native':{useFocusEffect:cb=>React.useEffect(cb,[cb])},'@/components/BrandIcon':{Ionicons:'Icon'},'../../components/WebsiteTopBar':{WebsiteTopBar:'WebsiteTopBar'},'../../components/tradexchange/ProviderDocumentsSection':{ProviderDocumentsSection:'ProviderDocumentsSection'},'../../components/tradexchange/ContractorServicesInline':{ContractorServicesInline:'ContractorServicesInline'},'../../components/tradexchange/ProviderSettingsSections':{ProviderBusinessPaymentsSection:'ProviderBusinessPaymentsSection',ProviderJobPreferencesSection:'ProviderJobPreferencesSection'},'../../components/Button':{Button:'Button'},'../../components/dealer/DealerPageTabs':{DealerPageTabs:'DealerPageTabs'},'../../constants/colors':{Colors:{}},'../../constants/typography':{FontFamily:{},FontSize:{}},'../../hooks/useTabBarClearance':{useTabBarClearance:()=>104},'../../store/authStore':{useAuthStore:cb=>cb({user:{id:'synthetic-provider-user',isDealerStaff:overrides.__isDealerStaff===true},accountRole:overrides.__accountRole??'dealer',initializeAuth:async()=>{}})},'../../lib/servicesApi':services,'../../lib/apiClient':{apiClient:async()=>{throw Error('Unexpected write');}}};
  const rules={};runInNewContext(ts.transpileModule(readFileSync(new URL('../src/lib/tradeXchangeProviderJobLoad.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:rules,Error});
- modules['../../lib/tradeXchangeProviderJobLoad']=rules;modules['../../constants/spacing']={Elevation:{},Radius:{}};modules['react-native'].TouchableOpacity='Press';modules['react-native'].RefreshControl='Refresh';modules['react-native'].FlatList=({ListHeaderComponent,ListEmptyComponent,data,renderItem,onEndReached})=>React.createElement('List',{onEndReached},ListHeaderComponent,data.length?data.map((item)=>React.createElement(React.Fragment,{key:item.id},renderItem({item}))):ListEmptyComponent);
+ modules['../../lib/tradeXchangeProviderJobLoad']=rules;
+ const requestViews={};runInNewContext(ts.transpileModule(readFileSync(new URL('../src/lib/serviceRequestViews.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:requestViews});modules['../../lib/serviceRequestViews']=requestViews;modules['../../constants/spacing']={Elevation:{},Radius:{}};modules['react-native'].TouchableOpacity='Press';modules['react-native'].RefreshControl='Refresh';modules['react-native'].FlatList=({ListHeaderComponent,ListEmptyComponent,data,renderItem,onEndReached})=>React.createElement('List',{onEndReached},ListHeaderComponent,data.length?data.map((item)=>React.createElement(React.Fragment,{key:item.id},renderItem({item}))):ListEmptyComponent);
  const exports={};const source=readFileSync(new URL('../src/screens/main/'+name+'.tsx',import.meta.url),'utf8');runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText,{exports,process:{env:{EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED:'false'}},require:n=>{assert.ok(n in modules,n);return modules[n];}});
  let tree;await act(async()=>{tree=create(React.createElement(exports[name],{navigation:{navigate:(...a)=>nav.push(a)}}));});return{tree,nav,calls};
 }
@@ -204,5 +205,29 @@ test('Staff provider dashboard uses business access rather than requesting a per
  await click(h.tree,'My work');
  assert.equal(h.nav.at(-1)[0],'ProviderJobs');
  assert.equal(h.nav.at(-1)[1].initialTab,'assigned');
+ await act(async()=>h.tree.unmount());
+});
+
+for (const [name, status, directBookingStatus, expected] of [
+ ['REQUESTED','ACCEPTED','AWAITING_PROVIDER','Waiting for provider confirmation'],
+ ['CONFIRMED','ACCEPTED','AWAITING_PAYMENT','Provider confirmed — awaiting payment'],
+ ['paid','PAID','AWAITING_PROVIDER','Paid — ready'],
+ ['cancelled','CANCELLED','AWAITING_PROVIDER','Cancelled'],
+ ['expired','EXPIRED','AWAITING_PAYMENT','Expired'],
+ ['unknown','ACCEPTED','UNKNOWN','Booking status unavailable'],
+ ['missing','ACCEPTED',undefined,'Booking status unavailable'],
+ ['unknown job','constructor',undefined,'Status unavailable'],
+]) test('actual provider list uses canonical '+name+' and preserves detail navigation',async()=>{
+ const item={...job('canonical'),status,directBooking:true,directBookingStatus};
+ const h=await render('ProviderJobsScreen',{getJobFeedPage:async()=>({items:[],nextCursor:null}),getAssignedJobsPage:async()=>({items:[item],nextCursor:null}),formatPence:p=>'£'+p/100});
+ const tab=h.tree.root.findAllByType('Press').find(n=>n.props.accessibilityLabel==='My assigned service work');
+ await act(async()=>tab.props.onPress());
+ const card=h.tree.root.findAllByType('Press').find(n=>n.findAllByType('Text').some(t=>t.children.join('')===item.title));
+ assert.ok(card,'Expected actual job card');
+ const labels=card.findAllByType('Text').map(n=>n.children.join(''));
+ assert.ok(labels.includes(expected),JSON.stringify(labels));
+ assert.ok(!labels.includes('Continue to payment'));
+ await act(async()=>card.props.onPress());
+ assert.equal(h.nav.at(-1)[0],'ProviderJobDetail');assert.equal(h.nav.at(-1)[1].jobId,item.id);
  await act(async()=>h.tree.unmount());
 });
