@@ -44,6 +44,7 @@ export function reviewAdjustments(original: Original, charge: any, refunds: any,
             seen.add(refund.id);
             if (refund.status !== 'succeeded' || refund.failure_balance_transaction != null) return review('REFUND_STATUS');
             const row = refund.balance_transaction;
+            if (row?.status === 'pending') return review('MOVEMENT_PENDING');
             movement(row, refund.id, seen);
             if (row.type !== 'refund' || row.amount !== -refund.amount || row.fee > 0) return review('REFUND_MOVEMENT');
             refunded += refund.amount;
@@ -53,13 +54,14 @@ export function reviewAdjustments(original: Original, charge: any, refunds: any,
             refunded > grossPence || credits > processingFeePence) return review('REFUND_TOTAL');
         if (charge.disputed !== (disputes.data.length > 0)) return review('DISPUTE_HISTORY');
         for (const dispute of disputes.data) {
-            if (dispute?.object !== 'dispute' || !id(dispute.id,'dp_') || !bound(dispute) ||
+            if (dispute?.object !== 'dispute' || !(id(dispute.id,'dp_') || id(dispute.id,'du_')) || !bound(dispute) ||
                 dispute.livemode !== !testMode) return review('DISPUTE_BINDING');
             seen.add(dispute.id);
             if (!['lost','won'].includes(dispute.status)) return review('DISPUTE_OPEN');
             if (!Array.isArray(dispute.balance_transactions) || !dispute.balance_transactions.length) return review('DISPUTE_MOVEMENTS');
             let principal = 0, fees = 0, withdrawn = 0;
             for (const row of dispute.balance_transactions) {
+                if (row?.status === 'pending') return review('MOVEMENT_PENDING');
                 movement(row, dispute.id, seen);
                 if (row.type !== 'adjustment' || !['dispute','dispute_reversal'].includes(row.reporting_category) ||
                     (row.amount < 0 && row.reporting_category !== 'dispute') ||
@@ -70,7 +72,8 @@ export function reviewAdjustments(original: Original, charge: any, refunds: any,
                 moneyPence(Math.abs(principal)); moneyPence(Math.abs(fees));
             }
             if (withdrawn !== dispute.amount || principal < 0 || principal > dispute.amount || fees < 0 ||
-                (dispute.status === 'won' && (principal !== 0 || fees !== 0))) return review('DISPUTE_TOTAL');
+                (dispute.status === 'won' && principal !== 0)) return review('DISPUTE_TOTAL');
+            if (dispute.status === 'won' && fees > 0) return review('WON_FEE_REVIEW');
             lost += principal; disputeFees += fees;
         }
         if (refunded + lost > grossPence || (refunded && lost)) return review('REFUND_DISPUTE_OVERLAP');

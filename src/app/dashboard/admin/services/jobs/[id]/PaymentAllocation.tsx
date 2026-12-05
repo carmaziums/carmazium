@@ -62,6 +62,8 @@ export function PaymentAllocation({ id }: { id: string }) {
                 "/admin/services/operations/jobs/" + encodeURIComponent(id) + "/payment-allocation", { cache: "no-store" })
             if (data.status === "NO_POLICY_PAYMENT") setResult("This payment has no new supplier fee agreement.")
             else if (data.status === "ALLOCATION_ONLY" && data.currency === "gbp" && fields.every(k => Number.isSafeInteger(data[k])) && Array.isArray(data.receipts) && data.reviewId) { setResult(data); setHistory(data.receipts); return }
+            else if (data.reason === "MOVEMENT_PENDING") setResult("Stripe is still settling a refund or dispute. Check again when the balance transaction becomes available.")
+            else if (data.reason === "WON_FEE_REVIEW") setResult("The dispute was won but Stripe retained a fee. Review who bears that cost before recording any recovery.")
             else if (data.reason === "DISPUTE_OPEN") setResult("The bank dispute is still open. No final loss has been assigned.")
             else if (data.reason === "REFUND_DISPUTE_OVERLAP") setResult("Check the refund and chargeback together to avoid recovering the same loss twice.")
             else setResult("The payment history needs reconciliation before a balance can be shown.")

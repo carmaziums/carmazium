@@ -64,3 +64,17 @@ it('credits the difference of rounded commission totals and holds pending refund
     refund.balance_transaction.status = 'pending';
     expect(read().status).toBe('REVIEW_REQUIRED');
 });
+
+it('recognises the observed du dispute identifier while requiring matching charge, intent, mode and movement source', () => {
+    const d = { ...loss, id:'du_sandbox', balance_transactions:[movement('du_sandbox',-10000,2000)] };
+    const read = (change: object) => reviewAdjustments({ ...original, processingFeePence:335 }, charge, list(), list({ ...d, ...change }));
+    expect(read({})).toMatchObject({ status:'ALLOCATION_ONLY', reversedCommissionPence:900, commissionPence:0,
+        disputeFeePence:2000, supplierNetBeforeTransfersPence:-2335 });
+    for (const change of [{id:'du_'},{id:'other_sandbox'},{charge:'ch_other'},{payment_intent:'pi_other'},
+        {livemode:true},{balance_transactions:[movement('dp_other',-10000,2000)]}])
+        expect(read(change).status).toBe('REVIEW_REQUIRED');
+    expect(read({status:'won',balance_transactions:[...d.balance_transactions,movement(d.id,10000,0,'b')]}))
+        .toEqual({status:'REVIEW_REQUIRED',reason:'WON_FEE_REVIEW'});
+    expect(read({balance_transactions:[{...d.balance_transactions[0],status:'pending'}]}))
+        .toEqual({status:'REVIEW_REQUIRED',reason:'MOVEMENT_PENDING'});
+});
