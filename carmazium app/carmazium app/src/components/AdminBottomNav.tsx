@@ -58,7 +58,7 @@ export const AdminBottomNav: React.FC<{ routeName: string }> = ({ routeName }) =
           accessibilityRole="tab" accessibilityLabel={tab.label}
           accessibilityState={{ selected: active }}
           style={[styles.tab, { minHeight: getBottomTabItemHeight(fontScale) }]}>
-          <Ionicons name={tab.icon as any} size={22} color={active ? Colors.accent : Colors.textMuted} />
+          <Ionicons name={tab.icon as any} size={22} color={active ? Colors.tabActive : Colors.textMuted} />
           <Text style={[styles.tabText, active && styles.activeText]} numberOfLines={2}>{tab.label}</Text>
           {active && <View style={styles.indicator} />}
         </TouchableOpacity>;
@@ -95,8 +95,8 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', backgroundColor: Colors.bgDropdown, borderTopWidth: 1, borderColor: Colors.border, paddingTop: 7, paddingHorizontal: 3 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 5 },
   tabText: { color: Colors.textMuted, fontSize: FontSize.xs, fontFamily: FontFamily.medium, textAlign: 'center' },
-  activeText: { color: Colors.accent },
-  indicator: { backgroundColor: Colors.accent, width: 5, height: 5, borderRadius: 3, position: 'absolute', bottom: -2 },
+  activeText: { color: Colors.tabActive },
+  indicator: { backgroundColor: Colors.tabActive, width: 5, height: 5, borderRadius: 3, position: 'absolute', bottom: -2 },
   modal: { flex: 1, justifyContent: 'flex-end', backgroundColor: Colors.blackAlpha75 },
   sheet: { maxHeight: '84%', backgroundColor: Colors.bgCard, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18, gap: 8 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

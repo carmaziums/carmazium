@@ -188,7 +188,8 @@ const darkPalette = {
   // active dot. This is the translucent ground it sits on.
   tabBarBg: 'rgba(30, 41, 59, 0.92)',
   tabBarBorder: 'rgba(255, 255, 255, 0.14)',
-  tabActive: accent,
+  // Small navigation labels need text contrast, not the decorative brand red.
+  tabActive: errorLight,
   tabInactive: '#A3B1C4',
 
   // ═══ Input ═════════════════════════════════════════════════════════════════
@@ -521,6 +522,7 @@ const lightPalette: Palette = {
   // Tab bar / input
   tabBarBg: 'rgba(255, 255, 255, 0.94)',
   tabBarBorder: lBorder,
+  tabActive: accentDeep,
   tabInactive: lMuted,
   inputBg: lInput,
   inputBorder: lBorder,

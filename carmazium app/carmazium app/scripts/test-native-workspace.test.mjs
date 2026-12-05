@@ -307,3 +307,37 @@ test('native cache normalization preserves ordinary requests and mutation bodies
   assert.equal(options.headers.get('Cache-Control'), 'no-store');
   assert.equal(options.cache, undefined);
 });
+
+test('all bottom navigation labels meet small-text contrast in both real themes', () => {
+  const { palettes } = compile('constants/colors.ts');
+  const luminance = hex => {
+    const c = hex.slice(1).match(/../g).map(x => parseInt(x, 16) / 255)
+      .map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+    return c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+  };
+  for (const [theme, Colors] of Object.entries(palettes)) {
+    for (const [file, background, labels] of [
+      ['navigation/TabNavigator.tsx', 'tabBarGlass', ['tabLabelActive', 'tabLabelInactive']],
+      ['components/PersonalDashboardBottomNav.tsx', 'bar', ['labelActive', 'label']],
+      ['components/AdminBottomNav.tsx', 'bar', ['activeText', 'tabText']],
+    ]) {
+      const source = ts.createSourceFile(file, readFileSync(new URL('../src/' + file, import.meta.url), 'utf8'),
+        ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      let declaration;
+      function visit(node) {
+        if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'styles') declaration = node;
+        ts.forEachChild(node, visit);
+      }
+      visit(source); assert.ok(declaration, file);
+      const styles = runInNewContext(declaration.initializer.getText(source), {
+        StyleSheet: { create: x => x }, Colors, Elevation: { card: {} },
+        Radius: { pill: 99 }, TextPresets: { tabLabel: {} }, FontFamily: {}, FontSize: {},
+      });
+      for (const label of labels) {
+        const a = luminance(styles[label].color), b = luminance(styles[background].backgroundColor);
+        const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        assert.ok(ratio >= 4.5, theme + ' ' + file + ' ' + label + ': ' + ratio);
+      }
+    }
+  }
+});
