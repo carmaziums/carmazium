@@ -2172,7 +2172,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const f = await checkoutFixture(), staff = await staffPurchaseFixture(true, owner);
         await expect(staff.run(() => f.bookings.get(staff.staff.id, f.b.jobId))).rejects.toBeInstanceOf(ForbiddenException);
         await expect(staff.run(() => f.bookings.act(staff.staff.id, f.b.jobId, 'CANCEL'))).rejects.toBeInstanceOf(ForbiddenException);
-        await expect(staff.run(() => f.bookings.act(staff.staff.id, f.b.jobId, 'DECLINE'))).rejects.toBeInstanceOf(NotFoundException);
+        await expect(staff.run(() => f.bookings.act(staff.staff.id, f.b.jobId, 'DECLINE'))).rejects.toBeInstanceOf(ForbiddenException);
         expect((await db.serviceJob.findUniqueOrThrow({ where: { id: f.b.jobId } })).status).toBe('ACCEPTED');
     });
 

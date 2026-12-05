@@ -120,7 +120,8 @@ integration('TradeXchange capability and staff HTTP authorization with real Post
                 const http = (actor: number, method: string, path: string, workspace = 'dealer:' + dealer.id) =>
                     (request(app.getHttpServer()) as any)[method](path).set(headers[actor]).set('x-carmazium-workspace', workspace);
                 try {
-                    await run({ tx, client, owner, staff, dealer, personalBusiness, kyc, team, services, notify, app, http });
+                    const legacyHttp = (actor: number, method: string, path: string) => (request(app.getHttpServer()) as any)[method](path).set(headers[actor]);
+                    await run({ tx, client, owner, staff, dealer, personalBusiness, kyc, team, services, notify, app, http, legacyHttp });
                     expect(await tx.user.count({ where: { id: { in: users.map(u => u.id) }, role: 'DEALER' } })).toBe(2);
                     expect(await tx.dealerProfile.count({ where: { userId: owner.id } })).toBe(1);
                     expect(await tx.dealerKyc.findUnique({ where: { id: kyc.id } })).toEqual(kyc);
@@ -216,4 +217,49 @@ integration('TradeXchange capability and staff HTTP authorization with real Post
         });
         completed.add('agreement');
     }, 120000);
+    it('preserves legacy customer/provider history and unscoped installed-client HTTP responses', async () => {
+        await fixture(async ({ tx, owner, staff, http, legacyHttp, app }: any) => {
+            await http(0, 'post', '/services/team/capabilities/DELIVERY').expect(201);
+            const provider = await tx.contractorProfile.findUniqueOrThrow({ where: { userId: owner.id } });
+            // New-work approval is unavailable; established obligations must still be readable.
+            await tx.contractorCapability.updateMany({ where: { contractorId: provider.id }, data: { status: 'SUSPENDED' } });
+            const jobs: any[] = [];
+            for (const status of ['PAID', 'IN_PROGRESS', 'COMPLETED', 'RELEASED', 'DISPUTED', 'CANCELLED', 'EXPIRED']) {
+                const job = await tx.serviceJob.create({ data: { customerId: staff.id, contractorId: provider.id,
+                    serviceType: 'DELIVERY', title: 'Synthetic retained ' + status, status,
+                    expiresAt: new Date(Date.now() - 86400000), pickupPostcode: 'B19 1ES', deliveryPostcode: 'B1 1AA',
+                    vehicles: { create: { registration: 'SYNTHETIC', make: 'Historical', model: 'Fixture' } } } });
+                await tx.servicePayment.create({ data: { jobId: job.id, customerId: staff.id, contractorId: provider.id,
+                    grossPence: 10000, platformFeeRate: 0.09, platformFeePence: 900, contractorPence: 9100,
+                    status: status === 'RELEASED' ? 'RELEASED' : 'PAID',
+                    stripePaymentIntentId: 'pi_synthetic_retained_' + job.id } });
+                const quote = await tx.serviceQuote.create({data:{jobId:job.id,contractorId:provider.id,submittedById:owner.id,amountPence:10000,status:'ACCEPTED',message:'Retained agreement'}});
+                await tx.serviceJob.update({where:{id:job.id},data:{acceptedQuoteId:quote.id,agreedAmountPence:10000,platformFeePence:900,contractorAmountPence:9100}});
+                jobs.push(job);
+            }
+            const snapshot = () => tx.serviceJob.findMany({where:{id:{in:jobs.map(j=>j.id)}},
+                orderBy:{id:'asc'},include:{vehicles:true,payment:true,quotes:true}});
+            const before = await snapshot();
+            const customerList = await legacyHttp(1, 'get', '/services/jobs/my?limit=50').expect(200);
+            expect(customerList.body.data.items.map((j:any)=>j.id).sort()).toEqual(jobs.map(j=>j.id).sort());
+            const providerList = await legacyHttp(0, 'get', '/services/jobs/assigned?limit=50').expect(200);
+            expect(providerList.body.data.items.map((j:any)=>j.id).sort()).toEqual(jobs.map(j=>j.id).sort());
+            for (const job of jobs) {
+                await request(app.getHttpServer()).get('/services/jobs/' + job.id).expect(401);
+                const customer = await legacyHttp(1, 'get', '/services/jobs/' + job.id).expect(200);
+                expect(customer.body.data).toMatchObject({id:job.id,customerId:staff.id,contractorId:provider.id,
+                    status:job.status,viewerRole:'customer',directBooking:false,requiresCompletionProof:false,
+                    customerPermissions:{canBook:true,canPay:true},payment:{grossPence:10000,contractorPence:9100}});
+                expect(customer.body.data.vehicles[0].registration).toBe('SYNTHETIC');
+                const providerView = await legacyHttp(0, 'get', '/services/jobs/' + job.id).expect(200);
+                expect(providerView.body.data).toMatchObject({id:job.id,status:job.status,viewerRole:'contractor',
+                    directBooking:false,requiresCompletionProof:false,canQuote:false});
+                const personal = await http(1, 'get', '/services/jobs/' + job.id, 'personal').expect(200);
+                expect(personal.body.data).toEqual(customer.body.data);
+            }
+            expect(await snapshot()).toEqual(before);
+            expect(await tx.marketplaceBooking.count({where:{jobId:{in:jobs.map(j=>j.id)}}})).toBe(0);
+        });
+    }, 120000);
+
 });
