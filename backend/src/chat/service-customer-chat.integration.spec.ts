@@ -190,10 +190,20 @@ integration('Customer staff chat: real PostgreSQL grants, messages and immutable
             locked(); await lockRelease;
         }, { timeout: 15000 });
         await lockReady;
-        let reached!: () => void; const checked = new Promise<void>(resolve => { reached = resolve; });
-        safety.assertAllowedText.mockImplementationOnce(async () => { reached(); });
         const sending = send(); const rejection = expect(sending).rejects.toBeInstanceOf(ForbiddenException);
-        await checked; release(); await revoking; await rejection;
+        try {
+            // Observe PostgreSQL itself waiting on the membership lock, rather than
+            // releasing at a JavaScript preflight point before the transaction begins.
+            let waiting = false;
+            for (let attempt = 0; attempt < 200 && !waiting; attempt++) {
+                const rows = await db.$queryRaw<any[]>(Prisma.sql`SELECT pid FROM pg_stat_activity
+                    WHERE datname = current_database() AND pid <> pg_backend_pid()
+                      AND wait_event_type = 'Lock' AND query LIKE '%FROM dealer_staff%' AND query LIKE '%FOR UPDATE%'`);
+                waiting = rows.length > 0;
+                if (!waiting) await new Promise(resolve => setTimeout(resolve, 10));
+            }
+            expect(waiting).toBe(true);
+        } finally { release(); await revoking; await rejection; }
         expect(await db.message.count({ where: { chatRoomId: room.id } })).toBe(0);
     });
     it('retains customer historical access when a contractor assignment is cleared, but disables sends', async () => {

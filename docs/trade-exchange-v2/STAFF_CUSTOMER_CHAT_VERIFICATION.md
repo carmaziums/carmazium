@@ -22,12 +22,13 @@ Prepared migration `20261205010000_service_customer_chat_actions` extends the ex
 
 ## Validation
 
-- Backend, web and native TypeScript checks passed for the initial implementation; final backend recheck pending.
+- Backend, web and native TypeScript checks passed, including the final backend implementation recheck.
 - 62 focused backend chat authorization/workspace tests passed.
 - 22 web/native socket and service receipt tests passed.
-- Added 16 disposable PostgreSQL scenarios using real permission resolution, transactions, messages and audit history. Notifications, content checks and storage signing are synthetic; no Stripe or live storage calls.
+- All 16 disposable PostgreSQL scenarios passed on `fa79eab9e`, using real permission resolution, transactions, messages and audit history. Notifications, content checks and storage signing are synthetic; no Stripe or live storage calls. The final lock-contention regression additionally requires PostgreSQL `pg_stat_activity` to show a waiting membership lock before committing revocation.
 - The new PostgreSQL suite runs after existing migration rehearsal suites, before backup/restore, to verify the final action vocabulary without downgrading it midway.
-- Full branch CI and PostgreSQL results will be recorded after completion.
+- Backend: 3,065 passed / 368 separately gated cases skipped. Disposable PostgreSQL: 328 existing cases plus 16 new chat cases passed / 12 external cases skipped. All 13 checked marketplace/permission/audit tables restored with matching rows, checksums and RLS. These results are from [the implementation CI](https://github.com/carmaziums/carmazium/actions/runs/47456329979); final-head workflow status is recorded in PR #1061 and #1054. Counts overlap with the focused suites.
+- Initial database setup failed because PostgreSQL relation identifiers needed a text cast for Prisma. The corrected setup and all 16 cases passed; no production database was involved.
 
 ## Remaining acceptance
 
