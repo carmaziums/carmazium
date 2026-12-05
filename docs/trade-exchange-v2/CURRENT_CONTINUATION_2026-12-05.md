@@ -1,0 +1,29 @@
+# Current continuation checkpoint — 5 December 2026
+
+Existing draft PR [#1061](https://github.com/carmaziums/carmazium/pull/1061), branch feat/tradexchange-direct-bookings. No merge, production deployment, store upload or payment activation. Component verification remains **63.21% / 36.79% remaining**; compound gates stay open.
+
+## Completed continuation
+
+- Canonical fee evidence reader at 206b123b1 validates paid receipt, charge and balance-transaction bindings. Unknown/unreviewed fees remain pending/review; no estimated fee is treated as actual.
+- Explicit provider fee acknowledgement at 8eefb2d7811f33ddced36c0feae13af353eebee5: owner-bound immutable receipt with server document/hash/version/time, private endpoints and default-off web/native UI. Repeats are idempotent; account-switch, staff, deleted/unverified-owner and stale-document requests are rejected. All 13 PR workflows passed at this commit.
+- Release rehearsal correction at 7b1c1da78cc791675547e20b531d61ce45a4a250: 17 candidate migrations and 94 tables restored, including one synthetic fee receipt. Original history, private access and sequence state preserved. Ten immutable-write probes and five prerequisite probes pass. Twenty release-schema tests and eleven actual PostgreSQL/HTTP consent tests pass. No production database touched.
+- Signed Android source653114341 installed only as uk.carmazium.qa. Corrected denied-request count, Personal/Work separation and fixed-price provider overview verified in ordinary navigation. Existing production app preserved. [Detailed evidence](SIGNED_APP_SCREEN_VERIFICATION_2026-12-05.md).
+- Fresh authenticated Apple Apps page shows CarMazium iOS1.0.2 Waiting for Review. Microsoft Partner Center Apps and games shows CarMazium In the Microsoft Store. Access is established; do not reask for these sign-ins without a newly observed wall. This is not Apple approval or verification of every Microsoft submission/package detail.
+
+## Decisions already settled
+
+Providers bear 9% commission plus processing fees, including processing fees retained after a refund. Staff need explicit owner grants. Historical agreed allocations remain unchanged. Never reask these decisions.
+
+## Pending decisions and dependencies
+
+The owner has been asked to confirm whether the 26 November non-VAT-registered company status is still current, and who bears unrecovered payment principal and dispute fees after a bank chargeback. Neither has been answered in this continuation. Do not infer chargeback responsibility from the retained-processing-fee decision.
+
+Actual contracted card/Connect/payout/FX/refund/dispute rates and classification remain unverified. Public prices, a minimum charge, sandbox fees and empty fee reports do not establish the contract. Real eligible provider and operating-base continuity, geography/data-retention rights, full authenticated native checkout/completion/refund/dispute/payout journeys and monitored staging/cutover remain open. [Full acceptance map](REMAINING_ACCEPTANCE_2026-12-05.md).
+
+The new consent receipt and fee reader are **not wired into quotation/payment snapshots, settlement, refund liability recovery or invoices**. All relevant activation flags stay off. Passing these components does not complete the changed commercial policy or justify enabling payments.
+
+## Preserved workspace
+
+The earlier checkout harness/cleanup/storage/boundary files, its three-line backend workflow addition, release-web performance note, click-count report and older untracked evidence remain unfinished working-tree material. Preserve them; do not reset or blindly stage them. Their checkout plan predates the new fee decision and must not be executed as current-policy acceptance without reconciliation.
+
+The signed QA client uses the exact archived 1ec256062 backend and the existing isolated normal-app database. The 15:15 UTC host lease ends around 16:00 UTC; it shuts itself down. Four jobs and no payments are preserved, with revoked staff permission revision3. Provider pricing was read but not changed during this signed-screen continuation. The receipt-test database is separate. Secrets remain in private local credential helpers and must never be printed or committed.
