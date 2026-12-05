@@ -18,7 +18,7 @@ function row(): CatalogueRow {
         businessUserId: 'owner', businessId: base.businessId, companyName: 'Synthetic business', logo: null,
         businessAddress: 'Private registered street, Birmingham B19 1ES', capabilityStatus: 'APPROVED',
         verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86400000),
-        businessVerified: true, kycStatus: 'APPROVED', emailVerified: true, serviceEnabled: true };
+        businessVerified: true, kycStatus: 'APPROVED', emailVerified: true, serviceEnabled: true, publicProfileVisible: true };
 }
 function setup(records = [row()], overrides: Record<string, string | undefined> = {}, resolver = true) {
     const flags: Record<string, string | undefined> = { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true',

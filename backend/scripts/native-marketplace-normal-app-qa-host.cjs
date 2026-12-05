@@ -33,13 +33,14 @@ function configuration(env = process.env) {
     if (!emails.length || emails.length > 10 || emails.some(v => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))
         || new Set(emails).size !== emails.length)
         throw Error('Distinct existing-account email allowlist required');
-    for (const key of ['TRADE_NATIVE_NORMAL_APP_STAFF', 'TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES']) {
+    for (const key of ['TRADE_NATIVE_NORMAL_APP_STAFF', 'TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES', 'TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS']) {
         if (env[key] !== undefined && !['0', '1'].includes(env[key])) throw Error('QA option must be explicitly 0 or 1');
     }
     return Object.freeze({
         databaseUrl: url.toString(), emails: Object.freeze(emails), project: PROJECT,
         anon: env.SUPABASE_ANON_KEY, staff: env.TRADE_NATIVE_NORMAL_APP_STAFF === '1',
         fixtureRoutes: env.TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES === '1',
+        providerDrafts: env.TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS === '1',
     });
 }
 
@@ -164,6 +165,7 @@ async function buildApplication(db, settings, identities) {
     const enabled = new Set(['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_CAPACITY_HOLDS_ENABLED', 'TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED']);
     if (settings.staff) enabled.add('TRADEXCHANGE_STAFF_PURCHASES_ENABLED');
     if (settings.fixtureRoutes) enabled.add('TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED');
+    if (settings.providerDrafts === true) enabled.add('TRADEXCHANGE_PROVIDER_DRAFTS_ENABLED');
     // Deliberately does not pass through ambient production keys or unrelated feature flags.
     const flags = { get: key => enabled.has(key) ? 'true' : key === 'FRONTEND_URL' ? ORIGINS[0] : undefined };
     const suppressed = { notifications: 0, emails: 0 };

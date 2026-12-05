@@ -5,7 +5,8 @@ import { marketplaceVehicle } from '@/lib/marketplaceVehicle'
 import { ServiceMarketplace } from './ServiceMarketplace'
 
 export function MarketplaceEntry({ service }: { service: 'delivery' | 'inspection' }) {
-    return <Suspense fallback={<p role="status" className="p-8">Loading service providers…</p>}><Entry service={service} /></Suspense>
+    // Reserve the page while URL-bound content hydrates, keeping the footer out of the initial viewport.
+    return <Suspense fallback={<p role="status" className="min-h-screen p-8">Loading service providers…</p>}><Entry service={service} /></Suspense>
 }
 function Entry({ service }: { service: 'delivery' | 'inspection' }) {
     const params = useSearchParams(), kind = params.get('kind')

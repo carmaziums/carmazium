@@ -22,7 +22,7 @@ function row(id = 'revision', businessId = 'business'): CatalogueRow {
         businessUserId: 'owner-' + businessId, businessId, companyName: 'Synthetic ' + businessId, logo: null,
         businessAddress: 'Private registered street, Birmingham B19 1ES', capabilityStatus: 'APPROVED',
         verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86400000),
-        businessVerified: true, kycStatus: 'APPROVED', emailVerified: true, serviceEnabled: true };
+        businessVerified: true, kycStatus: 'APPROVED', emailVerified: true, serviceEnabled: true, publicProfileVisible: true };
 }
 function setup(records = [row()], overrides: Record<string, any> = {}, resolver = true) {
     const flags: Record<string, any> = { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_BASE_LEG_PRICING_ENABLED: 'true',

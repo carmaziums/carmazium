@@ -18,7 +18,7 @@ function harness() {
 const row = (id: string, postcode = 'B19 1ES'): CatalogueRow => ({ id, businessAddress: 'Private street ' + postcode, companyName: id, businessUserId: id, businessId: id,
     capabilityId: id, category: 'delivery', revision: 1, configuration: { ...draftFixture(), collectionCoverage: { kind: 'UK_NATIONWIDE' } }, logo: null,
     capabilityStatus: 'APPROVED', verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86400000),
-    businessVerified: true, kycStatus: 'APPROVED', emailVerified: true, serviceEnabled: true });
+    businessVerified: true, kycStatus: 'APPROVED', emailVerified: true, serviceEnabled: true, publicProfileVisible: true });
 describe('Retail postcode provider discovery', () => {
     afterEach(() => jest.restoreAllMocks());
     it('does no lookup without geographical restrictions or for default sort/radius', async () => {

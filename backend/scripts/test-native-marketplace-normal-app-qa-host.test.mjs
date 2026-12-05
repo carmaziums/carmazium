@@ -35,6 +35,7 @@ for (const [name, changes, message] of [
     ['duplicate allowlist', { TRADE_NATIVE_NORMAL_APP_EMAILS: 'owner@example.test,OWNER@example.test' }, /allowlist/],
     ['implicit staff activation', { TRADE_NATIVE_NORMAL_APP_STAFF: 'true' }, /explicitly/],
     ['implicit synthetic routing', { TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES: 'true' }, /explicitly/],
+    ['implicit provider drafts', { TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS: 'true' }, /explicitly/],
 ]) test('normal-app QA rejects ' + name + ' before any connection', () => {
     assert.throws(() => configuration({ ...valid, ...changes }), message);
 });
@@ -43,6 +44,9 @@ test('normal-app QA keeps staff execution and synthetic routes explicitly off by
     const settings = configuration(valid);
     assert.equal(settings.staff, false);
     assert.equal(settings.fixtureRoutes, false);
+    assert.equal(settings.providerDrafts, false);
+    assert.equal(configuration({ ...valid, TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS: '1' }).providerDrafts, true);
+    assert.equal(configuration({ ...valid, TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS: '0' }).providerDrafts, false);
     assert.deepEqual(settings.emails, ['owner@example.test', 'staff@example.test']);
     assert.equal(configuration({ ...valid, TRADE_NATIVE_NORMAL_APP_STAFF: '1' }).staff, true);
 });
@@ -188,6 +192,7 @@ test('normal provider pricing uses real private APIs while proof and storage rou
         ['PUT', '/services/capabilities/' + ownerId + '/offerings/inspection'],
     ]) assert.equal(routeAllowed(method, route), true, method + ' ' + route);
     for (const [method, route] of [
+        ['POST', '/services/marketplace/revisions/' + ownerId + '/publication'],
         ['POST', '/services/operations/capabilities/' + ownerId + '/operating-base'],
         ['GET', '/services/operations/capabilities/' + ownerId + '/operating-base/submissions/' + staffId + '/proof'],
         ['GET', '/services/operations/capabilities/' + ownerId + '/attachments'],
@@ -254,4 +259,46 @@ test('response diagnostics contain only timestamp and status, with no request or
         assert.equal(record.status, 503);
         assert.ok(Number.isFinite(Date.parse(record.at)));
     } finally { console.log = original; }
+});
+
+
+// Exercise the installed compiled service behind the actual Nest factory.
+test('compiled owner draft reads require explicit QA opt-in without widening publication or money routes', async () => {
+    const Offerings = require('../dist/services/marketplace-offerings.service').MarketplaceOfferingsService;
+    const prior = { url: process.env.SUPABASE_URL, anon: process.env.SUPABASE_ANON_KEY,
+        service: process.env.SUPABASE_SERVICE_KEY, serviceRole: process.env.SUPABASE_SERVICE_ROLE_KEY };
+    const originalFetch = globalThis.fetch;
+    try {
+        process.env.SUPABASE_URL = PROJECT;
+        process.env.SUPABASE_ANON_KEY = valid.SUPABASE_ANON_KEY;
+        delete process.env.SUPABASE_SERVICE_KEY; delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+        globalThis.fetch = async () => { throw Error('External network is forbidden in offline host tests'); };
+        for (const option of [undefined, '0', '1']) {
+            let reads = 0;
+            const settings = configuration({ ...valid, TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS: option });
+            const db = { user: {}, $queryRaw: async () => { reads++; return []; },
+                onModuleInit: async () => {}, onModuleDestroy: async () => {} };
+            const host = await buildApplication(db, settings, new Map([[owner.email, ownerId]]));
+            try {
+                await host.app.init();
+                const service = host.app.get(Offerings);
+                if (option === '1') assert.deepEqual(await service.listMine(ownerId), []);
+                else await assert.rejects(service.listMine(ownerId), /Service configuration is not available/);
+                assert.equal(reads, option === '1' ? 1 : 0);
+                assert.equal(host.app.getHttpServer().listening, false);
+                assert.deepEqual(host.suppressed, { notifications: 0, emails: 0 });
+                for (const route of ['/services/marketplace/revisions/' + ownerId + '/publication',
+                    '/services/marketplace/bookings/' + ownerId + '/checkout',
+                    '/services/operations/jobs/' + ownerId + '/completion-evidence']) {
+                    assert.equal(routeAllowed('POST', route), false);
+                }
+            } finally { await host.app.close(); await host.clearSessions(); }
+        }
+    } finally {
+        globalThis.fetch = originalFetch;
+        for (const [key, value] of [['SUPABASE_URL', prior.url], ['SUPABASE_ANON_KEY', prior.anon],
+            ['SUPABASE_SERVICE_KEY', prior.service], ['SUPABASE_SERVICE_ROLE_KEY', prior.serviceRole]]) {
+            if (value === undefined) delete process.env[key]; else process.env[key] = value;
+        }
+    }
 });

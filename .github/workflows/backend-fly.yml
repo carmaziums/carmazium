@@ -151,7 +151,7 @@ jobs:
         run: npm test -- --runInBand src/chat/service-customer-chat.integration.spec.ts
 
       - name: Test private operating-base evidence, radius coverage and base-leg pricing against disposable PostgreSQL
-        run: npm test -- --runInBand src/services/business-operating-base.integration.spec.ts src/services/marketplace-catalogue-locking.integration.spec.ts src/services/marketplace-base-radius.integration.spec.ts src/services/marketplace-base-pricing.integration.spec.ts
+        run: npm test -- --runInBand src/services/business-operating-base.integration.spec.ts src/services/marketplace-catalogue-locking.integration.spec.ts src/services/marketplace-base-radius.integration.spec.ts src/services/marketplace-base-pricing.integration.spec.ts src/services/marketplace-profile-visibility.integration.spec.ts
 
       - name: Test administrator settlement HTTP and signed recovery against disposable PostgreSQL
         run: npm test -- --runInBand src/services/service-settlement.http.integration.spec.ts

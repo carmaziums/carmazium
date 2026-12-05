@@ -32,7 +32,46 @@ const stringValue = value => /^"([^"]*)"/.exec(value || '')?.[1];
 const booleanValue = (value, enabled) => new RegExp('^\\(type 0x12\\)0x' + (enabled ? 'ffffffff' : '0') + '$').test(value || '');
 const only = (nodes, message) => { if (nodes.length !== 1) throw Error(message); return nodes[0]; };
 
-export function verifyNormalQaApkEvidence({ badging, manifestXml, networkXml, resourceTable, signerText, expectedCertificateSha256, sourceSha, entries, bundle }) {
+// AAPT/AGP may shorten the packaged path while retaining the resource name/ID.
+// Resolve its single default string value rather than guessing a source-tree ZIP path.
+export function resolveNormalQaNetworkPolicy({ manifestXml, resourceTable, entries }) {
+    const application = only(walk(xmlTree(manifestXml)).filter(node => node.name === 'application'), 'Expected one Android application.');
+    const reference = /^@(0x[0-9a-f]+)$/i.exec(application.attrs['android:networkSecurityConfig'] || '');
+    const named = /^\s*(spec )?resource (0x[0-9a-f]+) uk\.carmazium\.qa:xml\/normal_qa_network_security:\s*(.*)$/i;
+    const declarations = new Set(), values = [];
+    let config = null, pending = null;
+    for (const line of String(resourceTable || '').split(/\r?\n/)) {
+        const configuration = /^\s*config (\S+)(?: flags=0x[0-9a-f]+(?: \[[^\]]+\])*)?:\s*$/i.exec(line);
+        if (configuration) { config = configuration[1]; pending = null; continue; }
+        if (/^\s*(?:type |Package )/.test(line)) { config = null; pending = null; continue; }
+        const resource = named.exec(line);
+        if (resource) {
+            const id = Number.parseInt(resource[2], 16);
+            declarations.add(id); pending = null;
+            if (!resource[1]) {
+                const value = { id, config, path: null };
+                if (!/^t=0x03\b/.test(resource[3])) throw Error('QA network resource must be a direct file string, never an alias.');
+                values.push(value); pending = value;
+            }
+            continue;
+        }
+        if (/^\s*(?:spec )?resource\b/.test(line)) { pending = null; continue; }
+        if (pending && line.trim()) {
+            const string = /^\s*\(string(?:8|16)\) "([^"]+)"\s*$/.exec(line);
+            if (!string) throw Error('Missing compiled QA network file value; aapt --values output is required.');
+            pending.path = string[1]; pending = null;
+        }
+    }
+    if (!reference || declarations.size !== 1 || values.length !== 1 || values[0].config !== '(default)' ||
+        values[0].id !== Number.parseInt(reference[1], 16) || !declarations.has(values[0].id)) throw Error('Compiled application must reference one named default QA network policy.');
+    const entry = values[0].path;
+    if (typeof entry !== 'string' || !/^res\/[A-Za-z0-9_./-]+\.xml$/.test(entry) ||
+        entry.split('/').some(part => !part || part === '.' || part === '..') ||
+        entries.filter(candidate => candidate === entry).length !== 1) throw Error('Compiled QA network file is missing or ambiguous in the APK.');
+    return { resourceId: reference[1].toLowerCase(), entry };
+}
+
+export function verifyNormalQaApkEvidence({ badging, manifestXml, networkXml, networkEntry, resourceTable, signerText, expectedCertificateSha256, sourceSha, entries, bundle }) {
     if (!badging.includes("package: name='" + NORMAL_QA_PACKAGE + "'")) throw Error('APK is not the separate QA package.');
     if (!/CN=Android Debug(?:,|$)/m.test(signerText)) throw Error('Expected Android debug signing, never production credentials.');
     const certificates = [...signerText.matchAll(/certificate SHA-256 digest: ([a-fA-F0-9]{64})/g)];
@@ -50,11 +89,8 @@ export function verifyNormalQaApkEvidence({ badging, manifestXml, networkXml, re
     const domain = only(scoped.children.filter(node => node.name === 'domain'), 'Expected one loopback domain.');
     const anchors = only(base.children.filter(node => node.name === 'trust-anchors'), 'Expected system-only trust anchors.');
     const certificatesNode = only(anchors.children.filter(node => node.name === 'certificates'), 'Expected system-only certificates.');
-    const resourceIds = [...new Set([...String(resourceTable || '').matchAll(/\bresource (0x[0-9a-f]+) uk\.carmazium\.qa:xml\/normal_qa_network_security(?=[:\s])/gi)].map(match => Number.parseInt(match[1], 16)))];
-    const reference = /^@(0x[0-9a-f]+)$/i.exec(application.attrs['android:networkSecurityConfig'] || '');
-    const policyEntries = entries.filter(entry => /^res\/xml(?:-[^/]+)?\/normal_qa_network_security\.xml$/.test(entry));
-    if (resourceIds.length !== 1 || !reference || Number.parseInt(reference[1], 16) !== resourceIds[0] ||
-        policyEntries.length !== 1 || policyEntries[0] !== 'res/xml/normal_qa_network_security.xml') throw Error('Compiled application must reference the exact unqualified QA network policy.');
+    const policy = resolveNormalQaNetworkPolicy({ manifestXml, resourceTable, entries });
+    if (networkEntry !== policy.entry) throw Error('Inspected network XML does not match the application resource bytes.');
     if (base.children.length !== 1 || anchors.children.length !== 1 || certificatesNode.children.length ||
         Object.keys(anchors.attrs).length || Object.keys(certificatesNode.attrs).length !== 1 || stringValue(certificatesNode.attrs.src) !== 'system' ||
         Object.keys(base.attrs).length !== 1 || Object.keys(scoped.attrs).length !== 1 || Object.keys(domain.attrs).length !== 1) throw Error('Expected the exact system-only QA network policy.');
@@ -69,7 +105,8 @@ export function verifyNormalQaApkEvidence({ badging, manifestXml, networkXml, re
         ![sourceSha, NORMAL_QA_API, NORMAL_QA_SUPABASE, 'pk_test_synthetic_normal_app_qa_no_payments'].every(value => strings.includes(value))) throw Error('Bundled JavaScript does not contain the exact source SHA and fixed isolated public environment.');
     return { package: NORMAL_QA_PACKAGE, signingCertificateSha256: certificates[0][1].toLowerCase(),
         bundledJavaScriptBytes: bundle.length, architectures: ['arm64-v8a', 'x86_64'], otaEnabled: false,
-        productionAppLinks: false, cleartextHosts: ['127.0.0.1'], apiOrigin: NORMAL_QA_API };
+        productionAppLinks: false, cleartextHosts: ['127.0.0.1'], apiOrigin: NORMAL_QA_API,
+        networkSecurityResourceId: policy.resourceId, networkSecurityEntry: policy.entry };
 }
 
 function main() {
@@ -80,13 +117,16 @@ function main() {
     const debugCertificate = execute('keytool', ['-list', '-v', '-keystore', path.join(process.env.GITHUB_WORKSPACE, 'carmazium app/carmazium app/android/app/debug.keystore'), '-alias', 'androiddebugkey', '-storepass', 'android', '-keypass', 'android']);
     const expectedCertificateSha256 = /SHA256:\s*([A-Fa-f0-9:]+)/.exec(debugCertificate)?.[1].replaceAll(':', '').toLowerCase();
     const signerText = execute(signer, ['verify', '--verbose', '--print-certs', apk]);
+    const manifestXml = execute(aapt, ['dump', 'xmltree', apk, 'AndroidManifest.xml']);
+    const resourceTable = execute(aapt, ['dump', '--values', 'resources', apk]);
+    const entries = execute('unzip', ['-Z1', apk]).trim().split(/\r?\n/);
+    const policy = resolveNormalQaNetworkPolicy({ manifestXml, resourceTable, entries });
+    console.log('Resolved compiled QA network policy: ' + policy.resourceId + ' -> ' + policy.entry);
     const evidence = verifyNormalQaApkEvidence({
         badging: execute(aapt, ['dump', 'badging', apk]),
-        manifestXml: execute(aapt, ['dump', 'xmltree', apk, 'AndroidManifest.xml']),
-        networkXml: execute(aapt, ['dump', 'xmltree', apk, 'res/xml/normal_qa_network_security.xml']),
-        resourceTable: execute(aapt, ['dump', 'resources', apk]),
+        manifestXml, resourceTable, entries, networkEntry: policy.entry,
+        networkXml: execute(aapt, ['dump', 'xmltree', apk, policy.entry]),
         signerText, expectedCertificateSha256, sourceSha: process.env.GITHUB_SHA,
-        entries: execute('unzip', ['-Z1', apk]).trim().split(/\r?\n/),
         bundle: execFileSync('unzip', ['-p', apk, 'assets/index.android.bundle'], { maxBuffer: 100 * 1024 * 1024 }),
     });
     const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));

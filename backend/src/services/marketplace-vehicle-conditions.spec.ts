@@ -15,7 +15,7 @@ function row(id = 'revision', supported?: readonly typeof conditions[number][]):
     return { id, capabilityId: 'cap-' + id, category: 'delivery', revision: 1, configuration,
         businessUserId: 'owner', businessId: 'business', companyName: id, logo: null, businessAddress: 'Private street B19 1ES',
         capabilityStatus: 'APPROVED', verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86400000),
-        businessVerified: true, kycStatus: 'APPROVED', emailVerified: true, serviceEnabled: true };
+        businessVerified: true, kycStatus: 'APPROVED', emailVerified: true, serviceEnabled: true, publicProfileVisible: true };
 }
 function fixture(records = [row()]) {
     const db: any = { $queryRaw: jest.fn().mockImplementation(async () => records), $executeRaw: jest.fn().mockResolvedValue(1) };

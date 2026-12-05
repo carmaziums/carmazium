@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { ProviderCard } from './ProviderCard'
 import { QuotationPriceBreakdown } from './QuotationPriceBreakdown'
 import { RoutingAttribution } from './RoutingAttribution'
-import { discoveryKeys, compareProviders, comparisonJourney, money, quotationErrorMessage, serviceCategories, serviceLabels, vehicleTypes, type ComparisonRequest, type ComparisonResult, type ServiceCategory } from '@/lib/tradeMarketplace'
+import { discoveryKeys, compareProviders, comparisonJourney, money, quotationErrorMessage, serviceCategories, serviceLabels, vehicleTypes, vehicleConditions, type ComparisonRequest, type ComparisonResult, type ServiceCategory } from '@/lib/tradeMarketplace'
 
 const field = 'mt-1 min-h-12 w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-3 text-[var(--text-primary)]'
 export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: URLSearchParams; selectedVehicle?: MarketplaceVehicle }) {
@@ -24,6 +24,8 @@ export function MarketplaceComparison({ query, selectedVehicle = {} }: { query: 
         const params = new URLSearchParams(queryKey)
         setCategory(serviceCategories.includes(params.get('category') as ServiceCategory) ? params.get('category') as ServiceCategory : 'delivery')
         setCollection(params.get('collectionPostcode') || ''); setDestination(params.get('destinationPostcode') || ''); setVehicle(params.get('vehicleType') || '')
+        const selectedCondition = params.get('vehicleCondition')
+        if (vehicleConditions.includes(selectedCondition as typeof vehicleConditions[number])) setCondition(selectedCondition!)
     }, [queryKey])
     useEffect(() => () => { request.current++ }, [])
     useEffect(() => {

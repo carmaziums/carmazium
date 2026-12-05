@@ -12,7 +12,7 @@ function row(id: string, pence = 6250): CatalogueRow {
     return { id, capabilityId: 'cap-' + id, category: 'delivery', revision: 1, configuration,
         businessUserId: 'owner-' + id, businessId: 'business-' + id, companyName: id, logo: null, businessAddress: 'Private street B19 1ES',
         accountRating: 4.3, accountReviewCount: 7, capabilityStatus: 'APPROVED', verificationStatus: 'VERIFIED',
-        verificationExpiresAt: new Date(Date.now() + 86400000), businessVerified: true, kycStatus: 'APPROVED', emailVerified: true, serviceEnabled: true };
+        verificationExpiresAt: new Date(Date.now() + 86400000), businessVerified: true, kycStatus: 'APPROVED', emailVerified: true, serviceEnabled: true, publicProfileVisible: true };
 }
 function setup(rows = [row('A')], flags: Record<string, string> = { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' }) {
     const db = { $queryRaw: jest.fn().mockResolvedValue(rows), $executeRaw: jest.fn(), $transaction: jest.fn() };

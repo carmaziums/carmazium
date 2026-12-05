@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { buildNormalAppQa, buildNormalQaEntry, validateNormalQaDispatch, validateNormalQaSourceFiles, NORMAL_QA_REF, NORMAL_QA_API, NORMAL_QA_SUPABASE, NORMAL_QA_PLUGIN } from './prepare-normal-app-qa.mjs';
-import { verifyNormalQaApkEvidence } from './verify-normal-app-qa-apk.mjs';
+import { verifyNormalQaApkEvidence, resolveNormalQaNetworkPolicy } from './verify-normal-app-qa-apk.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const native = path.join(root, 'carmazium app/carmazium app');
@@ -154,7 +154,8 @@ const artifact = () => ({
     badging: "package: name='uk.carmazium.qa' versionCode='100123'",
     signerText: 'Signer #1 certificate DN: CN=Android Debug,O=Android,C=US\nSigner #1 certificate SHA-256 digest: ' + certificate,
     expectedCertificateSha256: certificate, sourceSha,
-    resourceTable: 'spec resource 0x7f120001 uk.carmazium.qa:xml/normal_qa_network_security: flags=0x00000000\nresource 0x7f120001 uk.carmazium.qa:xml/normal_qa_network_security: t=0x03 d=0x00000100',
+    networkEntry: 'res/xml/normal_qa_network_security.xml',
+    resourceTable: 'Package Groups (1)\n  Package 0 id=0x7f name=uk.carmazium.qa\n    type 17 configCount=1 entryCount=2\n      spec resource 0x7f120001 uk.carmazium.qa:xml/normal_qa_network_security: flags=0x00000000\n      config (default):\n        resource 0x7f120001 uk.carmazium.qa:xml/normal_qa_network_security: t=0x03 d=0x00000100 (s=0x0008 r=0x00)\n          (string8) "res/xml/normal_qa_network_security.xml"\n',
     manifestXml: 'E: manifest (line=1)\n  E: queries\n    E: intent\n      E: data\n        A: android:scheme(0x01010027)="https"\n  E: application\n    A: android:networkSecurityConfig(0x01010527)=@0x7f120001\n    A: android:usesCleartextTraffic(0x010104ec)=(type 0x12)0x0\n    E: meta-data\n      A: android:name(0x01010003)="expo.modules.updates.ENABLED"\n      A: android:value(0x01010024)=(type 0x12)0x0\n    E: activity\n      E: intent-filter\n        E: data\n          A: android:scheme(0x01010027)="carmazium-qa"\n',
     networkXml: 'E: network-security-config\n  E: base-config\n    A: cleartextTrafficPermitted=(type 0x12)0x0\n    E: trust-anchors\n      E: certificates\n        A: src="system"\n  E: domain-config\n    A: cleartextTrafficPermitted=(type 0x12)0xffffffff\n    E: domain\n      A: includeSubdomains=(type 0x12)0x0\n      C: "127.0.0.1"\n',
     entries: ['assets/index.android.bundle', 'lib/x86_64/libreactnative.so', 'lib/arm64-v8a/libreactnative.so', 'res/xml/normal_qa_network_security.xml'],
@@ -177,6 +178,31 @@ test('aapt raw diagnostic suffix is accepted without overriding compiled values'
     input.manifestXml = input.manifestXml.replace('android:value(0x01010024)=(type 0x12)0x0', 'android:value(0x01010024)=(type 0x12)0xffffffff');
     assert.throws(() => verifyNormalQaApkEvidence(input), /OTA/);
 });
+test('aapt resource values resolve a shortened APK filename to the exact manifest policy ID', () => {
+    for (const output of ['(default)', '(default) flags=0x01 [sparse]']) {
+        const input = artifact();
+        input.networkEntry = 'res/qX.xml';
+        input.entries = input.entries.map(entry => entry === 'res/xml/normal_qa_network_security.xml' ? input.networkEntry : entry);
+        input.resourceTable = input.resourceTable.replaceAll('res/xml/normal_qa_network_security.xml', input.networkEntry).replace('config (default):', 'config ' + output + ':');
+        assert.deepEqual(resolveNormalQaNetworkPolicy(input), { resourceId: '0x7f120001', entry: 'res/qX.xml' });
+        assert.equal(verifyNormalQaApkEvidence(input).networkSecurityEntry, input.networkEntry);
+        input.networkEntry = 'res/xml/unrelated-safe-policy.xml';
+        assert.throws(() => verifyNormalQaApkEvidence(input), /does not match/);
+    }
+});
+for (const [name, mutate] of [
+    ['alias', f => f.resourceTable = f.resourceTable.replace('t=0x03', 't=0x01')],
+    ['missing values', f => f.resourceTable = f.resourceTable.replace(/\s*\(string8\) "[^"]+"/, '')],
+    ['nondefault-only configuration', f => f.resourceTable = f.resourceTable.replace('config (default):', 'config v24:')],
+    ['second default value', f => f.resourceTable += f.resourceTable.slice(f.resourceTable.indexOf('      config (default):'))],
+    ['path traversal', f => f.resourceTable = f.resourceTable.replace('res/xml/normal_qa_network_security.xml', 'res/../private.xml')],
+    ['outside APK resources', f => f.resourceTable = f.resourceTable.replace('res/xml/normal_qa_network_security.xml', 'assets/private.xml')],
+    ['duplicate ZIP path', f => f.entries.push(f.networkEntry)],
+    ['missing ZIP path', f => f.entries.pop()],
+    ['sibling resource value substitution', f => f.resourceTable = f.resourceTable.replace('          (string8)', '        resource 0x7f120002 uk.carmazium.qa:xml/unrelated: t=0x03 d=0x00000101\n          (string8)')],
+]) test('compiled network resolution rejects ' + name, () => {
+    const input = artifact(); mutate(input); assert.throws(() => resolveNormalQaNetworkPolicy(input));
+});
 const artifactFailures = [
     ['production package', f => f.badging = f.badging.replace('uk.carmazium.qa', 'uk.carmazium.app')],
     ['production certificate', f => f.signerText = f.signerText.replace('Android Debug', 'Release')],
@@ -191,7 +217,7 @@ const artifactFailures = [
     ['different network resource reference', f => f.manifestXml = f.manifestXml.replace('@0x7f120001', '@0x7f120002')],
     ['missing policy resource table mapping', f => f.resourceTable = ''],
     ['ambiguous policy resource mapping', f => f.resourceTable += '\nresource 0x7f120002 uk.carmazium.qa:xml/normal_qa_network_security: t=0x03'],
-    ['qualified policy override', f => f.entries.push('res/xml-v24/normal_qa_network_security.xml')],
+    ['qualified policy override', f => { f.resourceTable += '      config v24:\n        resource 0x7f120001 uk.carmazium.qa:xml/normal_qa_network_security: t=0x03 d=0x00000101 (s=0x0008 r=0x00)\n          (string8) "res/a1.xml"\n'; f.entries.push('res/a1.xml'); }],
     ['user-added trust anchors', f => f.networkXml = f.networkXml.replace('A: src="system"', 'A: src="user"')],
     ['additional trust certificate', f => f.networkXml = f.networkXml.replace('  E: domain-config', '      E: certificates\n        A: src="user"\n  E: domain-config')],
     ['trust override attribute', f => f.networkXml = f.networkXml.replace('A: src="system"', 'A: src="system"\n        A: overridePins=(type 0x12)0xffffffff')],

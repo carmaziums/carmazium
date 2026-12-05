@@ -16,7 +16,11 @@ test('native greeting uses the real website mascot, copy, green status and speec
   assert.match(native, /greetingOnlineDot:[\s\S]*?backgroundColor: Colors\.success/);
   assert.match(native, /greetingArrow:[\s\S]*?rotate: '45deg'/);
   assert.match(native, /width: Math\.min\(260, windowWidth - 32\)/);
-  assert.match(native, /bottom: MAZIUM_TRIGGER_SIZE \+ 16/);
+  // Android ignores touches outside an ancestor's measured bounds: the greeting must participate in layout.
+  const bubble = native.slice(native.indexOf('  greetingBubble: {'), native.indexOf('  greetingAvatar:'));
+  assert.match(bubble, /position: 'relative', marginBottom: 16/);
+  assert.doesNotMatch(bubble, /position: 'absolute'|bottom:/);
+  assert.match(native, /greetingClose: \{ minWidth: 44, minHeight: 44/);
 });
 
 test('native 20-second cadence is fully suspended after per-account permanent dismissal', () => {

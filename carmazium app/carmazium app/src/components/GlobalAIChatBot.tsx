@@ -902,7 +902,8 @@ const styles = StyleSheet.create({
   container: { position: 'absolute', right: 16, zIndex: 9999, alignItems: 'flex-end' },
   // Matches the website's compact, dismissible speech bubble above the 3D mascot.
   greetingBubble: {
-    position: 'absolute', bottom: MAZIUM_TRIGGER_SIZE + 16, right: 0,
+    // Stay inside the floating parent's measured bounds so Android can hit-test Close.
+    position: 'relative', marginBottom: 16,
     minHeight: 64, borderRadius: 16, borderWidth: 1, borderColor: Colors.borderSubtle,
     backgroundColor: Colors.bgElevated,
     paddingHorizontal: 14, paddingVertical: 12,
@@ -919,7 +920,7 @@ const styles = StyleSheet.create({
   greetingCopy: { flex: 1, minWidth: 0 },
   greetingTitle: { fontFamily: FontFamily.bold, fontSize: FontSize.sm, color: Colors.textPrimary },
   greetingSubtitle: { fontFamily: FontFamily.medium, fontSize: FontSize.xs, color: Colors.textMuted, marginTop: 2 },
-  greetingClose: { minWidth: 28, minHeight: 28, alignItems: 'center', justifyContent: 'center' },
+  greetingClose: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   greetingArrow: {
     position: 'absolute', bottom: -6, right: 24, height: 12, width: 12,
     transform: [{ rotate: '45deg' }], backgroundColor: Colors.bgElevated,

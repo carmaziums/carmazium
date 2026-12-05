@@ -28,7 +28,7 @@ export type CatalogueRow = {
     id: string; capabilityId: string; category: OfferingCategory; revision: number; configuration: OfferingConfiguration;
     businessUserId: string; businessId: string; companyName: string; logo: string | null; businessAddress: string | null;
     capabilityStatus: string; verificationStatus: string; verificationExpiresAt: Date | null;
-    businessVerified: boolean; kycStatus: string | null; emailVerified: boolean; serviceEnabled: boolean;
+    businessVerified: boolean; kycStatus: string | null; emailVerified: boolean; serviceEnabled: boolean; publicProfileVisible: boolean;
 };
 function automaticAdjustmentsSupported(rule: ApplicablePricingRule, category: OfferingCategory): boolean {
     if (rule.adjustmentApplicability === undefined) return !rule.charges.length && !rule.discounts.length;
@@ -63,8 +63,9 @@ function fixedPricingAvailable(rule: ApplicablePricingRule, category: OfferingCa
 }
 
 /** Listing and quoting apply the same current eligibility gate. Historical jobs are unaffected. */
-export function marketplaceEligibility(row: CatalogueRow, now = new Date(), requireOperatingBase = true): string[] {
+export function marketplaceEligibility(row: CatalogueRow, now = new Date(), requireOperatingBase = true, requirePublicProfile = true): string[] {
     const reasons = offeringMissingFields(row.category, row.configuration);
+    if (requirePublicProfile && row.publicProfileVisible !== true) reasons.push('publicProfileVisibility');
     const conditionsValid = validTransportConditionConfiguration(row.category, row.configuration);
     if (!conditionsValid) reasons.push('transportVehicleConditions');
     const conditions = conditionsValid && row.category !== 'inspection'
@@ -111,6 +112,7 @@ const selection = Prisma.sql`SELECT r.id, r."capabilityId", r.category, r.revisi
     u.id AS "businessUserId", b.id AS "businessId", b."companyName", b.logo, b."businessAddress",
     c.status::text AS "capabilityStatus", c."verificationStatus", c."verificationExpiresAt",
     b."isVerified" AS "businessVerified", k.status::text AS "kycStatus", u."isEmailVerified" AS "emailVerified",
+    u."showPublicProfile" AS "publicProfileVisible",
     CASE WHEN r.category = 'inspection' THEN b."inspectionServicesEnabled" ELSE b."deliveryServicesEnabled" END AS "serviceEnabled"`;
 const catalogueFrom = Prisma.sql`FROM service_offering_revisions r
     JOIN contractor_capabilities c ON c.id = r."capabilityId"
@@ -234,10 +236,10 @@ export class MarketplaceCatalogueService {
             throw new ConflictException('This provider does not support the quoted vehicle condition. Calculate a new quotation.');
     }
     async lockExistingBookingRevision(tx: Prisma.TransactionClient, id: string, providerUserId: string) {
-        // Existing accepted obligations do not depend on a later base withdrawal
-        // or radius activation flag. Preserve every other eligibility check.
+        // Existing obligations do not depend on later profile visibility, base withdrawal
+        // or radius activation flags. Preserve every other eligibility check.
         const row = await this.lockedRow(tx, id, providerUserId, false, false);
-        if (marketplaceEligibility(row, undefined, false).length) throw new ConflictException('The provider is not eligible to confirm this booking.');
+        if (marketplaceEligibility(row, undefined, false, false).length) throw new ConflictException('The provider is not eligible to confirm this booking.');
         return row;
     }
     private card(row: CatalogueRow) {
@@ -294,7 +296,7 @@ export class MarketplaceCatalogueService {
         // Final eligibility remains checked below; booking-radius coverage still requires a verified base.
         const where = Prisma.sql`${undeleted} AND ${published}
             AND c.status::text = 'APPROVED' AND c."verificationStatus" = 'VERIFIED' AND c."verificationExpiresAt" > CURRENT_TIMESTAMP
-            AND b."isVerified" AND k.status::text = 'APPROVED' AND u."isEmailVerified"
+            AND b."isVerified" AND k.status::text = 'APPROVED' AND u."isEmailVerified" AND u."showPublicProfile" = true
             ${query.category ? Prisma.sql`AND r.category = ${query.category}` : Prisma.empty}
             ${query.businessUserId ? Prisma.sql`AND u.id = ${query.businessUserId}` : Prisma.empty}
             ${query.name ? Prisma.sql`AND POSITION(lower(${query.name.slice(0, 120)}) IN lower(b."companyName")) > 0` : Prisma.empty}

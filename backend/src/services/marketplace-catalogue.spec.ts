@@ -7,7 +7,7 @@ function row(): CatalogueRow {
     const configuration = draftFixture(); configuration.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] };
     return { id: 'revision', capabilityId: 'cap', category: 'delivery', revision: 1, configuration,
         businessUserId: 'owner', businessId: 'shared-business', companyName: 'Synthetic test business', logo: null, businessAddress: 'Private street, Birmingham B19 1ES',
-        capabilityStatus: 'APPROVED', verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86400000), businessVerified: true, kycStatus: 'APPROVED', emailVerified: true, serviceEnabled: true };
+        capabilityStatus: 'APPROVED', verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() + 86400000), businessVerified: true, kycStatus: 'APPROVED', emailVerified: true, serviceEnabled: true, publicProfileVisible: true };
 }
 function setup(record = row(), flags: Record<string, string> = { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true' }) {
     const db = { $queryRaw: jest.fn().mockResolvedValue([record]), $executeRaw: jest.fn(), $transaction: jest.fn() };

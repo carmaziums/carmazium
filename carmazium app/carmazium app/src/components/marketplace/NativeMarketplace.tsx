@@ -5,7 +5,7 @@ import { ScrollView, Share, Text, View, useWindowDimensions } from 'react-native
 import { PresentedProfileImage } from '../ProfileImagePresentation';
 import { ProfileReviewForm } from '../profile/ProfileReviewForm';
 import { apiClient } from '../../lib/apiClient';
-import { discoveryLabel, discoveryParams, type DiscoveryFilters, findProviders, compareProviders, comparisonJourney, coverageLabel, completedJobsLabel, money, serviceCategories, serviceLabels, vehicleTypes, type ProviderOffering, type ComparisonResult, type ComparisonItem, type ServiceCategory } from '../../lib/tradeMarketplace';
+import { discoveryLabel, discoveryParams, type DiscoveryFilters, findProviders, compareProviders, comparisonJourney, coverageLabel, completedJobsLabel, money, serviceCategories, serviceLabels, vehicleTypes, vehicleConditions, type ProviderOffering, type ComparisonResult, type ComparisonItem, type ServiceCategory } from '../../lib/tradeMarketplace';
 import { ProviderLocationFilters } from './ProviderLocationFilters';
 import { NativeQuotation, type JourneyInput } from './NativeQuotation';
 import { MarketButton, MarketChoice, MarketField, MarketError, marketStyles as s, useMarketRequest, liveUntil, safeId } from './MarketplaceFields';
@@ -79,12 +79,18 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
             return;
         setComparison(null);
         setCatalogue(null);
+        if (category !== 'inspection' && !vehicleConditions.includes(details.vehicleCondition as typeof vehicleConditions[number])) {
+            request.setError('Choose a valid vehicle condition before finding providers.');
+            return;
+        }
         const params = new URLSearchParams({ category, page: String(page) });
         if (name.trim())
             params.set('name', name.trim());
         for (const key of ['collectionPostcode', 'destinationPostcode', 'vehicleType'] as const)
             if (details[key] && (key !== 'destinationPostcode' || category !== 'inspection'))
                 params.set(key, details[key]!);
+        if (category !== 'inspection' && details.vehicleCondition)
+            params.set('vehicleCondition', details.vehicleCondition);
         if (geographyEnabled) for (const [key, value] of Object.entries(discoveryParams(geography))) params.set(key, value);
         void request.run(() => findProviders(params), setCatalogue);
     }
