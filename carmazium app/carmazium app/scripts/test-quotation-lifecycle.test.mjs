@@ -27,6 +27,8 @@ async function harness(t,api,{initial=quote(),userId='customer-1',file='Quotatio
         '@/lib/tradeMarketplace':{money:p=>'£'+(p/100).toFixed(2),quotationErrorMessage:e=>e.message,addressWithPostcode:(a,p)=>a+', '+p,serviceLabels:{delivery:'Delivery'},coverageLabel:()=>'',findProviders:()=>Promise.resolve({items:[]})}};
     const breakdown={};runInNewContext(ts.transpileModule(readFileSync(new URL('../../../src/components/tradexchange/marketplace/QuotationPriceBreakdown.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022}}).outputText,{exports:breakdown,React,require:name=>modules[name]});
     modules['./QuotationPriceBreakdown']=breakdown;
+    const attribution={};runInNewContext(ts.transpileModule(readFileSync(new URL('../../../src/components/tradexchange/marketplace/RoutingAttribution.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022}}).outputText,{exports:attribution,React,require:name=>modules[name]});
+    modules['./RoutingAttribution']=attribution;
     const source=readFileSync(new URL('../../../src/components/tradexchange/marketplace/'+file+'.tsx',import.meta.url),'utf8');
     const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
     const exports={};
