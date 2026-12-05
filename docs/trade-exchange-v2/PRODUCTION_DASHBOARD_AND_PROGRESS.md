@@ -35,11 +35,11 @@ The table is the current assessment; dated checkpoints below retain their histor
 | Dashboard/service management #1051 | 10 | 7/7 | 10.00 |
 | Booking/completion #1052 | 10 | 4/7 | 5.71 |
 | Payments/payouts #1053 | 15 | 0/2 | 0.00 |
-| Web/native integration #1054 | 10 | 1/4 | 2.50 |
+| Web/native integration #1054 | 10 | 3/4 | 7.50 |
 | Security/release #1055 | 10 | 2/6 | 3.33 |
-| Total | 100 | | **55.21** |
+| Total | 100 | | **60.21** |
 
-Director update (4 December, integrated capability activation): **55.21% component acceptance; 44.79% remains**. This is development acceptance, not certification that 55.21% of the marketplace is live. Dealer pricing is outside these Trade Exchange weights; its named comparison remains pending.
+Director update (5 December, history/app compatibility and store-status inventory): **60.21% component acceptance; 39.79% remains**. This is development acceptance, not certification that 60.21% of the marketplace is live. Dealer pricing is outside these Trade Exchange weights; its named comparison remains pending.
 
 ### Credited items and boundaries
 - #1047: source/navigation inventory, shared profile/KYC authority, historical preservation. Full role/device audit and complete click measurement remain open.
@@ -49,7 +49,7 @@ Director update (4 December, integrated capability activation): **55.21% compone
 - #1051: existing workspace, independent eligibility, shared identity/logo/KYC, routine draft controls, advanced grouping, incomplete providers unpublished. Authorised add-capability reuse now has integrated real-authenticated UI/controller/private-storage/Stripe-sandbox acceptance through final approval, with Android document visibility and unchanged shared core KYC. See AUTHENTICATED_CAPABILITY_ACTIVATION_VERIFICATION.md. Normal installed-app navigation and production publication are not credited here. Extra customization gates still include staff, financial and native-device acceptance.
 - #1052 (updated 3 December): legacy obligation/self-collection preservation, instant/provider-confirmed booking, transactional capacity and idempotency are verified in development. Real PostgreSQL lock/concurrency/duplicate tests and the signed-in four-category sandbox checkout/completion/transfer journeys support this credit. Instant mode has PostgreSQL acceptance; provider-confirmed mode has browser acceptance. Full real-address routing/repricing acceptance, completion codes/evidence and complete cancellation/dispute requirements remain open.
 - #1053: neither compound commercial/payment gate has fully passed. The existing Mazium sandbox is accessible and all four hosted checkout-to-transfer happy paths are verified. Actual live fees, VAT/liability/net contribution and the complete failure/refund/chargeback/payout/reconciliation matrix remain open. No live payment was made or activated.
-- #1054: legacy entry-point inventory only. Complete cross-market/native handoff, device compatibility and current store release checks remain open.
+- #1054: legacy entry-point inventory, historical retention/backward app compatibility, and the current read-only store-status inventory. Real HTTP/PostgreSQL checks preserve seven historical states for unscoped older clients; installed Android 1.0.2 (145) navigation and account continuity were checked. Official public store availability is recorded; Apple review and Microsoft pending submissions still need authenticated confirmation before release. This credit is the status check, not release approval. Full cross-market/native journeys and signed physical-device/push acceptance remain open. See HISTORY_APP_COMPATIBILITY_VERIFICATION.md and STORE_STATUS_CHECK_2026-12-05.md.
 - #1055: ownership/staff/eligibility/privacy tests; additive migration/backup/restore rehearsal. Complete new payment/concurrency/routing integration, signed-device journeys, accessibility/performance/SEO and marketplace cutover monitoring remain open.
 
 Supporting evidence: [release verification](release-verification-2026-12-02.md), [compact correction](COMPACT_DASHBOARD_CORRECTION.md), [navigation inventory](navigation-plan.csv), [pricing implementation](UPDATED_DESIGN_PRICING_IMPLEMENTATION.md), CI and live checks above.
@@ -314,3 +314,16 @@ Delegated staff purchases, native accepted-offer provider entry before Sale, ful
 Accepted retail offers now enter independent-provider comparison before a Sale record exists, retaining their validated source through booking. New marketplace holds/conversion respect the existing delivery/inspection pause switches, while existing-job recovery and cancellation remain available. 308 dashboard/service and 84 focused backend cases passed. Android emulator completed the source-aware journey at 390 dp and 130% text using actual components with synthetic API/auth/navigation; light entry was also inspected. [Evidence, staff access audit and remaining scope](ACCEPTED_OFFER_NATIVE_VERIFICATION.md).
 
 No extra compound credit: **55.21% verified / 44.79% remaining; #1054 remains 1/4**. Delegated customer permissions need coherent quote/hold/job/payment/audit access; existing provider permissions do not establish that authority. Full authenticated normal-app acceptance and release remain open. No production switches, live money, store identities or accounts changed.
+
+
+## 5 December — 60% milestone
+
+The same weights now credit two complete #1054 component items: historical retention/backward app compatibility and the read-only store-status inventory. #1054 moves from 1/4 to 3/4. Calculation: 55.2142857143 + 2 × (10/4) = **60.2142857143%**, displayed **60.21% verified / 39.79% remaining**. No reweighting or partial compound credit. The Personal-purchase privacy fix is necessary supporting work and receives no separate added percentage.
+
+[History/app compatibility evidence](HISTORY_APP_COMPATIBILITY_VERIFICATION.md): real authenticated-session HTTP against rolled-back PostgreSQL records preserves seven legacy states, old response contracts, immutable history and owner access. Android's existing installed app retains identity/session and provider/dealer/Personal navigation. These independent checks do not claim the installed production APK ran against the draft backend or that the complete new native journey passed.
+
+[Store-status inventory](STORE_STATUS_CHECK_2026-12-05.md): Google Play and Microsoft public UK listings are available; refreshed Google publishing overview reports 3 December publication. Apple's UK listing is unavailable; its current review/build status and Microsoft's pending developer submissions remain unconfirmed behind sign-in. The status inventory is complete with those explicit release blockers; no Apple approval or marketplace release is credited. Recheck immediately before release.
+
+[Privacy correction](STAFF_PURCHASE_PRIVACY_VERIFICATION.md): server-authored immutable quotation scope prevents business grants exposing Personal or unclassified historical purchases, including chat. Staff execution stays default off; no historical ownership backfill or rewriting.
+
+Source `4bc515473` passed 3,065 backend tests and 349 PostgreSQL checks (331 + 18), with 373 gated backend cases and 12 external database cases skipped. All 13 checked tables restored with matching rows/checksums/RLS. Exact workflow evidence is in the companion report. No main merge, production migration/deployment, store release or live booking/payment activation. Full new staff/native journeys, physical devices, routing/pricing, commercial/payment and controlled cutover gates remain open.
