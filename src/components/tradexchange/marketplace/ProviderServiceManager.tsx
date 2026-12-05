@@ -7,6 +7,7 @@ import { blankConfiguration, loadOfferings, saveOffering, serviceCategories, ser
 import { transportSettingsFromRows, transportConditionSettingsEditable } from '@/lib/tradeMarketplaceEditing'
 import { TransportSettingsEditor } from './TransportSettingsEditor'
 import { ServiceConfigurationEditor } from './ServiceConfigurationEditor'
+import { ProviderFeeAcceptance } from './ProviderFeeAcceptance'
 
 const requirementLabels: Record<string, string> = { title: 'Service title', description: 'Service description', vehicleTypes: 'Supported vehicles', collectionCoverage: 'Collection / service coverage', destinationCoverage: 'Destination coverage', pricing: 'Your prices', inspectionPackages: 'Inspection packages', availability: 'Working hours', businessVerification: 'Shared business verification', publicProfileVisibility: 'Enable public profile visibility in account preferences', serviceVerification: 'Current service approval and insurance', servicePaused: 'Enable this service', verifiedOperatingCoordinates: 'Verified operating-base coordinates', operatingPostcode: 'Postcode on existing business profile', advancedPricingAutomation: 'Automatic support for advanced pricing' }
 export function ProviderServiceManager({ capabilities, businessUserId }: { capabilities: Capability[]; businessUserId?: string }) {
@@ -63,6 +64,7 @@ export function ProviderServiceManager({ capabilities, businessUserId }: { capab
     return <section id="service-settings" className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 md:p-7 space-y-5 scroll-mt-24">
         <div><h2 className="text-2xl font-bold">Manage your services</h2><p className="mt-2 text-[var(--text-muted)]">Your existing business profile, logo and verification are reused across every service.</p></div>
         <p className="rounded-xl bg-blue-50 text-blue-950 dark:bg-blue-950 dark:text-blue-100 p-4">Prepare your fixed-price services here. Saving a draft does not publish it or change existing jobs.</p>
+        {businessUserId && <ProviderFeeAcceptance actorId={businessUserId}/>}
         <div className="flex flex-wrap gap-2" aria-label="Service category">{(['delivery', 'inspection'] as const).map(c => <Button key={c} type="button" variant={(category === 'inspection') === (c === 'inspection') ? 'default' : 'outline'} aria-pressed={(category === 'inspection') === (c === 'inspection')} disabled={busy || loading || dirty} onClick={() => choose(c)}>{c === 'delivery' ? 'Transportation' : 'Inspection'}</Button>)}</div>
         {dirty && <p className="text-sm">Save your changes before switching services, or <button type="button" className="underline" onClick={() => { setConfiguration(current?.configuration ?? blankConfiguration(category)); setTransportDraft(transportSettingsFromRows(rows, blankConfiguration('delivery'))); setDirty(false); setReasons(null); setEditorKey(k => k + 1) }}>discard unsaved changes</button>.</p>}
         {error && <p role="alert" className="rounded-xl bg-red-50 text-red-900 dark:bg-red-950 dark:text-red-100 p-4">{error}</p>}

@@ -7,6 +7,7 @@ import { WebsiteTopBar } from '../../components/WebsiteTopBar';
 import { MarketButton, MarketChoice, marketStyles as s } from '../../components/marketplace/MarketplaceFields';
 import { NativePriceRuleEditor } from '../../components/tradexchange/NativePriceRuleEditor';
 import { NativeServicePublication } from '../../components/tradexchange/NativeServicePublication';
+import { NativeProviderFeeAcceptance } from '../../components/tradexchange/NativeProviderFeeAcceptance';
 import { NativeTransportVehicleConditions } from '../../components/tradexchange/NativeTransportVehicleConditions';
 import { useAuthStore } from '../../store/authStore';
 import { useNativeWorkspace } from '../../lib/useNativeWorkspace';
@@ -123,6 +124,7 @@ export function OwnerProviderPricing({ scope, navigation }: { scope: PricingScop
                 </View> : section === 'inspection' && inspectionCapability ? <View style={s.card}>{inspection.inspectionPackages.length ? <><MarketChoice label="Inspection package" value={packageId} disabled={locked || dirty} options={inspection.inspectionPackages.map(pkg => ({ value: pkg.id, label: pkg.name }))} onChange={value => { setPackageId(value); setInvalid({}); }}/>{packageValue && <NativePriceRuleEditor key={'inspection:' + packageId + ':' + editorRevision} value={packageValue.pricing} inspection disabled={locked} onInvalid={reportInvalid} onChange={pricing => change(() => setInspection(previous => ({ ...previous, inspectionPackages: previous.inspectionPackages.map(pkg => pkg.id === packageId ? { ...pkg, pricing } : pkg) })))}/>}</> : <Text style={s.body}>No inspection packages are configured. Existing package details must be prepared before editing their prices here.</Text>}</View> : null}
                 {!conditionsEditable ? <Text accessibilityRole="alert" style={s.body}>These saved vehicle condition settings cannot be edited here. They have been retained. Reload compatible settings before saving.</Text> : !complete && <Text accessibilityRole="alert" style={s.body}>Choose when every charge and discount applies before saving.</Text>}
                 <MarketButton label="Save draft prices" disabled={locked || !dirty || Object.keys(invalid).length > 0 || !complete} onPress={() => void save()}/>
+                {verified && focused && <NativeProviderFeeAcceptance scope={scope} blocked={busy || dirty || reloadRequired}/>}
                 <NativeServicePublication key={editorRevision} scope={scope} bundle={bundle} blocked={busy || dirty || reloadRequired || !verified || !focused || Object.keys(invalid).length > 0} beginRequest={beginPublicationRequest}/>
             </>}
         </View>}

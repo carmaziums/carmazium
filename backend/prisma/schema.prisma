@@ -374,6 +374,7 @@ enum ServicePaymentStatus {
 // ============================================================================
 
 model User {
+  providerFeeAcceptances ProviderFeeAcceptance[]
   savedMarketplaceProviders SavedMarketplaceProvider[]
   marketplaceBookingEvents MarketplaceBookingEvent[]
   serviceOfferingRevisions ServiceOfferingRevision[]
@@ -713,6 +714,7 @@ model Lead {
 }
 
 model ContractorProfile {
+  providerFeeAcceptances ProviderFeeAcceptance[]
   id             String    @id @default(uuid())
   userId         String    @unique
   /// Trading name shown to customers on quotes. A transport firm quotes as
@@ -2828,4 +2830,22 @@ model BusinessOperatingBaseWithdrawal {
 
   @@unique([submissionId, submissionRevision])
   @@map("business_operating_base_withdrawals")
+}
+
+
+/// Owner-only, immutable acknowledgement. Does not itself activate deductions.
+model ProviderFeeAcceptance {
+  id String @id @default(uuid())
+  contractorId String
+  actorUserId String
+  policyVersion String
+  documentSha256 String
+  documentText String
+  channel String
+  acceptedAt DateTime @default(now())
+  contractor ContractorProfile @relation(fields: [contractorId], references: [id], onDelete: Restrict)
+  actor User @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  @@unique([contractorId, policyVersion])
+  @@index([actorUserId])
+  @@map("provider_fee_acceptances")
 }

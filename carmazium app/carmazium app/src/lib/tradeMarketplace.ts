@@ -200,3 +200,38 @@ export async function compareSavedProviders(request: ComparisonRequest, expected
     requireSavedActor(expectedActorId)
     return (await apiClient<{ data: ComparisonResult }>('/services/marketplace/saved-providers/comparison', { method: 'POST', body: JSON.stringify(request), expectedActorId, timeoutMs: 30_000 })).data
 }
+
+
+export const providerFeeAcceptanceEnabled = process.env.EXPO_PUBLIC_TRADEXCHANGE_PROVIDER_FEE_ACCEPTANCE_ENABLED === 'true'
+export type ProviderFeeReceipt = { id: string; policyVersion: string; documentSha256: string; acceptedAt: string; channel: 'WEB' | 'NATIVE' }
+export type ProviderFeeDisclosure = { version: string; sha256: string; text: string; expectedActorId: string; acceptance: ProviderFeeReceipt | null; settlementActivated: false }
+function checkedFeeReceipt(value: unknown, document: Pick<ProviderFeeDisclosure, 'version' | 'sha256'>): ProviderFeeReceipt {
+    const row = value as ProviderFeeReceipt
+    if (!row || typeof row.id !== 'string' || !/^[0-9a-f-]{36}$/.test(row.id) ||
+        row.policyVersion !== document.version || row.documentSha256 !== document.sha256 ||
+        typeof row.acceptedAt !== 'string' || !Number.isFinite(Date.parse(row.acceptedAt)) || !['WEB', 'NATIVE'].includes(row.channel))
+        throw Error('Fee acceptance could not be verified. Reload before continuing.')
+    return { id: row.id, policyVersion: row.policyVersion, documentSha256: row.documentSha256, acceptedAt: row.acceptedAt, channel: row.channel }
+}
+export function checkedFeeDisclosure(value: unknown, expectedActorId: string): ProviderFeeDisclosure {
+    const row = value as ProviderFeeDisclosure
+    if (!row || !expectedActorId || row.expectedActorId !== expectedActorId ||
+        row.version !== 'provider-processing-2026-12-05-v1' || typeof row.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(row.sha256) ||
+        typeof row.text !== 'string' || !row.text.trim() || row.text.length > 16384 ||
+        row.settlementActivated !== false || row.acceptance === undefined)
+        throw Error('The current account or fee disclosure could not be verified. Reload before accepting.')
+    return { version: row.version, sha256: row.sha256, text: row.text, expectedActorId, settlementActivated: false,
+        acceptance: row.acceptance === null ? null : checkedFeeReceipt(row.acceptance, row) }
+}
+export async function loadProviderFeeDisclosure(expectedActorId: string): Promise<ProviderFeeDisclosure> {
+    const response = await apiClient<{ data: unknown }>('/services/provider-fees', { cache: 'no-store', expectedActorId })
+    return checkedFeeDisclosure(response.data, expectedActorId)
+}
+export async function acceptProviderFeeDisclosure(document: ProviderFeeDisclosure, expectedActorId: string, channel: 'WEB' | 'NATIVE'): Promise<ProviderFeeReceipt> {
+    const current = checkedFeeDisclosure(document, expectedActorId)
+    if (channel !== 'WEB' && channel !== 'NATIVE') throw Error('Invalid fee acceptance channel.')
+    const response = await apiClient<{ data: unknown }>('/services/provider-fees/acceptance', {
+        method: 'PUT', body: JSON.stringify({ expectedActorId, version: current.version, sha256: current.sha256, accepted: true, channel }), expectedActorId,
+    })
+    return checkedFeeReceipt(response.data, current)
+}

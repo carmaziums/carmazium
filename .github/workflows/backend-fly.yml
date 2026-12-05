@@ -156,6 +156,9 @@ jobs:
       - name: Test personal saved-provider ownership, concurrency and catalogue scope
         run: npm test -- --runInBand src/services/marketplace-saved-providers.integration.spec.ts
 
+      - name: Test explicit provider fee acceptance and immutable consent receipts
+        run: npm test -- --runInBand src/services/provider-fee-policy.integration.spec.ts
+
       - name: Test administrator settlement HTTP and signed recovery against disposable PostgreSQL
         run: npm test -- --runInBand src/services/service-settlement.http.integration.spec.ts
 

@@ -15,6 +15,7 @@ const CANDIDATE = [
   '20261204215000_service_customer_action_events', '20261204223000_service_customer_lifecycle_actions',
   '20261205010000_service_customer_chat_actions', '20261205040000_business_operating_base_phase_one',
   '20261205050000_business_operating_base_withdrawal', '20261205060000_saved_marketplace_providers',
+  '20261205150000_provider_fee_acceptance',
 ];
 const MANUAL = [
   '20260913_trade_exchange_admin_operations.sql', '20260913_trade_exchange_team_roles.sql',
@@ -31,12 +32,14 @@ const PRIVATE_TABLES = [
   'business_operating_base_withdrawals', 'service_case_entries', 'trade_service_team_permissions',
   'trade_service_team_action_log', 'service_settlement_operations', 'service_capability_status_history',
   'service_reviews', 'service_payment_audit_events', 'account_partner_notices', 'simpledms_observation_states',
-  'saved_marketplace_providers',
+  'saved_marketplace_providers', 'provider_fee_acceptances',
 ];
 const TABLES = [...PRIVATE_TABLES, 'users', 'dealer_profiles', 'dealer_kycs', 'dealer_staff',
   'contractor_profiles', 'contractor_capabilities', 'service_jobs', 'service_quotes',
   'service_payments', 'seller_profiles', 'seller_reviews', 'listings', 'auctions', 'bids'];
 const TRIGGERS = {
+  provider_fee_acceptances_immutable: ['provider_fee_acceptances', 'retain_provider_fee_acceptance'],
+  provider_fee_acceptances_owner: ['provider_fee_acceptances', 'bind_provider_fee_acceptance_owner'],
   service_offering_revision_immutable: ['service_offering_revisions', 'reject_service_offering_revision_change'],
   service_offering_publication_immutable: ['service_offering_publications', 'reject_marketplace_history_change'],
   marketplace_quotation_snapshot_immutable: ['marketplace_quotation_snapshots', 'reject_marketplace_history_change'],

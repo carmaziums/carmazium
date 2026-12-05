@@ -26,3 +26,12 @@ An initially retained Google tab displayed an older in-review state. It was refr
 This completes the read-only **store status check** item in #1054: current official public availability is recorded for all three stores, the accessible Google developer state is refreshed, and unavailable administrative status is explicitly blocked from release decisions. This is not a claim that Apple review or a new marketplace release passed. Repeat this time-sensitive check before any eventual release; resolve authenticated Apple/Microsoft submission state then.
 
 The complete new application journey, physical-device/push checks, marketplace cutover, payment/commercial approval and production/store release remain separate open criteria. Existing staff purchases and production marketplace payments remain disabled.
+
+
+## Authenticated continuation on 5 December
+
+The director signed into Apple Developer and Microsoft on the existing laptop. A fresh App Store Connect tab reached Apps, and its rendered content explicitly listed CarMazium: iOS 1.0.2 **Waiting for Review**, macOS 1.0 **Prepare for Submission**. This replaces the earlier access blocker; it does not establish iOS approval or distribution. The director's Developer Account screenshot also shows an expired payment-card notice, which does not by itself establish membership expiry.
+
+Microsoft Partner Center was opened through its visible Partner Center link. Apps and games listed one product: **CarMazium**, type **MSIX or PWA app**, **In the Microsoft Store**, two markets. The authenticated account therefore has access to the correct app. Package version and pending submission detail were not yet inspected in this continuation.
+
+These were read-only checks. No submission, rollout, package, country selection, membership payment or app identity changed.

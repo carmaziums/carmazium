@@ -5,6 +5,8 @@ const root=path.resolve(import.meta.dirname,'..');
 const source=fs.readFileSync(path.join(root,'src/lib/tradeMarketplace.ts'),'utf8').replace(/\r\n/g,'\n');
 let nativeSource=source.replaceAll('NEXT_PUBLIC_TRADEXCHANGE_','EXPO_PUBLIC_TRADEXCHANGE_');
 const adaptations = [
+ ["('/services/provider-fees', { cache: 'no-store' })", "('/services/provider-fees', { cache: 'no-store', expectedActorId })"],
+ ["method: 'PUT', body: JSON.stringify({ expectedActorId, version: current.version, sha256: current.sha256, accepted: true, channel }),", "method: 'PUT', body: JSON.stringify({ expectedActorId, version: current.version, sha256: current.sha256, accepted: true, channel }), expectedActorId,"],
  ["('/services/marketplace/comparison', { method: 'POST', body: JSON.stringify(request) })", "('/services/marketplace/comparison', { method: 'POST', body: JSON.stringify(request), timeoutMs: 30_000 })"],
  ["('/services/marketplace/saved-providers/comparison', { method: 'POST', body: JSON.stringify(request) })", "('/services/marketplace/saved-providers/comparison', { method: 'POST', body: JSON.stringify(request), expectedActorId, timeoutMs: 30_000 })"],
  ["('/services/marketplace/saved-providers', { cache: 'no-store' })", "('/services/marketplace/saved-providers', { cache: 'no-store', expectedActorId })"],

@@ -32,6 +32,8 @@ import { MarketplaceBookingsService } from './marketplace-bookings.service';
 import { MarketplaceReservationsService } from './marketplace-reservations.service';
 import { MarketplaceCatalogueService } from './marketplace-catalogue.service';
 import { MarketplaceOfferingsService } from './marketplace-offerings.service';
+import { ProviderFeePolicyService } from './provider-fee-policy.service';
+import { ProviderFeePolicyController } from './provider-fee-policy.controller';
 
 /**
  * Trade Exchange service marketplace.
@@ -66,6 +68,7 @@ import { MarketplaceOfferingsService } from './marketplace-offerings.service';
         MarketplaceOfferingsController,
         MarketplaceCatalogueController,
         MarketplaceSavedProvidersController,
+        ProviderFeePolicyController,
     ],
     providers: [
         BusinessOperatingBaseService,
@@ -79,6 +82,7 @@ import { MarketplaceOfferingsService } from './marketplace-offerings.service';
         MarketplaceOfferingsService,
         MarketplaceCatalogueService,
         MarketplaceSavedProvidersService,
+        ProviderFeePolicyService,
         MarketplaceRoutingBudgetService,
         MarketplaceReservationsService,
         MarketplaceBookingsService,
