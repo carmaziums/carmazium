@@ -2,18 +2,20 @@
 // Requires installed dependencies, git/tar and existing Chrome CDP9223.
 // Owns8139(web)/8141(read-only synthetic API); never normal .next/API/Metro.
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), crypto = require('node:crypto'), { spawn, execFileSync } = require('node:child_process'), assert = require('node:assert/strict'), { createRequire } = require('node:module');
-const root = path.resolve(__dirname, '../..'), sha = process.argv[2], requestedMode = process.argv[3] || 'both';
-if (!['both', 'off', 'on'].includes(requestedMode) || process.argv.length > 4)
+const root = path.resolve(__dirname, '../..'), sha = process.argv[2], requestedMode = process.argv[3] || 'both', runLabel = process.argv[4] || '';
+if (!['both', 'off', 'on'].includes(requestedMode) || process.argv.length > 5)
     throw Error('Mode must be both, off or on');
+if (runLabel && !/^[a-z0-9][a-z0-9-]{0,31}$/.test(runLabel))
+    throw Error('Run label must contain lowercase letters, digits or hyphens, at most32characters');
 const modes = requestedMode === 'both' ? ['off', 'on'] : [requestedMode];
 if (!/^[0-9a-f]{40}$/.test(sha || ''))
     throw Error('Pass a full reviewed source SHA');
 assert.equal(execFileSync('git', ['rev-parse', sha + '^{commit}'], { cwd: root, encoding: 'utf8' }).trim(), sha);
-const dir = path.join(require('node:os').tmpdir(), 'tx-release-web-' + process.pid + '-' + sha.slice(0, 12)), snapshot = path.join(dir, 'source'), evidence = path.join(root, 'docs/trade-exchange-v2/evidence', 'release-web-' + sha.slice(0, 7));
+const dir = path.join(require('node:os').tmpdir(), 'tx-release-web-' + process.pid + '-' + sha.slice(0, 12)), snapshot = path.join(dir, 'source'), evidence = path.join(root, 'docs/trade-exchange-v2/evidence', 'release-web-' + sha.slice(0, 7) + (runLabel ? '-' + runLabel : ''));
 if (fs.existsSync(evidence))
-    throw Error('Evidence already exists for this commit; preserve it and choose a new reviewed source checkpoint');
+    throw Error('Evidence already exists for this commit; preserve it and choose a unique run label or new reviewed source checkpoint');
 const web = 'http://127.0.0.1:8139', api = 'http://127.0.0.1:8141', hash = data => crypto.createHash('sha256').update(data).digest('hex');
-const report = { sourceCommit: sha, requestedModes: modes, startedAt: new Date().toISOString(), runner: 'scripts/qa/verify-tradexchange-release-web.cjs', runnerSha256: hash(fs.readFileSync(__filename)), mode: 'isolated production frontend lab with read-only synthetic inventory', thresholds: null, measurementNotes: { cls: 'Sum of layout-shift entries without recent input during the observation; not a session-window Web Vitals implementation', cache: 'warm means cache enabled; first sample may populate cache' }, limitations: ['No repository TradeXchange numeric performance threshold exists', 'No Lighthouse score, field INP or real-user speed claimed', 'Local unthrottled CPU/network; synthetic inventory and API latency', 'External fonts/analytics/maps blocked; fallback fonts affect timing', 'No authentication, booking, payment, production API or candidate deployment'], builds: [], adapterRequests: [], blockedRequests: [] };
+const report = { sourceCommit: sha, runLabel, requestedModes: modes, startedAt: new Date().toISOString(), runner: 'scripts/qa/verify-tradexchange-release-web.cjs', runnerSha256: hash(fs.readFileSync(__filename)), mode: 'isolated production frontend lab with read-only synthetic inventory', thresholds: null, measurementNotes: { cls: 'Sum of layout-shift entries without recent input during the observation; not a session-window Web Vitals implementation', cache: 'warm means cache enabled; first sample may populate cache' }, limitations: ['No repository TradeXchange numeric performance threshold exists', 'No Lighthouse score, field INP or real-user speed claimed', 'Local unthrottled CPU/network; synthetic inventory and API latency', 'External fonts/analytics/maps blocked; fallback fonts affect timing', 'No authentication, booking, payment, production API or candidate deployment'], builds: [], adapterRequests: [], blockedRequests: [] };
 let adapter, serverProcess, browser, context, target, session, created = false;
 const ownedContextIds = [];
 function save() { fs.writeFileSync(path.join(evidence, 'release-web-lab.json'), JSON.stringify(report, null, 2)); }
@@ -144,7 +146,8 @@ async function httpCheck(mode) {
     }
     return rows;
 }
-const observer = "window.__lab={lcp:null,cls:0,shifts:[],longTasks:[],errors:[]};for(const type of ['largest-contentful-paint','layout-shift','longtask']){try{new PerformanceObserver(list=>{for(const e of list.getEntries()){if(type==='largest-contentful-paint')window.__lab.lcp={startTime:e.startTime,size:e.size,tag:e.element?.tagName};if(type==='layout-shift'&&!e.hadRecentInput){window.__lab.cls+=e.value;window.__lab.shifts.push({value:e.value,start:e.startTime,sources:e.sources.map(s=>({tag:s.node?.tagName,className:s.node?.className,text:s.node?.textContent?.slice(0,80),previous:s.previousRect.toJSON(),current:s.currentRect.toJSON()}))});}if(type==='longtask')window.__lab.longTasks.push({start:e.startTime,duration:e.duration});}}).observe({type,buffered:true});}catch{}}window.addEventListener('error',event=>window.__lab.errors.push(event.message));";
+const observer = "window.__lab={lcp:null,cls:0,shifts:[],longTasks:[],errors:[],initialVisibility:document.visibilityState,visibilityChanges:[]};document.addEventListener('visibilitychange',()=>window.__lab.visibilityChanges.push({state:document.visibilityState,at:performance.now()}));for(const type of ['largest-contentful-paint','layout-shift','longtask']){try{new PerformanceObserver(list=>{for(const e of list.getEntries()){if(type==='largest-contentful-paint')window.__lab.lcp={startTime:e.startTime,size:e.size,tag:e.element?.tagName};if(type==='layout-shift'&&!e.hadRecentInput){window.__lab.cls+=e.value;window.__lab.shifts.push({value:e.value,start:e.startTime,sources:e.sources.map(s=>({tag:s.node?.tagName,className:s.node?.className,text:s.node?.textContent?.slice(0,80),previous:s.previousRect.toJSON(),current:s.currentRect.toJSON()}))});}if(type==='longtask')window.__lab.longTasks.push({start:e.startTime,duration:e.duration});}}).observe({type,buffered:true});}catch{}}window.addEventListener('error',event=>window.__lab.errors.push(event.message));";
+function measurementComplete(metrics) { return metrics.visibility === 'visible' && metrics.initialVisibility === 'visible' && Array.isArray(metrics.visibilityChanges) && !metrics.visibilityChanges.some(entry => entry.state !== 'visible') && Number.isFinite(metrics.fcpMs) && metrics.fcpMs > 0 && Number.isFinite(metrics.lcp?.startTime) && metrics.lcp.startTime > 0; }
 async function browserChecks(mode) {
     const data = { samples: [], screens: [] };
     context = (await browser.send('Target.createBrowserContext')).browserContextId;
@@ -172,17 +175,18 @@ async function browserChecks(mode) {
                 for (const cache of ['cold', 'warm'])
                     for (let repeat = 0; repeat < (width === 390 ? 3 : 1); repeat++) {
                         await cdp('Network.setCacheDisabled', { cacheDisabled: cache === 'cold' });
+                        await cdp('Page.bringToFront');
                         const previousOrigin = await evaluate('performance.timeOrigin');
                         await cdp('Page.navigate', { url: web + route });
                         await until('document.readyState==="complete"&&performance.timeOrigin!==' + previousOrigin);
                         if (mode === 'on' && route !== '/auctions')
                             await until('document.querySelectorAll("a[href*=\\"#service-\\"]").length===20');
                         await new Promise(resolve => setTimeout(resolve, 3000));
-                        const metrics = await evaluate('(()=>{const n=performance.getEntriesByType("navigation")[0],r=performance.getEntriesByType("resource"),p=performance.getEntriesByType("paint"),s=window.__lab;return {navigation:{ttfbMs:n.responseStart,domContentLoadedMs:n.domContentLoadedEventEnd,loadMs:n.loadEventEnd,transferBytes:n.transferSize},fcpMs:p.find(e=>e.name==="first-contentful-paint")?.startTime??null,lcp:s.lcp,cls:s.cls,layoutShifts:s.shifts,longTaskCount:s.longTasks.length,observedBlockingMs:s.longTasks.reduce((a,e)=>a+Math.max(0,e.duration-50),0),resourceCount:r.length,resourceTransferBytes:r.reduce((a,e)=>a+e.transferSize,0),resourceDecodedBytes:r.reduce((a,e)=>a+e.decodedBodySize,0),headings:[...document.querySelectorAll("h1")].map(e=>e.textContent),providerCards:document.querySelectorAll("a[href*=\\\"#service-\\\"]").length,dialogs:document.querySelectorAll("dialog[open],[role=dialog]").length,errors:s.errors};})()');
+                        const metrics = await evaluate('(()=>{const n=performance.getEntriesByType("navigation")[0],r=performance.getEntriesByType("resource"),p=performance.getEntriesByType("paint"),s=window.__lab;return {visibility:document.visibilityState,initialVisibility:s.initialVisibility,visibilityChanges:s.visibilityChanges,navigation:{ttfbMs:n.responseStart,domContentLoadedMs:n.domContentLoadedEventEnd,loadMs:n.loadEventEnd,transferBytes:n.transferSize},fcpMs:p.find(e=>e.name==="first-contentful-paint")?.startTime??null,lcp:s.lcp,cls:s.cls,layoutShifts:s.shifts,longTaskCount:s.longTasks.length,observedBlockingMs:s.longTasks.reduce((a,e)=>a+Math.max(0,e.duration-50),0),resourceCount:r.length,resourceTransferBytes:r.reduce((a,e)=>a+e.transferSize,0),resourceDecodedBytes:r.reduce((a,e)=>a+e.decodedBodySize,0),headings:[...document.querySelectorAll("h1")].map(e=>e.textContent),providerCards:document.querySelectorAll("a[href*=\\\"#service-\\\"]").length,dialogs:document.querySelectorAll("dialog[open],[role=dialog]").length,errors:s.errors};})()');
                         assert.ok(metrics.headings.length, 'Rendered page heading missing');
                         if (mode === 'on' && route !== '/auctions')
                             assert.equal(metrics.providerCards, 20, 'Synthetic inventory did not render');
-                        data.samples.push({ route, width, height: 844, cache, cacheMeaning: cache === 'cold' ? 'browser cache disabled' : 'cache enabled; first sample may populate cache', repeat: repeat + 1, ...metrics });
+                        data.samples.push({ route, width, height: 844, cache, cacheMeaning: cache === 'cold' ? 'browser cache disabled' : 'cache enabled; first sample may populate cache', repeat: repeat + 1, validMeasurement: measurementComplete(metrics), ...metrics });
                         console.log('Sample', mode, route, width, cache, repeat + 1, JSON.stringify({ fcp: metrics.fcpMs, lcp: metrics.lcp?.startTime, cls: metrics.cls, cards: metrics.providerCards }));
                     }
                 const name = 'release-web-' + mode + '-' + route.replaceAll('/', '-').slice(1) + '-' + width + '.png', image = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
@@ -198,6 +202,7 @@ async function browserChecks(mode) {
         target = null;
         session = null;
     }
+    data.complete = data.samples.every(sample => sample.validMeasurement);
     return data;
 }
 (async () => {
@@ -253,7 +258,7 @@ async function browserChecks(mode) {
             save();
             fs.rmSync(path.join(snapshot, '.next'), { recursive: true, force: true });
         }
-        report.status = report.builds.every(b => b.http.every(row => row.checks.every(c => c.passed))) ? 'http-checks-passed' : 'http-checks-failed';
+        report.status = !report.builds.every(b => b.http.every(row => row.checks.every(c => c.passed))) ? 'http-checks-failed' : report.builds.every(b => b.browser.complete) ? 'http-checks-passed' : 'measurement-incomplete';
         report.finishedAt = new Date().toISOString();
         save();
         console.log('Lab complete:', report.status);

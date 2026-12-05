@@ -1,0 +1,2400 @@
+{
+  "sourceCommit": "4520d2ebb9964e754b3ea81eb514d2929a268d2f",
+  "runLabel": "signed-continuation",
+  "requestedModes": [
+    "on"
+  ],
+  "startedAt": "2026-12-05T11:56:24.041Z",
+  "runner": "scripts/qa/verify-tradexchange-release-web.cjs",
+  "runnerSha256": "6eda1e85d8bf9ce9fff29fcef97203473e547d0588f8d6bfdaad5813fdbba664",
+  "mode": "isolated production frontend lab with read-only synthetic inventory",
+  "thresholds": null,
+  "measurementNotes": {
+    "cls": "Sum of layout-shift entries without recent input during the observation; not a session-window Web Vitals implementation",
+    "cache": "warm means cache enabled; first sample may populate cache"
+  },
+  "limitations": [
+    "No repository TradeXchange numeric performance threshold exists",
+    "No Lighthouse score, field INP or real-user speed claimed",
+    "Local unthrottled CPU/network; synthetic inventory and API latency",
+    "External fonts/analytics/maps blocked; fallback fonts affect timing",
+    "No authentication, booking, payment, production API or candidate deployment"
+  ],
+  "builds": [
+    {
+      "mode": "on",
+      "flags": {
+        "NODE_ENV": "production",
+        "NEXT_TELEMETRY_DISABLED": "1",
+        "NEXT_PUBLIC_API_URL": "http://127.0.0.1:8141",
+        "NEXT_PUBLIC_WS_URL": "http://127.0.0.1:8141",
+        "NEXT_PUBLIC_SUPABASE_URL": "http://127.0.0.1:8141",
+        "NEXT_PUBLIC_SUPABASE_ANON_KEY": "offline-lab-not-a-real-key",
+        "NEXT_PUBLIC_TRADEXCHANGE_MARKETPLACE_ENABLED": "true",
+        "NEXT_PUBLIC_TRADEXCHANGE_PROVIDER_DRAFTS_ENABLED": "false",
+        "NEXT_PUBLIC_TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED": "false"
+      },
+      "buildStartedAt": "2026-12-05T11:56:26.887Z",
+      "buildDurationMs": 188859.32859999998,
+      "buildId": "NMW2V3cHvcxn3i7WOlfmc",
+      "routesManifestSha256": "16594eca93b68272503f4eca77f5e37d2f39072e351f13ca1a7c8b6c70eaffd9",
+      "http": [
+        {
+          "route": "/auctions",
+          "status": 200,
+          "location": null,
+          "durationMs": 44.35659999999916,
+          "bytes": 102097,
+          "canonical": "https://www.carmazium.com/auctions",
+          "robots": [
+            "index, follow",
+            "index, follow, max-video-preview:-1, max-image-preview:large, max-snippet:-1"
+          ],
+          "description": "Explore CarMazium TradeXchange for live dealer car auctions plus vehicle delivery, recovery, inspections, vehicle finance applications and warranty quotes across the UK.",
+          "checks": [
+            {
+              "name": "HTTP200",
+              "passed": true
+            },
+            {
+              "name": "www canonical",
+              "passed": true
+            },
+            {
+              "name": "public indexing metadata",
+              "passed": true
+            },
+            {
+              "name": "legacy anchor rendered",
+              "passed": true
+            },
+            {
+              "name": "page structured data",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "route": "/services/delivery",
+          "status": 200,
+          "location": null,
+          "durationMs": 22.42750000001979,
+          "bytes": 84760,
+          "canonical": "https://www.carmazium.com/services/delivery",
+          "robots": [
+            "index, follow",
+            "index, follow, max-video-preview:-1, max-image-preview:large, max-snippet:-1"
+          ],
+          "description": "Browse verified vehicle delivery, collection and recovery providers and compare estimates from their published prices through CarMazium TradeXchange.",
+          "checks": [
+            {
+              "name": "HTTP200",
+              "passed": true
+            },
+            {
+              "name": "www canonical",
+              "passed": true
+            },
+            {
+              "name": "public indexing metadata",
+              "passed": true
+            },
+            {
+              "name": "flag-specific description",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "route": "/services/delivery?kind=collection",
+          "status": 200,
+          "location": null,
+          "durationMs": 10.530299999983981,
+          "bytes": 84760,
+          "canonical": "https://www.carmazium.com/services/delivery",
+          "robots": [
+            "index, follow",
+            "index, follow, max-video-preview:-1, max-image-preview:large, max-snippet:-1"
+          ],
+          "description": "Browse verified vehicle delivery, collection and recovery providers and compare estimates from their published prices through CarMazium TradeXchange.",
+          "checks": [
+            {
+              "name": "HTTP200",
+              "passed": true
+            },
+            {
+              "name": "www canonical",
+              "passed": true
+            },
+            {
+              "name": "public indexing metadata",
+              "passed": true
+            },
+            {
+              "name": "flag-specific description",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "route": "/services/delivery?kind=recovery",
+          "status": 200,
+          "location": null,
+          "durationMs": 10.690299999987474,
+          "bytes": 84760,
+          "canonical": "https://www.carmazium.com/services/delivery",
+          "robots": [
+            "index, follow",
+            "index, follow, max-video-preview:-1, max-image-preview:large, max-snippet:-1"
+          ],
+          "description": "Browse verified vehicle delivery, collection and recovery providers and compare estimates from their published prices through CarMazium TradeXchange.",
+          "checks": [
+            {
+              "name": "HTTP200",
+              "passed": true
+            },
+            {
+              "name": "www canonical",
+              "passed": true
+            },
+            {
+              "name": "public indexing metadata",
+              "passed": true
+            },
+            {
+              "name": "flag-specific description",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "route": "/services/inspection",
+          "status": 200,
+          "location": null,
+          "durationMs": 22.435299999982817,
+          "bytes": 84738,
+          "canonical": "https://www.carmazium.com/services/inspection",
+          "robots": [
+            "index, follow",
+            "index, follow, max-video-preview:-1, max-image-preview:large, max-snippet:-1"
+          ],
+          "description": "Browse verified vehicle inspection providers, review their published service scope and compare price estimates through CarMazium TradeXchange.",
+          "checks": [
+            {
+              "name": "HTTP200",
+              "passed": true
+            },
+            {
+              "name": "www canonical",
+              "passed": true
+            },
+            {
+              "name": "public indexing metadata",
+              "passed": true
+            },
+            {
+              "name": "flag-specific description",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "route": "/services",
+          "status": 308,
+          "location": "/auctions",
+          "durationMs": 7.269400000019232,
+          "bytes": 9,
+          "canonical": null,
+          "robots": [],
+          "description": null,
+          "checks": [
+            {
+              "name": "permanent exact redirect",
+              "passed": true
+            },
+            {
+              "name": "legacy destination",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "route": "/services/jobs/new",
+          "status": 308,
+          "location": "/auctions#request-services",
+          "durationMs": 4.3211000000010245,
+          "bytes": 26,
+          "canonical": null,
+          "robots": [],
+          "description": null,
+          "checks": [
+            {
+              "name": "permanent exact redirect",
+              "passed": true
+            },
+            {
+              "name": "legacy destination",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "route": "/services/jobs/synthetic-job",
+          "status": 200,
+          "location": null,
+          "durationMs": 148.94049999999697,
+          "bytes": 81025,
+          "canonical": null,
+          "robots": [
+            "noindex, nofollow"
+          ],
+          "description": "Sell your car online in the UK with a free dealer auction or £1 retail listing, or browse used cars from verified sellers on CarMazium.",
+          "checks": [
+            {
+              "name": "HTTP200",
+              "passed": true
+            },
+            {
+              "name": "private noindex",
+              "passed": true
+            },
+            {
+              "name": "no conflicting explicit index",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "route": "/services/leads",
+          "status": 200,
+          "location": null,
+          "durationMs": 20.46940000000177,
+          "bytes": 80712,
+          "canonical": null,
+          "robots": [
+            "noindex, nofollow"
+          ],
+          "description": "Sell your car online in the UK with a free dealer auction or £1 retail listing, or browse used cars from verified sellers on CarMazium.",
+          "checks": [
+            {
+              "name": "HTTP200",
+              "passed": true
+            },
+            {
+              "name": "private noindex",
+              "passed": true
+            },
+            {
+              "name": "no conflicting explicit index",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "route": "/services/delivery/new",
+          "status": 200,
+          "location": null,
+          "durationMs": 19.24519999997574,
+          "bytes": 85574,
+          "canonical": "https://www.carmazium.com/services/delivery",
+          "robots": [
+            "noindex, nofollow"
+          ],
+          "description": "Browse verified vehicle delivery, collection and recovery providers and compare estimates from their published prices through CarMazium TradeXchange.",
+          "checks": [
+            {
+              "name": "HTTP200",
+              "passed": true
+            },
+            {
+              "name": "private noindex",
+              "passed": true
+            },
+            {
+              "name": "no conflicting explicit index",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "route": "/services/inspection/new",
+          "status": 200,
+          "location": null,
+          "durationMs": 19.079400000016904,
+          "bytes": 85235,
+          "canonical": "https://www.carmazium.com/services/inspection",
+          "robots": [
+            "noindex, nofollow"
+          ],
+          "description": "Browse verified vehicle inspection providers, review their published service scope and compare price estimates through CarMazium TradeXchange.",
+          "checks": [
+            {
+              "name": "HTTP200",
+              "passed": true
+            },
+            {
+              "name": "private noindex",
+              "passed": true
+            },
+            {
+              "name": "no conflicting explicit index",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "route": "/auctions/browse",
+          "status": 200,
+          "location": null,
+          "durationMs": 16.58759999999893,
+          "bytes": 81972,
+          "canonical": "https://www.carmazium.com/auctions",
+          "robots": [
+            "noindex, nofollow"
+          ],
+          "description": "Explore CarMazium TradeXchange for live dealer car auctions plus vehicle delivery, recovery, inspections, vehicle finance applications and warranty quotes across the UK.",
+          "checks": [
+            {
+              "name": "HTTP200",
+              "passed": true
+            },
+            {
+              "name": "private noindex",
+              "passed": true
+            },
+            {
+              "name": "no conflicting explicit index",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "route": "/auctions/live/synthetic-auction",
+          "status": 200,
+          "location": null,
+          "durationMs": 64.14280000000144,
+          "bytes": 82369,
+          "canonical": "https://www.carmazium.com/auctions",
+          "robots": [
+            "noindex, nofollow"
+          ],
+          "description": "Explore CarMazium TradeXchange for live dealer car auctions plus vehicle delivery, recovery, inspections, vehicle finance applications and warranty quotes across the UK.",
+          "checks": [
+            {
+              "name": "HTTP200",
+              "passed": true
+            },
+            {
+              "name": "private noindex",
+              "passed": true
+            },
+            {
+              "name": "no conflicting explicit index",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "route": "/auctions/won/synthetic-auction",
+          "status": 200,
+          "location": null,
+          "durationMs": 46.60309999997844,
+          "bytes": 82583,
+          "canonical": "https://www.carmazium.com/auctions",
+          "robots": [
+            "noindex, nofollow"
+          ],
+          "description": "Explore CarMazium TradeXchange for live dealer car auctions plus vehicle delivery, recovery, inspections, vehicle finance applications and warranty quotes across the UK.",
+          "checks": [
+            {
+              "name": "HTTP200",
+              "passed": true
+            },
+            {
+              "name": "private noindex",
+              "passed": true
+            },
+            {
+              "name": "no conflicting explicit index",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "route": "/robots.txt",
+          "status": 200,
+          "location": null,
+          "durationMs": 6.795299999997951,
+          "bytes": 273,
+          "canonical": null,
+          "robots": [],
+          "description": null,
+          "checks": [
+            {
+              "name": "HTTP200",
+              "passed": true
+            },
+            {
+              "name": "canonical sitemap",
+              "passed": true
+            },
+            {
+              "name": "private disallows",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "route": "/sitemap.xml",
+          "status": 200,
+          "location": null,
+          "durationMs": 10.201600000000326,
+          "bytes": 3603,
+          "canonical": null,
+          "robots": [],
+          "description": null,
+          "checks": [
+            {
+              "name": "HTTP200",
+              "passed": true
+            },
+            {
+              "name": "www sitemap origin",
+              "passed": true
+            },
+            {
+              "name": "public service routes",
+              "passed": true
+            },
+            {
+              "name": "private routes excluded",
+              "passed": true
+            }
+          ],
+          "sitemapUrls": 29,
+          "sitemapBodySha256": "8c817aac5849e2141c67f50dd3fe2efdf2d2b87595cc0803583b6c556ab97974"
+        }
+      ],
+      "browser": {
+        "samples": [
+          {
+            "route": "/auctions",
+            "width": 390,
+            "height": 844,
+            "cache": "cold",
+            "cacheMeaning": "browser cache disabled",
+            "repeat": 1,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 21.19999998807907,
+              "domContentLoadedMs": 143.5,
+              "loadMs": 353.80000001192093,
+              "transferBytes": 18133
+            },
+            "fcpMs": 404,
+            "lcp": {
+              "startTime": 404,
+              "size": 75776,
+              "tag": "IMG"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 69,
+            "resourceTransferBytes": 1376732,
+            "resourceDecodedBytes": 2705648,
+            "headings": [
+              "Professional Automotive Services."
+            ],
+            "providerCards": 0,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/auctions",
+            "width": 390,
+            "height": 844,
+            "cache": "cold",
+            "cacheMeaning": "browser cache disabled",
+            "repeat": 2,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 23.400000035762787,
+              "domContentLoadedMs": 133.19999998807907,
+              "loadMs": 189.30000001192093,
+              "transferBytes": 18133
+            },
+            "fcpMs": 144,
+            "lcp": {
+              "startTime": 176,
+              "size": 75776,
+              "tag": "IMG"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 69,
+            "resourceTransferBytes": 1376732,
+            "resourceDecodedBytes": 2705648,
+            "headings": [
+              "Professional Automotive Services."
+            ],
+            "providerCards": 0,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/auctions",
+            "width": 390,
+            "height": 844,
+            "cache": "cold",
+            "cacheMeaning": "browser cache disabled",
+            "repeat": 3,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 20.399999976158142,
+              "domContentLoadedMs": 120.19999998807907,
+              "loadMs": 191.30000001192093,
+              "transferBytes": 18133
+            },
+            "fcpMs": 128,
+            "lcp": {
+              "startTime": 172,
+              "size": 75776,
+              "tag": "IMG"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 69,
+            "resourceTransferBytes": 1376732,
+            "resourceDecodedBytes": 2705648,
+            "headings": [
+              "Professional Automotive Services."
+            ],
+            "providerCards": 0,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/auctions",
+            "width": 390,
+            "height": 844,
+            "cache": "warm",
+            "cacheMeaning": "cache enabled; first sample may populate cache",
+            "repeat": 1,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 14.699999988079071,
+              "domContentLoadedMs": 129.4000000357628,
+              "loadMs": 132.60000002384186,
+              "transferBytes": 300
+            },
+            "fcpMs": 132,
+            "lcp": {
+              "startTime": 140,
+              "size": 75776,
+              "tag": "IMG"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 69,
+            "resourceTransferBytes": 18178,
+            "resourceDecodedBytes": 1847469,
+            "headings": [
+              "Professional Automotive Services."
+            ],
+            "providerCards": 0,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/auctions",
+            "width": 390,
+            "height": 844,
+            "cache": "warm",
+            "cacheMeaning": "cache enabled; first sample may populate cache",
+            "repeat": 2,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 12.699999988079071,
+              "domContentLoadedMs": 115.5,
+              "loadMs": 118.29999995231628,
+              "transferBytes": 300
+            },
+            "fcpMs": 88,
+            "lcp": {
+              "startTime": 128,
+              "size": 75776,
+              "tag": "IMG"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 69,
+            "resourceTransferBytes": 13940,
+            "resourceDecodedBytes": 1847469,
+            "headings": [
+              "Professional Automotive Services."
+            ],
+            "providerCards": 0,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/auctions",
+            "width": 390,
+            "height": 844,
+            "cache": "warm",
+            "cacheMeaning": "cache enabled; first sample may populate cache",
+            "repeat": 3,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 16.600000023841858,
+              "domContentLoadedMs": 127.40000003576279,
+              "loadMs": 130.69999998807907,
+              "transferBytes": 300
+            },
+            "fcpMs": 112,
+            "lcp": {
+              "startTime": 136,
+              "size": 75776,
+              "tag": "IMG"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 69,
+            "resourceTransferBytes": 13940,
+            "resourceDecodedBytes": 1847469,
+            "headings": [
+              "Professional Automotive Services."
+            ],
+            "providerCards": 0,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/delivery",
+            "width": 390,
+            "height": 844,
+            "cache": "cold",
+            "cacheMeaning": "browser cache disabled",
+            "repeat": 1,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 17.400000035762787,
+              "domContentLoadedMs": 131.60000002384186,
+              "loadMs": 176.10000002384186,
+              "transferBytes": 15240
+            },
+            "fcpMs": 124,
+            "lcp": {
+              "startTime": 264,
+              "size": 27840,
+              "tag": "P"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 69,
+            "resourceTransferBytes": 636333,
+            "resourceDecodedBytes": 1973169,
+            "headings": [
+              "Vehicle delivery providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/delivery",
+            "width": 390,
+            "height": 844,
+            "cache": "cold",
+            "cacheMeaning": "browser cache disabled",
+            "repeat": 2,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 16.399999976158142,
+              "domContentLoadedMs": 122.29999995231628,
+              "loadMs": 182.0999999642372,
+              "transferBytes": 15240
+            },
+            "fcpMs": 128,
+            "lcp": {
+              "startTime": 228,
+              "size": 27840,
+              "tag": "P"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 70,
+            "resourceTransferBytes": 653337,
+            "resourceDecodedBytes": 1989873,
+            "headings": [
+              "Vehicle delivery providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/delivery",
+            "width": 390,
+            "height": 844,
+            "cache": "cold",
+            "cacheMeaning": "browser cache disabled",
+            "repeat": 3,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 16.899999976158142,
+              "domContentLoadedMs": 139.29999995231628,
+              "loadMs": 183.69999998807907,
+              "transferBytes": 15240
+            },
+            "fcpMs": 128,
+            "lcp": {
+              "startTime": 244,
+              "size": 27840,
+              "tag": "P"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 70,
+            "resourceTransferBytes": 653337,
+            "resourceDecodedBytes": 1989873,
+            "headings": [
+              "Vehicle delivery providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/delivery",
+            "width": 390,
+            "height": 844,
+            "cache": "warm",
+            "cacheMeaning": "cache enabled; first sample may populate cache",
+            "repeat": 1,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 11.099999964237213,
+              "domContentLoadedMs": 120.59999996423721,
+              "loadMs": 124,
+              "transferBytes": 300
+            },
+            "fcpMs": 132,
+            "lcp": {
+              "startTime": 188,
+              "size": 27840,
+              "tag": "P"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 70,
+            "resourceTransferBytes": 46519,
+            "resourceDecodedBytes": 1893052,
+            "headings": [
+              "Vehicle delivery providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/delivery",
+            "width": 390,
+            "height": 844,
+            "cache": "warm",
+            "cacheMeaning": "cache enabled; first sample may populate cache",
+            "repeat": 2,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 12.200000047683716,
+              "domContentLoadedMs": 121.5,
+              "loadMs": 121.70000004768372,
+              "transferBytes": 300
+            },
+            "fcpMs": 132,
+            "lcp": {
+              "startTime": 196,
+              "size": 27840,
+              "tag": "P"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 70,
+            "resourceTransferBytes": 46519,
+            "resourceDecodedBytes": 1975751,
+            "headings": [
+              "Vehicle delivery providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/delivery",
+            "width": 390,
+            "height": 844,
+            "cache": "warm",
+            "cacheMeaning": "cache enabled; first sample may populate cache",
+            "repeat": 3,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 12,
+              "domContentLoadedMs": 116.19999998807907,
+              "loadMs": 123.39999997615814,
+              "transferBytes": 300
+            },
+            "fcpMs": 120,
+            "lcp": {
+              "startTime": 204,
+              "size": 27840,
+              "tag": "P"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 74,
+            "resourceTransferBytes": 57719,
+            "resourceDecodedBytes": 2029405,
+            "headings": [
+              "Vehicle delivery providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/inspection",
+            "width": 390,
+            "height": 844,
+            "cache": "cold",
+            "cacheMeaning": "browser cache disabled",
+            "repeat": 1,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 14.699999988079071,
+              "domContentLoadedMs": 122.80000001192093,
+              "loadMs": 165.60000002384186,
+              "transferBytes": 15248
+            },
+            "fcpMs": 112,
+            "lcp": {
+              "startTime": 212,
+              "size": 27840,
+              "tag": "P"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 69,
+            "resourceTransferBytes": 639483,
+            "resourceDecodedBytes": 1976319,
+            "headings": [
+              "Vehicle inspection providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/inspection",
+            "width": 390,
+            "height": 844,
+            "cache": "cold",
+            "cacheMeaning": "browser cache disabled",
+            "repeat": 2,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 20.799999952316284,
+              "domContentLoadedMs": 142.29999995231628,
+              "loadMs": 194.29999995231628,
+              "transferBytes": 15248
+            },
+            "fcpMs": 132,
+            "lcp": {
+              "startTime": 256,
+              "size": 27840,
+              "tag": "P"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 70,
+            "resourceTransferBytes": 659637,
+            "resourceDecodedBytes": 1996173,
+            "headings": [
+              "Vehicle inspection providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/inspection",
+            "width": 390,
+            "height": 844,
+            "cache": "cold",
+            "cacheMeaning": "browser cache disabled",
+            "repeat": 3,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 18,
+              "domContentLoadedMs": 136.19999998807907,
+              "loadMs": 192.89999997615814,
+              "transferBytes": 15248
+            },
+            "fcpMs": 136,
+            "lcp": {
+              "startTime": 272,
+              "size": 27840,
+              "tag": "P"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 70,
+            "resourceTransferBytes": 659637,
+            "resourceDecodedBytes": 1996173,
+            "headings": [
+              "Vehicle inspection providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/inspection",
+            "width": 390,
+            "height": 844,
+            "cache": "warm",
+            "cacheMeaning": "cache enabled; first sample may populate cache",
+            "repeat": 1,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 14.800000011920929,
+              "domContentLoadedMs": 127.30000001192093,
+              "loadMs": 129,
+              "transferBytes": 300
+            },
+            "fcpMs": 108,
+            "lcp": {
+              "startTime": 188,
+              "size": 27840,
+              "tag": "P"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 74,
+            "resourceTransferBytes": 64019,
+            "resourceDecodedBytes": 1953006,
+            "headings": [
+              "Vehicle inspection providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/inspection",
+            "width": 390,
+            "height": 844,
+            "cache": "warm",
+            "cacheMeaning": "cache enabled; first sample may populate cache",
+            "repeat": 2,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 14.800000011920929,
+              "domContentLoadedMs": 115.40000003576279,
+              "loadMs": 118.5,
+              "transferBytes": 300
+            },
+            "fcpMs": 124,
+            "lcp": {
+              "startTime": 192,
+              "size": 27840,
+              "tag": "P"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 70,
+            "resourceTransferBytes": 52819,
+            "resourceDecodedBytes": 1899352,
+            "headings": [
+              "Vehicle inspection providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/inspection",
+            "width": 390,
+            "height": 844,
+            "cache": "warm",
+            "cacheMeaning": "cache enabled; first sample may populate cache",
+            "repeat": 3,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 13.199999988079071,
+              "domContentLoadedMs": 123.59999996423721,
+              "loadMs": 125.5,
+              "transferBytes": 300
+            },
+            "fcpMs": 104,
+            "lcp": {
+              "startTime": 212,
+              "size": 27840,
+              "tag": "P"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 70,
+            "resourceTransferBytes": 52819,
+            "resourceDecodedBytes": 1899352,
+            "headings": [
+              "Vehicle inspection providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/auctions",
+            "width": 1440,
+            "height": 844,
+            "cache": "cold",
+            "cacheMeaning": "browser cache disabled",
+            "repeat": 1,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 30.5,
+              "domContentLoadedMs": 174.30000001192093,
+              "loadMs": 201.10000002384186,
+              "transferBytes": 18133
+            },
+            "fcpMs": 156,
+            "lcp": {
+              "startTime": 196,
+              "size": 58131,
+              "tag": "H1"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 84,
+            "resourceTransferBytes": 1472701,
+            "resourceDecodedBytes": 2821194,
+            "headings": [
+              "Professional Automotive Services."
+            ],
+            "providerCards": 0,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/auctions",
+            "width": 1440,
+            "height": 844,
+            "cache": "warm",
+            "cacheMeaning": "cache enabled; first sample may populate cache",
+            "repeat": 1,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 13,
+              "domContentLoadedMs": 133.5999999642372,
+              "loadMs": 135.80000001192093,
+              "transferBytes": 300
+            },
+            "fcpMs": 116,
+            "lcp": {
+              "startTime": 148,
+              "size": 58131,
+              "tag": "H1"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 84,
+            "resourceTransferBytes": 30371,
+            "resourceDecodedBytes": 1884819,
+            "headings": [
+              "Professional Automotive Services."
+            ],
+            "providerCards": 0,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/delivery",
+            "width": 1440,
+            "height": 844,
+            "cache": "cold",
+            "cacheMeaning": "browser cache disabled",
+            "repeat": 1,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 17,
+              "domContentLoadedMs": 93.19999998807907,
+              "loadMs": 155.5,
+              "transferBytes": 15240
+            },
+            "fcpMs": 104,
+            "lcp": {
+              "startTime": 220,
+              "size": 25941,
+              "tag": "H1"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 74,
+            "resourceTransferBytes": 657473,
+            "resourceDecodedBytes": 1996877,
+            "headings": [
+              "Vehicle delivery providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/delivery",
+            "width": 1440,
+            "height": 844,
+            "cache": "warm",
+            "cacheMeaning": "cache enabled; first sample may populate cache",
+            "repeat": 1,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 11.899999976158142,
+              "domContentLoadedMs": 137.19999998807907,
+              "loadMs": 141.29999995231628,
+              "transferBytes": 300
+            },
+            "fcpMs": 116,
+            "lcp": {
+              "startTime": 224,
+              "size": 25941,
+              "tag": "H1"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 78,
+            "resourceTransferBytes": 61852,
+            "resourceDecodedBytes": 1953710,
+            "headings": [
+              "Vehicle delivery providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/inspection",
+            "width": 1440,
+            "height": 844,
+            "cache": "cold",
+            "cacheMeaning": "browser cache disabled",
+            "repeat": 1,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 19.30000001192093,
+              "domContentLoadedMs": 136,
+              "loadMs": 165.69999998807907,
+              "transferBytes": 15248
+            },
+            "fcpMs": 120,
+            "lcp": {
+              "startTime": 240,
+              "size": 28407,
+              "tag": "H1"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 74,
+            "resourceTransferBytes": 663770,
+            "resourceDecodedBytes": 2003177,
+            "headings": [
+              "Vehicle inspection providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          },
+          {
+            "route": "/services/inspection",
+            "width": 1440,
+            "height": 844,
+            "cache": "warm",
+            "cacheMeaning": "cache enabled; first sample may populate cache",
+            "repeat": 1,
+            "validMeasurement": true,
+            "visibility": "visible",
+            "initialVisibility": "visible",
+            "visibilityChanges": [],
+            "navigation": {
+              "ttfbMs": 15.400000035762787,
+              "domContentLoadedMs": 142.5,
+              "loadMs": 145.4000000357628,
+              "transferBytes": 300
+            },
+            "fcpMs": 168,
+            "lcp": {
+              "startTime": 224,
+              "size": 28407,
+              "tag": "H1"
+            },
+            "cls": 0,
+            "layoutShifts": [],
+            "longTaskCount": 0,
+            "observedBlockingMs": 0,
+            "resourceCount": 74,
+            "resourceTransferBytes": 56953,
+            "resourceDecodedBytes": 1906356,
+            "headings": [
+              "Vehicle inspection providers"
+            ],
+            "providerCards": 20,
+            "dialogs": 0,
+            "errors": []
+          }
+        ],
+        "screens": [
+          "release-web-on-auctions-390.png",
+          "release-web-on-services-delivery-390.png",
+          "release-web-on-services-inspection-390.png",
+          "release-web-on-auctions-1440.png",
+          "release-web-on-services-delivery-1440.png",
+          "release-web-on-services-inspection-1440.png"
+        ],
+        "complete": true
+      }
+    }
+  ],
+  "adapterRequests": [
+    {
+      "phase": "adapter-self-check",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": ""
+    },
+    {
+      "phase": "adapter-self-check",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery"
+    },
+    {
+      "phase": "adapter-self-check",
+      "method": "POST",
+      "path": "/mutation-self-check",
+      "query": ""
+    },
+    {
+      "phase": "on-build",
+      "method": "GET",
+      "path": "/listings",
+      "query": "?page=1&limit=40&sortBy=newest"
+    },
+    {
+      "phase": "on-build",
+      "method": "GET",
+      "path": "/blog",
+      "query": "?page=1&limit=50"
+    },
+    {
+      "phase": "on-build",
+      "method": "GET",
+      "path": "/retail-catalogue/collections",
+      "query": ""
+    },
+    {
+      "phase": "on-build",
+      "method": "GET",
+      "path": "/listings",
+      "query": "?page=1&limit=80&sortBy=newest"
+    },
+    {
+      "phase": "on-build",
+      "method": "GET",
+      "path": "/listings",
+      "query": "?page=1&limit=12&sortBy=newest"
+    },
+    {
+      "phase": "on-build",
+      "method": "GET",
+      "path": "/listings/featured",
+      "query": ""
+    },
+    {
+      "phase": "on-build",
+      "method": "GET",
+      "path": "/listings",
+      "query": "?page=1&limit=20&sortBy=newest"
+    },
+    {
+      "phase": "on-build",
+      "method": "GET",
+      "path": "/blog",
+      "query": "?page=1&limit=3"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/analytics/heartbeat",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/analytics/heartbeat",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/analytics/heartbeat",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/analytics/heartbeat",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/analytics/heartbeat",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/analytics/heartbeat",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/analytics/heartbeat",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/analytics/heartbeat",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/analytics/heartbeat",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/analytics/heartbeat",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/analytics/heartbeat",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/analytics/heartbeat",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/analytics/heartbeat",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/analytics/heartbeat",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=delivery&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/analytics/heartbeat",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "OPTIONS",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/services/marketplace/providers",
+      "query": "?category=inspection&page=1"
+    },
+    {
+      "phase": "on-browser",
+      "method": "GET",
+      "path": "/marketing-popup",
+      "query": ""
+    }
+  ],
+  "blockedRequests": [
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    },
+    {
+      "mode": "on",
+      "method": "GET",
+      "origin": "https://fonts.googleapis.com",
+      "path": "/css2"
+    },
+    {
+      "mode": "on",
+      "method": "POST",
+      "origin": "http://127.0.0.1:8141",
+      "path": "/analytics/heartbeat"
+    }
+  ],
+  "archiveSha256": "4e395acb0e7393cf7dc3b238842bfbca26887e3e8fe10560a8967579d7a6f4a9",
+  "dependencies": {
+    "lockSha256": "cd10c7fb2c8ac42090e2431f60b2e11752b5e4ccbc58d12480080c341a739e24",
+    "node": "v24.19.0",
+    "packages": {
+      "next": {
+        "version": "16.1.3",
+        "packageSha256": "8657813c7f2f6fcd2544f42c579c42df1a014d661e679062ce44b8965b022c3a"
+      },
+      "react": {
+        "version": "19.2.3",
+        "packageSha256": "c383aced6a67c8d06f02996015c0a163e78532a330a96dff1ccfd107b00ab326"
+      },
+      "react-dom": {
+        "version": "19.2.3",
+        "packageSha256": "d926f158e1be15885aaeac259c39567a46f6525fbdd14c380528486c31459996"
+      },
+      "typescript": {
+        "version": "5.9.3",
+        "packageSha256": "822ef7ca6452205657b6288b066481ecf508bfbf43455d715cf7d3ec457561e6"
+      }
+    }
+  },
+  "phase": "on-browser",
+  "adapterSafety": {
+    "credentialedCors": true,
+    "renderableProviderCount": 20,
+    "mutationRejectedStatus": 405
+  },
+  "browser": {
+    "protocolVersion": "1.3",
+    "product": "Chrome/158.0.8127.89",
+    "revision": "@1de57fa19722fa6d6841d4f596c394d015580656",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "jsVersion": "15.8.62.31"
+  },
+  "status": "http-checks-passed",
+  "finishedAt": "2026-12-05T12:01:02.884Z",
+  "cleanup": {
+    "ownedSnapshotRemoved": true,
+    "previewStopped": true,
+    "adapterStopped": true,
+    "browserContextDisposed": true,
+    "ownedContextIds": [
+      "A1AA2B54240E441ED3C4C1CDF1CEE17C"
+    ],
+    "errors": [],
+    "remainingOwnedContextIds": []
+  }
+}
