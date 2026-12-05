@@ -32,6 +32,15 @@ Notifications.setNotificationHandler({
  * Safe to call multiple times — no-ops if already registered.
  */
 export async function registerForPushNotifications(userId: string): Promise<string | null> {
+  // Local normal-app QA must not register this emulator with Expo or a live
+  // account. Both explicit opt-in and the isolated host are required.
+  if (
+    process.env.EXPO_PUBLIC_NORMAL_APP_QA_DISABLE_PUSH === '1' &&
+    process.env.EXPO_PUBLIC_API_URL === 'http://127.0.0.1:3110'
+  ) {
+    return null;
+  }
+
   if (!Device.isDevice) {
     // Simulators cannot receive push notifications
     return null;

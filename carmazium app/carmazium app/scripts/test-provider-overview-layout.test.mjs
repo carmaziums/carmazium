@@ -10,6 +10,7 @@ async function mount(platform, width, fontScale, role = 'dealer', staff = false)
   const nav = [];
   const data = { user: { id: 'test-provider', isDealerStaff: staff }, accountRole: role };
   const modules = {
+    '../../components/tradexchange/ProviderPricingEntry': { ProviderPricingEntry: () => null },
     '../../components/DashboardCards': { DashboardCards: () => { throw Error('Disabled business dashboard must not render in legacy layout tests'); } },
     react: React,
     'react-native': { ActivityIndicator: 'Loading', Text: 'Text', View: 'View', ScrollView: 'ScrollView', Platform: { OS: platform, isPad: false }, useWindowDimensions: () => ({ width, fontScale }), StyleSheet: { create: x => x } },

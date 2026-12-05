@@ -35,6 +35,8 @@ on:
       - "carmazium app/carmazium app/src/lib/sellerFaultDeclaration.ts"
       - "carmazium app/carmazium app/src/lib/nativeAuctionDraft.ts"
       - "carmazium app/carmazium app/src/store/authStore.ts"
+      - "carmazium app/carmazium app/src/lib/pushNotifications.ts"
+      - "carmazium app/carmazium app/scripts/test-normal-app-qa-push.test.mjs"
       - "carmazium app/carmazium app/scripts/test-seller-edit-payload.test.mjs"
       - "src/components/features/ImportListingModal.tsx"
       - "carmazium app/carmazium app/scripts/test-seller-vehicle-specs.test.mjs"
@@ -84,6 +86,17 @@ on:
       - "src/components/tradexchange/marketplace/PurchaseServiceButton.tsx"
       - "carmazium app/carmazium app/scripts/test-provider-completed-stats.test.mjs"
       - "scripts/sync-native-trade-marketplace.mjs"
+      - "scripts/sync-native-pricing-editing.mjs"
+      - "src/lib/tradeMarketplaceApplicability.ts"
+      - "src/lib/tradeMarketplaceEditing.ts"
+      - "carmazium app/carmazium app/src/lib/providerPricing*.ts"
+      - "carmazium app/carmazium app/src/lib/tradeMarketplaceApplicability.ts"
+      - "carmazium app/carmazium app/src/lib/tradeMarketplaceEditing.ts"
+      - "carmazium app/carmazium app/src/screens/main/ProviderPricingScreen.tsx"
+      - "carmazium app/carmazium app/src/components/tradexchange/ProviderPricingEntry.tsx"
+      - "carmazium app/carmazium app/src/components/tradexchange/NativePriceRuleEditor.tsx"
+      - "carmazium app/carmazium app/scripts/test-provider-pricing.test.mjs"
+      - "carmazium app/carmazium app/scripts/provider-pricing-emulator-fixture.mjs"
       - "backend/scripts/team-onboarding-qa-host.cjs"
       - "backend/scripts/test-team-onboarding-qa-host.test.mjs"
       - "scripts/team-onboarding-browser-fixture.cjs"
@@ -171,20 +184,26 @@ jobs:
       - name: Protected listing edit regression suite
         run: node --test scripts/test-seller-edit-payload.test.mjs
 
+      - name: Local normal-app QA push isolation
+        run: node --test scripts/test-normal-app-qa-push.test.mjs
+
       - name: Native seller gearbox and body-type regression suite
         run: npm run test:seller-specs
 
       - name: Dashboard customisation and native service flows
-        run: node --test scripts/test-chat-workspace.test.mjs scripts/test-native-workspace.test.mjs scripts/test-purchase-service-entry.test.mjs scripts/test-capability-emulator-fixture.test.mjs scripts/test-team-emulator-fixture.test.mjs scripts/test-team-request-lifecycle.test.mjs scripts/test-customer-purchase-permissions.test.mjs scripts/test-marketplace-geography.test.mjs scripts/test-provider-completed-stats.test.mjs scripts/test-dealer-self-collection.test.mjs scripts/test-native-marketplace-journey.test.mjs scripts/test-quotation-lifecycle.test.mjs scripts/test-web-marketplace-vehicle.test.mjs scripts/test-native-direct-booking.test.mjs scripts/test-marketplace-comparison.test.mjs scripts/test-marketplace-price-breakdown.test.mjs scripts/test-dashboard-solid-colours.test.mjs scripts/test-dashboard-cards.test.mjs scripts/test-web-dashboard-cards.test.mjs scripts/test-native-service-completion.test.mjs scripts/test-partner-service-parity.test.mjs scripts/test-customer-service-lifecycle.test.mjs scripts/test-completion-readability.test.mjs scripts/test-completion-request-lifecycle.test.mjs scripts/test-tradexchange-directory-parity.test.mjs scripts/test-tradexchange-entry-links.test.mjs
+        run: node --test scripts/test-chat-workspace.test.mjs scripts/test-native-workspace.test.mjs scripts/test-purchase-service-entry.test.mjs scripts/test-capability-emulator-fixture.test.mjs scripts/test-team-emulator-fixture.test.mjs scripts/test-team-request-lifecycle.test.mjs scripts/test-customer-purchase-permissions.test.mjs scripts/test-marketplace-geography.test.mjs scripts/test-provider-completed-stats.test.mjs scripts/test-dealer-self-collection.test.mjs scripts/test-native-marketplace-journey.test.mjs scripts/test-quotation-lifecycle.test.mjs scripts/test-web-marketplace-vehicle.test.mjs scripts/test-native-direct-booking.test.mjs scripts/test-marketplace-comparison.test.mjs scripts/test-marketplace-price-breakdown.test.mjs scripts/test-dashboard-solid-colours.test.mjs scripts/test-dashboard-cards.test.mjs scripts/test-web-dashboard-cards.test.mjs scripts/test-native-service-completion.test.mjs scripts/test-partner-service-parity.test.mjs scripts/test-provider-pricing.test.mjs scripts/test-customer-service-lifecycle.test.mjs scripts/test-completion-readability.test.mjs scripts/test-completion-request-lifecycle.test.mjs scripts/test-tradexchange-directory-parity.test.mjs scripts/test-tradexchange-entry-links.test.mjs
 
       - name: Shared marketplace contract parity
-        run: node ../../scripts/sync-native-trade-marketplace.mjs --check
+        run: |
+          node ../../scripts/sync-native-trade-marketplace.mjs --check
+          node ../../scripts/sync-native-pricing-editing.mjs --check
 
       - name: Full native typecheck for Trade Exchange
         run: npx tsc --noEmit
 
       - name: Isolated completion fixture syntax
         run: |
+          node --check scripts/provider-pricing-emulator-fixture.mjs
           node --check scripts/workspace-emulator-fixture.mjs
           node --check scripts/completion-emulator-fixture.mjs
           node --check scripts/direct-booking-emulator-fixture.mjs

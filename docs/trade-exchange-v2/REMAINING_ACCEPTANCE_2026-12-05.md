@@ -87,3 +87,9 @@ The root audit checked [Postcodes.io licences](https://postcodes.io/docs/licence
 ## Supported pricing continuation
 
 The baseline advanced-price row above is narrowed by subsequent implementation: explicitly mapped automatic adjustments now have a shared runtime selection path for running transport, and type-only/every-booking inspection rules. Legacy adjusted rules, hourly/depot legs, non-running/damaged vehicles and inspection-condition predicates remain blocked. The provider web editor requires explicit choices and preserves unsupported rules; [component evidence and remaining native/real-journey limits](PRICING_APPLICABILITY_EDITOR_VERIFICATION.md). The backend continuation also contains invalid-price failures per offering and reports unavailable comparison prices. This supporting work does not close a compound acceptance gate; final backend/customer-display test evidence is recorded by those changes.
+
+### Native owner pricing continuation
+
+The existing native provider workspace now has an owner-only Service prices route for supported fixed/customer-mileage draft rates, base/minimum amounts and explicit existing adjustment conditions. Canonical owner/workspace/capability checks precede private reads and writes; shared transportation saves retain category overrides and use all expected revisions. No staff pricing permission was added. See [NATIVE_OWNER_PRICING_VERIFICATION.md](NATIVE_OWNER_PRICING_VERIFICATION.md) for 35 unique focused/existing regression tests, native TypeScript/parity checks and isolated Android emulator light/dark/130% evidence.
+
+This closes a bounded implementation gap, not the full native pricing-management or compound acceptance gate. Normal-app real persistence, current release binary, the remaining advanced-pricing controls and wider commercial/release conditions remain unverified. No weighted credit or production flag was changed.
