@@ -1,5 +1,5 @@
 import { bindServicePaymentFeePolicy } from '../payments/service-payment-fee-accounting';
-import { assertSandboxQuotation, hasQuotationProviderFeePolicy } from './marketplace-fee-policy-snapshot';
+import { customerCheckoutTest, assertSandboxDatabase, assertSandboxQuotation, hasQuotationProviderFeePolicy } from './marketplace-fee-policy-snapshot';
 import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertServiceAcceptingNewRequests } from './service-availability';
 import { purchaseSource, hasPurchaseSource, samePurchaseSource, assertMarketplaceJobPurchase, resolveMarketplacePurchase, activePurchaseJob } from './marketplace-purchase';
@@ -50,7 +50,13 @@ export class MarketplaceBookingsService {
         const { customerId } = await permissions.job(userId, 'PAY', id);
         const before = await this.record(this.db, id, customerId);
         if (before.job.customerId !== customerId) throw new NotFoundException('Booking not found.');
-        if (hasCustomerCharge(before.hold.quotation.details)) throw new ConflictException('Customer service charge checkout is disabled.');
+        const customerCharge=hasCustomerCharge(before.hold.quotation.details);
+        if (customerCharge) {
+            if (!customerCheckoutTest(this.config)) throw new ConflictException('Customer service charge checkout is disabled.');
+            await assertSandboxDatabase(this.db,this.config);
+            if ((await (await this.payments.getStripeClient()).balance.retrieve()).livemode!==false)
+                throw new ConflictException('Live marketplace checkout is not enabled.');
+        }
         const marked = hasQuotationProviderFeePolicy(before.hold.quotation.details);
         if (marked) {
             await assertSandboxQuotation(this.db, this.config, before.hold.quotation.details, {
@@ -79,6 +85,9 @@ export class MarketplaceBookingsService {
             if (b.job.status !== 'ACCEPTED' || !b.job.acceptedAt || b.events[0]?.action !== 'CONFIRMED' || b.job.expiresAt <= now)
                 throw new ConflictException('This booking is no longer awaiting payment.');
             const row = await this.catalogue.lockExistingBookingRevision(tx, b.hold.quotation.revisionId, b.job.contractor!.userId);
+            if (customerCharge!==hasCustomerCharge(b.hold.quotation.details)) throw new ConflictException('Booking policy changed.');
+            if (customerCharge) await this.catalogue.lockReservationRevision(tx,b.hold.quotation.revisionId,true,
+                b.hold.quotation.details,b.hold.quotation.snapshot);
             if (marked || hasQuotationProviderFeePolicy(b.hold.quotation.details))
                 await assertSandboxQuotation(tx, this.config, b.hold.quotation.details, row, true);
             const date = b.hold.serviceDate.toISOString().slice(0, 10);
@@ -92,7 +101,7 @@ export class MarketplaceBookingsService {
             if (!price || gross === null || !Number.isSafeInteger(gross) || gross < 30 ||
                 price.grossPence !== gross || price.platformFeePence !== b.job.platformFeePence || price.contractorPence !== b.job.contractorAmountPence)
                 throw new ConflictException('The stored booking price requires review.');
-            const split = splitMarketplaceGross(gross);
+            const split = customerCharge ? storedCustomerCharge(b.hold.quotation.snapshot) : splitMarketplaceGross(gross);
             if (!b.job.platformFeeRate?.equals('0.09') || split.platformFeePence !== b.job.platformFeePence || split.contractorPence !== b.job.contractorAmountPence)
                 throw new ConflictException('The stored booking allocation requires review.');
             await permissions.audit(tx, actor, 'CHECKOUT_REQUESTED', id);

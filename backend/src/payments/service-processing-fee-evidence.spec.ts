@@ -22,13 +22,20 @@ describe('canonical original processing-fee evidence', () => {
         expect(f.stripe.checkout.sessions.retrieve).toHaveBeenCalledWith('cs_test_fixture');
         expect(f.stripe.paymentIntents.retrieve).toHaveBeenCalledWith('pi_fixture', { expand: ['latest_charge.balance_transaction'] });
         expect(Object.isFrozen(result)).toBe(true);
-        if (result.status !== 'VERIFIED') throw Error('Missing evidence');
+        if (result.status !== 'VERIFIED' || result.policyVersion !== PROVIDER_PROCESSING_POLICY) throw Error('Missing provider policy evidence');
         expect(calculateProviderProcessingSettlement({ policyVersion: result.policyVersion, grossPence: result.grossPence, refundedPence: 10000,
             processingFeePence: result.processingFeePence, processingFeeReturnedPence: 0 })).toMatchObject({ providerTransferPence: 0, providerLiabilityPence: 170, platformFeePence: 0 });
     });
     it.each([null, 'PAYMENT_FEES_REPORT'] as const)('does not infer zero or make API calls for unapproved/report fee source %s', async approvedFeeSource => {
         const f = fixture(); expect(await read(f.stripe, { ...binding, approvedFeeSource })).toEqual({ status: 'REVIEW_REQUIRED', reason: 'FEE_SOURCE' });
         expect(f.stripe.checkout.sessions.retrieve).not.toHaveBeenCalled(); expect(f.stripe.paymentIntents.retrieve).not.toHaveBeenCalled();
+    });
+    it('only reads customer charge evidence in test mode', async () => {
+        const f=fixture();
+        const policyVersion='CUSTOMER_SERVICE_3_V1';
+        expect(await read(f.stripe,{...binding,policyVersion,testMode:false})).toMatchObject({status:'REVIEW_REQUIRED'});
+        expect(f.stripe.checkout.sessions.retrieve).not.toHaveBeenCalled();
+        expect(await read(f.stripe,{...binding,policyVersion})).toMatchObject({status:'VERIFIED',policyVersion,processingFeePence:170});
     });
     it('leaves historical policy untouched and rejects an unknown future version without fetching', async () => {
         const f = fixture(); expect(await read(f.stripe, { ...binding, policyVersion: null })).toEqual({ status: 'LEGACY_UNCHANGED' });

@@ -9,7 +9,9 @@ import { findUnboundSandboxCheckout } from './marketplace-checkout-recovery';
 import { completeWithProof, issueCompletionCode } from './marketplace-completion';
 import { assertServiceCheckoutBinding } from '../payments/service-checkout-receipt';
 import { lockLegacyServiceCapacity } from './marketplace-legacy-capacity';
-import { hasCustomerCharge } from './marketplace-customer-charge';
+import { customerCheckoutPrice } from '../payments/service-payment-fee-accounting';
+import { customerCheckoutTest, assertSandboxDatabase } from './marketplace-fee-policy-snapshot';
+import { customerChargeCheckoutItems, hasCustomerCharge } from './marketplace-customer-charge';
 import { splitMarketplaceGross } from './marketplace-money';
 import { marketplacePendingBookingStatus } from './marketplace-booking-status';
 import { ServiceJobAlertsService } from './service-job-alerts.service';
@@ -1212,7 +1214,16 @@ export class ServicesService {
             !p || p.status !== ServicePaymentStatus.PENDING || p.customerId !== customerId || p.contractorId !== job.contractorId ||
             p.grossPence !== job.agreedAmountPence || p.platformFeePence !== job.platformFeePence || p.contractorPence !== job.contractorAmountPence)
             throw new ConflictException('This booking is no longer ready for checkout.');
-        if (hasCustomerCharge(job.marketplaceBooking.hold?.quotation?.details)) throw new ConflictException('Customer service charge checkout is disabled.');
+        if (hasCustomerCharge(job.marketplaceBooking.hold?.quotation?.details)) {
+            if (!customerCheckoutTest(this.config) || !this.payments.isStripeInTestMode())
+                throw new ConflictException('Customer service charge checkout is disabled.');
+            await assertSandboxDatabase(this.prisma,this.config);
+            if ((await (await this.payments.getStripeClient()).balance.retrieve()).livemode!==false)
+                throw new ConflictException('Live marketplace checkout is not enabled.');
+            const price=await customerCheckoutPrice(this.prisma,p.id);
+            return this.freshCheckout(jobId,p.id,p.grossPence,job.title,customerId,job.expiresAt,authorize,true,
+                customerChargeCheckoutItems(price));
+        }
         const marked = !!p.feePolicy || hasQuotationProviderFeePolicy(job.marketplaceBooking.hold?.quotation?.details);
         if (marked) {
             await assertSandboxPayment(this.prisma,this.config,p.id);
@@ -1259,7 +1270,7 @@ export class ServicesService {
         await assertMarketplaceJobPurchase(this.prisma, job);
     }
 
-    private async freshCheckout(jobId: string, paymentId: string, grossPence: number, title: string, userId: string, checkoutDeadline?: Date, authorize?: () => Promise<void>, cardOnly = false) {
+    private async freshCheckout(jobId: string, paymentId: string, grossPence: number, title: string, userId: string, checkoutDeadline?: Date, authorize?: () => Promise<void>, cardOnly = false, customerItems?: ReturnType<typeof customerChargeCheckoutItems>) {
         const stripe = await this.payments.getStripeClient();
         const base = this.frontendUrl();
         const payment = await this.prisma.servicePayment.findUnique({
@@ -1323,7 +1334,7 @@ export class ServicesService {
             ...(checkoutDeadline ? { expires_at: Math.floor(checkoutDeadline.getTime() / 1000), adaptive_pricing: { enabled: false } } : {}),
             ...(cardOnly ? { payment_method_types: ['card' as const] } : {}),
             mode: 'payment',
-            line_items: [{
+            line_items: customerItems ?? [{
                 price_data: {
                     currency: 'gbp',
                     product_data: { name: title, description: checkoutDeadline ? 'Sandbox automotive service booking. Test payment only.' : 'TradeXchange service — held by CarMazium until the job is confirmed complete.' },
@@ -1366,7 +1377,7 @@ export class ServicesService {
     }
 
     async markPaid(jobId: string, paymentId: string, paymentIntentId: string | null) {
-        const payment = await this.prisma.servicePayment.findUnique({ where: { id: paymentId }, include: { job: true, feePolicy: { select: { paymentId: true } } } });
+        const payment = await this.prisma.servicePayment.findUnique({ where: { id: paymentId }, include: { job: true, feePolicy: { select: { paymentId: true, allocationVersion:true } } } });
         if (!payment || payment.jobId !== jobId) {
             this.logger.error(`markPaid: payment ${paymentId} does not belong to job ${jobId}`);
             return;
@@ -1430,7 +1441,7 @@ export class ServicesService {
             `/dashboard/service/jobs/${jobId}`,
         );
         this.sendEmail(c.email, c.firstName, `Booking paid: ${job.title}`,
-            `<p>The customer has paid the agreed service price of <strong>${gbp(payment.grossPence)}</strong>. ${payment.feePolicy ? 'Your provider amount is subject to the accepted commission and processing fees; the final net amount requires verified payment evidence.' : 'You will receive <strong>' + gbp(payment.contractorPence) + '</strong> once the job is confirmed complete.'}</p><p>Their contact details are now visible on the job.</p>`,
+            `<p>The customer has paid the agreed service price of <strong>${gbp(payment.grossPence)}</strong>. ${payment.feePolicy?.allocationVersion === 'CUSTOMER_SERVICE_3_V1' ? 'The total includes the customer service charge. Ordinary processing is not deducted again from your supplier share.' : payment.feePolicy ? 'Your provider amount is subject to the accepted commission and processing fees; the final net amount requires verified payment evidence.' : 'You will receive <strong>' + gbp(payment.contractorPence) + '</strong> once the job is confirmed complete.'}</p><p>Their contact details are now visible on the job.</p>`,
             'Open the job', `/dashboard/service/jobs/${jobId}`);
 
         await this.notify(job.customerId, 'SERVICE_JOB_PAID', 'Payment received',
@@ -2436,6 +2447,7 @@ export class ServicesService {
         });
         if (!job?.payment || !job.contractor) throw new BadRequestException('Nothing to release.');
         const details = job.marketplaceBooking?.hold?.quotation?.details;
+        if (hasCustomerCharge(details)) throw new ConflictException('Customer service charge release requires reconciliation.');
         const marked = !!job.payment.feePolicy || hasQuotationProviderFeePolicy(details);
         if (marked && (!customer || adminResolution || !providerFeeSandbox(this.config) || !this.payments.isStripeInTestMode()))
             assertQuotationFeeSettlementReady(details,true);

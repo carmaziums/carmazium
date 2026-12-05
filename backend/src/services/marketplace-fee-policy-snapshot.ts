@@ -1,7 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PROVIDER_PROCESSING_POLICY } from './marketplace-provider-fees';
-import { CUSTOMER_CHARGE_POLICY } from './marketplace-customer-charge';
+import { CUSTOMER_CHARGE_POLICY, CUSTOMER_CHARGE_PREVIEW, hasCustomerCharge } from './marketplace-customer-charge';
 import { customerChargeTerms, providerFeePolicyDocument } from './provider-fee-policy.document';
 
 export const PROVIDER_FEE_SNAPSHOTS_FLAG = 'TRADEXCHANGE_PROVIDER_FEE_POLICY_SNAPSHOTS_ENABLED';
@@ -37,7 +37,7 @@ export function hasQuotationProviderFeePolicy(details: unknown): boolean {
  * settlement, refund and chargeback recovery paths support the snapshotted policy.
  */
 export function assertQuotationFeeSettlementReady(details: unknown, requireNewPolicy = false) {
-    if (requireNewPolicy || hasQuotationProviderFeePolicy(details))
+    if (requireNewPolicy || hasCustomerCharge(details) || hasQuotationProviderFeePolicy(details))
         throw new ConflictException('Provider fee settlement is awaiting verification. This action has not moved any money.');
 }
 
@@ -59,6 +59,12 @@ export function providerFeeSandbox(config: Settings): boolean {
             url.port === '5432' && /^\/carmazium_(damage_qa|native_checkout_qa)(_[a-z0-9_]+)?$/.test(url.pathname) &&
             Array.from(url.searchParams.keys()).every(k => ['schema','connection_limit','pool_timeout'].includes(k));
     } catch { return false; }
+}
+
+export function customerCheckoutTest(config:Settings) {
+    return providerFeeSandbox(config) && config.get(CUSTOMER_CHARGE_PREVIEW)==='true' &&
+        config.get('TRADEXCHANGE_CUSTOMER_CHARGE_BOOKING_TEST')==='true' &&
+        config.get('TRADEXCHANGE_CUSTOMER_CHARGE_CHECKOUT_TEST')==='true';
 }
 
 export async function assertSandboxDatabase(tx: Prisma.TransactionClient, config: Settings) {

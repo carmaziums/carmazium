@@ -1,5 +1,6 @@
 import { assertServiceCheckoutReceipt } from './service-checkout-receipt';
 import { MAX_MONEY_PENCE } from '../services/marketplace-money';
+import { CUSTOMER_CHARGE_POLICY } from '../services/marketplace-customer-charge';
 import { PROVIDER_PROCESSING_POLICY } from '../services/marketplace-provider-fees';
 
 export type ServiceProcessingFeeBinding = Readonly<{
@@ -14,7 +15,7 @@ export type ServiceProcessingFeeEvidence =
     | { status: 'LEGACY_UNCHANGED' }
     | { status: 'PENDING'; reason: 'STRIPE_UNAVAILABLE' | 'BALANCE_TRANSACTION_PENDING' }
     | { status: 'REVIEW_REQUIRED'; reason: 'POLICY' | 'FEE_SOURCE' | 'BINDING' | 'PAYMENT' | 'CHARGE' | 'BALANCE_TRANSACTION' | 'FEE_BREAKDOWN' }
-    | { status: 'VERIFIED'; policyVersion: typeof PROVIDER_PROCESSING_POLICY;
+    | { status: 'VERIFIED'; policyVersion: typeof PROVIDER_PROCESSING_POLICY | typeof CUSTOMER_CHARGE_POLICY;
         paymentIntentId: string; chargeId: string; balanceTransactionId: string;
         currency: 'gbp'; grossPence: number; processingFeePence: number };
 type FeeReader = { checkout: { sessions: { retrieve: (id: string) => Promise<unknown> } }; paymentIntents: { retrieve: (id: string, options: { expand: string[] }) => Promise<unknown> } };
@@ -30,7 +31,7 @@ const review = (reason: Extract<ServiceProcessingFeeEvidence, { status: 'REVIEW_
  */
 export async function readServiceProcessingFeeEvidence(stripe: FeeReader, binding: ServiceProcessingFeeBinding): Promise<ServiceProcessingFeeEvidence> {
     if (binding.policyVersion === null) return { status: 'LEGACY_UNCHANGED' };
-    if (binding.policyVersion !== PROVIDER_PROCESSING_POLICY) return review('POLICY');
+    if (binding.policyVersion !== PROVIDER_PROCESSING_POLICY && !(binding.policyVersion === CUSTOMER_CHARGE_POLICY && binding.testMode === true)) return review('POLICY');
     if (binding.approvedFeeSource !== 'STANDARD_CARD_BALANCE_TRANSACTION') return review('FEE_SOURCE');
     if (![binding.paymentId, binding.jobId, binding.customerId].every(value => identifier(value)) ||
         !identifier(binding.checkoutSessionId, 'cs_') || !identifier(binding.paymentIntentId, 'pi_') || !money(binding.grossPence) || binding.grossPence < 1 || typeof binding.testMode !== 'boolean') return review('BINDING');
@@ -70,7 +71,7 @@ export async function readServiceProcessingFeeEvidence(stripe: FeeReader, bindin
         if (!money(total)) return review('FEE_BREAKDOWN');
     }
     if (total !== balance.fee) return review('FEE_BREAKDOWN');
-    return Object.freeze({ status: 'VERIFIED', policyVersion: PROVIDER_PROCESSING_POLICY,
+    return Object.freeze({ status: 'VERIFIED', policyVersion: binding.policyVersion,
         paymentIntentId: intent.id, chargeId: charge.id, balanceTransactionId: balance.id,
         currency: 'gbp', grossPence: binding.grossPence, processingFeePence: balance.fee });
 }

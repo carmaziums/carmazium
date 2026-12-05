@@ -81,6 +81,8 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             if (sql.trim()) await db.$executeRawUnsafe(sql);
         for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261205213000_commission_previews/migration.sql'), 'utf8').split('-- statement-break'))
             if (sql.trim()) await db.$executeRawUnsafe(sql);
+        for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261205235000_customer_charge_test_binding/migration.sql'), 'utf8').split('-- statement-break'))
+            if (sql.trim()) await db.$executeRawUnsafe(sql);
         // Existing private document storage is prepared independently of Jest suite order.
         const caseSql = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260913_trade_exchange_admin_operations.sql'), 'utf8');
         for (let statement of caseSql.split(';')) {
@@ -1270,7 +1272,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             create: jest.fn(async (args: any, options: any) => {
                 if (!created.has(options.idempotencyKey)) {
                     const session = { id: 'cs_test_' + randomUUID(), livemode: false, mode: 'payment', status: 'open', payment_status: 'unpaid',
-                        currency: 'gbp', amount_total: args.line_items[0].price_data.unit_amount, metadata: args.metadata,
+                        currency: 'gbp', amount_total: args.line_items.reduce((sum:number,line:any)=>sum+line.price_data.unit_amount*line.quantity,0), metadata: args.metadata,
                         expires_at: args.expires_at, url: 'https://checkout.stripe.com/synthetic-test' };
                     created.set(options.idempotencyKey, session); sessionsById.set(session.id, session);
                 }
@@ -2037,6 +2039,36 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await expect(bookings.checkout(outsider,booking.jobId)).rejects.toThrow('checkout is disabled');
         expect(await db.servicePayment.count({where:{jobId:booking.jobId}})).toBe(0);
         expect((await consent.status(owner)).acceptance?.id).toBe(oldReceipt.id);
+        flags.TRADEXCHANGE_CUSTOMER_CHARGE_PREVIEW_ENABLED='true';
+        flags.TRADEXCHANGE_CUSTOMER_CHARGE_CHECKOUT_TEST='true';
+        flags.FRONTEND_URL='https://stage.invalid';
+        // Prove the database rejects forged payment bindings even if an application check is bypassed.
+        for(const [testMode,supplierAmount] of [[false,4550],[true,4500]] as const) {
+            await expect(db.$transaction(async tx=>{
+                const p=await tx.servicePayment.create({data:{jobId:booking.jobId,customerId:outsider,
+                    contractorId:(await tx.serviceJob.findUniqueOrThrow({where:{id:booking.jobId}})).contractorId!,grossPence:5150,platformFeeRate:new Prisma.Decimal('0.09'),
+                    platformFeePence:450,contractorPence:supplierAmount,status:'PENDING'}});
+                await tx.$executeRaw(Prisma.sql`INSERT INTO service_payment_fee_policies
+                    ("paymentId","quotationId","acceptanceId","allocationVersion","testMode","approvedFeeSource")
+                    VALUES (${p.id},${ready.id},${receipt.id},'CUSTOMER_SERVICE_3_V1',${testMode},'STANDARD_CARD_BALANCE_TRANSACTION')`);
+            })).rejects.toThrow('Invalid sandbox customer charge binding');
+        }
+        const checkout=await checkoutServices(f);
+        (checkout.bookings as any).config=config;
+        (checkout.services as any).config=config;
+        checkout.stripe.balance.retrieve.mockResolvedValueOnce({livemode:true});
+        await expect(checkout.bookings.checkout(outsider,booking.jobId)).rejects.toThrow('Live marketplace');
+        expect(await db.servicePayment.count({where:{jobId:booking.jobId}})).toBe(0);
+        await checkout.bookings.checkout(outsider,booking.jobId);
+        const payment=await db.servicePayment.findUniqueOrThrow({where:{jobId:booking.jobId},include:{feePolicy:true}});
+        expect(payment).toMatchObject({grossPence:5150,platformFeePence:450,contractorPence:4550,
+            feePolicy:{allocationVersion:'CUSTOMER_SERVICE_3_V1',testMode:true,acceptanceId:receipt.id,quotationId:ready.id}});
+        expect(checkout.stripe.checkout.sessions.create.mock.calls[0][0].line_items.map((x:any)=>x.price_data.unit_amount)).toEqual([5000,150]);
+        await checkout.bookings.checkout(outsider,booking.jobId);
+        expect(checkout.created.size).toBe(1);
+        await expect(db.servicePayment.update({where:{id:payment.id},data:{contractorPence:4400}})).rejects.toThrow();
+        flags.TRADEXCHANGE_CUSTOMER_CHARGE_CHECKOUT_TEST='false';
+        await expect(checkout.bookings.checkout(outsider,booking.jobId)).rejects.toThrow('checkout is disabled');
     });
 
     async function currentFeeBooking() {
@@ -2072,6 +2104,83 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         configure(checkout.bookings);
         return { ...checkout, booking, flags };
     }
+
+    (process.env.TRADE_CUSTOMER_CHARGE_NETWORK_TEST === '1' ? it : it.skip)('binds the customer charge through hosted Stripe sandbox Checkout', async () => {
+        const key = process.env.TRADE_STRIPE_TEST_KEY, journal = process.env.TRADE_NET_RELEASE_JOURNAL;
+        const destination = process.env.TRADE_STRIPE_TEST_PROVIDER;
+        if (!key?.startsWith('sk_test_') || !journal || !destination || !process.env.TRADE_STRIPE_TEST_ACCOUNT)
+            throw Error('Explicit sandbox configuration required');
+        const fs = await import('node:fs');
+        const stripe = new Stripe(key);
+        expect((await stripe.accounts.retrieve()).id).toBe(process.env.TRADE_STRIPE_TEST_ACCOUNT);
+        expect((await stripe.balance.retrieve()).livemode).toBe(false);
+        const ready = async () => {
+            const account = await stripe.accounts.retrieve(destination);
+            return account.details_submitted && account.payouts_enabled && account.capabilities?.transfers === 'active';
+        };
+        expect(await ready()).toBe(true);
+        fs.writeFileSync(journal,'',{flag:'wx',mode:0o600});
+        const record = (value:object) => fs.appendFileSync(journal,JSON.stringify(value)+'\n');
+        const f=await reservationFixture(1,'INSTANT');
+        const config=(f.market as any).config,prior=config.get.bind(config);
+        const flags:Record<string,string>={
+            NODE_ENV:'test',DATABASE_URL:process.env.DATABASE_URL!,STRIPE_SECRET_KEY:key,FRONTEND_URL:'https://stage.invalid',
+            TRADEXCHANGE_PROVIDER_FEE_ACCEPTANCE_ENABLED:'true',TRADEXCHANGE_PROVIDER_FEE_POLICY_SNAPSHOTS_ENABLED:'true',
+            TRADEXCHANGE_PROVIDER_FEE_SANDBOX_ENABLED:'true',TRADEXCHANGE_SANDBOX_CHECKOUT_ENABLED:'true',
+            TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED:'true',TRADEXCHANGE_MARKETPLACE_ENABLED:'true',
+            TRADEXCHANGE_PROCESSING_FEE_SOURCE:'STANDARD_CARD_BALANCE_TRANSACTION',
+            TRADEXCHANGE_CUSTOMER_CHARGE_PREVIEW_ENABLED:'true',TRADEXCHANGE_CUSTOMER_CHARGE_BOOKING_TEST:'true',
+            TRADEXCHANGE_CUSTOMER_CHARGE_CHECKOUT_TEST:'true',
+        };
+        config.get=(key:string)=>flags[key] ?? prior(key);
+        const {ProviderFeePolicyService}=await import('./provider-fee-policy.service');
+        const consent=new ProviderFeePolicyService(db,config),policy=await consent.status(owner);
+        await consent.accept(owner,{expectedActorId:owner,version:policy.version,sha256:policy.sha256,channel:'WEB',accepted:true});
+        const quote=await f.quote();
+        const hold=await f.holds.reserve(outsider,quote.id,{...f.request,acceptedGrossPence:5150});
+        const {bookings,services,payments}=await checkoutServices(f);
+        (bookings as any).config=config;
+        (services as any).config=config;
+        await bindExistingSandboxProvider(destination);
+        const booking=await bookings.create(outsider,hold.id,{...vehicleBooking,acceptedGrossPence:5150});
+        const jobId=booking.jobId;
+        record({jobId});
+        Object.assign(payments,{getStripeClient:async()=>stripe,refreshConnectAccountReadiness:async (id:string)=>({ready:id===destination && await ready()})});
+        await bookings.checkout(outsider,jobId);
+        const payment=await db.servicePayment.findUniqueOrThrow({where:{jobId}});
+        const sessionId=payment.stripeCheckoutSessionId!;
+        if (!sessionId.startsWith('cs_test_')) throw Error('Expected a sandbox session');
+        record({sessionId});
+        let paid=false;
+        for(let attempt=0;attempt<120;attempt++){
+            const session=await stripe.checkout.sessions.retrieve(sessionId);
+            if(session.payment_status==='paid'){paid=true;break;}
+            await new Promise(resolve=>setTimeout(resolve,2000));
+        }
+        expect(paid).toBe(true);
+        await bookings.checkout(outsider,jobId);
+        for(let i=0;i<20 && !await db.servicePaymentFeeEvidence.findUnique({where:{paymentId:payment.id}});i++){
+            await new Promise(resolve=>setTimeout(resolve,1500));
+            await services.markPaid(jobId,payment.id,(await db.servicePayment.findUniqueOrThrow({where:{id:payment.id}})).stripePaymentIntentId!);
+        }
+        const fee=await db.servicePaymentFeeEvidence.findUniqueOrThrow({where:{paymentId:payment.id}});
+        record({charge:fee.chargeId,fee:fee.processingFeePence});
+        expect(fee.grossPence).toBe(5150);
+        const items=await stripe.checkout.sessions.listLineItems(sessionId);
+        expect(items.data.map(x=>x.amount_total)).toEqual([5000,150]);
+        const charge=await stripe.charges.retrieve(fee.chargeId);
+        expect(charge.livemode).toBe(false);
+        expect(charge.amount_refunded).toBe(0);
+        expect(charge.amount).toBe(5150);
+        const {customerChargeRefund}=await import('./marketplace-customer-charge');
+        const plan=customerChargeRefund(quote.price as any,0,5000);
+        const refund=await stripe.refunds.create({charge:charge.id,amount:plan.customerRefundPence,
+            metadata:{exercise:'synthetic-customer-charge',jobId}}, {idempotencyKey:'qa-customer-full-'+payment.id});
+        record({refund:refund.id,status:refund.status,amount:refund.amount});
+        expect(refund.status).toBe('succeeded');
+        expect((await stripe.charges.retrieve(charge.id)).refunded).toBe(true);
+        record({complete:true});
+    },360000);
 
     (process.env.TRADE_NET_RELEASE_NETWORK_TEST === '1' ? it : it.skip)('exercises the net release through hosted Stripe sandbox Checkout', async () => {
         const key = process.env.TRADE_STRIPE_TEST_KEY, journal = process.env.TRADE_NET_RELEASE_JOURNAL;

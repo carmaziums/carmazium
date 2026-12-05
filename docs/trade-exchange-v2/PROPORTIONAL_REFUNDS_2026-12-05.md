@@ -24,7 +24,13 @@ In the guarded local sandbox the owner must accept the new version separately. A
 
 With TRADEXCHANGE_CUSTOMER_CHARGE_BOOKING_TEST explicitly enabled alongside the local test database, sandbox, consent and preview gates, a synthetic £50 service was reserved and booked for £51.50. The test rejected £50 as the accepted total, verified the £45.50 supplier share and £4.50 commission, and recovered the same booking on repeat submission. Checkout remained blocked even after flag rollback, with zero payment records. Both clients display the stored breakdown. The native panel rejects a mismatched split.
 
-The paid Stripe exercise and local booking are still separate. The earlier payment allocation database constraint only accepts the previous policy. A version-aware migration, authenticated Checkout, webhook replay, administrator refund execution, statements, credit notes, recovery controls and signed-client continuity still require integration and acceptance. Keep live payments and new production bookings disabled. Preserve older agreements.
+## Application checkout follow-up
+
+Migration 20261205235000 extends the original binding trigger and constraint to the test-only customer policy. It verifies the quotation, both price components, commission, supplier share, exact consent text digest and booking identities. It preserves historical rows and prevents changes to the bound payment split. No production database was changed.
+
+An additional explicit TRADEXCHANGE_CUSTOMER_CHARGE_CHECKOUT_TEST setting allows application-service Checkout in the isolated test configuration. It remains unavailable in the regular customer interface. The separate opt-in network test used fresh synthetic consent, an address estimate, capacity reservation, booking, two Stripe line items, hosted card payment, paid-session recovery and persisted original fee evidence. Stripe charged £51.50 in test mode and reported £1.49 processing. The test issued a direct full Stripe refund of £51.50 and verified success. It created no supplier transfer. The owned disposable database was removed.
+
+This was a different payment from the £103 transfer and proportional refund exercise. Do not combine them into a claim of end-to-end settlement. Synthetic approval, route and authorisation fixtures do not establish signed-in acceptance. The previous allocation algorithm cannot release or refund the new policy. Webhook replay, authenticated administrator refunds, transfers, statements, credit notes, recovery controls and signed-client continuity still require integration and acceptance. Keep live payments and new production bookings disabled. Preserve older agreements.
 
 ## Why 63.21% remains unchanged
 

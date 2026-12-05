@@ -15,7 +15,7 @@ const CANDIDATE = [
   '20261204215000_service_customer_action_events', '20261204223000_service_customer_lifecycle_actions',
   '20261205010000_service_customer_chat_actions', '20261205040000_business_operating_base_phase_one',
   '20261205050000_business_operating_base_withdrawal', '20261205060000_saved_marketplace_providers',
-  '20261205150000_provider_fee_acceptance', '20261205170000_service_payment_fee_accounting', '20261205200000_supplier_recoveries', '20261205213000_commission_previews',
+  '20261205150000_provider_fee_acceptance', '20261205170000_service_payment_fee_accounting', '20261205200000_supplier_recoveries', '20261205213000_commission_previews', '20261205235000_customer_charge_test_binding',
 ];
 const MANUAL = [
   '20260913_trade_exchange_admin_operations.sql', '20260913_trade_exchange_team_roles.sql',
@@ -39,6 +39,7 @@ const TABLES = [...PRIVATE_TABLES, 'users', 'dealer_profiles', 'dealer_kycs', 'd
   'service_payments', 'seller_profiles', 'seller_reviews', 'listings', 'auctions', 'bids'];
 const TRIGGERS = {
   service_payment_fee_policies_immutable: ['service_payment_fee_policies', 'retain_service_payment_fee_history'],
+  customer_charge_split_immutable: ['service_payments', 'retain_customer_charge_split'],
   service_payment_fee_policies_binding: ['service_payment_fee_policies', 'bind_service_payment_fee_policy'],
   commission_preview_validate: ['service_commission_previews', 'validate_service_commission_preview'],
   commission_preview_immutable: ['service_commission_previews', 'retain_service_payment_fee_history'],
