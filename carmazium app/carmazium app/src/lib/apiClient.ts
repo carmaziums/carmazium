@@ -138,6 +138,14 @@ export async function apiClient<T>(
   const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
 
   const headers = new Headers(fetchOptions.headers);
+  // React Native's fetch polyfill turns these cache options into an extra `_`
+  // query parameter. Keep private requests uncached without changing strict API
+  // filter contracts; the server also returns private, no-store responses.
+  if (fetchOptions.cache === 'no-store' || fetchOptions.cache === 'no-cache') {
+    headers.set('Cache-Control', fetchOptions.cache);
+    headers.set('Pragma', 'no-cache');
+    delete fetchOptions.cache;
+  }
   if (!isFormData && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', 'Bearer ' + token);
   headers.delete('X-Carmazium-Workspace');

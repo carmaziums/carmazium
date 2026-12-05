@@ -269,3 +269,41 @@ test('selected and unselected chooser text retains readable contrast in both act
   await act(async()=>tree.unmount());
  }
 });
+
+test('private native reads retain cache protection without polyfill query mutation', async () => {
+  const { Request: NativeRequest } = await import('whatwg-fetch');
+  const endpoints = ['/services/marketplace/saved-providers',
+    '/services/marketplace/saved-providers/providers?category=delivery&page=1'];
+  for (const cache of ['no-store', 'no-cache']) {
+    for (const endpoint of endpoints) {
+      const h = apiHarness({ fetch: async (url, options) => {
+        // Node's Headers is a different class from the native polyfill's.
+        const actual = new NativeRequest(url, { ...options, headers: Object.fromEntries(options.headers.entries()) });
+        assert.equal(actual.url, url, 'Native fetch must preserve strict query contracts');
+        assert.equal(actual.headers.get('Cache-Control'), cache);
+        assert.equal(actual.headers.get('Pragma'), 'no-cache');
+        assert.equal(actual.headers.get('X-Carmazium-Workspace'), 'dealer:a');
+        assert.equal(actual.headers.get('Authorization'), 'Bearer ' + token('actor'));
+        return { ok: true, status: 200, text: async () => '{"success":true}' };
+      } });
+      await h.apiClient(endpoint, { cache, headers: { 'Cache-Control': 'public, max-age=600' } });
+    }
+  }
+});
+
+test('native cache normalization preserves ordinary requests and mutation bodies', async () => {
+  const h = apiHarness();
+  await h.apiClient('/services/jobs', { cache: 'reload', headers: { 'X-Test': 'retained' } });
+  let options = h.calls.at(-1)[1];
+  assert.equal(options.cache, 'reload');
+  assert.equal(options.headers.has('Cache-Control'), false);
+  assert.equal(options.headers.get('X-Test'), 'retained');
+  await h.apiClient('/services/marketplace/saved-providers/target', {
+    method: 'PUT', body: '{"expectedActorId":"actor"}', cache: 'no-store',
+  });
+  options = h.calls.at(-1)[1];
+  assert.equal(options.method, 'PUT');
+  assert.equal(options.body, '{"expectedActorId":"actor"}');
+  assert.equal(options.headers.get('Cache-Control'), 'no-store');
+  assert.equal(options.cache, undefined);
+});
