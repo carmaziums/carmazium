@@ -122,7 +122,7 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
                 }),
             },
         };
-        const payments = { getStripeClient: async () => stripe };
+        const payments = { getStripeClient: async () => stripe, isStripeInTestMode: () => true };
         services = new ServicesService(db, notifications, email as any, payments as any, { get: () => undefined } as any);
         operations = new ServiceOperationsService(db, services, notifications);
         const auth = new AuthService(db, email as any);
@@ -210,6 +210,26 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
         expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
         expect(stripe.transfers.create).not.toHaveBeenCalled();
     }
+
+    it('protects receipt reads and writes and refuses to apply new charges to historical jobs', async () => {
+        const f = await fixture();
+        const base = adminPath(f.job.id), path = base + '/supplier-receipts';
+        const body = { reference: 'BANK-123', amountPence: 100, reviewId: 'a'.repeat(64) };
+        for (const url of [path, base + '/payment-allocation']) {
+            await http(null, 'get', url).expect(401);
+            await http(customer, 'get', url).expect(403);
+            await http(providerUser, 'get', url).expect(403);
+            await http(admin, 'get', url).expect('Cache-Control', /no-store/).expect(200);
+        }
+        await http(null, 'post', path).send(body).expect(401);
+        await http(customer, 'post', path).send(body).expect(403);
+        await http(providerUser, 'post', path).send(body).expect(403);
+        await http(admin, 'post', path, null).send(body).expect(401);
+        await http(admin, 'post', path, 'synthetic-customer-current').send(body).expect(401);
+        await http(admin, 'post', path).send({ ...body, actorId: customer.id }).expect(400);
+        await http(admin, 'post', path).send(body).expect(409);
+        expect((await http(admin, 'get', path).expect(200)).body.data).toEqual([]);
+    });
 
     it('requires authenticated current administrator authority and a matching bearer identity before settlement', async () => {
         const f = await fixture(); await dispute(f);
