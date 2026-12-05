@@ -78,7 +78,7 @@ describe('Road quotations fail closed and use existing integration only', () => 
         expect(result).toMatchObject({ precision: 'ADDRESS_ESTIMATE', distanceMillimetres: 160934000 });
         expect(http.get).toHaveBeenCalledTimes(3);
         expect(http.get.mock.calls[0]).toEqual(['https://maps.googleapis.com/maps/api/geocode/json',
-            { params: { address: addresses[2], components: 'country:GB', language: 'en', region: 'uk', key: 'synthetic-test' }, timeout: 5000, maxRedirects: 0 }]);
+            { params: { address: addresses[2], components: 'country:GB', language: 'en', region: 'uk', key: 'synthetic-test' }, timeout: 5000, maxRedirects: 0, signal: expect.any(AbortSignal) }]);
         expect(http.get.mock.calls[2][1].params).toMatchObject({ origins: 'place_id:test_place_1', destinations: 'place_id:test_place_2', mode: 'driving' });
         expect(JSON.stringify(result)).not.toMatch(/test_place|Example Road|location|synthetic-test/);
     });

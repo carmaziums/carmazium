@@ -25,7 +25,7 @@ describe('Explicit current Google Routes adapter', () => {
             { origin:{placeId:'synthetic_from'},destination:{placeId:'synthetic_to'},travelMode:'DRIVE',
                 routingPreference:'TRAFFIC_UNAWARE',computeAlternativeRoutes:false,languageCode:'en-GB',units:'METRIC' },
             { headers:{'X-Goog-Api-Key':'synthetic-routes-key','X-Goog-FieldMask':'routes.distanceMeters,routes.legs.distanceMeters,fallbackInfo'},
-                timeout:5000,maxRedirects:0 });
+                timeout:5000,maxRedirects:0,signal:expect.any(AbortSignal) });
         expect(JSON.stringify(result)).not.toMatch(/synthetic|Example|placeId|latitude|longitude/);
     });
     it.each([

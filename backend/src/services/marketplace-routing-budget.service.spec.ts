@@ -160,3 +160,109 @@ describe('Routing quota enforcement before paid HTTP attempts', () => {
         } finally { get.mockRestore(); }
     });
 });
+
+describe('Atomic matrix element budget configuration and dispatch', () => {
+    const matrixSettings = (overrides: Record<string, unknown> = {}) => settings({
+        TRADEXCHANGE_ROUTING_DAILY_REQUEST_LIMIT: '10000',
+        TRADEXCHANGE_ROUTING_MATRIX_ELEMENTS_PER_MINUTE: '3000', ...overrides,
+    });
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockRedis.status = 'wait';
+        mockRedis.connect.mockImplementation(async () => { mockRedis.status = 'ready'; });
+        mockRedis.eval.mockResolvedValue(1);
+    });
+    it.each([undefined, '', '0', '-1', '1.5', '1e3', ' 5', '5 ', '05', '3001', '99999999999999', 5, null])
+        ('requires an explicit strict minute cap (%p), while ordinary consume remains available', async value => {
+            const budget = new MarketplaceRoutingBudgetService(matrixSettings({
+                TRADEXCHANGE_ROUTING_MATRIX_ELEMENTS_PER_MINUTE: value,
+            }));
+            expect(() => budget.assertMatrixConfigured()).toThrow('temporarily unavailable');
+            await expect(budget.reserveMatrixElements(1)).rejects.toThrow('temporarily unavailable');
+            expect(mockRedis.connect).not.toHaveBeenCalled();
+            expect(mockRedis.eval).not.toHaveBeenCalled();
+            await budget.consume();
+            expect(mockRedis.eval).toHaveBeenCalledWith(MarketplaceRoutingBudgetService.SCRIPT, 1,
+                MarketplaceRoutingBudgetService.KEY, '10000');
+        });
+    it.each([
+        { TRADEXCHANGE_ROAD_ROUTING_ENABLED: 'false' },
+        { TRADEXCHANGE_ROUTING_DAILY_REQUEST_LIMIT: undefined },
+        { REDIS_URL: undefined }, { REDIS_URL: 'https://example.invalid' },
+    ])('fails readiness and reservation without Redis for unavailable configuration %p', async overrides => {
+        const budget = new MarketplaceRoutingBudgetService(matrixSettings(overrides));
+        expect(() => budget.assertMatrixConfigured()).toThrow('temporarily unavailable');
+        await expect(budget.reserveMatrixElements(1)).rejects.toThrow('temporarily unavailable');
+        expect(Redis).not.toHaveBeenCalled();
+        expect(mockRedis.connect).not.toHaveBeenCalled();
+        expect(mockRedis.eval).not.toHaveBeenCalled();
+    });
+    it('validates readiness without opening Redis or spending any budget', () => {
+        const budget = new MarketplaceRoutingBudgetService(matrixSettings());
+        expect(() => budget.assertMatrixConfigured()).not.toThrow();
+        expect(mockRedis.connect).not.toHaveBeenCalled();
+        expect(mockRedis.eval).not.toHaveBeenCalled();
+    });
+    it.each([undefined, null, '1', 0, -1, 1.5, 1001, NaN, Infinity])
+        ('rejects an unbounded or invalid total %p before Redis', async units => {
+            const budget = new MarketplaceRoutingBudgetService(matrixSettings());
+            await expect(budget.reserveMatrixElements(units as number)).rejects.toThrow('temporarily unavailable');
+            expect(mockRedis.connect).not.toHaveBeenCalled();
+            expect(mockRedis.eval).not.toHaveBeenCalled();
+        });
+    it.each([[1, '1'], [1000, '3000']])('reserves the complete %i element total in one atomic call', async (units, cap) => {
+        const budget = new MarketplaceRoutingBudgetService(matrixSettings({
+            TRADEXCHANGE_ROUTING_MATRIX_ELEMENTS_PER_MINUTE: cap,
+        }));
+        await budget.reserveMatrixElements(units as number);
+        expect(mockRedis.eval).toHaveBeenCalledTimes(1);
+        expect(mockRedis.eval).toHaveBeenCalledWith(MarketplaceRoutingBudgetService.MATRIX_SCRIPT, 1,
+            MarketplaceRoutingBudgetService.KEY, '10000', cap, String(units));
+    });
+    it('rejects corrupt shared state for either API without retry or local reinitialization', async () => {
+        mockRedis.eval.mockResolvedValue(-2);
+        const budget = new MarketplaceRoutingBudgetService(matrixSettings());
+        await expect(budget.consume()).rejects.toThrow('temporarily unavailable');
+        await expect(budget.reserveMatrixElements(1)).rejects.toThrow('temporarily unavailable');
+        expect(mockRedis.eval).toHaveBeenCalledTimes(2);
+        expect(mockRedis.eval.mock.calls.map(call => call[0])).toEqual([
+            MarketplaceRoutingBudgetService.SCRIPT, MarketplaceRoutingBudgetService.MATRIX_SCRIPT,
+        ]);
+    });
+    it('shares the initial connection with concurrent daily and matrix reservations', async () => {
+        let connected!: () => void;
+        mockRedis.connect.mockImplementation(() => new Promise<void>(resolve => {
+            connected = () => { mockRedis.status = 'ready'; resolve(); };
+        }));
+        const budget = new MarketplaceRoutingBudgetService(matrixSettings());
+        const calls = [budget.consume(), budget.reserveMatrixElements(1000), budget.reserveMatrixElements(2)];
+        expect(mockRedis.connect).toHaveBeenCalledTimes(1);
+        expect(mockRedis.eval).not.toHaveBeenCalled();
+        connected();
+        await Promise.all(calls);
+        expect(mockRedis.eval.mock.calls.map(call => call[2])).toEqual(Array(3).fill(MarketplaceRoutingBudgetService.KEY));
+        expect(mockRedis.eval).toHaveBeenCalledTimes(3);
+    });
+    it.each([[0, 'daily road quotation limit'], [-3, 'service is busy']])
+        ('reports exhausted quota %p without retry or partial reservation', async (result, message) => {
+            mockRedis.eval.mockResolvedValue(result);
+            await expect(new MarketplaceRoutingBudgetService(matrixSettings()).reserveMatrixElements(1000))
+                .rejects.toThrow(message as string);
+            expect(mockRedis.eval).toHaveBeenCalledTimes(1);
+        });
+    it.each([null, undefined, -2, '1', true, [], {}, 2])
+        ('fails closed for a malformed matrix Redis result %p', async result => {
+            mockRedis.eval.mockResolvedValue(result);
+            await expect(new MarketplaceRoutingBudgetService(matrixSettings()).reserveMatrixElements(1000))
+                .rejects.toThrow('temporarily unavailable');
+            expect(mockRedis.eval).toHaveBeenCalledTimes(1);
+        });
+    it.each(['connect', 'eval'])('sanitizes %s failure without retrying or refunding an uncertain reservation', async operation => {
+        mockRedis[operation].mockRejectedValue(new Error('redis://private:secret@host private location'));
+        const error = await new MarketplaceRoutingBudgetService(matrixSettings()).reserveMatrixElements(1000).catch(value => value);
+        expect(error).toBeInstanceOf(ServiceUnavailableException);
+        expect(error.message).toBe('Automatic road quotations are temporarily unavailable. No booking or payment has been made.');
+        expect(mockRedis[operation]).toHaveBeenCalledTimes(1);
+        expect(mockRedis.eval).toHaveBeenCalledTimes(operation === 'eval' ? 1 : 0);
+    });
+});

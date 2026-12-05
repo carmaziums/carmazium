@@ -1,0 +1,115 @@
+{
+  "checkedAt": "2026-12-05T04:16:37.271Z",
+  "qaRun": "dcdc5087-a907-48da-857e-69713ac48f53",
+  "sandboxIdentityVerified": true,
+  "existingSyntheticProviderVerified": true,
+  "livemode": false,
+  "jobId": "534896df-c5f8-4f9e-8229-7b92d4266919",
+  "paymentId": "97c0ebae-9ce1-4af8-9e6d-bcae4eff227c",
+  "database": "carmazium_damage_qa_full_refund_20261205",
+  "stage": "accepted-before-cleanup",
+  "scope": "Real sandbox charge, source-linked transfer, reversal/refund APIs and canonical events; events locally signed for loopback PaymentsService HTTP. Synthetic local booking and admin invocation.",
+  "httpSignatureSource": "locally generated fixture",
+  "stripeOriginWebhookDelivery": false,
+  "productionWrites": 0,
+  "notVerified": [
+    "authenticated admin browser",
+    "real bank payout",
+    "bank chargeback adjudication",
+    "live fees or VAT",
+    "natural network outage"
+  ],
+  "cleanup": {
+    "complete": true,
+    "reversalRemainders": [],
+    "refundRemainder": null,
+    "totalCustomerRefundPence": 5000,
+    "providerTransferRemainingPence": 0,
+    "stripeHistoriesRetained": true,
+    "localDatabase": "dropped; absence verified",
+    "keyPageHidden": true,
+    "ownedTemporaryFilesRemoved": 12
+  },
+  "paymentIdempotencyKey": "cm-20261205-full-refund-dcdc5087-a907-48da-857e-69713ac48f53",
+  "paymentIntentId": "pi_3UjAOn2ffgrHICc500ddfSyN",
+  "chargeId": "ch_3UjAOn2ffgrHICc50D5rNQyh",
+  "transferId": "tr_3UjAOn2ffgrHICc50rU2zqhX",
+  "reversalId": "trr_1UjAOs2ffgrHICc5Pg3kX7Rl",
+  "reversalEventId": "evt_3UjAOn2ffgrHICc50hHcyxfF",
+  "refundId": "re_3UjAOn2ffgrHICc50KFhPQ8f",
+  "refundEventId": "evt_3UjAOn2ffgrHICc50GITfUwJ",
+  "acceptancePassed": true,
+  "lostReversalResponseRecovered": true,
+  "lateDuplicateReversalUnchanged": true,
+  "noRepeatedAdminAlert": true,
+  "refundCountBeforeCleanup": 1,
+  "transferCountBeforeCleanup": 1,
+  "reversalCountBeforeCleanup": 1,
+  "refundPenceBeforeCleanup": 5000,
+  "providerPenceBeforeCleanup": 0,
+  "platformPenceBeforeCleanup": 0,
+  "quoteAndAgreementUnchanged": true,
+  "httpResults": [
+    {
+      "eventId": "evt_3UjAOn2ffgrHICc50hHcyxfF",
+      "type": "transfer.reversed",
+      "tampered": false,
+      "status": 200
+    },
+    {
+      "eventId": "evt_3UjAOn2ffgrHICc50hHcyxfF",
+      "type": "transfer.reversed",
+      "tampered": false,
+      "status": 200
+    },
+    {
+      "eventId": "evt_3UjAOn2ffgrHICc50hHcyxfF",
+      "type": "transfer.reversed",
+      "tampered": false,
+      "status": 200
+    },
+    {
+      "eventId": "evt_3UjAOn2ffgrHICc50GITfUwJ",
+      "type": "refund.created",
+      "tampered": false,
+      "status": 200
+    },
+    {
+      "eventId": "evt_3UjAOn2ffgrHICc50hHcyxfF",
+      "type": "transfer.reversed",
+      "tampered": true,
+      "status": 400
+    }
+  ],
+  "verification": {
+    "typescriptExitCode": 0,
+    "defaultOff": {
+      "suitesSkipped": 1,
+      "testsSkipped": 162,
+      "exitCode": 0
+    },
+    "network": {
+      "testsPassed": 1,
+      "testsSkipped": 161,
+      "exitCode": 0
+    },
+    "sourceDatabaseReadOnly": true,
+    "sourceCountsBefore": {
+      "users": 5443,
+      "jobs": 1805
+    },
+    "sourceCountsAfter": {
+      "users": 5443,
+      "jobs": 1805
+    },
+    "cloneInitiallyEmpty": true
+  },
+  "limitations": [
+    "authenticated admin browser",
+    "real bank payout",
+    "bank chargeback adjudication",
+    "live fees or VAT",
+    "natural network outage",
+    "Unexpected reversal repeats may still alert; whole event matrix not closed."
+  ]
+}

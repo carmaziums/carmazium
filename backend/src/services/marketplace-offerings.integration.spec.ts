@@ -40,7 +40,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     beforeAll(async () => {
         const database = new URL(process.env.DATABASE_URL || '');
         if (database.hostname !== '127.0.0.1' || database.port !== '5432'
-            || !['/carmazium_damage_qa', '/carmazium_damage_qa_payment_recovery_20261205', '/carmazium_damage_qa_radius_regression_20261205'].includes(database.pathname))
+            || !['/carmazium_damage_qa', '/carmazium_damage_qa_payment_recovery_20261205', '/carmazium_damage_qa_radius_regression_20261205', '/carmazium_damage_qa_full_refund_20261205'].includes(database.pathname))
             throw new Error('Exact disposable CI/payment-recovery Postgres only.');
         db = new PrismaService();
         // db push prepares the complete disposable schema; replay the production
@@ -1568,6 +1568,14 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const { verifyRefundWebhookRecovery } = await import('./marketplace-refund-webhook.network-fixture');
         await verifyRefundWebhookRecovery(db, f, outsider, mode);
     }, 120000);
+
+    (process.env.TRADE_POST_TRANSFER_FULL_REFUND_NETWORK_TEST === '1' && process.env.TRADE_STRIPE_NETWORK_TEST === '1' ? it : it.skip)
+    ('recovers one real sandbox full post-transfer refund and keeps late events idempotent', async () => {
+        const fixture = await checkoutFixture();
+        await bindExistingSandboxProvider(process.env.TRADE_STRIPE_TEST_PROVIDER!);
+        const { verifyPostTransferFullRefund } = await import('./marketplace-post-transfer-full-refund.network-fixture');
+        await verifyPostTransferFullRefund(db, fixture, outsider);
+    }, 180000);
 
     (process.env.TRADE_POST_TRANSFER_REFUND_NETWORK_TEST === '1' && process.env.TRADE_STRIPE_NETWORK_TEST === '1' ? it : it.skip)
     ('recovers a real sandbox post-transfer refund after reversal response loss and keeps late events idempotent', async () => {

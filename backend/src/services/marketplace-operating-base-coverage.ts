@@ -2,11 +2,22 @@ import { ConflictException } from '@nestjs/common';
 import type { ApprovedOperatingBase } from './business-operating-base.service';
 import { coversLocation, type ServiceLocation } from './marketplace-coverage';
 import type { OfferingCategory, OfferingConfiguration } from './marketplace-offering-config';
+import type { PricingRule, RouteLeg } from './marketplace-pricing';
 
 export type OperatingBaseStamp = Pick<ApprovedOperatingBase, 'businessId' | 'submissionId' | 'revision'>;
-export function requiresOperatingBase(category: OfferingCategory, configuration: OfferingConfiguration): boolean {
+export type ProviderBaseLeg = Exclude<RouteLeg, 'COLLECTION_TO_DESTINATION'>;
+export function providerBaseLegs(rule?: Pick<PricingRule, 'billableLegs'> | null): ProviderBaseLeg[] {
+    return (rule?.billableLegs ?? []).filter((leg): leg is ProviderBaseLeg =>
+        leg === 'BASE_TO_COLLECTION' || leg === 'DESTINATION_TO_BASE');
+}
+export function baseLegPricingSupported(category: OfferingCategory, rule: PricingRule): boolean {
+    return category !== 'inspection' && ['MILEAGE', 'TIERED_MILEAGE', 'BANDED_MILEAGE'].includes(rule.model.kind);
+}
+export function requiresOperatingBase(category: OfferingCategory, configuration: OfferingConfiguration,
+    baseLegPricingEnabled = false): boolean {
     return configuration.collectionCoverage?.kind === 'BASE_RADIUS' ||
-        (category !== 'inspection' && configuration.destinationCoverage?.kind === 'BASE_RADIUS');
+        (category !== 'inspection' && configuration.destinationCoverage?.kind === 'BASE_RADIUS') ||
+        (baseLegPricingEnabled && category !== 'inspection' && providerBaseLegs(configuration.pricing).length > 0);
 }
 
 /** Postcode browsing is provisional. Only a checked property point can establish radius coverage. */
@@ -35,8 +46,9 @@ function validStamp(value: unknown): value is OperatingBaseStamp {
 /** Only new admissions require a matching approved base. Accepted obligations are independent. */
 export function assertQuotationOperatingBase(input: {
     category: OfferingCategory; configuration: OfferingConfiguration; businessId: string; operatingBase?: ApprovedOperatingBase;
+    baseLegPricingEnabled?: boolean;
 }, details: unknown): void {
-    if (!requiresOperatingBase(input.category, input.configuration)) return;
+    if (!requiresOperatingBase(input.category, input.configuration, input.baseLegPricingEnabled)) return;
     const saved = details && typeof details === 'object' && !Array.isArray(details)
         ? (details as Record<string, unknown>).operatingBaseAuthority : undefined;
     const base = input.operatingBase;
