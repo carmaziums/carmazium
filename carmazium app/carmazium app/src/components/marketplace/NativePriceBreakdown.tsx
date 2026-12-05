@@ -24,6 +24,8 @@ export function NativePriceBreakdown({ price, serviceLabel = 'Mileage / service 
         {price.discountTiming !== 'BEFORE_MINIMUM' && renderedDiscounts}
         {row('subtotal', price.tax.mode === 'INCLUSIVE' ? 'Subtotal (VAT included)' : 'Subtotal before VAT', price.subtotalPence)}
         {row('tax', price.tax.mode === 'INCLUSIVE' ? 'VAT included in subtotal' : 'VAT', price.taxPence)}
-        {showTotal && <Text style={[s.body, { fontWeight: '700' }]}>Total: {money(price.grossPence)}</Text>}
+        {price.customerChargePolicy === 'CUSTOMER_SERVICE_3_V1' && row('supplier-total', 'Service price including any VAT', price.supplierPricePence!)}
+            {price.customerChargePolicy === 'CUSTOMER_SERVICE_3_V1' && row('customer-charge', 'Customer service charge (3%)', price.customerServiceChargePence!)}
+            {showTotal && <Text style={[s.body, { fontWeight: '700' }]}>Total: {money(price.grossPence)}</Text>}
     </View>;
 }

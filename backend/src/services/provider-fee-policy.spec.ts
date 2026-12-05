@@ -7,7 +7,7 @@ const receipt = () => ({ id: 'receipt-id', contractorId: contractor, actorUserId
     documentSha256: PROVIDER_FEE_POLICY_SHA256, documentText: PROVIDER_FEE_POLICY_TEXT, channel: 'WEB', acceptedAt: new Date('2026-12-05T12:00:00Z') });
 function fixture() {
     let saved: any = null;
-    const config = { get: jest.fn(() => 'true') };
+    const config = { get: jest.fn((key:string) => key === 'TRADEXCHANGE_PROVIDER_FEE_ACCEPTANCE_ENABLED' ? 'true' : undefined) };
     const db: any = { $queryRaw: jest.fn(async (sql: any) => sql.sql.includes('FROM contractor_profiles') ? [{ id: contractor }] : saved ? [saved] : []),
         $executeRaw: jest.fn(async () => { saved = receipt(); return 1; }) };
     db.$transaction = jest.fn((run: any) => run(db));
@@ -18,6 +18,13 @@ describe('Provider fee policy acceptance', () => {
         const f = fixture(); f.config.get.mockReturnValue(value as any);
         await expect(f.service.status(owner)).rejects.toBeInstanceOf(NotFoundException);
         await expect(f.service.accept(owner, body())).rejects.toBeInstanceOf(NotFoundException);
+        expect(f.db.$transaction).not.toHaveBeenCalled();
+    });
+    it('does not solicit the earlier processing agreement in customer charge preview', async () => {
+        const f=fixture();
+        f.config.get.mockReturnValue('true');
+        await expect(f.service.status(owner)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(f.service.accept(owner,body())).rejects.toBeInstanceOf(NotFoundException);
         expect(f.db.$transaction).not.toHaveBeenCalled();
     });
     it.each([null, {}, [], { ...body(), accepted: false }, { ...body(), accepted: 'true' },

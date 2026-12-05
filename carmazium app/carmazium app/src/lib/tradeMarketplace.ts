@@ -62,6 +62,7 @@ export const completedJobsLabel = (value?: number | null) => Number.isSafeIntege
     ? value!.toLocaleString('en-GB') + ' completed paid service ' + (value === 1 ? 'job' : 'jobs')
     : 'Completed service count unavailable'
 export type ProviderOffering = {
+    customerServiceChargePercent?: 3;
     transportVehicleConditions?: TransportVehicleConditions
     coverageRequiresAddress?: boolean
     discoveryDistanceMiles?: number | null; discoveryRegion?: string | null; discoveryCounty?: string | null; discoveryDistrict?: string | null
@@ -74,6 +75,7 @@ export type ProviderOffering = {
 export type PriceBreakdown = {
     currency: 'GBP'; pricingVersion: string; servicePence: number; basePence: number; minimumAdjustmentPence: number; minimumPence?: number;
     subtotalPence: number; tax: { mode: string }; taxPence: number; grossPence: number;
+    customerChargePolicy?: 'CUSTOMER_SERVICE_3_V1'; supplierPricePence?: number; customerServiceChargePence?: number;
     platformFeePence: number; contractorPence: number; billableMillimetres: number;
     charges?: { id: string; label: string; amountPence: number; minimumIncludes: boolean }[];
     discounts?: { id: string; label: string; amountPence: number }[];

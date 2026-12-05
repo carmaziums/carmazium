@@ -67,6 +67,15 @@ for (const platform of ['web', 'native']) {
         assert.equal(h.rows.find(row => row.label === 'Subtotal before VAT').amount, '£234.56');
         assert.equal(h.rows.find(row => row.label === 'Total').amount, '£345.67');
     });
+    test(platform + ' itemises the customer charge once and includes it in the total', async t => {
+        const h = await render(t, platform, { ...price(), customerChargePolicy:'CUSTOMER_SERVICE_3_V1',
+            supplierPricePence:10000, customerServiceChargePence:300, grossPence:10300 });
+        assert.deepEqual(h.rows.slice(-3), [
+            {label:'Service price including any VAT', amount:'£100.00'},
+            {label:'Customer service charge (3%)', amount:'£3.00'},
+            {label:'Total', amount:'£103.00'},
+        ]);
+    });
     test(platform + ' keeps older unadjusted quotations readable', async t => {
         const value = { servicePence: 2000, basePence: 500, minimumAdjustmentPence: 0, subtotalPence: 2500, tax: { mode: 'NONE' }, taxPence: 0, grossPence: 2500 };
         const h = await render(t, platform, value, { serviceLabel: 'Package price' });

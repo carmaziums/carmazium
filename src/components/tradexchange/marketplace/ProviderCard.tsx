@@ -7,6 +7,7 @@ import { profileImageStyle } from '@/lib/profileImagePresentation'
 import { discoveryLabel, coverageLabel, completedJobsLabel, money, serviceLabels, type ProviderOffering } from '@/lib/tradeMarketplace'
 
 export function priceLabel(provider: ProviderOffering) {
+    if (provider.customerServiceChargePercent) return 'Calculate total including the 3% customer service charge'
     const model = provider.pricing?.model
     if (model?.kind === 'MILEAGE') return `${money(model.pencePerMile)} per mile`
     if (model?.kind === 'FIXED') return `Service price ${money(model.pricePence)}`
@@ -21,7 +22,7 @@ export function ProviderCard({ provider, journey = '', saved }: { provider: Prov
         <p className="mt-4 font-semibold">{serviceLabels[provider.category]}</p><p className="mt-1 text-sm text-[var(--text-secondary)]">{provider.description}</p>
         <dl className="mt-4 space-y-2 text-sm"><div><dt className="font-semibold">{provider.category === 'inspection' ? 'Service coverage' : 'Collection coverage'}</dt><dd>{coverageLabel(provider.collectionCoverage)}</dd></div>{provider.category !== 'inspection' && <div><dt className="font-semibold">Destination coverage</dt><dd>{coverageLabel(provider.destinationCoverage)}</dd></div>}</dl>
         {provider.coverageRequiresAddress && <p className="mt-3 text-sm font-semibold">Radius coverage is provisional until the full service addresses are checked.</p>}
-        <p className="mt-4 text-xl font-bold">{priceLabel(provider)}</p>{provider.pricing && <p className="text-sm">Minimum {money(provider.pricing.minimumPence)} · Base charge {money(provider.pricing.basePence)} · {provider.pricing.tax.mode === 'NONE' ? 'No provider VAT' : provider.pricing.tax.mode === 'INCLUSIVE' ? 'VAT included' : 'VAT added at calculation'}</p>}
+        <p className="mt-4 text-xl font-bold">{priceLabel(provider)}</p>{!provider.customerServiceChargePercent && provider.pricing && <p className="text-sm">Minimum {money(provider.pricing.minimumPence)} · Base charge {money(provider.pricing.basePence)} · {provider.pricing.tax.mode === 'NONE' ? 'No provider VAT' : provider.pricing.tax.mode === 'INCLUSIVE' ? 'VAT included' : 'VAT added at calculation'}</p>}
         <p className="mt-3 text-sm font-semibold">{provider.rating?.count && provider.rating.average != null ? `Overall account rating ${provider.rating.average.toFixed(1)}/5 (${provider.rating.count} ${provider.rating.count === 1 ? 'review' : 'reviews'})` : 'No account reviews yet'}</p>
         <p className="mt-3 text-sm font-semibold">{completedJobsLabel(provider.completedJobs)}</p>
         <p className="text-sm text-[var(--text-secondary)]">Across all services. Excludes test, refunded and disputed jobs.</p>

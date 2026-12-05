@@ -89,10 +89,20 @@ export function useMarketRequest() {
 }
 export const liveUntil = (expiry: string) => Number.isFinite(Date.parse(expiry)) && Date.parse(expiry) > Date.now();
 export const safeId = (id: unknown): id is string => typeof id === 'string' && /^[a-zA-Z0-9_-]+$/.test(id);
+function validAllocation(price: Quotation['price']) {
+    const supplier = price.platformFeePence + price.contractorPence;
+    if (price.customerChargePolicy === undefined)
+        return price.customerServiceChargePence === undefined && price.supplierPricePence === undefined && supplier === price.grossPence;
+    return price.customerChargePolicy === 'CUSTOMER_SERVICE_3_V1' && supplier === price.supplierPricePence &&
+        price.grossPence <= 2147483647 && supplier <= price.grossPence &&
+        price.platformFeePence === Math.floor((supplier * 9 + 50) / 100) &&
+        price.customerServiceChargePence === Math.floor((supplier * 3 + 50) / 100) &&
+        supplier + price.customerServiceChargePence === price.grossPence;
+}
 export function verifiedQuote(value: Quotation, precision: 'POSTCODE_ESTIMATE' | 'ADDRESS_ESTIMATE'): Quotation {
     if (!value || !safeId(value.id) || value.precision !== precision || !Number.isFinite(Date.parse(value.expiresAt)) ||
         value.price?.currency !== 'GBP' || ['servicePence', 'basePence', 'minimumAdjustmentPence', 'subtotalPence', 'taxPence', 'grossPence', 'platformFeePence', 'contractorPence'].some(key => !Number.isSafeInteger((value.price as any)[key]) || (value.price as any)[key] < 0) ||
-        value.price.platformFeePence + value.price.contractorPence !== value.price.grossPence ||
+        !validAllocation(value.price) ||
         (value.routeMiles !== null && (!Number.isFinite(value.routeMiles) || value.routeMiles < 0)))
         throw new Error('The quotation could not be verified. Calculate again.');
     return value;

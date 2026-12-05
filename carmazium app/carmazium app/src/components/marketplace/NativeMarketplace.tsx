@@ -51,8 +51,8 @@ function ProviderSummary({ provider }: {
     <Text style={s.body}>{provider.category === 'inspection' ? 'Service' : 'Collection'} coverage: {coverageLabel(provider.collectionCoverage)}</Text>
     {provider.category !== 'inspection' && <Text style={s.body}>Destination coverage: {coverageLabel(provider.destinationCoverage)}</Text>}
     {provider.coverageRequiresAddress && <Text style={[s.body, { fontWeight: '700' }]}>Radius coverage is provisional until the full service addresses are checked.</Text>}
-    <Text style={s.body}>{model?.kind === 'MILEAGE' ? money(model.pencePerMile) + ' per mile' : model?.kind === 'FIXED' ? 'Service price ' + money(model.pricePence) : 'Calculate the price for your service'}</Text>
-    {rule && <Text style={s.body}>Minimum {money(rule.minimumPence)} · Base {money(rule.basePence)} · {rule.tax.mode === 'NONE' ? 'No provider VAT' : rule.tax.mode === 'INCLUSIVE' ? 'VAT included' : 'VAT added at calculation'}</Text>}
+    <Text style={s.body}>{provider.customerServiceChargePercent ? 'Calculate total including the 3% customer service charge' : model?.kind === 'MILEAGE' ? money(model.pencePerMile) + ' per mile' : model?.kind === 'FIXED' ? 'Service price ' + money(model.pricePence) : 'Calculate the price for your service'}</Text>
+    {!provider.customerServiceChargePercent && rule && <Text style={s.body}>Minimum {money(rule.minimumPence)} · Base {money(rule.basePence)} · {rule.tax.mode === 'NONE' ? 'No provider VAT' : rule.tax.mode === 'INCLUSIVE' ? 'VAT included' : 'VAT added at calculation'}</Text>}
     <Text style={s.body}>{rating && rating.count > 0 && rating.average !== null ? 'Overall account rating ' + rating.average.toFixed(1) + '/5 (' + rating.count + ' reviews)' : 'No account reviews yet'}</Text>
     <Text style={s.body}>{completedJobsLabel(provider.completedJobs)}</Text>
     <Text style={s.body}>Across all services. Excludes test, refunded and disputed jobs.</Text>

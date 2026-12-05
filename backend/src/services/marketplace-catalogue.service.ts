@@ -1,3 +1,4 @@
+import { CUSTOMER_CHARGE_PREVIEW, CUSTOMER_CHARGE_POLICY, customerChargeSplit } from './marketplace-customer-charge';
 import { PROVIDER_FEE_SNAPSHOTS_FLAG, quotationProviderFeePolicy, hasQuotationProviderFeePolicy, assertSandboxQuotation, providerFeeSandbox } from './marketplace-fee-policy-snapshot';
 import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertServiceAcceptingNewRequests } from './service-availability';
@@ -246,6 +247,8 @@ export class MarketplaceCatalogueService {
         if (marketplaceEligibility(row).length) throw new ConflictException('This provider is not eligible for new reservations.');
         assertQuotationOperatingBase(row, quotationDetails);
         this.assertQuotedCondition(row, quotationDetails);
+        if (this.customerChargePreview() || (quotationDetails && typeof quotationDetails === 'object' && 'customerChargePolicy' in quotationDetails))
+            throw new ConflictException('Customer service charge quotations are estimates only. Booking is not available.');
         await assertSandboxQuotation(tx, this.config, quotationDetails, row, this.config.get(PROVIDER_FEE_SNAPSHOTS_FLAG) === 'true');
         return row;
     }
@@ -263,9 +266,17 @@ export class MarketplaceCatalogueService {
         if (marketplaceEligibility(row, undefined, false, false).length) throw new ConflictException('The provider is not eligible to confirm this booking.');
         return row;
     }
+    private customerChargePreview() {
+        return this.config.get(CUSTOMER_CHARGE_PREVIEW) === 'true';
+    }
+
+    private customerPrice<T extends { grossPence: number }>(price: T) {
+        return this.customerChargePreview() ? { ...price, ...customerChargeSplit(price.grossPence) } : price;
+    }
+
     private card(row: CatalogueRow) {
         const c = row.configuration;
-        return { id: row.id, category: row.category, businessUserId: row.businessUserId, businessId: row.businessId,
+        return { ...(this.customerChargePreview() ? { customerServiceChargePercent: 3 } : {}), id: row.id, category: row.category, businessUserId: row.businessUserId, businessId: row.businessId,
             discoveryDistanceMiles: row.discoveryDistanceMiles === undefined ? undefined : row.discoveryDistanceMiles === null ? null : Math.round(row.discoveryDistanceMiles * 10) / 10,
             discoveryRegion: row.discoveryRegion, discoveryCounty: row.discoveryCounty, discoveryDistrict: row.discoveryDistrict,
             completedJobs: Number.isSafeInteger(row.completedJobs) && row.completedJobs! >= 0 ? row.completedJobs! : null,
@@ -415,7 +426,7 @@ export class MarketplaceCatalogueService {
                 try {
                     // Only pure per-offer pricing is isolated. Database, auth and routing
                     // failures still abort the request instead of returning partial results.
-                    price = calculateMarketplacePrice(option.rule, quotationPricingContext(option.rule, row.category, body, route, baseDistances.get(row.id)));
+                    price = this.customerPrice(calculateMarketplacePrice(option.rule, quotationPricingContext(option.rule, row.category, body, route, baseDistances.get(row.id))));
                 } catch { unavailablePriceCount++; return []; }
                 return [{ provider: this.card(row), package: option.package, price }];
             });
@@ -561,6 +572,7 @@ export class MarketplaceCatalogueService {
             snapshot = createQuotationSnapshot({ id: randomUUID(), businessUserId: row.businessUserId, capabilityId: row.capabilityId,
                 serviceCategory: row.category, createdAt: now, expiresAt: new Date(now.getTime() + 15 * 60_000), rule,
                 context: quotationPricingContext(rule, row.category, body, route, baseResult?.baseLegs) });
+            if (this.customerChargePreview()) snapshot = { ...snapshot, price: this.customerPrice(snapshot.price) };
         } catch {
             throw new ConflictException('This provider cannot calculate an automatic price for these details. Choose another service or ask the provider to update their pricing.');
         }
@@ -572,7 +584,8 @@ export class MarketplaceCatalogueService {
             if (marketplaceEligibility(current).length) throw new ConflictException('The provider’s eligibility changed. Please search again.');
             assertQuotationOperatingBase(current, details);
             this.assertQuotedCondition(current, details);
-            if (this.config.get(PROVIDER_FEE_SNAPSHOTS_FLAG) === 'true')
+            if (this.customerChargePreview()) details.customerChargePolicy = CUSTOMER_CHARGE_POLICY;
+            else if (this.config.get(PROVIDER_FEE_SNAPSHOTS_FLAG) === 'true')
                 details.providerFeePolicy = await quotationProviderFeePolicy(tx, current);
             if (Date.now() >= new Date(snapshot.expiresAt).getTime()) throw new ConflictException('This quotation expired. Please calculate the price again.');
             await tx.$executeRaw(Prisma.sql`INSERT INTO marketplace_quotation_snapshots (id, "customerId", "revisionId", snapshot, details, "expiresAt") VALUES (${snapshot.id}, ${customerId}, ${id}, ${JSON.stringify(snapshot)}::jsonb, ${JSON.stringify(details)}::jsonb, ${new Date(snapshot.expiresAt)})`);
@@ -580,7 +593,7 @@ export class MarketplaceCatalogueService {
         });
         return { ...snapshot, details: publicQuotationDetails(details), precision: details.precision, routeMiles: route ? route.distanceMillimetres / MILLIMETRES_PER_MILE : null,
             attribution: route?.attribution ?? inspectionAddress?.attribution ?? null, bookingAvailable: false,
-            reservationAvailable: (!hasQuotationProviderFeePolicy(details) || providerFeeSandbox(this.config)) && addressRequested && this.config.get('TRADEXCHANGE_CAPACITY_HOLDS_ENABLED') === 'true', availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
-            message: addressRequested ? 'Address-specific estimate saved for 15 minutes. Review this price. Availability and booking acceptance are still required; checkout is not active.' : 'Price estimate saved for 15 minutes. Full addresses, capacity and final price must be confirmed before booking. Checkout is not active.' };
+            reservationAvailable: !this.customerChargePreview() && (!hasQuotationProviderFeePolicy(details) || providerFeeSandbox(this.config)) && addressRequested && this.config.get('TRADEXCHANGE_CAPACITY_HOLDS_ENABLED') === 'true', availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
+            message: this.customerChargePreview() ? 'The total includes the 3% customer service charge. This estimate cannot be booked yet.' : addressRequested ? 'Address-specific estimate saved for 15 minutes. Review this price. Availability and booking acceptance are still required; checkout is not active.' : 'Price estimate saved for 15 minutes. Full addresses, capacity and final price must be confirmed before booking. Checkout is not active.' };
     }
 }

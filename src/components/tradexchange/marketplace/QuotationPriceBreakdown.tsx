@@ -22,6 +22,8 @@ export function QuotationPriceBreakdown({ price, serviceLabel = 'Mileage / servi
             {price.discountTiming !== 'BEFORE_MINIMUM' && renderedDiscounts}
             {row('subtotal', price.tax.mode === 'INCLUSIVE' ? 'Subtotal (VAT included)' : 'Subtotal before VAT', price.subtotalPence)}
             {row('tax', price.tax.mode === 'INCLUSIVE' ? 'VAT included in subtotal' : 'VAT', price.taxPence)}
+            {price.customerChargePolicy === 'CUSTOMER_SERVICE_3_V1' && row('supplier-total', 'Service price including any VAT', price.supplierPricePence!)}
+            {price.customerChargePolicy === 'CUSTOMER_SERVICE_3_V1' && row('customer-charge', 'Customer service charge (3%)', price.customerServiceChargePence!)}
             {showTotal && <div className="flex justify-between gap-4 font-bold"><dt>Total</dt><dd className="whitespace-nowrap">{money(price.grossPence)}</dd></div>}
         </dl>
     </div>

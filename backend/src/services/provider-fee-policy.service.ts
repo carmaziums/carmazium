@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { CUSTOMER_CHARGE_PREVIEW } from './marketplace-customer-charge';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -13,7 +14,7 @@ const uuid = (value: unknown): value is string => typeof value === 'string' && /
 export class ProviderFeePolicyService {
     constructor(private readonly db: PrismaService, private readonly config: ConfigService) {}
     private enabled() {
-        if (this.config.get('TRADEXCHANGE_PROVIDER_FEE_ACCEPTANCE_ENABLED') !== 'true')
+        if (this.config.get(CUSTOMER_CHARGE_PREVIEW) === 'true' || this.config.get('TRADEXCHANGE_PROVIDER_FEE_ACCEPTANCE_ENABLED') !== 'true')
             throw new NotFoundException('Provider fee acceptance is not available.');
     }
     private async owner(tx: Prisma.TransactionClient, userId: string, lock: boolean) {

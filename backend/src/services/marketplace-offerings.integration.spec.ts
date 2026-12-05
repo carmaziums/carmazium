@@ -655,6 +655,13 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect((await service.listMine(owner)).filter(row => row.category === category)).toHaveLength(1);
         if (category === 'inspection') expect(route).not.toHaveBeenCalled();
         else expect(route).toHaveBeenCalledTimes(1);
+        const flags=(market as any).config;
+        const original=flags.get.bind(flags);
+        flags.get=(key:string)=>key==='TRADEXCHANGE_CUSTOMER_CHARGE_PREVIEW_ENABLED' ? 'true' : original(key);
+        const preview=await market.compare(input);
+        expect(preview.items[0]).toMatchObject({provider:{customerServiceChargePercent:3},
+            price:category==='inspection' ? {supplierPricePence:20000,customerServiceChargePence:600,grossPence:20600}
+                : {supplierPricePence:6250,customerServiceChargePence:188,grossPence:6438}});
         await market.publish(owner, revision.id, 'PAUSE');
         expect((await market.compare(input)).items).toEqual([]);
     });
@@ -1964,6 +1971,23 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const { verifyPrivateCompletionStorage } = await import('./marketplace-private-storage.network-fixture');
         await verifyPrivateCompletionStorage(db, { ...f, category }, owner, outsider);
     }, 120000);
+
+    it('saves a 3% customer total separately from supplier commission and blocks legacy settlement after rollback', async () => {
+        const f=await reservationFixture(1,'INSTANT');
+        const config=(f.market as any).config;
+        const prior=config.get.bind(config);
+        let enabled=true;
+        config.get=(key:string)=>key==='TRADEXCHANGE_CUSTOMER_CHARGE_PREVIEW_ENABLED' && enabled ? 'true' : prior(key);
+        const quote=await f.quote();
+        expect(quote.price).toMatchObject({supplierPricePence:5000,customerServiceChargePence:150,grossPence:5150,
+            platformFeePence:450,contractorPence:4550,customerChargePolicy:'CUSTOMER_SERVICE_3_V1'});
+        expect(quote.reservationAvailable).toBe(false);
+        const saved=await db.marketplaceQuotationSnapshot.findUniqueOrThrow({where:{id:quote.id}});
+        expect((saved.snapshot as any).price).toEqual(quote.price);
+        enabled=false;
+        await expect(f.holds.reserve(outsider,quote.id,{...f.request,acceptedGrossPence:5150})).rejects.toThrow('estimates only');
+        expect((await f.quote()).price.grossPence).toBe(5000);
+    });
 
     async function currentFeeBooking() {
         const { ProviderFeePolicyService } = await import('./provider-fee-policy.service');
