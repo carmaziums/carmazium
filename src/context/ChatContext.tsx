@@ -1,6 +1,9 @@
 "use client"
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react'
+import { usePathname } from 'next/navigation'
+import { readWorkspaceSelection, workspaceRequestHeader } from '@/lib/dashboardWorkspace'
+import { createChatSocketScope, confirmChatWorkspace } from '@/lib/chatSocketScope'
 import { io, Socket } from 'socket.io-client'
 import { useAuth } from './AuthContext'
 import {
@@ -67,6 +70,15 @@ const ChatContext = createContext<ChatContextType | undefined>(undefined)
 
 export function ChatProvider({ children }: { children: React.ReactNode }) {
     const { user, profile, loading: authLoading } = useAuth()
+    const pathname = usePathname()
+    const selection = readWorkspaceSelection()
+    const scopeKey = /^\/dashboard\/(user|buyer|seller)(\/|$)/.test(pathname || '') ? 'personal'
+        : selection?.userId === user?.id ? selection?.id || '' : ''
+    const scopeIdentity = (user?.id || '') + ':' + scopeKey
+    const currentScope = useRef(scopeIdentity)
+    currentScope.current = scopeIdentity
+    const socketReady = useRef(false)
+    const socketIdentity = useRef<string | null>(null)
     const [rooms, setRooms] = useState<ChatRoom[]>([])
     const [unreadCount, setUnreadCount] = useState(0)
     const [unreadStatus, setUnreadStatus] = useState<"loading" | "ready" | "error">("loading")
@@ -88,10 +100,17 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         unreadGeneration.current++
         setUnreadCount(0)
+        setIsConnected(false)
+        setOnlineUserIds(new Set())
+        activeRoomIdRef.current = null
+        setRooms([])
+        setRoomCursor(null)
+        setHasMoreRooms(false)
+        setIsLoadingMoreRooms(false)
         setUnreadStatus("loading")
         hasInitiallyLoaded.current = false
         return () => { unreadGeneration.current++ }
-    }, [user?.id])
+    }, [scopeIdentity])
 
     // Initialize socket connection — only after profile is loaded (backend session confirmed)
     useEffect(() => {
@@ -106,29 +125,49 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         }
 
         let socket: Socket | null = null
+        let cancelled = false
+        const probe = new AbortController()
+        const probeTimeout = setTimeout(() => probe.abort(), 10000)
+        let lease: ReturnType<typeof createChatSocketScope> | undefined
+        const live = () => !cancelled && currentScope.current === scopeIdentity
+        socketReady.current = false
 
         const connectSocket = async () => {
             const token = await getAccessToken()
-            if (!token) {
+            if (!live() || !token) {
                 console.warn('No token available for WebSocket connection')
                 return
             }
 
+            lease = createChatSocketScope(user.id, workspaceRequestHeader(token)['X-Carmazium-Workspace'], live)
+            lease.auth(token)
+            await confirmChatWorkspace(getWebSocketUrl(), token, user.id, workspaceRequestHeader(token)['X-Carmazium-Workspace'], probe.signal)
+            clearTimeout(probeTimeout)
+            if (!live()) return
             socket = io(`${getWebSocketUrl()}/chat`, {
-                auth: { token },
+                auth: (cb) => { void getAccessToken().then(fresh => {
+                    if (live()) cb(lease!.auth(fresh))
+                }).catch(() => { if (live()) { lease?.close(); socket?.disconnect() } }) },
                 transports: ['websocket'],
                 reconnection: true,
                 reconnectionAttempts: 5,
                 reconnectionDelay: 1000,
             })
 
-            socket.on('connect', () => {
-                console.log('Chat connected')
+            socket.on('workspace:ready', (data: any) => {
+                if (!lease?.confirm(data)) { lease?.close(); socketReady.current = false; setIsConnected(false); socket?.disconnect(); return }
+                socketReady.current = true
                 setIsConnected(true)
+            })
+            socket.on('connect', () => {
+                if (!live()) return
+                socketReady.current = lease!.ready()
+                setIsConnected(socketReady.current)
             })
 
             socket.on('disconnect', async (reason) => {
-                console.log('Chat disconnected')
+                if (!live()) return
+                socketReady.current = false
                 setIsConnected(false)
 
                 // A server-side authentication rejection uses "io server disconnect",
@@ -137,14 +176,14 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
                 // can recover after its original JWT expires.
                 if (reason === 'io server disconnect') {
                     const freshToken = await getAccessToken().catch(() => null)
-                    if (freshToken && socket) {
-                        socket.auth = { token: freshToken }
-                        socket.connect()
+                    if (freshToken && socket && live()) {
+                        try { lease!.auth(freshToken); socket.connect() } catch { /* Account changed. */ }
                     }
                 }
             })
 
             socket.on('message:new', (message: ChatMessage) => {
+                if (!lease?.ready()) return
                 messageCallbacks.current.forEach(cb => cb(message))
                 const incomingFromOther = message.senderId !== user.id
                 const roomIsActive = activeRoomIdRef.current === message.chatRoomId
@@ -163,6 +202,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
                         // nothing to update, so pull the real room record instead of
                         // silently dropping the event until the next manual refresh.
                         getChatRoomsPage().then((page) => {
+                            if (!lease?.ready()) return
                             setRooms(current => {
                                 const byId = new Map(current.map(room => [room.id, room]))
                                 for (const room of page.rooms) byId.set(room.id, room)
@@ -192,14 +232,17 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
             })
 
             socket.on('user:typing', (data: any) => {
+                if (!lease?.ready()) return
                 typingCallbacks.current.forEach(cb => cb(data))
             })
 
             socket.on('presence:snapshot', (data: { onlineUserIds: string[] }) => {
+                if (!lease?.ready()) return
                 setOnlineUserIds(new Set(data.onlineUserIds))
             })
 
             socket.on('presence:update', (data: { userId: string; online: boolean }) => {
+                if (!lease?.ready()) return
                 setOnlineUserIds(prev => {
                     const next = new Set(prev)
                     if (data.online) next.add(data.userId)
@@ -209,10 +252,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
             })
 
             socket.on('messages:read', (data: any) => {
+                if (!lease?.ready()) return
                 readCallbacks.current.forEach(cb => cb(data))
             })
 
             socket.on('room:updated', (room: ChatRoom) => {
+                if (!lease?.ready()) return
                 setRooms(current => {
                     const index = current.findIndex(item => item.id === room.id)
                     if (index === -1) return [room, ...current]
@@ -227,38 +272,48 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
                 console.error('Chat socket error:', error)
             })
 
-            socketRef.current = socket
+            socketIdentity.current = scopeIdentity
+      socketRef.current = socket
         }
 
-        connectSocket()
+        void connectSocket().catch(() => { if (live()) setIsConnected(false) })
 
         return () => {
+            cancelled = true
+            probe.abort(); clearTimeout(probeTimeout)
+            lease?.close()
+            socketReady.current = false
+            socket?.removeAllListeners()
             socket?.disconnect()
             socketRef.current = null
         }
-    }, [user, profile])
+    }, [user?.id, profile?.id, scopeIdentity])
 
     // Fetch rooms and unread count
     const refreshRooms = useCallback(async () => {
         if (!user) return
+        const scope = currentScope.current
         try {
             setIsLoading(true)
             const page = await getChatRoomsPage()
+            if (scope !== currentScope.current) return
             setRooms(page.rooms)
             setHasMoreRooms(page.pagination.hasMore)
             setRoomCursor(page.pagination.nextCursor)
         } catch (error) {
             console.error('Failed to fetch rooms:', error)
         } finally {
-            setIsLoading(false)
+            if (scope === currentScope.current) setIsLoading(false)
         }
-    }, [user])
+    }, [user, scopeIdentity])
 
     const loadMoreRooms = useCallback(async () => {
         if (!user || !roomCursor || !hasMoreRooms || isLoadingMoreRooms) return
+        const scope = currentScope.current
         try {
             setIsLoadingMoreRooms(true)
             const page = await getChatRoomsPage(roomCursor)
+            if (scope !== currentScope.current) return
             setRooms(current => {
                 const existing = new Set(current.map(room => room.id))
                 return [...current, ...page.rooms.filter(room => !existing.has(room.id))]
@@ -268,7 +323,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         } catch (error) {
             console.error('Failed to load older chat rooms:', error)
         } finally {
-            setIsLoadingMoreRooms(false)
+            if (scope === currentScope.current) setIsLoadingMoreRooms(false)
         }
     }, [user, roomCursor, hasMoreRooms, isLoadingMoreRooms])
 
@@ -286,7 +341,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
             setUnreadStatus("error")
             console.error('Failed to fetch unread count:', error)
         }
-    }, [user])
+    }, [user, scopeIdentity])
 
     // Initial load only after backend session is ready (profile loaded) to avoid 401s.
     // Guard with hasInitiallyLoaded to prevent re-fetching on token refresh or socket reconnect
@@ -307,7 +362,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     ): Promise<ChatMessage> => {
         return new Promise((resolve, reject) => {
             const socket = socketRef.current
-            if (!socket?.connected) {
+            if (!socket?.connected || !socketReady.current || socketIdentity.current !== currentScope.current) {
                 reject(chatSendError(
                     'SOCKET_UNAVAILABLE',
                     'Live chat connection is unavailable.',
@@ -315,10 +370,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
                 return
             }
 
+            const scope = currentScope.current
             socket.timeout(8000).emit(
                 'message:send',
                 { roomId, content, clientMessageId },
                 (timeoutError: Error | null, response: ChatSendAck) => {
+                    if (scope !== currentScope.current || socket !== socketRef.current) { reject(chatSendError('CHAT_SCOPE_CHANGED', 'The selected account changed.')); return }
                     if (timeoutError) {
                         reject(chatSendError(
                             'CHAT_ACK_TIMEOUT',
@@ -342,15 +399,15 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     }, [])
 
     const startTyping = useCallback((roomId: string) => {
-        socketRef.current?.emit('typing:start', { roomId })
+        if (socketReady.current && socketIdentity.current === currentScope.current) socketRef.current?.emit('typing:start', { roomId })
     }, [])
 
     const stopTyping = useCallback((roomId: string) => {
-        socketRef.current?.emit('typing:stop', { roomId })
+        if (socketReady.current && socketIdentity.current === currentScope.current) socketRef.current?.emit('typing:stop', { roomId })
     }, [])
 
     const joinRoom = useCallback((roomId: string) => {
-        socketRef.current?.emit('room:join', { roomId })
+        if (socketReady.current && socketIdentity.current === currentScope.current) socketRef.current?.emit('room:join', { roomId })
     }, [])
 
     const setActiveRoom = useCallback((roomId: string | null) => {
@@ -371,7 +428,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
     const markAsRead = useCallback((roomId: string, notifyServer = true) => {
         if (notifyServer) {
-            socketRef.current?.emit('message:read', { roomId })
+            if (socketReady.current && socketIdentity.current === currentScope.current) socketRef.current?.emit('message:read', { roomId })
         }
         // Zero out this room's badge and subtract its exact count from the global total
         setRooms(prev => {

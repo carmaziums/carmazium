@@ -1,5 +1,8 @@
+import { chatWorkspace } from './chat-socket-workspace';
+import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
 import {
     Controller,
+    Header,
     Get,
     Post,
     Patch,
@@ -44,6 +47,13 @@ export class ChatController {
         private readonly chatRateLimit: ChatRateLimitService,
         private readonly chatAttachmentService: ChatAttachmentService,
     ) { }
+
+    @Get('workspace-context')
+    @Header('Cache-Control', 'private, no-store')
+    async workspaceContext(@CurrentUser() user: any) {
+        return new StandardResponse({ version: 1, userId: user.id,
+            workspace: chatWorkspace(requestedDealerWorkspace(user.id)) ?? null });
+    }
 
     /**
      * Get all chat rooms for the current user.

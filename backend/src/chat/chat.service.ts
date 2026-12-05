@@ -1,3 +1,6 @@
+import { ConfigService } from '@nestjs/config';
+import { ServiceCustomerPermissionsService } from '../services/service-customer-permissions.service';
+import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
 import { SupportMessageEvents } from './support-message-events';
 import { supportReplyPlan, supportNeedsHumanReply, SUPPORT_ESCALATION_REPLIES, SUPPORT_UNAVAILABLE_REPLY, HUMAN_HANDOFF_REPLY, SUPPORT_HELP_OFFER } from './support-automatic-responses';
 import { BadRequestException, Optional, Injectable, NotFoundException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
@@ -266,7 +269,13 @@ export class ChatService {
         action: 'view' | 'chat' = 'view',
     ): Promise<boolean> {
         if (!job?.customerId || !job?.contractorId) return false;
-        if (job.customerId === userId || job.contractor?.userId === userId) return true;
+        if (job.customerId === userId) {
+            try {
+                await new ServiceCustomerPermissionsService(this.prisma, new ConfigService()).runtime(userId, 'BOOK', undefined, job.customerId);
+                return true;
+            } catch (error) { if (error instanceof ForbiddenException) return false; throw error; }
+        }
+        if (job.contractor?.userId === userId && requestedDealerWorkspace(userId) === undefined) return true;
 
         const actor = await this.tradeTeamService.tryResolveActor(userId);
         if (
@@ -2180,6 +2189,9 @@ export class ChatService {
             }
         }
 
+        if (room.context === ChatContext.SERVICE_JOB && !(await this.canAccessServiceJob(room.serviceJob, userId))) {
+            throw new ForbiddenException('This workspace cannot access this service conversation.');
+        }
         return this.withOtherUser(room, userId);
     }
 

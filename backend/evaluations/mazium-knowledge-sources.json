@@ -20,7 +20,7 @@
     "backend/src/auth/auth.service.ts": "e048cb3cfb1c01317d9e1a74739d616a5c82b3626113e18b484f46b6a6c62b02",
     "backend/src/auth/guards/verified-dealer.guard.ts": "888c6e7ec24d433b40c5866eec9cfef017ba5e586acac70cc0e2c398f31c8619",
     "backend/src/bids/bids.service.ts": "400a2a490204dee770a4ec9b833d70b34ed658f5c06c82adff0fe7e3d8491718",
-    "backend/src/chat/chat.service.ts": "989d48fae66ea01e6ae218e288f8e14b40fdd92bb9e7998726bea3f8293f8114",
+    "backend/src/chat/chat.service.ts": "e101d10b5417c4cfdd01004f3276048cf5fb27b1c70d8b0ab6dda65ce32fdf46",
     "backend/src/chat/support-automatic-responses.ts": "b06cb0169af9691ff4ee4117c9a869a01342cb95f73221d835bb7a1c97717bef",
     "backend/src/core/listing-contact-visibility.ts": "ced6846c1a6e95ec5b2e16f62eff8ae467b6860f6361ad89882441dcc3a72ea8",
     "backend/src/dashboard/business-dashboard.service.ts": "5695f1678f4f338e6415329e4dce78d6139ea4692489516a60b7f9958b8cc752",
