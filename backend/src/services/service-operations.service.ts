@@ -1213,6 +1213,14 @@ export class ServiceOperationsService {
         );
     }
 
+    adminSupplierReceipts(jobId: string) {
+        return this.services.adminSupplierReceipts(jobId);
+    }
+
+    recordSupplierReceipt(jobId: string, actorId: string, body: unknown) {
+        return this.services.recordSupplierReceipt(jobId, actorId, body);
+    }
+
     adminPaymentAllocation(jobId: string) {
         return this.services.adminPaymentAllocation(jobId);
     }

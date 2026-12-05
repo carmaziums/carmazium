@@ -1,6 +1,7 @@
 import { PROVIDER_FEE_POLICY_V2_VERSION, PROVIDER_FEE_POLICY_V2_SHA256, PROVIDER_FEE_POLICY_V2_TEXT } from '../services/provider-fee-policy.document';
 import { reviewAdjustments, reviewTransferPosition } from './service-adjustment-review';
-import { ConflictException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { PROVIDER_PROCESSING_POLICY } from '../services/marketplace-provider-fees';
@@ -143,10 +144,8 @@ export async function reconcileServicePaymentFeeEvidence(db: PrismaService, stri
     });
 }
 
-/** Administrator diagnostic only. No charge, transfer, recovery or invoice writes. */
-export async function reviewPaymentAdjustments(db: PrismaService, jobId: string, testMode: boolean,
-    client: () => Promise<import('stripe').default>) {
-    const inspect = async (tx: Db) => {
+function inspectPayment(jobId: string, testMode: boolean) {
+    return async (tx: Db) => {
         const payment = await tx.servicePayment.findUnique({ where: { jobId }, select: { id: true, contractor: { select: { user: { select: { stripeConnectAccountId: true } } } }, feePolicy: { include: { evidence: true } } } });
         if (!payment) return null;
         const c = await context(tx, payment.id);
@@ -157,16 +156,25 @@ export async function reviewPaymentAdjustments(db: PrismaService, jobId: string,
             !['PAID','RELEASED','REFUNDED'].includes(c.payment.status) ||
             e.paymentIntentId !== b.paymentIntentId || e.checkoutSessionId !== b.checkoutSessionId ||
             e.grossPence !== b.grossPence) throw conflict();
-        return { e, scope: { jobId, paymentId: payment.id, chargeId: e.chargeId, grossPence: e.grossPence, testMode,
+        const receipts = await tx.supplierRecovery.findMany({ where: { paymentId: payment.id }, orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }] });
+        return { e, receipts, scope: { jobId, paymentId: payment.id, chargeId: e.chargeId, grossPence: e.grossPence, testMode,
             destination: payment.contractor.user.stripeConnectAccountId, released: !!c.payment.releasedAt || c.payment.status === 'RELEASED',
             transferIds: [c.payment.originalTransferId, c.payment.stripeTransferId, c.payment.settlementTransferId].filter(Boolean),
             reversalId: c.payment.stripeReversalId }, updatedAt: c.payment.updatedAt, refund: c.payment.refundAmountPence,
             dispute: c.payment.externalDisputeId, disputeStatus: c.payment.externalDisputeStatus,
             refundStatus: c.payment.stripeRefundStatus, refundId: c.payment.stripeRefundId };
     };
+}
+
+const fingerprint = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+/** Administrator diagnostic only. Stripe is read outside database locks. */
+export async function reviewPaymentAdjustments(db: PrismaService, jobId: string, testMode: boolean,
+    client: () => Promise<import('stripe').default>) {
+    const inspect = inspectPayment(jobId, testMode);
     const snapshot = () => db.$transaction(inspect, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     const before = await snapshot();
-    if (!before) return { status: 'NO_POLICY_PAYMENT' };
+    if (!before) return { status: 'NO_POLICY_PAYMENT' as const };
     const options = { timeout: 5000, maxNetworkRetries: 0 };
     const charge = before.e.chargeId;
     try {
@@ -178,16 +186,79 @@ export async function reviewPaymentAdjustments(db: PrismaService, jobId: string,
         ]);
         const current = await stripe.charges.retrieve(charge, {}, options);
         if (JSON.stringify(await snapshot()) !== JSON.stringify(before))
-            return { status: 'REVIEW_REQUIRED', reason: 'PAYMENT_CHANGED' };
+            return { status: 'REVIEW_REQUIRED' as const, reason: 'PAYMENT_CHANGED' };
         if (current.balance_transaction !== before.e.balanceTransactionId ||
             current.amount_refunded !== before.refund ||
             (before.refundId && !refunds.data.some(r => r.id === before.refundId && r.status === before.refundStatus)) ||
             (before.dispute && !disputes.data.some(d => d.id === before.dispute && d.status === before.disputeStatus)))
-            return { status: 'REVIEW_REQUIRED', reason: 'LOCAL_HISTORY' };
+            return { status: 'REVIEW_REQUIRED' as const, reason: 'LOCAL_HISTORY' };
         const allocation = reviewAdjustments({ ...before.e, testMode }, current, refunds, disputes);
         if (allocation.status !== 'ALLOCATION_ONLY') return allocation;
         const position = reviewTransferPosition(before.scope, transfers, allocation.supplierNetBeforeTransfersPence);
         if (position.status !== 'ALLOCATION_ONLY') return position;
-        return { ...allocation, ...position };
+        const recoveredPence = before.receipts.reduce((sum, r) => sum + r.amountPence, 0);
+        const remainingPence = position.differenceBeforeOtherRecoveriesPence + recoveredPence;
+        if (!Number.isSafeInteger(remainingPence) || recoveredPence < 0) throw conflict();
+        const snapshotId = fingerprint(before);
+        return { ...allocation, ...position, recoveredPence, remainingPence, receipts: before.receipts, snapshotId,
+            reviewId: fingerprint({ snapshotId, allocation, position }) };
     } catch { throw new ConflictException('Payment adjustment evidence could not be verified. Retry the review.'); }
+}
+
+export async function supplierReceipts(db: PrismaService, jobId: string, testMode: boolean) {
+    return db.supplierRecovery.findMany({
+        where: { evidence: { policy: { testMode, payment: { jobId } } } },
+        orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
+        select: { id: true, reference: true, amountPence: true, recordedAt: true, cancelsId: true, actorId: true },
+    });
+}
+
+export async function recordSupplierReceipt(db: PrismaService, jobId: string, testMode: boolean,
+    client: () => Promise<import('stripe').default>, actorId: string, input: unknown) {
+    const invalid = () => new BadRequestException('Enter a cleared external bank receipt or select one receipt to correct.');
+    if (!actorId || !input || typeof input !== 'object' || Array.isArray(input)) throw invalid();
+    const body = input as Record<string, unknown>;
+    const keys = Object.keys(body).sort().join(',');
+    const cancel = keys === 'cancelsId' && typeof body.cancelsId === 'string' && /^[a-f0-9-]{36}$/.test(body.cancelsId)
+        ? body.cancelsId : null;
+    const reference = typeof body.reference === 'string' ? body.reference.trim().toUpperCase() : '';
+    const amount = body.amountPence;
+    if (!cancel && (keys !== 'amountPence,reference,reviewId' || typeof amount !== 'number' ||
+        !Number.isInteger(amount) || amount <= 0 || amount > 2147483647 ||
+        !/^[A-Z0-9][A-Z0-9-]{5,63}$/.test(reference) || /^(TRR?|TXN|CH|RE|DP|PO)-/.test(reference) ||
+        typeof body.reviewId !== 'string' || !/^[a-f0-9]{64}$/.test(body.reviewId))) throw invalid();
+    const stale = () => new ConflictException('Refresh the supplier balance and receipt history before recording this amount.');
+    // Corrections undo bookkeeping only, even when Stripe is temporarily unavailable.
+    const review = cancel ? null : await reviewPaymentAdjustments(db, jobId, testMode, client);
+    try {
+        return await db.$transaction(async tx => {
+            const p = await tx.servicePayment.findUnique({ where: { jobId }, select: { id: true } });
+            if (!p) throw stale();
+            await lockPayment(tx, await context(tx, p.id));
+            const policy = await tx.servicePaymentFeePolicy.findUnique({ where: { paymentId: p.id } });
+            if (policy?.testMode !== testMode) throw stale();
+            const paymentId = p.id;
+            if (cancel) {
+                const original = await tx.supplierRecovery.findUnique({ where: { id: cancel } });
+                if (!original || original.paymentId !== paymentId || original.cancelsId) throw stale();
+                const prior = await tx.supplierRecovery.findUnique({ where: { cancelsId: cancel } });
+                if (prior) return { id: prior.id };
+                return tx.supplierRecovery.create({ data: { paymentId, actorId, cancelsId: cancel,
+                    amountPence: -original.amountPence }, select: { id: true } });
+            }
+            const prior = await tx.supplierRecovery.findUnique({ where: { reference } });
+            if (prior) {
+                if (prior.paymentId !== paymentId || prior.amountPence !== amount ||
+                    await tx.supplierRecovery.findUnique({ where: { cancelsId: prior.id } })) throw stale();
+                return { id: prior.id };
+            }
+            if (!review || !('reviewId' in review) || review.reviewId !== body.reviewId ||
+                typeof amount !== 'number' || amount > -review.remainingPence ||
+                fingerprint(await inspectPayment(jobId, testMode)(tx)) !== review.snapshotId) throw stale();
+            return tx.supplierRecovery.create({ data: { paymentId, actorId, reference, amountPence: amount }, select: { id: true } });
+        }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+    } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw stale();
+        throw error;
+    }
 }

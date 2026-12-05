@@ -18,39 +18,99 @@ const labels = {
     transferredPence: "Already transferred",
     reversedPence: "Transfers reversed",
     differenceBeforeOtherRecoveriesPence: "Difference before other recoveries",
+    recoveredPence: "Net external receipts",
+    remainingPence: "Remaining supplier balance",
 }
 type Field = keyof typeof labels
-type Figures = Record<Field, number>
+type Receipt = { id: string; reference: string | null; amountPence: number; cancelsId: string | null; recordedAt: string; actorId: string }
+type Figures = Record<Field, number> & { reviewId: string; receipts: Receipt[] }
 const fields = Object.keys(labels) as Field[]
 
 export function PaymentAllocation({ id }: { id: string }) {
     const [result, setResult] = React.useState<Figures | string | null>(null)
     const [busy, setBusy] = React.useState(false)
+    const [history, setHistory] = React.useState<Receipt[] | null>(null)
+    const [amount, setAmount] = React.useState("")
+    const [reference, setReference] = React.useState("")
+    const [notice, setNotice] = React.useState("")
+    const endpoint = "/admin/services/operations/jobs/" + encodeURIComponent(id) + "/supplier-receipts"
+    const [whole, fraction = ""] = amount.split(".")
+    const pence = /^\d{1,8}(?:\.\d{1,2})?$/.test(amount) ? Number(whole) * 100 + Number(fraction.padEnd(2, "0")) : 0
+    async function save(body: object, question: string) {
+        if (busy || !confirm(question)) return
+        setBusy(true)
+        setNotice("")
+        try {
+            await apiClient(endpoint, { method: "POST", body: JSON.stringify(body) })
+            setAmount("")
+            setReference("")
+            setNotice("Receipt history updated. No money moved.")
+        } catch {
+            setNotice("Could not confirm the entry. Check the history, reference and outstanding amount before retrying.")
+        }
+        await check()
+    }
     async function check() {
+        setHistory(null)
         setBusy(true)
         setResult(null)
         try {
             const { data } = await apiClient<{ data: Figures & { status: string; currency?: string; reason?: string } }>(
                 "/admin/services/operations/jobs/" + encodeURIComponent(id) + "/payment-allocation", { cache: "no-store" })
             if (data.status === "NO_POLICY_PAYMENT") setResult("This payment has no new supplier fee agreement.")
-            else if (data.status === "ALLOCATION_ONLY" && data.currency === "gbp" && fields.every(k => Number.isSafeInteger(data[k]))) setResult(data)
+            else if (data.status === "ALLOCATION_ONLY" && data.currency === "gbp" && fields.every(k => Number.isSafeInteger(data[k])) && Array.isArray(data.receipts) && data.reviewId) { setResult(data); setHistory(data.receipts); return }
             else if (data.reason === "DISPUTE_OPEN") setResult("The bank dispute is still open. No final loss has been assigned.")
             else if (data.reason === "REFUND_DISPUTE_OVERLAP") setResult("Check the refund and chargeback together to avoid recovering the same loss twice.")
             else setResult("The payment history needs reconciliation before a balance can be shown.")
         } catch { setResult("Could not verify the payment records. Check the fee evidence and try again.") }
         finally { setBusy(false) }
     }
+    async function loadHistory() {
+        setBusy(true)
+        setNotice("")
+        setHistory(null)
+        setResult(null)
+        try {
+            const { data } = await apiClient<{ data: Receipt[] }>(endpoint, { cache: "no-store" })
+            if (!Array.isArray(data)) throw Error()
+            setHistory(data)
+        } catch { setNotice("Receipt history unavailable. Try again.") }
+        finally { setBusy(false) }
+    }
     return <div className="mt-4 border-t border-[var(--border-default)] pt-4 text-sm">
         <button type="button" disabled={busy} onClick={check} className="min-h-11 rounded-lg border px-3 font-bold">
             {busy ? "Checking payment records…" : "Check supplier balance"}
         </button>
+        <button type="button" disabled={busy} onClick={loadHistory} className="min-h-11 rounded-lg border px-3">View receipts only</button>
         <div aria-live="polite">
+            {notice && <p className="mt-3">{notice}</p>}
             {typeof result === "string" ? <p className="mt-3">{result}</p> : result && <>
                 <dl className="mt-3 space-y-2">{fields.map(k => <div key={k} className="flex flex-wrap justify-between gap-2">
                     <dt>{labels[k]}</dt><dd className="font-semibold tabular-nums">{formatPence(result[k])}</dd>
                 </div>)}</dl>
-                <p className="mt-3">A negative difference indicates possible recovery from the supplier. A positive difference indicates a remaining supplier share. Check any other collections and refresh before acting. This review moves no money.</p>
+                <p className="mt-3">A negative balance may be owed by the supplier. A positive balance may be due to the supplier. Verify all collections before acting.</p>
+                {result.remainingPence < 0 && <fieldset disabled={busy} className="mt-4 grid gap-3">
+                    <legend className="font-bold">Record money already received</legend>
+                    <p>Only enter cleared external bank receipts for this booking. Stripe reversals are already counted. Use a unique bank reference without personal or bank account details.</p>
+                    <label>Amount received (GBP)<input className="block w-full rounded border bg-transparent p-2" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
+                    <label>Bank reference (6 to 64 letters, digits or hyphens)<input className="block w-full rounded border bg-transparent p-2" maxLength={64} value={reference} onChange={e => setReference(e.target.value)} /></label>
+                    <button type="button" className="min-h-11 rounded border font-bold"
+                        disabled={busy || !pence || pence > -result.remainingPence || !/^[a-z0-9][a-z0-9-]{5,63}$/i.test(reference.trim())}
+                        onClick={() => save({ amountPence: pence, reference: reference.trim(), reviewId: result.reviewId },
+                            "Confirm you received " + formatPence(pence) + " outside Stripe for this booking under " + reference.trim() + ". This records the receipt without collecting money.")}>Record cleared receipt</button>
+                </fieldset>}
             </>}
+            {history && <section className="mt-4">
+                <h3 className="font-bold">External receipt history</h3>
+                {!history.length && <p>No external receipts recorded.</p>}
+                {history.map(row => <div key={row.id} className="mt-2 break-all border-t py-2">
+                    <p>{row.reference ?? ("Correction of " + history.find(r => r.id === row.cancelsId)?.reference)} · {formatPence(row.amountPence)}</p>
+                    <p>{new Date(row.recordedAt).toLocaleString("en-GB")} · Administrator {row.actorId}</p>
+                    {!row.cancelsId && !history.some(r => r.cancelsId === row.id) &&
+                        <button type="button" className="min-h-11 underline" disabled={busy}
+                            onClick={() => save({ cancelsId: row.id }, "Cancel the record for " + row.reference + " only if entered in error. The original remains visible. This does not return money.")}>Correct mistaken receipt</button>}
+                </div>)}
+            </section>}
         </div>
     </div>
 }

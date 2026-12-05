@@ -2880,5 +2880,19 @@ model ServicePaymentFeeEvidence {
   processingFeePence Int
   capturedAt DateTime @default(now())
   policy ServicePaymentFeePolicy @relation(fields: [paymentId], references: [paymentId], onDelete: Restrict)
+  recoveries SupplierRecovery[]
   @@map("service_payment_fee_evidence")
+}
+
+model SupplierRecovery {
+  id String @id @default(uuid())
+  paymentId String
+  actorId String
+  reference String? @unique
+  amountPence Int
+  cancelsId String? @unique
+  recordedAt DateTime @default(now())
+  evidence ServicePaymentFeeEvidence @relation(fields: [paymentId], references: [paymentId], onDelete: Restrict, onUpdate: Restrict)
+  @@index([paymentId])
+  @@map("supplier_recoveries")
 }

@@ -1,5 +1,5 @@
 import { PROVIDER_FEE_POLICY_V2_VERSION, PROVIDER_FEE_POLICY_V2_SHA256, PROVIDER_FEE_POLICY_V2_TEXT } from './provider-fee-policy.document';
-import { reviewPaymentAdjustments } from '../payments/service-payment-fee-accounting';
+import { recordSupplierReceipt, supplierReceipts, reviewPaymentAdjustments } from '../payments/service-payment-fee-accounting';
 import { ServicesService } from './services.service';
 import { bindServicePaymentFeePolicy, reconcileServicePaymentFeeEvidence } from '../payments/service-payment-fee-accounting';
 import { quotationProviderFeePolicy } from './marketplace-fee-policy-snapshot';
@@ -29,6 +29,8 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
         for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261205150000_provider_fee_acceptance/migration.sql'), 'utf8').split('-- statement-break'))
             if (sql.trim()) await db.$executeRawUnsafe(sql);
         for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261205170000_service_payment_fee_accounting/migration.sql'), 'utf8').split('-- statement-break'))
+            if (sql.trim()) await db.$executeRawUnsafe(sql);
+        for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261205200000_supplier_recoveries/migration.sql'), 'utf8').split('-- statement-break'))
             if (sql.trim()) await db.$executeRawUnsafe(sql);
         service = new ProviderFeePolicyService(db, flags);
         // Authentication transport is synthetic; controller, ownership, consent and persistence are real.
@@ -216,6 +218,46 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
             return charge;
         };
         expect(await read()).toEqual({ status: 'REVIEW_REQUIRED', reason: 'PAYMENT_CHANGED' });
+    });
+    it('serialises external receipts, caps recovery, preserves corrections and isolates payment modes', async () => {
+        const f = await feePayment(); await f.bind(); await f.paid(); await f.reconcile();
+        const jobId = f.job.id, paymentId = f.payment.id, destination = 'acct_' + randomUUID(), id = 'tr_' + randomUUID();
+        await db.user.update({ where: { id: f.o.user.id }, data: { stripeConnectAccountId: destination } });
+        await db.servicePayment.update({ where: { id: paymentId }, data: { stripeTransferId: id } });
+        const empty = { object: 'list', has_more: false, data: [] };
+        const transfer = { id, object: 'transfer', currency: 'gbp', livemode: false, destination,
+            source_transaction: f.charge.id, transfer_group: 'service-job-' + jobId, metadata: { serviceJobId: jobId, servicePaymentId: paymentId },
+            amount: 9100, amount_reversed: 0, reversed: false, reversals: empty };
+        const stripe: any = { transfers: { list: async () => ({ ...empty, data: [transfer] }) },
+            refunds: { list: async () => empty }, disputes: { list: async () => empty },
+            charges: { retrieve: async () => ({ ...f.charge, balance_transaction: f.balance.id, refunded: false, disputed: false, amount_refunded: 0 }) } };
+        const read = async () => {
+            const result = await reviewPaymentAdjustments(db, jobId, true, async () => stripe);
+            if (!('reviewId' in result)) throw Error(JSON.stringify(result));
+            return result;
+        };
+        const write = (body: unknown) => recordSupplierReceipt(db, jobId, true, async () => stripe, 'admin', body);
+        const { reviewId, remainingPence } = await read();
+        expect(remainingPence).toBe(-170);
+        const a = { reference: randomUUID(), amountPence: 100, reviewId }, b = { ...a, reference: randomUUID() };
+        for (const change of [{ amountPence: 171 }, { amountPence: -1 }, { amountPence: 0.5 }, { actorId: 'fake' }, { reference: 'trr_fake' }])
+            await expect(write({ ...a, ...change })).rejects.toThrow();
+        const results = await Promise.allSettled([write(a), write(b)]);
+        expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+        const saved = (await supplierReceipts(db, jobId, true))[0];
+        expect(await supplierReceipts(db, jobId, false)).toEqual([]);
+        expect(await write({ ...a, reference: saved.reference })).toEqual({ id: saved.id });
+        expect(await read()).toMatchObject({ recoveredPence: 100, remainingPence: -70 });
+        await expect(write({ ...b, reference: randomUUID(), amountPence: 10 })).rejects.toThrow();
+        const correction = () => recordSupplierReceipt(db, jobId, true, async () => { throw Error('offline'); }, 'other', { cancelsId: saved.id });
+        const reversal = await correction();
+        expect(await correction()).toEqual(reversal);
+        await expect(write({ cancelsId: reversal.id })).rejects.toThrow();
+        await expect(db.supplierRecovery.delete({ where: { id: saved.id } })).rejects.toThrow();
+        await expect(db.supplierRecovery.update({ where: { id: saved.id }, data: { amountPence: 1 } })).rejects.toThrow();
+        expect(await read()).toMatchObject({ recoveredPence: 0, remainingPence: -170 });
+        await write({ reference: randomUUID(), amountPence: 170, reviewId: (await read()).reviewId });
+        expect(await read()).toMatchObject({ remainingPence: 0 });
     });
     const feeRows = (paymentId: string) => db.$queryRaw<any[]>(Prisma.sql`SELECT * FROM service_payment_fee_evidence WHERE "paymentId"=${paymentId}`);
     const policyRows = (paymentId: string) => db.$queryRaw<any[]>(Prisma.sql`SELECT * FROM service_payment_fee_policies WHERE "paymentId"=${paymentId}`);

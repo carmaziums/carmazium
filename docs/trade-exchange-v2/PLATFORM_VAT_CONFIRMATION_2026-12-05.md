@@ -10,4 +10,4 @@ The repository's company terms identify CARMAZIUM LTD, company 17053307, registe
 
 The existing pure calculation takes 9% commission without an additional VAT amount. Commission invoice numbering/persistence, issuing event/date, original invoice and refund-credit linkage, actual processing-fee evidence/recovery and authenticated delivery remain incomplete. Processing fees must be itemised separately from commission, without invented rates or a claim that CarMazium's invoice is the processor's tax invoice. Provider VAT and future platform registration changes require their own dated treatment.
 
-Unrecovered chargeback principal and dispute-fee responsibility is still pending the separate director decision. This VAT confirmation does not settle it, authorize automatic provider debits or activate payments.
+The later director decision assigns unrecovered chargeback principal and applicable fees to the supplier. Reverse commission on finally lost principal. Automatic debits and live activation remain outside this decision.

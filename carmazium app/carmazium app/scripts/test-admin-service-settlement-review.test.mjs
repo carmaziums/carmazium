@@ -272,7 +272,7 @@ test('allocation review uses an authenticated read and clears prior figures when
       status:'ALLOCATION_ONLY',currency:'gbp',grossPence:5000,refundedPence:0,lostPrincipalPence:5000,
       commissionPence:0,commissionVatPence:0,processingFeePence:95,processingFeeReturnedPence:0,
       retainedProcessingFeePence:95,disputeFeePence:1500,supplierNetBeforeTransfersPence:-1595,
-      transferredPence:4455,reversedPence:4455,differenceBeforeOtherRecoveriesPence:-1595,
+      transferredPence:4455,reversedPence:4455,differenceBeforeOtherRecoveriesPence:-1595,recoveredPence:0,remainingPence:-1595,reviewId:'synthetic-review',receipts:[],
     }));
   const check = () => h.tree.root.findAllByType('button').find(b => flatten(b.props.children) === 'Check supplier balance');
   await act(async () => check().props.onClick());
@@ -283,4 +283,41 @@ test('allocation review uses an authenticated read and clears prior figures when
   assert.match(h.text(), /still open/);
   assert.doesNotMatch(h.text(), /-15.95/);
   assert.ok(h.calls.every(c => c.method === 'GET'));
+});
+
+test('administrator records a cleared receipt in pence and can correct it with Stripe unavailable', async t => {
+  const rows = [];
+  const h = await harness(t, async call => {
+    if (call.url.endsWith('/supplier-receipts')) {
+      if (call.method === 'GET') return reply(rows);
+      assert.equal(call.options.headers.Authorization, 'Bearer synthetic-admin-token');
+      const body = JSON.parse(call.options.body);
+      assert.deepEqual(body, rows.length ? { cancelsId:'original' } : { amountPence:123, reference:'BANK-123', reviewId:'review' });
+      rows.push({ id:rows.length ? 'correction' : 'original', actorId:'admin', recordedAt:'2026-12-05T12:00:00Z',
+        amountPence:rows.length ? -123 : 123, ...body });
+      return reply({ id:rows.at(-1).id });
+    }
+    if (!call.url.endsWith('/payment-allocation')) return reply(job());
+    if (rows.length) return reply({ status:'REVIEW_REQUIRED' });
+    return reply({status:'ALLOCATION_ONLY',currency:'gbp',grossPence:5000,refundedPence:5000,lostPrincipalPence:0,
+      commissionPence:0,commissionVatPence:0,processingFeePence:150,processingFeeReturnedPence:0,
+      retainedProcessingFeePence:150,disputeFeePence:0,supplierNetBeforeTransfersPence:-150,
+      transferredPence:0,reversedPence:0,differenceBeforeOtherRecoveriesPence:-150,recoveredPence:0,remainingPence:-150,reviewId:'review',receipts:[]});
+  });
+  const button = label => h.tree.root.findAllByType('button').find(b => flatten(b.props.children) === label);
+  const click = label => act(async () => button(label).props.onClick());
+  await click('Check supplier balance');
+  const [amount,ref] = h.tree.root.findByType('fieldset').findAllByType('input');
+  await act(async () => { amount.props.onChange({target:{value:'1.51'}}); ref.props.onChange({target:{value:'BANK-123'}}); });
+  assert.equal(button('Record cleared receipt').props.disabled,true);
+  await act(async () => amount.props.onChange({target:{value:'1.23'}}));
+  await click('Record cleared receipt');
+  assert.equal(button('Record cleared receipt'),undefined);
+  await click('View receipts only');
+  assert.match(h.text(),/BANK-123/);
+  await click('Correct mistaken receipt');
+  await click('View receipts only');
+  assert.match(h.text(),/Correction of BANK-123/);
+  assert.equal(button('Correct mistaken receipt'),undefined);
+  assert.equal(rows.length,2);
 });

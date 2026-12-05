@@ -293,6 +293,19 @@ export class AdminServiceOperationsController {
         return new StandardResponse(await this.operations.adminDeleteDisputeDocument(id, entryId));
     }
 
+    @Get('jobs/:id/supplier-receipts')
+    @Header('Cache-Control', 'private, no-store')
+    async supplierReceipts(@Param('id') id: string) {
+        return new StandardResponse(await this.operations.adminSupplierReceipts(id));
+    }
+
+    @Post('jobs/:id/supplier-receipts')
+    @Throttle({ default: { limit: 10, ttl: 60000 } })
+    @Header('Cache-Control', 'private, no-store')
+    async recordSupplierReceipt(@Param('id') id: string, @CurrentUser() user: any, @Body() body: unknown) {
+        return new StandardResponse(await this.operations.recordSupplierReceipt(id, user.id, body));
+    }
+
     @Get('jobs/:id/payment-allocation')
     @Header('Cache-Control', 'private, no-store')
     @Throttle({ default: { limit: 10, ttl: 60000 } })
