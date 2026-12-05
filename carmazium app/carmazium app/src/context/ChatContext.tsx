@@ -32,8 +32,8 @@ interface ChatContextType {
   markAsRead: (roomId: string) => void;
 
   onNewMessage: (callback: (message: ChatMessage) => void) => () => void;
-  onTyping: (callback: (data: { roomId: string; userId: string; isTyping: boolean }) => void) => () => void;
-  onMessagesRead: (callback: (data: { roomId: string; readBy: string }) => void) => () => void;
+  onTyping: (callback: (data: { roomId: string; userId: string; isTyping: boolean; serviceSide?: 'customer' | 'provider' }) => void) => () => void;
+  onMessagesRead: (callback: (data: { roomId: string; readBy: string; serviceReaderSide?: 'customer' | 'provider' }) => void) => () => void;
 }
 
 type ChatSendAck =
@@ -157,7 +157,8 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!lease?.ready()) return;
         messageCallbacks.current.forEach((cb) => cb(message));
         // Hydrate or refresh unread count / rooms list on new message
-        if (message.senderId !== user.id) {
+        if (message.serviceSide) void refreshUnreadCount();
+        else if (message.senderId !== user.id) {
           setUnreadCount((prev) => prev + 1);
         }
         // Update rooms list locally

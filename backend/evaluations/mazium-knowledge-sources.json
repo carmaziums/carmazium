@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-12-04",
+  "reviewedAt": "2026-12-05",
   "sources": {
     "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
     "backend/prisma/migrations/20261204210000_service_customer_permissions/migration.sql": "aebe43a7b8cb04dec222d79ea0643e06cf426198a8f60cc62bc36252a3a226c8",
@@ -20,7 +20,7 @@
     "backend/src/auth/auth.service.ts": "e048cb3cfb1c01317d9e1a74739d616a5c82b3626113e18b484f46b6a6c62b02",
     "backend/src/auth/guards/verified-dealer.guard.ts": "888c6e7ec24d433b40c5866eec9cfef017ba5e586acac70cc0e2c398f31c8619",
     "backend/src/bids/bids.service.ts": "400a2a490204dee770a4ec9b833d70b34ed658f5c06c82adff0fe7e3d8491718",
-    "backend/src/chat/chat.service.ts": "e101d10b5417c4cfdd01004f3276048cf5fb27b1c70d8b0ab6dda65ce32fdf46",
+    "backend/src/chat/chat.service.ts": "bb700cbaa0f05e24c8fefeb6326e35c80fbcb1e8b412244286319e4c971476f9",
     "backend/src/chat/support-automatic-responses.ts": "b06cb0169af9691ff4ee4117c9a869a01342cb95f73221d835bb7a1c97717bef",
     "backend/src/core/listing-contact-visibility.ts": "ced6846c1a6e95ec5b2e16f62eff8ae467b6860f6361ad89882441dcc3a72ea8",
     "backend/src/dashboard/business-dashboard.service.ts": "5695f1678f4f338e6415329e4dce78d6139ea4692489516a60b7f9958b8cc752",
@@ -59,7 +59,7 @@
     "carmazium app/carmazium app/src/navigation/TabNavigator.tsx": "2c54413fd876af0990eba329f4abd7949b082353e877d8b2452f7b2e9c4c4bcc",
     "carmazium app/carmazium app/src/screens/account/UnifiedDashboardScreen.tsx": "09dfe812a8a0c246318bd61c92e4acd1b992972fad385e34cf8a1f456f784f4b",
     "carmazium app/carmazium app/src/screens/buyer/BuyerDashboardScreen.tsx": "18ca69747ccbe1fa176feba5d358d05a9bf61a95d651bc68d1ef9fd981b6b130",
-    "carmazium app/carmazium app/src/screens/main/ChatScreen.tsx": "abe1555221d1bb26b770e76b441750888f3cae2f4480d2c1ae0530ad22bc1a17",
+    "carmazium app/carmazium app/src/screens/main/ChatScreen.tsx": "cde5e17101de4b44ad191a05cfe1edd57594f86caf70bc7a03006f936ad9028b",
     "carmazium app/carmazium app/src/screens/main/CustomerServiceJobDetailScreen.tsx": "8d7fd3837202945654382aae6a42cfaa3c9c1a96803c264723e1e05a3224be92",
     "carmazium app/carmazium app/src/screens/main/DealerProfileScreen.tsx": "48965505a3f779d4f37411f89328c88b4635c1be8e6ccdc60c5f2cc3346943bb",
     "carmazium app/carmazium app/src/screens/main/DealerWebParityOverview.tsx": "63b97745454daf2131c7430fb9e148116c71a120094ce9f00247056ac211ba01",
@@ -106,7 +106,7 @@
     "src/components/auctions/AuctionManagementActions.tsx": "70ad11902ef95095edb67ea2825848d6d087e71c67106b6f8a3756440903cf78",
     "src/components/auctions/AuctionResultsModal.tsx": "0643900661c07ecb8614bea0b610aab20c36cd1c91ea8ab1b37b606bb08866a7",
     "src/components/auctions/HowAuctionsWork.tsx": "61722c6643a6b3727f6c0892b6221508fe3c4a3bb96110f95efdf66a481c4c59",
-    "src/components/chat/ChatWindow.tsx": "6098423294caf18c45c02e5dd02b80976b15f5c53864b67a42c8960d93f6e4b4",
+    "src/components/chat/ChatWindow.tsx": "a48aacbb763702bf8dc6049059c8b1b34299d9adba8d656184309971e2921c7a",
     "src/components/dashboard/AccountFilters.tsx": "6902e52b0e26f69e1f94423684295ee082b25774cbba6d0580fe7e5234c8840d",
     "src/components/dashboard/BusinessDashboardCards.tsx": "e742af91c7bfc8e094450ab3df5bfe5efc4631a990aacd335cefd851e08a8518",
     "src/components/dashboard/DashboardCards.tsx": "91ef834044c46ae1908e78826d3057fdb5079794d980d288a6670f26dc95e114",

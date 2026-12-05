@@ -27,7 +27,7 @@ async function harness(kind, options = {}) {
   const getToken = options.getToken || (async () => token(user.id));
   const getRooms = options.getRooms || (async () => []);
   const api = { getChatRooms: getRooms, getChatRoomsPage: async () => ({ rooms: await getRooms(), pagination: { hasMore:false,nextCursor:null } }),
-    getUnreadCount: async () => 0, getAccessToken: getToken, getWebSocketUrl: () => 'https://example.invalid' };
+    getUnreadCount: options.getUnreadCount || (async () => 0), getAccessToken: getToken, getWebSocketUrl: () => 'https://example.invalid' };
   const io = (url, settings) => {
     const handlers = new Map(), sends = [];
     const socket = { connected:true, handlers, settings, sends,
@@ -143,5 +143,39 @@ for (const kind of ['native','web']) {
     current=false;
     assert.equal(scope.confirm({version:1,userId:'actor',workspace:'dealer:a'}),false);
     assert.throws(()=>scope.auth(token('actor')),/CHAT_SCOPE_CHANGED/);
+  });
+}
+
+for (const kind of ['native', 'web']) {
+  test(kind + ': service receipts preserve the other side reading distinction', () => {
+    const {serviceReceiptReads}=compile(kind==='web'?webRoot:nativeRoot,'lib/chatMessageSide.ts');
+    const staffMessage={senderId:'staff-a',serviceSide:'customer'};
+    const teammateMessage={senderId:'staff-b',serviceSide:'customer'};
+    const providerMessage={senderId:'provider',serviceSide:'provider'};
+    assert.equal(serviceReceiptReads(staffMessage,'staff-a','customer','customer'),false);
+    assert.equal(serviceReceiptReads(teammateMessage,'staff-a','customer','customer'),false);
+    assert.equal(serviceReceiptReads(providerMessage,'staff-a','customer','customer'),true);
+    assert.equal(serviceReceiptReads(staffMessage,'staff-a','customer','provider'),true);
+    assert.equal(serviceReceiptReads(teammateMessage,'staff-a','customer','provider'),true);
+    assert.equal(staffMessage.senderId,'staff-a');
+  });
+  test(kind + ': optimistic messages require our author and opposite business side', () => {
+    const {serviceReceiptReads}=compile(kind==='web'?webRoot:nativeRoot,'lib/chatMessageSide.ts');
+    assert.equal(serviceReceiptReads({senderId:'me'},'me','customer','provider'),true);
+    assert.equal(serviceReceiptReads({senderId:'me'},'me','customer','customer'),false);
+    assert.equal(serviceReceiptReads({senderId:'other'},'me','customer','provider'),false);
+    assert.equal(serviceReceiptReads({senderId:'me'},'me',undefined,'provider'),false);
+  });
+  test(kind + ': service messages refresh business unread totals instead of counting teammates as incoming', async () => {
+    let unread=0,calls=0;
+    const h=await harness(kind,{getUnreadCount:async()=>{calls++;return unread;}});
+    await h.emit('workspace:ready',{version:1,userId:'actor',workspace:'dealer:a'});
+    const before=calls;
+    await h.emit('message:new',{id:'one',chatRoomId:'job',senderId:'teammate',serviceSide:'customer',createdAt:new Date().toISOString()});
+    assert.ok(calls>before); assert.equal(h.current().unreadCount,0);
+    unread=1;
+    await h.emit('message:new',{id:'two',chatRoomId:'job',senderId:'provider',serviceSide:'provider',createdAt:new Date().toISOString()});
+    assert.equal(h.current().unreadCount,1);
+    await h.close();
   });
 }

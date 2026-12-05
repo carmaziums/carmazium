@@ -300,13 +300,13 @@ export class ChatGateway
         if (!userId) return;
 
         try {
-            const count = await inChatWorkspace(client, () => this.chatService.markMessagesAsRead(
+            const { count, serviceReaderSide } = await inChatWorkspace(client, () => this.chatService.markRoomRead(
                 data.roomId,
                 userId,
             ));
 
             // Notify the other room members that messages were read.
-            await this.broadcastReadReceipt(data.roomId, userId, count);
+            await this.broadcastReadReceipt(data.roomId, userId, count, serviceReaderSide);
         } catch (error) {
             client.emit('error', { message: error.message });
         }
@@ -326,11 +326,12 @@ export class ChatGateway
 
         try {
             await this.chatRateLimit.consumeTyping(userId);
-            await inChatWorkspace(client, () => this.chatService.assertCanMessageRoom(data.roomId, userId));
+            const room = await inChatWorkspace(client, () => this.chatService.assertCanMessageRoom(data.roomId, userId));
             await this.emitToRoom(data.roomId, 'user:typing', {
                 roomId: data.roomId,
                 userId,
                 isTyping: true,
+                ...(room.serviceViewerSide ? { serviceSide: room.serviceViewerSide } : {}),
             }, client.id);
         } catch (error) {
             client.emit('error', { message: error.message });
@@ -351,11 +352,12 @@ export class ChatGateway
 
         try {
             await this.chatRateLimit.consumeTyping(userId);
-            await inChatWorkspace(client, () => this.chatService.assertCanMessageRoom(data.roomId, userId));
+            const room = await inChatWorkspace(client, () => this.chatService.assertCanMessageRoom(data.roomId, userId));
             await this.emitToRoom(data.roomId, 'user:typing', {
                 roomId: data.roomId,
                 userId,
                 isTyping: false,
+                ...(room.serviceViewerSide ? { serviceSide: room.serviceViewerSide } : {}),
             }, client.id);
         } catch (error) {
             client.emit('error', { message: error.message });
@@ -382,8 +384,8 @@ export class ChatGateway
         await this.emitToRoom(roomId, 'message:new', message);
     }
 
-    async broadcastReadReceipt(roomId: string, readBy: string, count: number): Promise<void> {
-        await this.emitToRoom(roomId, 'messages:read', { roomId, readBy, count });
+    async broadcastReadReceipt(roomId: string, readBy: string, count: number, serviceReaderSide?: 'customer' | 'provider'): Promise<void> {
+        await this.emitToRoom(roomId, 'messages:read', { roomId, readBy, count, ...(serviceReaderSide ? { serviceReaderSide } : {}) });
     }
 
     async joinRoomForUser(userId: string, roomId: string): Promise<void> {

@@ -412,6 +412,7 @@ export class ChatController {
             dto.mime,
             dto.size,
         );
+        await this.chatService.assertCanMessageRoom(roomId, user.id);
         return new StandardResponse(ticket);
     }
 
@@ -450,8 +451,8 @@ export class ChatController {
         @CurrentUser() user: any,
         @Param('id') roomId: string,
     ) {
-        const count = await this.chatService.markMessagesAsRead(roomId, user.id);
-        this.chatGateway.broadcastReadReceipt(roomId, user.id, count);
+        const { count, serviceReaderSide } = await this.chatService.markRoomRead(roomId, user.id);
+        this.chatGateway.broadcastReadReceipt(roomId, user.id, count, serviceReaderSide);
         return new StandardResponse({ markedCount: count });
     }
 

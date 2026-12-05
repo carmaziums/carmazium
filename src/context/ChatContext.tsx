@@ -47,8 +47,8 @@ interface ChatContextType {
 
     // Event subscriptions
     onNewMessage: (callback: (message: ChatMessage) => void) => () => void
-    onTyping: (callback: (data: { roomId: string; userId: string; isTyping: boolean }) => void) => () => void
-    onMessagesRead: (callback: (data: { roomId: string; readBy: string }) => void) => () => void
+    onTyping: (callback: (data: { roomId: string; userId: string; isTyping: boolean; serviceSide?: 'customer' | 'provider' }) => void) => () => void
+    onMessagesRead: (callback: (data: { roomId: string; readBy: string; serviceReaderSide?: 'customer' | 'provider' }) => void) => () => void
     onRoomUpdated: (callback: (room: ChatRoom) => void) => () => void
 }
 
@@ -192,11 +192,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
                 if (!lease?.ready()) return
                 messageCallbacks.current.forEach(cb => cb(message))
                 const incomingFromOther = message.senderId !== user.id
+                if (message.serviceSide) void refreshUnreadCount()
                 const roomIsActive = activeRoomIdRef.current === message.chatRoomId
 
                 // Messages already visible in the open conversation must not create
                 // a transient/stuck unread badge.
-                if (incomingFromOther && !roomIsActive) {
+                if (!message.serviceSide && incomingFromOther && !roomIsActive) {
                     setUnreadCount(prev => prev + 1)
                 }
                 // Optimistically move the affected room to the top with updated last-message preview
@@ -218,16 +219,19 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
                         }).catch(() => { })
                         return prev
                     }
+                    const fromOtherSide = message.serviceSide && prev[idx].serviceViewerSide
+                        ? message.serviceSide !== prev[idx].serviceViewerSide : incomingFromOther
                     const updated = {
                         ...prev[idx],
                         lastMessage: {
                             id: message.id,
                             content: message.content,
                             senderId: message.senderId,
+                            serviceSide: message.serviceSide,
                             isRead: false,
                             createdAt: message.createdAt,
                         },
-                        unreadCount: incomingFromOther && !roomIsActive
+                        unreadCount: fromOtherSide && !roomIsActive
                             ? prev[idx].unreadCount + 1
                             : prev[idx].unreadCount,
                         updatedAt: message.createdAt,
