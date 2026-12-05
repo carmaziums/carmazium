@@ -209,6 +209,7 @@ export class ServicesController {
     // ── Shared / customer actions on a job ─────────────────────────────────
 
     @Get('jobs/:id')
+    @Header('Cache-Control', 'private, no-store')
     @ApiOperation({ summary: 'A job, shaped for whoever is asking' })
     async getOne(@Req() req: any, @CurrentUser() user: any, @Param('id') id: string) {
         const actor = user.role === 'ADMIN' ? null : await this.tradeTeam.tryResolveActor(user.id);
@@ -216,6 +217,7 @@ export class ServicesController {
             ? null
             : await this.tradeTeam.contractorProfileForJob(user.id, id);
         const result = await this.services.getJob({
+            includeSupplierStatement: !!actor && !actor.isStaff && actor.businessOwnerUserId === user.id,
             userId: user.id,
             role: user.role,
             contractorProfileId,

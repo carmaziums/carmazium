@@ -91,6 +91,7 @@ export interface ServiceJobChange {
 }
 
 export interface ServiceJob {
+  supplierStatement?: { status: 'REVIEW' } | { status: 'VERIFIED'; checkedAt: string; rows: { label: string; pence: number }[] };
   requiresCompletionProof?: boolean;
   customerPermissions?: { canBook: boolean; canPay: boolean };
     directBookingStatus?: "AWAITING_PROVIDER" | "AWAITING_PAYMENT"

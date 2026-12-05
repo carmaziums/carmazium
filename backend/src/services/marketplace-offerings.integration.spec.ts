@@ -2118,6 +2118,26 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const review=await services.adminPaymentAllocation(jobId);
         if(review.status!=='ALLOCATION_ONLY') throw Error(JSON.stringify(review));
         expect(review).toMatchObject({commissionPence:450,retainedProcessingFeePence:100,transferredPence:4450,remainingPence:0});
+        const statement = () => services.supplierStatement(owner,payment.contractorId,jobId);
+        expect(await services.supplierStatement(outsider,payment.contractorId,jobId)).toBeUndefined();
+        expect(await services.supplierStatement(owner,randomUUID(),jobId)).toBeUndefined();
+        const report = await statement();
+        expect(report?.status).toBe('VERIFIED');
+        if (report?.status !== 'VERIFIED') throw Error('Expected supplier statement');
+        expect(report.rows.map(row=>row.pence)).toEqual([5000,0,0,-450,-100,0,4450,-4450,0,0,0]);
+        expect(Object.keys(report).sort()).toEqual(['checkedAt','rows','status']);
+        expect(JSON.stringify(report)).not.toContain(chargeId);
+        const viewer = {userId:owner,role:'DEALER' as any,contractorProfileId:payment.contractorId,includeSupplierStatement:true};
+        expect((await services.getJob(viewer,jobId)).supplierStatement?.status).toBe('VERIFIED');
+        expect((await services.getJob({...viewer,includeSupplierStatement:false},jobId)).supplierStatement).toBeUndefined();
+        stripe.balance.retrieve.mockResolvedValueOnce({livemode:true});
+        expect(await statement()).toEqual({status:'REVIEW'});
+        sent[0].amount=4550;
+        expect(await statement()).toEqual({status:'REVIEW'});
+        sent[0].amount=4450;
+        flags.TRADEXCHANGE_PROVIDER_FEE_SANDBOX_ENABLED='false';
+        expect(await statement()).toBeUndefined();
+        flags.TRADEXCHANGE_PROVIDER_FEE_SANDBOX_ENABLED='true';
         expect(await services.prepareCommissionPreviews(jobId,'synthetic-admin',{reviewId:review.reviewId}))
             .toMatchObject([{kind:'INVOICE',amountPence:450}]);
     });

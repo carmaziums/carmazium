@@ -83,6 +83,7 @@ const ACTIVE_CUSTOMER_JOB_STATUSES: ServiceJobStatus[] = [
  * NOT private: an approved provider cannot quote a route without them.
  */
 type Viewer = {
+    includeSupplierStatement?: boolean;
     userId: string;
     role: UserRole;
     contractorProfileId?: string | null;
@@ -2052,6 +2053,8 @@ export class ServicesService {
         if (isCustomer) await this.customerPermissions().job(viewer.userId, 'BOOK', job.id, undefined, job.customerId);
         return {
             ...shaped,
+            ...(viewer.includeSupplierStatement && isAccepted && !isCustomer && !isAdmin && job.contractorId && directBooking
+                ? { supplierStatement: await this.supplierStatement(viewer.userId, job.contractorId, jobId) } : {}),
             directBooking,
             requiresCompletionProof: bookingPolicy?.completionPolicyVersion === 1,
             customerPermissions: { canBook: isCustomer, canPay },
@@ -2855,6 +2858,52 @@ export class ServicesService {
 
 
     /** Read-only Stripe evidence collection; no settlement or refund action. */
+    // This projection is private to the accepting supplier owner. Never return the
+    // administrator review object, payment references or receipt notes to clients.
+    async supplierStatement(userId: string, contractorId: string, jobId: string) {
+        if (!providerFeeSandbox(this.config) || !this.payments.isStripeInTestMode()) return undefined;
+        const owned = () => this.prisma.servicePayment.findFirst({
+            where: { jobId, contractorId, feePolicy: { isNot: null }, job: { contractorId },
+                contractor: { deletedAt: null, user: { id: userId, deletedAt: null } } },
+            select: { id: true },
+        });
+        const payment = await owned();
+        if (!payment) return undefined;
+        const pending = { status: 'REVIEW' as const };
+        try {
+            const { c } = await assertSandboxPayment(this.prisma, this.config, payment.id);
+            if (c.acceptance.actorUserId !== userId) return undefined;
+            const stripe = await this.payments.getStripeClient();
+            if ((await stripe.balance.retrieve({}, { timeout: 5000, maxNetworkRetries: 0 })).livemode !== false) return pending;
+            const review = await reviewPaymentAdjustments(this.prisma, jobId, true, async () => stripe);
+            if (review.status !== 'ALLOCATION_ONLY') return pending;
+            // This sandbox path only releases the original full net share. An
+            // unexpected transfer amount cannot establish a supplier debt.
+            const originalNet = review.grossPence - review.originalCommissionPence - review.processingFeePence;
+            if (review.transferredPence && review.transferredPence !== originalNet) return pending;
+            if ((await owned())?.id !== payment.id) return undefined;
+            const rows: [string, number][] = [
+                ['Customer payment', review.grossPence],
+                ['Refunded', -review.refundedPence],
+                ['Lost chargebacks', -review.lostPrincipalPence],
+                ['Commission after credits', -review.commissionPence],
+                ['Processing fee retained', -review.retainedProcessingFeePence],
+                ['Dispute fees retained', -review.disputeFeePence],
+                ['Net supplier share', review.supplierNetBeforeTransfersPence],
+                ['Transferred to Stripe balance', -review.transferredPence],
+                ['Transfers reversed', review.reversedPence],
+                ['Repayments received', review.recoveredPence],
+            ];
+            const remaining = review.remainingPence;
+            rows.push([remaining < 0 ? 'Supplier shortfall for review' : remaining > 0 ? 'Untransferred balance for review' : 'Remaining balance', remaining]);
+            return { status: 'VERIFIED' as const, checkedAt: new Date().toISOString(),
+                rows: rows.map(([label, pence]) => ({ label, pence: pence || 0 })) };
+        } catch {
+            // Missing or conflicting financial evidence must never become a zero balance.
+            return pending;
+        }
+    }
+
     async adminPaymentAllocation(jobId: string) {
         return reviewPaymentAdjustments(this.prisma, jobId, this.payments.isStripeInTestMode(), () => this.payments.getStripeClient());
     }

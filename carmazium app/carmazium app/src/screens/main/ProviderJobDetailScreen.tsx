@@ -519,6 +519,18 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
 
+        {isMine && job.supplierStatement ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Sandbox supplier statement</Text>
+            {job.supplierStatement.status === 'VERIFIED' ? <>
+              <Text style={styles.bodyText}>Checked {new Date(job.supplierStatement.checkedAt).toLocaleString('en-GB')}. Transfers reduce the remaining balance. Bank delivery is unverified.</Text>
+              {job.supplierStatement.rows.map(({ label, pence }) => (
+                <Info key={label} label={label} value={(pence < 0 ? '−' : '') + formatPence(Math.abs(pence))} />
+              ))}
+            </> : <Text style={styles.bodyText}>The balance needs verification. Refresh later or contact support.</Text>}
+          </View>
+        ) : null}
+
         {isMine && job.agreedAmountPence != null && (!job.directBooking || job.payment) ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>{refundFailed ? "Recorded provider allocation" : "Your share before any processing fees or adjustments"}</Text>

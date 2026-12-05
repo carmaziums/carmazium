@@ -2,6 +2,14 @@
 
 Existing draft PR [#1061](https://github.com/carmaziums/carmazium/pull/1061), branch feat/tradexchange-direct-bookings. No merge, production deployment, store upload or payment activation. Component verification remains **63.21% / 36.79% remaining**; compound gates stay open.
 
+## Private supplier statement
+
+The web and native job detail screens can now show a timestamped GBP statement to the accepting supplier owner in the guarded local sandbox. It uses the reconciled payment, commission after credits, retained fees, net share, transfers, reversals and recorded repayments. A transfer reduces the outstanding balance. It does not prove bank delivery. A negative difference requires review and triggers no collection.
+
+The job endpoint disables response caching. Staff, customers and other suppliers receive no statement. The owner projection excludes administrative notes, receipt identifiers and processor references. Incomplete evidence, a mismatch against the original full net transfer or a retained fee on a won dispute withholds the balance. The latter remains a policy decision. No new terms were accepted on anyone's behalf.
+
+Coverage includes disposable database checks and rendered web/native fixtures. Signed device verification, production statements, invoice delivery, live pricing and bank reconciliation remain open. This partial work adds no weighted acceptance credit.
+
 ## Latest local sandbox verification
 
 [Supplier net transfer and retry](NET_RELEASE_SANDBOX_2026-12-05.md) supersedes earlier blanket reservation and release restrictions only for the guarded local test path. Live restrictions remain in force.
@@ -36,7 +44,7 @@ The owner confirmed on 5 December that CarMazium is **still not VAT registered**
 
 Actual contracted card/Connect/payout/FX/refund/dispute rates and classification remain unverified. A fresh authenticated Stripe setup page describes direct seller charges and seller-paid processing, while this integration uses platform charges plus later transfers. Reconcile this account/setup discrepancy before activation; do not change the account silently. [Read-only review](STRIPE_FEE_REVIEW_2026-12-05.md). Public prices, a minimum charge, sandbox fees and empty fee reports do not establish the contract. Real eligible provider and operating-base continuity, geography/data-retention rights, full authenticated native checkout/completion/refund/dispute/payout journeys and monitored staging/cutover remain open. [Full acceptance map](REMAINING_ACCEPTANCE_2026-12-05.md).
 
-Current consent now binds privately into new quotations only under the default-off preparation flag. Only the guarded local sandbox may reserve marked quotations. Legacy checkout stays blocked after flag rollback. Web and native labels now distinguish the pre-processing share from settlement. Verified final net statements still need delivery and testing. Private payment policy binding and immutable original-fee capture are now connected to payment creation and the paid-payment handler, with a bounded retry sweep. They remain preparatory: final net settlement, refund credits, chargeback recovery and invoices are not yet executable under the new policy. See [payment accounting verification](PAYMENT_FEE_ACCOUNTING_VERIFICATION_2026-12-05.md). All relevant activation flags stay off. Passing these components does not complete the changed commercial policy or justify enabling payments.
+Current consent now binds privately into new quotations only under the default-off preparation flag. Only the guarded local sandbox may reserve marked quotations. Legacy checkout stays blocked after flag rollback. Web and native labels now distinguish the pre-processing share from settlement. Production statements still need delivery and testing. Private payment policy binding and immutable original-fee capture are now connected to payment creation and the paid-payment handler, with a bounded retry sweep. They remain preparatory: final net settlement, refund credits, chargeback recovery and invoices are not yet executable under the new policy. See [payment accounting verification](PAYMENT_FEE_ACCOUNTING_VERIFICATION_2026-12-05.md). All relevant activation flags stay off. Passing these components does not complete the changed commercial policy or justify enabling payments.
 
 See [supplier chargeback decision and verification](SUPPLIER_CHARGEBACK_POLICY_2026-12-05.md) for this continuation. No payment or live flag was changed.
 

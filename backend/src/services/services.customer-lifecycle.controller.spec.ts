@@ -21,6 +21,14 @@ describe('Customer lifecycle controller authority separation', () => {
         await controller.getOne({}, user, 'job');
         expect(team.logAction).toHaveBeenCalledWith(providerActor, 'job', 'JOB_VIEWED');
     });
+    it('requests a private statement only in the supplying owner workspace', async () => {
+        for (const [actor, allowed] of [[null, false], [{isStaff:true,businessOwnerUserId:user.id}, false],
+            [{isStaff:false,businessOwnerUserId:'other'}, false], [{isStaff:false,businessOwnerUserId:user.id}, true]] as const) {
+            team.tryResolveActor.mockResolvedValueOnce(actor);
+            await controller.getOne({},user,'job');
+            expect(services.getJob).toHaveBeenLastCalledWith(expect.objectContaining({includeSupplierStatement:allowed}),'job');
+        }
+    });
     it('retains actual actor identity for customer change and reschedule calls', async () => {
         const dto = { kind: 'RESCHEDULE', reason: 'Synthetic reason' } as any;
         await controller.requestChange(user, 'job', dto);

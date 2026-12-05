@@ -105,6 +105,21 @@ async function render(t, native, role, job, checkoutReturn = null) {
 }
 for (const native of [false, true]) {
   const platform = native ? 'native' : 'web';
+  test(platform + ' supplier statement separates transfers from bank delivery and hides unverified balances', async t => {
+    const job = fixture('provider', modes[1], 'succeeded');
+    const supplierStatement = { status:'VERIFIED', checkedAt:'2026-12-05T12:00:00Z',
+      rows:[{label:'Net supplier share',pence:4405},{label:'Transferred to Stripe balance',pence:-4405},{label:'Remaining balance',pence:0}] };
+    const shown = await render(t,native,'provider',{...job,supplierStatement});
+    assert.match(shown.text,/Sandbox supplier statement/);
+    assert.match(shown.text,/Bank delivery is unverified/);
+    assert.match(shown.text,/Transferred to Stripe balance\s*−\s*£44\.05/);
+    assert.match(shown.text,/Remaining balance\s*£0\.00/);
+    const pending = await render(t,native,'provider',{...job,supplierStatement:{status:'REVIEW'}});
+    assert.match(pending.text,/balance needs verification/);
+    assert.doesNotMatch(pending.text,/Remaining balance/);
+    const customer = await render(t,native,'customer',{...fixture('customer',modes[1],'succeeded'),supplierStatement});
+    assert.doesNotMatch(customer.text,/Sandbox supplier statement/);
+  });
   test(platform + ': failed refund overrides every historical payment label; ordinary status text remains unchanged', () => {
     const { servicePaymentStatusText: text } = helpers(native);
     for (const status of ['PENDING', 'PAID', 'RELEASED', 'REFUNDED', 'FAILED', null, undefined]) {
