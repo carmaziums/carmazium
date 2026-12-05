@@ -8,6 +8,10 @@ The additive provider_fee_acceptances table has foreign keys, one receipt per pr
 
 Web service settings and native owner service prices show the same server disclosure with an initially unchecked consent control. Account changes invalidate old reads. Native requests also carry the existing expected-actor request binding and check the active pricing workspace. A lost response requires a status reload; acceptance is never inferred from an attempted write. Successful acknowledgement explicitly does not imply payment activation.
 
+## Subsequent version 2 continuation
+
+The supplier chargeback decision and current VAT confirmation are now included in a distinct v2 document. Existing v1 text/hash/receipts are preserved, and fresh v2 acceptance is required. Private quotation preparation binds that acceptance under a default-off flag; reservation and legacy checkout remain blocked for marked quotations. The complete 17-migration restore rehearsal has since passed. See [updated verification and remaining boundaries](SUPPLIER_CHARGEBACK_POLICY_2026-12-05.md). Earlier sections below record the original v1 verification.
+
 ## Validation
 
 - 46 backend calculation/acceptance tests passed, including 30 new acceptance cases.

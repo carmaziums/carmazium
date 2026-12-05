@@ -3,8 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
-import { PROVIDER_PROCESSING_POLICY } from './marketplace-provider-fees';
-import { PROVIDER_FEE_POLICY_SHA256, PROVIDER_FEE_POLICY_TEXT, providerFeePolicyDocument } from './provider-fee-policy.document';
+import { PROVIDER_FEE_POLICY_VERSION, PROVIDER_FEE_POLICY_SHA256, PROVIDER_FEE_POLICY_TEXT, providerFeePolicyDocument } from './provider-fee-policy.document';
 
 type Receipt = { id: string; contractorId: string; actorUserId: string; policyVersion: string; documentSha256: string; documentText: string; channel: string; acceptedAt: Date };
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
@@ -34,12 +33,12 @@ export class ProviderFeePolicyService {
         const rows = await tx.$queryRaw<Receipt[]>(Prisma.sql`SELECT id, "contractorId", "actorUserId",
             "policyVersion", "documentSha256", "documentText", channel, "acceptedAt"
             FROM provider_fee_acceptances WHERE "contractorId" = ${contractorId}
-                AND "policyVersion" = ${PROVIDER_PROCESSING_POLICY}`);
+                AND "policyVersion" = ${PROVIDER_FEE_POLICY_VERSION}`);
         if (rows.length > 1) throw new ConflictException('Provider fee acceptance requires review.');
         const row = rows[0];
         if (!row) return null;
         if (row.contractorId !== contractorId || row.actorUserId !== userId ||
-            row.policyVersion !== PROVIDER_PROCESSING_POLICY || row.documentSha256 !== PROVIDER_FEE_POLICY_SHA256 ||
+            row.policyVersion !== PROVIDER_FEE_POLICY_VERSION || row.documentSha256 !== PROVIDER_FEE_POLICY_SHA256 ||
             row.documentText !== PROVIDER_FEE_POLICY_TEXT || !['WEB', 'NATIVE'].includes(row.channel) ||
             !(row.acceptedAt instanceof Date) || !Number.isFinite(row.acceptedAt.getTime()))
             throw new ConflictException('Provider fee acceptance requires review.');
@@ -65,7 +64,7 @@ export class ProviderFeePolicyService {
         if (!uuid(userId) || !uuid(input.expectedActorId) || input.accepted !== true || !['WEB', 'NATIVE'].includes(input.channel as string))
             throw new BadRequestException('Explicit current provider fee acceptance is required.');
         if (input.expectedActorId !== userId) throw new ConflictException('Your active account changed. Review the fees again.');
-        if (input.version !== PROVIDER_PROCESSING_POLICY || input.sha256 !== PROVIDER_FEE_POLICY_SHA256)
+        if (input.version !== PROVIDER_FEE_POLICY_VERSION || input.sha256 !== PROVIDER_FEE_POLICY_SHA256)
             throw new ConflictException('The fee disclosure changed. Reload and review it before accepting.');
         return this.db.$transaction(async tx => {
             const contractorId = await this.owner(tx, userId, true);
@@ -73,7 +72,7 @@ export class ProviderFeePolicyService {
             if (prior) return prior;
             await tx.$executeRaw(Prisma.sql`INSERT INTO provider_fee_acceptances
                 (id, "contractorId", "actorUserId", "policyVersion", "documentSha256", "documentText", channel)
-                VALUES (${randomUUID()}, ${contractorId}, ${userId}, ${PROVIDER_PROCESSING_POLICY},
+                VALUES (${randomUUID()}, ${contractorId}, ${userId}, ${PROVIDER_FEE_POLICY_VERSION},
                     ${PROVIDER_FEE_POLICY_SHA256}, ${PROVIDER_FEE_POLICY_TEXT}, ${input.channel as string})`);
             const saved = await this.receipt(tx, contractorId, userId);
             if (!saved) throw new ConflictException('Provider fee acceptance could not be verified.');

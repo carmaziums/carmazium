@@ -1,3 +1,4 @@
+import { PROVIDER_FEE_SNAPSHOTS_FLAG, quotationProviderFeePolicy, hasQuotationProviderFeePolicy, assertQuotationFeeSettlementReady } from './marketplace-fee-policy-snapshot';
 import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertServiceAcceptingNewRequests } from './service-availability';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
@@ -245,6 +246,7 @@ export class MarketplaceCatalogueService {
         if (marketplaceEligibility(row).length) throw new ConflictException('This provider is not eligible for new reservations.');
         assertQuotationOperatingBase(row, quotationDetails);
         this.assertQuotedCondition(row, quotationDetails);
+        assertQuotationFeeSettlementReady(quotationDetails, this.config.get(PROVIDER_FEE_SNAPSHOTS_FLAG) === 'true');
         return row;
     }
     private assertQuotedCondition(row: CatalogueRow, details: unknown) {
@@ -562,7 +564,7 @@ export class MarketplaceCatalogueService {
         } catch {
             throw new ConflictException('This provider cannot calculate an automatic price for these details. Choose another service or ask the provider to update their pricing.');
         }
-        const details = { collectionPostcode: collection, destinationPostcode: destination, vehicleType: body.vehicleType, vehicleCondition: body.vehicleCondition ?? null, packageId: pkg?.id ?? null, preferredDate: body.preferredDate ?? null, collectionAddress, destinationAddress, precision: addressRequested ? 'ADDRESS_ESTIMATE' : 'POSTCODE_ESTIMATE', purchaseWorkspace: permissions.purchaseWorkspace(userId),
+        const details: Record<string, unknown> = { collectionPostcode: collection, destinationPostcode: destination, vehicleType: body.vehicleType, vehicleCondition: body.vehicleCondition ?? null, packageId: pkg?.id ?? null, preferredDate: body.preferredDate ?? null, collectionAddress, destinationAddress, precision: addressRequested ? 'ADDRESS_ESTIMATE' : 'POSTCODE_ESTIMATE', purchaseWorkspace: permissions.purchaseWorkspace(userId),
             ...(baseAuthority ? { operatingBaseAuthority: baseAuthority } : {}) };
         await this.prisma.$transaction(async tx => {
             const actor = await permissions.runtime(userId, 'BOOK', tx, customerId);
@@ -570,13 +572,15 @@ export class MarketplaceCatalogueService {
             if (marketplaceEligibility(current).length) throw new ConflictException('The provider’s eligibility changed. Please search again.');
             assertQuotationOperatingBase(current, details);
             this.assertQuotedCondition(current, details);
+            if (this.config.get(PROVIDER_FEE_SNAPSHOTS_FLAG) === 'true')
+                details.providerFeePolicy = await quotationProviderFeePolicy(tx, current);
             if (Date.now() >= new Date(snapshot.expiresAt).getTime()) throw new ConflictException('This quotation expired. Please calculate the price again.');
             await tx.$executeRaw(Prisma.sql`INSERT INTO marketplace_quotation_snapshots (id, "customerId", "revisionId", snapshot, details, "expiresAt") VALUES (${snapshot.id}, ${customerId}, ${id}, ${JSON.stringify(snapshot)}::jsonb, ${JSON.stringify(details)}::jsonb, ${new Date(snapshot.expiresAt)})`);
             await permissions.audit(tx, actor, 'QUOTATION_CREATED', snapshot.id);
         });
         return { ...snapshot, details: publicQuotationDetails(details), precision: details.precision, routeMiles: route ? route.distanceMillimetres / MILLIMETRES_PER_MILE : null,
             attribution: route?.attribution ?? inspectionAddress?.attribution ?? null, bookingAvailable: false,
-            reservationAvailable: addressRequested && this.config.get('TRADEXCHANGE_CAPACITY_HOLDS_ENABLED') === 'true', availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
+            reservationAvailable: !hasQuotationProviderFeePolicy(details) && addressRequested && this.config.get('TRADEXCHANGE_CAPACITY_HOLDS_ENABLED') === 'true', availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
             message: addressRequested ? 'Address-specific estimate saved for 15 minutes. Review this price. Availability and booking acceptance are still required; checkout is not active.' : 'Price estimate saved for 15 minutes. Full addresses, capacity and final price must be confirmed before booking. Checkout is not active.' };
     }
 }

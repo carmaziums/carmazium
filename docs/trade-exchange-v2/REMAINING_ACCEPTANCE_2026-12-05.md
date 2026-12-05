@@ -2,6 +2,10 @@
 
 Evidence baseline: draft PR [#1061](https://github.com/carmaziums/carmazium/pull/1061), commit `54c0e47f4e66f09b8213e41b274abdfad1ebc258`. Current accepted component score after the original-scope pricing reconciliation is **63.21% verified / 36.79% remaining**, with #1050 at 4/5. [The weighted register](PRODUCTION_DASHBOARD_AND_PROGRESS.md) records the exact evidence and unchanged weights. This is an evidence/dependency map, not release or commercial approval. Older dated sections retain their historical percentages and can describe gaps subsequently covered by later sections.
 
+## Latest commercial decisions
+
+On 5 December the director reconfirmed no VAT registration and assigned chargeback loss to the supplier, resolving the outstanding principal/dispute-fee allocation. Providers also bear processing and retained refund fees. Do not reask these decisions. Version 2 consent and private quotation preparation are implemented; executable settlement, refunds, chargeback recovery and invoices still require integration. See [current evidence](SUPPLIER_CHARGEBACK_POLICY_2026-12-05.md). Older dated descriptions below describe their original evidence, not unanswered decisions.
+
 ## Geography and pricing dependencies
 
 | Gate | Established evidence | Remaining work and external dependency |

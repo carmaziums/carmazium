@@ -16,11 +16,13 @@ Providers bear 9% commission plus processing fees, including processing fees ret
 
 ## Pending decisions and dependencies
 
-The owner confirmed on 5 December that CarMazium is **still not VAT registered**. This supersedes the previous dated-only VAT fact; see [record and invoicing boundary](PLATFORM_VAT_CONFIRMATION_2026-12-05.md). Do not reask. Who bears unrecovered payment principal and dispute fees after a bank chargeback remains unanswered. Do not infer chargeback responsibility from the retained-processing-fee decision.
+The owner confirmed on 5 December that CarMazium is **still not VAT registered**. This supersedes the previous dated-only VAT fact; see [record and invoicing boundary](PLATFORM_VAT_CONFIRMATION_2026-12-05.md). Do not reask. The director then confirmed that the supplier bears chargeback loss, resolving the outstanding unrecovered-principal/dispute-fee question. The new v2 provider document requires fresh explicit acceptance; v1 receipts remain unchanged. Do not reask this decision.
 
 Actual contracted card/Connect/payout/FX/refund/dispute rates and classification remain unverified. Public prices, a minimum charge, sandbox fees and empty fee reports do not establish the contract. Real eligible provider and operating-base continuity, geography/data-retention rights, full authenticated native checkout/completion/refund/dispute/payout journeys and monitored staging/cutover remain open. [Full acceptance map](REMAINING_ACCEPTANCE_2026-12-05.md).
 
-The new consent receipt and fee reader are **not wired into quotation/payment snapshots, settlement, refund liability recovery or invoices**. All relevant activation flags stay off. Passing these components does not complete the changed commercial policy or justify enabling payments.
+Current consent now binds privately into new quotations only under the default-off preparation flag. Marked quotations cannot reserve capacity or use legacy checkout, even after a flag rollback. The fee reader and consent are **not yet wired into executable payment snapshots, settlement, refund/chargeback liability recovery or invoices**. All relevant activation flags stay off. Passing these components does not complete the changed commercial policy or justify enabling payments.
+
+See [supplier chargeback decision and verification](SUPPLIER_CHARGEBACK_POLICY_2026-12-05.md) for this continuation. No payment or live flag was changed.
 
 ## Preserved workspace
 

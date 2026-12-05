@@ -1,3 +1,4 @@
+import { quotationProviderFeePolicy } from './marketplace-fee-policy-snapshot';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { randomUUID } from 'node:crypto';
@@ -9,8 +10,7 @@ import { SessionAuthGuard } from '../auth/guards/session-auth.guard';
 import { PartnerAgreementGuard } from '../partner-agreement/partner-agreement.guard';
 import { ProviderFeePolicyService } from './provider-fee-policy.service';
 import { ProviderFeePolicyController } from './provider-fee-policy.controller';
-import { PROVIDER_PROCESSING_POLICY } from './marketplace-provider-fees';
-import { PROVIDER_FEE_POLICY_SHA256, PROVIDER_FEE_POLICY_TEXT } from './provider-fee-policy.document';
+import { PROVIDER_FEE_POLICY_V1_VERSION, PROVIDER_FEE_POLICY_V1_TEXT, PROVIDER_FEE_POLICY_V1_SHA256, PROVIDER_FEE_POLICY_VERSION, PROVIDER_FEE_POLICY_SHA256, PROVIDER_FEE_POLICY_TEXT } from './provider-fee-policy.document';
 const request = require('supertest');
 const integration = process.env.TRADE_POSTGRES_TEST === '1' ? describe : describe.skip;
 const flags = { get: (key: string) => key === 'TRADEXCHANGE_PROVIDER_FEE_ACCEPTANCE_ENABLED' ? 'true' : undefined } as any;
@@ -41,8 +41,20 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
         const provider = await db.contractorProfile.create({ data: { userId: user.id, serviceTypes: ['DELIVERY', 'INSPECTION'], certifications: [] } });
         return { user, business, provider };
     }
-    const input = (id: string) => ({ expectedActorId: id, version: PROVIDER_PROCESSING_POLICY, sha256: PROVIDER_FEE_POLICY_SHA256, accepted: true, channel: 'WEB' });
+    const input = (id: string) => ({ expectedActorId: id, version: PROVIDER_FEE_POLICY_VERSION, sha256: PROVIDER_FEE_POLICY_SHA256, accepted: true, channel: 'WEB' });
     const rows = (provider: string) => db.$queryRaw<any[]>(Prisma.sql`SELECT * FROM provider_fee_acceptances WHERE "contractorId" = ${provider}`);
+
+    it('binds only the capability owner current acceptance to a quotation', async () => {
+        const a = await owner(), b = await owner();
+        const capability = await db.contractorCapability.create({ data: { contractorId: a.provider.id, serviceType: 'DELIVERY' } });
+        const scope = { capabilityId: capability.id, businessUserId: a.user.id };
+        await expect(quotationProviderFeePolicy(db, scope)).rejects.toThrow('must accept');
+        await service.accept(b.user.id, input(b.user.id));
+        await expect(quotationProviderFeePolicy(db, scope)).rejects.toThrow('must accept');
+        const accepted = await service.accept(a.user.id, input(a.user.id));
+        expect(await quotationProviderFeePolicy(db, scope)).toMatchObject({ acceptanceId: accepted.id, contractorId: a.provider.id, actorUserId: a.user.id });
+        await expect(quotationProviderFeePolicy(db, { ...scope, businessUserId: b.user.id })).rejects.toThrow('must accept');
+    });
     it('requires authentication before returning the private document/account binding', async () => {
         await request(app.getHttpServer()).get('/services/provider-fees').expect(403);
     });
@@ -57,6 +69,26 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
         expect(saved[0].documentSha256).toBe(PROVIDER_FEE_POLICY_SHA256);
         expect(saved[0].actorUserId).toBe(user.id);
         expect(await db.serviceJob.count()).toBe(jobs); expect(await db.servicePayment.count()).toBe(payments);
+    });
+
+    it('requires new explicit consent for v2 and preserves the exact v1 receipt', async () => {
+        const { user, provider } = await owner();
+        const oldId = randomUUID();
+        await db.$executeRaw(Prisma.sql`INSERT INTO provider_fee_acceptances (id, "contractorId", "actorUserId", "policyVersion", "documentSha256", "documentText", channel)
+            VALUES (${oldId}, ${provider.id}, ${user.id}, ${PROVIDER_FEE_POLICY_V1_VERSION}, ${PROVIDER_FEE_POLICY_V1_SHA256}, ${PROVIDER_FEE_POLICY_V1_TEXT}, 'WEB')`);
+        const [original] = await rows(provider.id);
+        expect((await service.status(user.id)).acceptance).toBeNull();
+        await request(app.getHttpServer()).put('/services/provider-fees/acceptance').set('x-synthetic-actor', user.id)
+            .send({ ...input(user.id), version: PROVIDER_FEE_POLICY_V1_VERSION, sha256: PROVIDER_FEE_POLICY_V1_SHA256 }).expect(409);
+        expect(await rows(provider.id)).toEqual([original]);
+        const accepted = await service.accept(user.id, input(user.id));
+        expect(accepted.id).not.toBe(oldId);
+        const saved = await rows(provider.id);
+        expect(saved).toHaveLength(2);
+        expect(saved.find(r => r.id === oldId)).toEqual(original);
+        expect(saved.find(r => r.id === accepted.id).documentText).toBe(PROVIDER_FEE_POLICY_TEXT);
+        expect(await service.accept(user.id, { ...input(user.id), channel: 'NATIVE' })).toEqual(accepted);
+        expect(await rows(provider.id)).toHaveLength(2);
     });
     it('returns current consent status with private no-store and persists the guarded HTTP request', async () => {
         const { user } = await owner();
@@ -99,7 +131,7 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
         await expect(db.$executeRaw(Prisma.sql`UPDATE provider_fee_acceptances SET channel = 'NATIVE' WHERE "contractorId" = ${a.provider.id}`)).rejects.toThrow();
         await expect(db.$executeRaw(Prisma.sql`DELETE FROM provider_fee_acceptances WHERE "contractorId" = ${a.provider.id}`)).rejects.toThrow();
         await expect(db.$executeRaw(Prisma.sql`INSERT INTO provider_fee_acceptances (id, "contractorId", "actorUserId", "policyVersion", "documentSha256", "documentText", channel)
-            VALUES (${randomUUID()}, ${b.provider.id}, ${a.user.id}, ${PROVIDER_PROCESSING_POLICY}, ${PROVIDER_FEE_POLICY_SHA256}, ${PROVIDER_FEE_POLICY_TEXT}, 'WEB')`)).rejects.toThrow();
+            VALUES (${randomUUID()}, ${b.provider.id}, ${a.user.id}, ${PROVIDER_FEE_POLICY_VERSION}, ${PROVIDER_FEE_POLICY_SHA256}, ${PROVIDER_FEE_POLICY_TEXT}, 'WEB')`)).rejects.toThrow();
         expect(await rows(b.provider.id)).toHaveLength(0);
     });
     it('database keeps direct client roles blocked and validates document/channel bounds', async () => {
@@ -112,7 +144,7 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
         const { user, provider } = await owner();
         for (const channel of ['ADMIN', '']) {
             await expect(db.$executeRaw(Prisma.sql`INSERT INTO provider_fee_acceptances (id, "contractorId", "actorUserId", "policyVersion", "documentSha256", "documentText", channel)
-                VALUES (${randomUUID()}, ${provider.id}, ${user.id}, ${PROVIDER_PROCESSING_POLICY}, ${PROVIDER_FEE_POLICY_SHA256}, ${PROVIDER_FEE_POLICY_TEXT}, ${channel})`)).rejects.toThrow();
+                VALUES (${randomUUID()}, ${provider.id}, ${user.id}, ${PROVIDER_FEE_POLICY_VERSION}, ${PROVIDER_FEE_POLICY_SHA256}, ${PROVIDER_FEE_POLICY_TEXT}, ${channel})`)).rejects.toThrow();
         }
     });
 });

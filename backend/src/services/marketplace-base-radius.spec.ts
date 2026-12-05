@@ -1,3 +1,4 @@
+import { PROVIDER_FEE_POLICY_VERSION, PROVIDER_FEE_POLICY_SHA256, PROVIDER_FEE_POLICY_TEXT } from './provider-fee-policy.document';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { MarketplaceCatalogueService, CatalogueRow } from './marketplace-catalogue.service';
 import { catalogueCoveragePredicate } from './marketplace-catalogue-filters';
@@ -91,6 +92,26 @@ describe('Approved-base radius quotations and provisional catalogue', () => {
         const { collectionAddress, destinationAddress, ...postcodes } = input;
         await expect(f.service.quote('customer', 'revision', postcodes)).rejects.toBeInstanceOf(BadRequestException);
         expect(f.scope.verifyProperty).not.toHaveBeenCalled(); expect(f.db.$executeRaw).not.toHaveBeenCalled();
+    });
+
+    it('saves current fee consent privately and makes the unimplemented settlement unavailable', async () => {
+        const f = setup(undefined, { TRADEXCHANGE_PROVIDER_FEE_POLICY_SNAPSHOTS_ENABLED: 'true', TRADEXCHANGE_CAPACITY_HOLDS_ENABLED: 'true' });
+        const consent = { id: '10000000-0000-4000-8000-000000000001', contractorId: '20000000-0000-4000-8000-000000000001',
+            actorUserId: 'owner', policyVersion: PROVIDER_FEE_POLICY_VERSION, documentSha256: PROVIDER_FEE_POLICY_SHA256,
+            documentText: PROVIDER_FEE_POLICY_TEXT, channel: 'WEB', acceptedAt: new Date('2026-12-05T12:00:00Z') };
+        f.db.$queryRaw.mockImplementation(async (sql: any) => sql.sql.includes('FROM provider_fee_acceptances') ? [consent] : [f.record]);
+        const result = await f.service.quote('customer', 'revision', input);
+        expect(savedDetails(f.db).providerFeePolicy.acceptanceId).toBe(consent.id);
+        expect(result.reservationAvailable).toBe(false);
+        expect(JSON.stringify(result)).not.toMatch(/providerFeePolicy|acceptanceId|documentSha256/);
+        f.flags.TRADEXCHANGE_PROVIDER_FEE_POLICY_SNAPSHOTS_ENABLED = 'false';
+        await expect(f.service.lockReservationRevision(f.db as any, 'revision', false, savedDetails(f.db))).rejects.toThrow('awaiting verification');
+    });
+    it('does not save a quotation when the opted-in provider has not accepted current terms', async () => {
+        const f = setup(undefined, { TRADEXCHANGE_PROVIDER_FEE_POLICY_SNAPSHOTS_ENABLED: 'true' });
+        f.db.$queryRaw.mockImplementation(async (sql: any) => sql.sql.includes('FROM provider_fee_acceptances') ? [] : [f.record]);
+        await expect(f.service.quote('customer', 'revision', input)).rejects.toThrow('must accept');
+        expect(savedDetails(f.db)).toBeUndefined();
     });
     it('uses one scope, stamps privately, and returns every existing public detail without private authority', async () => {
         const f = setup(), result = await f.service.quote('customer', 'revision', input);

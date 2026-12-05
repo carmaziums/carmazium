@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { PROVIDER_PROCESSING_POLICY } from './marketplace-provider-fees';
+export const PROVIDER_FEE_POLICY_V1_VERSION = 'provider-processing-2026-12-05-v1' as const;
 
 /** Versioned allocation disclosure. This does not activate settlement or replace other service terms. */
-export const PROVIDER_FEE_POLICY_TEXT = [
+export const PROVIDER_FEE_POLICY_V1_TEXT = [
     'Trade Exchange provider fees',
     'For new bookings made under this policy, CarMazium charges 9% of the agreed customer service price.',
     'Applicable payment processing fees are also deducted from the provider share, without an additional processing-fee markup.',
@@ -13,9 +13,19 @@ export const PROVIDER_FEE_POLICY_TEXT = [
     'This policy does not alter amounts already agreed on historical bookings.',
     'Connect account, payout, foreign-exchange and dispute charges are outside this processing-fee allocation.',
 ].join('\n');
+export const PROVIDER_FEE_POLICY_V1_SHA256 = createHash('sha256').update(PROVIDER_FEE_POLICY_V1_TEXT, 'utf8').digest('hex');
+export const PROVIDER_FEE_POLICY_VERSION = 'provider-fees-2026-12-05-v2' as const;
+export const PROVIDER_FEE_POLICY_TEXT = PROVIDER_FEE_POLICY_V1_TEXT.replace(
+    'Connect account, payout, foreign-exchange and dispute charges are outside this processing-fee allocation.',
+    'Connect account, payout and foreign-exchange charges are outside this processing-fee allocation.',
+) + '\n' + [
+    'For a lost bank chargeback, the supplier bears the unrecovered payment loss and applicable dispute fees. Confirmed recoveries and fee credits must be reconciled so the same loss is not charged twice.',
+    'An open or challenged dispute is not a final loss. A liability record does not itself authorise an automatic debit or a deduction from unrelated bookings.',
+    'CarMazium confirmed on 5 December 2026 that it is not VAT registered. No VAT is added to its commission under this version. The provider remains responsible for the VAT treatment of its own services.',
+].join('\n');
 export const PROVIDER_FEE_POLICY_SHA256 = createHash('sha256').update(PROVIDER_FEE_POLICY_TEXT, 'utf8').digest('hex');
 export const providerFeePolicyDocument = () => ({
-    version: PROVIDER_PROCESSING_POLICY,
+    version: PROVIDER_FEE_POLICY_VERSION,
     sha256: PROVIDER_FEE_POLICY_SHA256,
     text: PROVIDER_FEE_POLICY_TEXT,
 });

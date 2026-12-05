@@ -1,3 +1,4 @@
+import { assertQuotationFeeSettlementReady } from './marketplace-fee-policy-snapshot';
 import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertServiceAcceptingNewRequests } from './service-availability';
 import { purchaseSource, hasPurchaseSource, samePurchaseSource, assertMarketplaceJobPurchase, resolveMarketplacePurchase, activePurchaseJob } from './marketplace-purchase';
@@ -47,6 +48,7 @@ export class MarketplaceBookingsService {
         const { customerId } = await permissions.job(userId, 'PAY', id);
         const before = await this.record(this.db, id, customerId);
         if (before.job.customerId !== customerId) throw new NotFoundException('Booking not found.');
+        assertQuotationFeeSettlementReady(before.hold.quotation.details);
         if (before.job.status !== 'ACCEPTED' || !before.job.acceptedAt || before.events[0]?.action !== 'CONFIRMED')
             throw new ConflictException('The selected provider must confirm this booking before checkout.');
         if (!before.job.payment) await assertMarketplaceJobPurchase(this.db, before.job);

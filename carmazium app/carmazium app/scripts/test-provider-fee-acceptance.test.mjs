@@ -9,7 +9,7 @@ import ts from 'typescript';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const nativeRoot = path.resolve(import.meta.dirname, '..'), repo = path.resolve(nativeRoot, '../..');
 const actor = '10000000-0000-4000-8000-000000000001', other = '20000000-0000-4000-8000-000000000001';
-const document = (id = actor) => ({ version: 'provider-processing-2026-12-05-v1', sha256: 'a'.repeat(64), text: '9% commission plus processing fees. Provider bears retained refund fees.', expectedActorId: id, acceptance: null, settlementActivated: false });
+const document = (id = actor) => ({ version: 'provider-fees-2026-12-05-v2', sha256: 'a'.repeat(64), text: '9% commission plus processing fees. Provider bears retained refund fees.', expectedActorId: id, acceptance: null, settlementActivated: false });
 const receipt = () => ({ id: '30000000-0000-4000-8000-000000000001', policyVersion: document().version, documentSha256: document().sha256, channel: 'WEB', acceptedAt: '2026-12-05T12:00:00.000Z' });
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => { resolve=a; reject=b; }); return {promise,resolve,reject}; };
 function harness(platform, enabled=true) {
@@ -90,7 +90,7 @@ for(const platform of ['web','native']) {
     });
     test(platform+': rejects mismatched returned receipts and unknown activation state',async()=>{
         const h=harness(platform);
-        for(const bad of [{...document(),expectedActorId:other},{...document(),settlementActivated:true},{...document(),acceptance:undefined},{...document(),acceptance:{...receipt(),documentSha256:'b'.repeat(64)}}])assert.throws(()=>h.api.checkedFeeDisclosure(bad,actor));
+        for(const bad of [{...document(),version:'provider-processing-2026-12-05-v1'},{...document(),expectedActorId:other},{...document(),settlementActivated:true},{...document(),acceptance:undefined},{...document(),acceptance:{...receipt(),documentSha256:'b'.repeat(64)}}])assert.throws(()=>h.api.checkedFeeDisclosure(bad,actor));
         h.state.put=async()=>({...receipt(),policyVersion:'other'});const v=await h.mount();
         await check(v.tree,platform);await press(v.tree,'Accept provider fee policy',platform);assert.match(text(v.tree),/could not be confirmed/);await v.close();
     });
