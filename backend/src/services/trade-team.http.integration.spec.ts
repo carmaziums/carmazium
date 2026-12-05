@@ -221,8 +221,8 @@ integration('TradeXchange capability and staff HTTP authorization with real Post
         await fixture(async ({ tx, owner, staff, http, legacyHttp, app }: any) => {
             await http(0, 'post', '/services/team/capabilities/DELIVERY').expect(201);
             const provider = await tx.contractorProfile.findUniqueOrThrow({ where: { userId: owner.id } });
-            // New-work approval is unavailable; established obligations must still be readable.
-            await tx.contractorCapability.updateMany({ where: { contractorId: provider.id }, data: { status: 'SUSPENDED' } });
+            // Routine verification renewal blocks new work without hiding established obligations.
+            await tx.contractorCapability.updateMany({ where: { contractorId: provider.id }, data: { status: 'PENDING', verificationStatus: 'REVERIFICATION_REQUIRED', verificationExpiresAt: new Date(Date.now() - 86400000) } });
             const jobs: any[] = [];
             for (const status of ['PAID', 'IN_PROGRESS', 'COMPLETED', 'RELEASED', 'DISPUTED', 'CANCELLED', 'EXPIRED']) {
                 const job = await tx.serviceJob.create({ data: { customerId: staff.id, contractorId: provider.id,
@@ -257,6 +257,10 @@ integration('TradeXchange capability and staff HTTP authorization with real Post
                 const personal = await http(1, 'get', '/services/jobs/' + job.id, 'personal').expect(200);
                 expect(personal.body.data).toEqual(customer.body.data);
             }
+            // An explicit administrative suspension still denies provider access; do not weaken that policy.
+            await tx.contractorCapability.updateMany({where:{contractorId:provider.id},data:{status:'SUSPENDED'}});
+            await legacyHttp(0, 'get', '/services/jobs/assigned?limit=50').expect(403);
+            await legacyHttp(1, 'get', '/services/jobs/' + jobs[0].id).expect(200);
             expect(await snapshot()).toEqual(before);
             expect(await tx.marketplaceBooking.count({where:{jobId:{in:jobs.map(j=>j.id)}}})).toBe(0);
         });
