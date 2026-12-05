@@ -133,9 +133,9 @@ const CustomerRequests: React.FC<Props> = ({ navigation }) => {
           <Text style={styles.title} numberOfLines={2}>{job.title}</Text>
           <Text style={styles.metaText}>{job.requestedFor ? `Wanted ${new Date(job.requestedFor).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : 'As soon as possible'}</Text>
         </View>
-        <View style={styles.statusPill}>
-          <Text style={styles.statusText}>{requestStatusLabel(job)}</Text>
-        </View>
+      </View>
+      <View style={styles.statusPill}>
+        <Text style={styles.statusText}>{requestStatusLabel(job)}</Text>
       </View>
 
       <View style={styles.metaRow}>
@@ -199,7 +199,7 @@ const CustomerRequests: React.FC<Props> = ({ navigation }) => {
         <HamburgerButton />
       </View>
       <View style={styles.intro}>
-        <Text style={styles.introText}>Review quotes, pay for accepted services and track the work you requested. This is separate from providing services.</Text>
+        <Text style={styles.introText}>View your service requests, payments and progress.</Text>
         <View style={styles.actions}>
           <Button label="TradeXchange Services" variant="outline" size="sm" onPress={() => navigation.navigate('Services')} />
           <Button label="Warranty orders" variant="outline" size="sm" onPress={()=>navigation.navigate("WarrantyOrders")}/>
@@ -227,7 +227,7 @@ const CustomerRequests: React.FC<Props> = ({ navigation }) => {
     <View style={styles.centerCard}>
       <Ionicons name="briefcase-outline" size={34} color={Colors.textMuted} />
       <Text style={styles.emptyTitle}>{jobs.length ? "No matching requests in loaded history" : "No jobs yet"}</Text>
-      <Text style={styles.emptyText}>Request transport or an inspection to receive quotes, or choose another filter.</Text>
+      <Text style={styles.emptyText}>Choose transport or an inspection to find a provider, or select another filter.</Text>
       {requestActions}
     </View>
   );
@@ -300,7 +300,7 @@ const styles = StyleSheet.create({
   },
   typeText: { fontFamily: FontFamily.bold, fontSize: FontSize.xs, color: Colors.textMuted, textTransform: 'uppercase' },
   title: { fontFamily: FontFamily.bold, fontSize: FontSize.md, color: Colors.white, marginTop: 3 },
-  statusPill: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: Colors.whiteAlpha06 },
+  statusPill: { alignSelf: 'flex-start', maxWidth: '100%', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: Colors.whiteAlpha06 },
   statusText: { fontFamily: FontFamily.bold, fontSize: FontSize.xs, color: Colors.textSecondary },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   metaText: { flex: 1, fontFamily: FontFamily.regular, fontSize: FontSize.xs, color: Colors.textSecondary },
@@ -308,7 +308,7 @@ const styles = StyleSheet.create({
   outcomeWarning: { backgroundColor: Colors.warningAlpha08, borderColor: Colors.warningAlpha30 },
   outcomeOk: { backgroundColor: Colors.accentGreenAlpha08, borderColor: Colors.accentGreenAlpha30 },
   outcomeText: { fontFamily: FontFamily.bold, fontSize: FontSize.xs, color: Colors.textSecondary },
-  footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 },
+  footer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center', marginTop: 4 },
   trailing: { fontFamily: FontFamily.bold, fontSize: FontSize.sm, color: Colors.white },
   openRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   openText: { fontFamily: FontFamily.bold, fontSize: 10, color: Colors.accent },

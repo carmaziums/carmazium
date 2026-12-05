@@ -14,6 +14,7 @@ async function render(name,overrides={}){
  const nav=[],calls=[];
  const services={SERVICE_LABELS:{DELIVERY:'Delivery & Recovery',INSPECTION:'Vehicle Inspections'},getPartnerProfile:async()=>profile,getPartnerTeam:async()=>({capabilities:[cap('DELIVERY'),cap('INSPECTION')],stripeConnect:{complete:true}}),getMyCapabilities:async()=>({profile:null,capabilities:[cap('DELIVERY'),cap('INSPECTION')],stripeConnect:{complete:true}}),applyPartnerCapability:async type=>{calls.push(type);return cap(type,'PENDING');},updatePartnerServicePreference:async(key,enabled)=>{calls.push({key,enabled});},...overrides};
  const modules={'../../components/tradexchange/ProviderPricingEntry':{ProviderPricingEntry:()=>null},'../../components/DashboardCards':{DashboardCards:()=>{throw Error('Disabled business dashboard must not render in legacy provider tests');}},react:React,'react-native':{Platform:{OS:'android'},...Object.fromEntries(['View','Text','ScrollView','TextInput','StatusBar','ActivityIndicator','Switch'].map(n=>[n,n])),StyleSheet:{create:x=>x},useWindowDimensions:()=>({width:600,fontScale:1}),Alert:{alert(){}},Linking:{openURL:async()=>{}},AppState:{addEventListener:()=>({remove(){}})}},'@react-navigation/native':{useFocusEffect:cb=>React.useEffect(cb,[cb])},'@/components/BrandIcon':{Ionicons:'Icon'},'../../components/WebsiteTopBar':{WebsiteTopBar:'WebsiteTopBar'},'../../components/tradexchange/ProviderDocumentsSection':{ProviderDocumentsSection:'ProviderDocumentsSection'},'../../components/tradexchange/ContractorServicesInline':{ContractorServicesInline:'ContractorServicesInline'},'../../components/tradexchange/ProviderSettingsSections':{ProviderBusinessPaymentsSection:'ProviderBusinessPaymentsSection',ProviderJobPreferencesSection:'ProviderJobPreferencesSection'},'../../components/Button':{Button:'Button'},'../../components/dealer/DealerPageTabs':{DealerPageTabs:'DealerPageTabs'},'../../constants/colors':{Colors:{}},'../../constants/typography':{FontFamily:{},FontSize:{}},'../../hooks/useTabBarClearance':{useTabBarClearance:()=>104},'../../store/authStore':{useAuthStore:cb=>cb({user:{id:'synthetic-provider-user',isDealerStaff:overrides.__isDealerStaff===true},accountRole:overrides.__accountRole??'dealer',initializeAuth:async()=>{}})},'../../lib/servicesApi':services,'../../lib/apiClient':{apiClient:async()=>{throw Error('Unexpected write');}}};
+ modules['../../lib/tradeMarketplace']={marketplaceExperienceEnabled:overrides.__marketplace===true};
  const rules={};runInNewContext(ts.transpileModule(readFileSync(new URL('../src/lib/tradeXchangeProviderJobLoad.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:rules,Error});
  modules['../../lib/tradeXchangeProviderJobLoad']=rules;
  const requestViews={};runInNewContext(ts.transpileModule(readFileSync(new URL('../src/lib/serviceRequestViews.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:requestViews});modules['../../lib/serviceRequestViews']=requestViews;modules['../../constants/spacing']={Elevation:{},Radius:{}};modules['react-native'].TouchableOpacity='Press';modules['react-native'].RefreshControl='Refresh';modules['react-native'].FlatList=({ListHeaderComponent,ListEmptyComponent,data,renderItem,onEndReached})=>React.createElement('List',{onEndReached},ListHeaderComponent,data.length?data.map((item)=>React.createElement(React.Fragment,{key:item.id},renderItem({item}))):ListEmptyComponent);
@@ -230,4 +231,22 @@ for (const [name, status, directBookingStatus, expected] of [
  await act(async()=>card.props.onPress());
  assert.equal(h.nav.at(-1)[0],'ProviderJobDetail');assert.equal(h.nav.at(-1)[1].jobId,item.id);
  await act(async()=>h.tree.unmount());
+});
+
+
+test('fixed-price provider work preserves assigned history without new bidding or posting entry points',async()=>{
+ let feedReads=0;const rows=[{...job('direct'),directBooking:true,contractorAmountPence:4550},job('retained')];
+ const h=await render('ProviderJobsScreen',{__marketplace:true,getJobFeedPage:async()=>{feedReads++;throw Error('New bidding feed must not run');},getAssignedJobsPage:async()=>({items:rows,nextCursor:null}),formatPence:p=>'£'+(p/100).toFixed(2)});
+ assert.equal(feedReads,0);assert.match(text(h.tree),/Synthetic work direct/);assert.match(text(h.tree),/Synthetic work retained/);assert.match(text(h.tree),/£45.50 provider amount/);
+ assert.doesNotMatch(text(h.tree),/Send a quote|compete for|post a job here|Available \(|0 quotes|payout/);
+ assert.equal(h.tree.root.findAllByType('Press').filter(n=>n.props.accessibilityRole==='tab').length,0);
+ const card=h.tree.root.findAllByType('Press').find(n=>n.findAllByType('Text').some(v=>v.children.join('')==='Synthetic work direct'));
+ await act(async()=>card.props.onPress());assert.deepEqual(h.nav[0][0],'ProviderJobDetail');assert.equal(h.nav[0][1].jobId,'direct');
+ await act(async()=>h.tree.unmount());
+});
+
+test('fixed-price empty and paginated work use only the assigned-work endpoint',async()=>{
+ const calls=[];const h=await render('ProviderJobsScreen',{__marketplace:true,getJobFeedPage:async()=>assert.fail('legacy feed'),getAssignedJobsPage:async cursor=>{calls.push(cursor);return cursor?{items:[job('next')],nextCursor:null}:{items:[job('first')],nextCursor:'cursor'};},formatPence:p=>'£'+p/100});
+ await act(async()=>h.tree.root.findByType('List').props.onEndReached());assert.deepEqual(calls,[undefined,'cursor']);assert.match(text(h.tree),/Synthetic work first/);assert.match(text(h.tree),/Synthetic work next/);await act(async()=>h.tree.unmount());
+ const empty=await render('ProviderJobsScreen',{__marketplace:true,getJobFeedPage:async()=>assert.fail('legacy feed'),getAssignedJobsPage:async()=>({items:[],nextCursor:null}),formatPence:p=>'£'+p/100});assert.match(text(empty.tree),/No bookings yet/);assert.doesNotMatch(text(empty.tree),/No won jobs/);await act(async()=>empty.tree.unmount());
 });
