@@ -135,7 +135,7 @@ function validateSchema(facts) {
 function assertSameSchema(expected, actual) {
   validateSchema(actual);
   for (const kind of Object.keys(expected)) if (JSON.stringify(expected[kind]) !== JSON.stringify(actual[kind]))
-    throw Error('Schema drift in ' + kind + '.');
+    throw Error('Schema drift in ' + kind + '. ' + JSON.stringify({ expectedOnly: expected[kind].filter(v => !actual[kind].some(a => JSON.stringify(a) === JSON.stringify(v))).slice(0, 3), actualOnly: actual[kind].filter(v => !expected[kind].some(e => JSON.stringify(e) === JSON.stringify(v))).slice(0, 3) }));
 }
 function schemaFingerprint(facts) {
   validateSchema(facts);

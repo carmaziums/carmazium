@@ -144,6 +144,8 @@ function main() {
       return { name, rejected: true, rolledBack: true };
     });
     result.immutableProbes = [
+      ['provider fee receipt', "UPDATE provider_fee_acceptances SET channel='NATIVE' WHERE id='release-fee-acceptance'"],
+      ['provider fee receipt deletion', "DELETE FROM provider_fee_acceptances WHERE id='release-fee-acceptance'"],
       ['quotation history', "UPDATE marketplace_quotation_snapshots SET details='{}' WHERE id='release-quote'"],
       ['accepted booking', "DELETE FROM marketplace_bookings WHERE \"jobId\"='release-direct'"],
       ['permission history', "UPDATE service_customer_permission_events SET \"canPay\"=false WHERE id='release-permission-event'"],
@@ -161,6 +163,7 @@ function main() {
       return { name, rejected: true, rowsPreserved: true };
     };
     result.prerequisiteProbes = [
+      reject('provider fee receipt owner binding', "INSERT INTO provider_fee_acceptances(id,\"contractorId\",\"actorUserId\",\"policyVersion\",\"documentSha256\",\"documentText\",channel) VALUES ('bad-owner','release-provider','release-staff','SYNTHETIC_OTHER',repeat('b',64),'Synthetic wrong owner','WEB')", /must be made by its current owner/),
       reject('one active completion challenge', "INSERT INTO marketplace_completion_challenges(id,\"jobId\",\"customerId\",salt,hash,\"expiresAt\") VALUES ('duplicate','release-direct','release-customer',repeat('a',32),repeat('b',64),now()+interval '1 hour')", /marketplace_completion_one_active_idx/),
       reject('completion evidence requires paid work', "INSERT INTO service_case_entries(id,scope,\"entityId\",kind,note,\"storagePath\") VALUES ('bad-work','COMPLETION','release-legacy','PHOTO','Synthetic evidence','private/path.jpg')", /requires paid work/),
       reject('completion evidence requires private file', "INSERT INTO service_case_entries(id,scope,\"entityId\",kind,note) VALUES ('bad-file','COMPLETION','release-direct','PHOTO','Synthetic evidence')", /requires a private uploaded file/),
@@ -193,6 +196,7 @@ INSERT INTO users (id,email,"passwordHash",role,"updatedAt") VALUES
  ('release-customer','release-customer@invalid.example','SYNTHETIC','BUYER',now()),
  ('release-admin','release-admin@invalid.example','SYNTHETIC','ADMIN',now()),
  ('release-staff','release-staff@invalid.example','SYNTHETIC','BUYER',now());
+UPDATE users SET "isEmailVerified"=true WHERE id='release-owner';
 INSERT INTO dealer_profiles (id,"userId","companyName","vatNumber","updatedAt") VALUES ('release-business','release-owner','Synthetic release business','SYNTHETIC',now());
 INSERT INTO dealer_staff (id,"userId","dealerProfileId",role,"updatedAt") VALUES ('release-member','release-staff','release-business','ADMIN',now());
 INSERT INTO contractor_profiles (id,"userId","serviceTypes",certifications,"updatedAt") VALUES ('release-provider','release-owner',ARRAY['DELIVERY'],ARRAY[]::text[],now());
@@ -210,6 +214,8 @@ INSERT INTO marketplace_quotation_snapshots(id,"customerId","revisionId",snapsho
  ('release-quote','release-customer','release-revision','{"price":{"grossPence":5000,"platformFeePence":450,"contractorPence":4550}}','{"vehicleCondition":"RUNNING"}',now()+interval '1 day');
 `;
 const CANDIDATE_SQL = `
+INSERT INTO provider_fee_acceptances(id,"contractorId","actorUserId","policyVersion","documentSha256","documentText",channel)
+ VALUES ('release-fee-acceptance','release-provider','release-owner','SYNTHETIC_REHEARSAL',repeat('a',64),'Synthetic provider acknowledgement for backup restore only','WEB');
 INSERT INTO saved_marketplace_providers("userId","businessId") VALUES ('release-customer','release-business');
 INSERT INTO service_jobs(id,"customerId","contractorId","serviceType",status,title,"expiresAt","updatedAt") VALUES
  ('release-direct','release-customer','release-provider','DELIVERY','IN_PROGRESS','Synthetic accepted direct service',now()+interval '1 day',now());

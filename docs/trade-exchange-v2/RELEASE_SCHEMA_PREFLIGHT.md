@@ -15,7 +15,7 @@ The runner records main `17c237dec1c069bed74656239b1ea77829eb8890`, the candidat
 | Empty baseline | Recorded main Prisma schema only; `db push` is never used for the candidate |
 | Main SQL foundations | Offering drafts, then marketplace publication/quotation SQL; replayed only after removing their three empty, newly created baseline tables |
 | Manual prerequisites | Admin operations; team roles; provider verification; private-document public-table prefix; admin disputes/reviews; 7 November audit/settlement/job changes |
-| Candidate | All 16 explicitly listed Prisma migration SQL files, in order, from capacity holds through personal saved providers |
+| Candidate | All 17 explicitly listed Prisma migration SQL files, in order, from capacity holds through provider fee acknowledgements |
 | Restore | Custom-format `pg_dump`, separate database `pg_restore --exit-on-error`, then data, schema, access, sequence and behavioral checks |
 
 The private-document prefix includes storage-path columns, indexes and legacy CAPABILITY/DISPUTE URL remediation. Its Supabase storage/auth policy section is excluded explicitly and recorded with a separate applied-prefix hash. No replacement storage/auth schema is invented. Manual SQL runs once on a new baseline; this runner is not an idempotent migration tool or a substitute for reconciling an existing deployment's migration history.
@@ -44,11 +44,11 @@ The same runner supports `--preflight-only --contract <successful-evidence-json>
 ## Verification recorded
 
 - 20 focused Node tests pass, including URL isolation, inherited libpq redirection, migration inventory drift, exact private-document slicing, client access, required triggers, constraints/indexes, sequence access, semantic fingerprints and ambiguous review provenance.
-- Two foundation, six manual and 16 candidate SQL files apply successfully. Eight selected account, payment, quotation and case-history tables remain byte-equivalent at the row-JSON fingerprint level across the candidate migrations.
-- All 93 public tables restore with matching row counts and content fingerprints. All public sequence settings and values match; the two history sequences allocate above existing rows and are then returned to their saved state.
-- The semantic contract covers 40 tables, 589 columns, 189 constraints, 149 indexes, 31 trigger definitions and 22 trigger-function definitions. Twenty required trigger/table/function bindings are explicitly checked. All 26 private tables retain RLS and deny client table/column access, inherited PUBLIC access and row policies; private history sequences deny client use.
-- Nine transactional tampering probes reject disabled/rebound triggers, widened audit vocabulary, PUBLIC/column/sequence grants, an unexpected policy, disabled RLS and a missing partial challenge index. Eight write probes reject immutable-history changes, direct-booking reopening and unknown customer audit actions.
-- Four prerequisite probes reject duplicate active completion challenges, completion evidence without paid work or a private file, and an incompatible historical evidence type during constraint validation. Invalid data is rejected rather than scrubbed.
+- Two foundation, six manual and 17 candidate SQL files apply successfully. Eight selected account, payment, quotation and case-history tables remain byte-equivalent at the row-JSON fingerprint level across the candidate migrations.
+- All 94 public tables restore with matching row counts and content fingerprints. All public sequence settings and values match; the two history sequences allocate above existing rows and are then returned to their saved state.
+- The semantic contract covers 41 tables, 597 columns, 198 constraints, 152 indexes, 33 trigger definitions and 24 trigger-function definitions. Twenty-two required trigger/table/function bindings are explicitly checked. All 27 private tables retain RLS and deny client table/column access, inherited PUBLIC access and row policies; private history sequences deny client use.
+- Nine transactional tampering probes reject disabled/rebound triggers, widened audit vocabulary, PUBLIC/column/sequence grants, an unexpected policy, disabled RLS and a missing partial challenge index. Ten write probes reject immutable-history changes, direct-booking reopening and unknown customer audit actions.
+- Five prerequisite probes reject duplicate active completion challenges, completion evidence without paid work or a private file, and an incompatible historical evidence type during constraint validation. Invalid data is rejected rather than scrubbed.
 - Valid legacy review provenance passes; ambiguous legacy review attribution fails without choosing a historical winner. A real payment-status transition produces its audit entry inside a rolled-back transaction.
 - Actual current `ServicesService.myJobs` reads both legacy and direct jobs with configuration flags false. Actual legacy capacity protection still protects accepted direct work. These checks run against the restored database, with no API server or external service started.
 - Every rollback probe preserves the restored rows and schema. Both owned databases and the temporary dump/helper directory are removed; the evidence records zero remaining owned databases.
@@ -64,3 +64,9 @@ A verified operational pause keeps new creation/payment flags off while the comp
 Reverting to an older backend is a separate compatibility decision. This rehearsal does not run that older binary against the candidate obligations and therefore does not certify it can serve them. A code rollback requires that explicit compatibility check; otherwise retain the compatible version and repair forward while creation is paused.
 
 This is a migration and logical backup/restore rehearsal with synthetic fixtures, not proof of production data compatibility, production backup recovery, Supabase storage objects/policies, external payment reconciliation or release approval. The scripts do not apply migrations to a deployment, change feature flags, publish an application, or claim acceptance-percentage credit.
+
+## Provider fee receipt continuation
+
+The 8eefb2d7811f33ddced36c0feae13af353eebee5 working-tree continuation adds the seventeenth candidate migration and an actual synthetic provider acknowledgement. All 94 tables, including that receipt, restored with identical row fingerprints. Post-restore updates/deletes of the receipt and insertion attributed to a staff member are rejected. Existing eight historical fingerprints remain unchanged.
+
+The first rehearsal detected PostgreSQL normalising a combined BETWEEN expression during restore. The new, undeployed fee migration now writes the first range as explicit lower/upper comparisons with identical limits. The strict schema comparison then passed without relaxing constraint checks. Schema-drift failures now include up to three differing definitions for diagnosis. Twenty release-schema tests and eleven PostgreSQL/HTTP fee-consent tests passed after this correction. Both owned databases were removed; source QA and production databases were untouched.

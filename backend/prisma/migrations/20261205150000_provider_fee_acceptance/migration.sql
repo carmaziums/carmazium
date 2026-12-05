@@ -55,7 +55,7 @@ END $$;
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'provider_fee_acceptances'::regclass AND conname = 'provider_fee_acceptance_document_bounds') THEN
         ALTER TABLE provider_fee_acceptances ADD CONSTRAINT provider_fee_acceptance_document_bounds
-        CHECK (length("policyVersion") BETWEEN 1 AND 100 AND "documentSha256" ~ '^[a-f0-9]{64}$'
+        CHECK (length("policyVersion") >= 1 AND length("policyVersion") <= 100 AND "documentSha256" ~ '^[a-f0-9]{64}$'
             AND octet_length("documentText") BETWEEN 1 AND 16384 AND channel IN ('WEB', 'NATIVE'));
     END IF;
 END $$;
