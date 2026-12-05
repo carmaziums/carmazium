@@ -110,7 +110,7 @@ export type ComparisonResult = {
     details: { category: ServiceCategory; collectionPostcode: string; destinationPostcode: string | null; vehicleType: string; vehicleCondition: string | null; preferredDate: string | null }
 }
 export async function compareProviders(request: ComparisonRequest) {
-    return (await apiClient<{ data: ComparisonResult }>('/services/marketplace/comparison', { method: 'POST', body: JSON.stringify(request) })).data
+    return (await apiClient<{ data: ComparisonResult }>('/services/marketplace/comparison', { method: 'POST', body: JSON.stringify(request), timeoutMs: 30_000 })).data
 }
 /** Only service inputs cross into the profile. Never carry a price or reservation. */
 export function comparisonJourney(result: ComparisonResult, item: ComparisonItem): string {

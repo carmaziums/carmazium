@@ -190,7 +190,10 @@ function JobDetail({ id }: { id: string }) {
     </div>
     if (!job) return <div className="flex justify-center py-32"><Loader2 className="animate-spin text-primary" /></div>
 
-    const checkoutNotice = checkoutPaymentNotice(params.get("paid"), job.payment?.status)
+    const refundFailed = job.payment?.stripeRefundStatus === 'failed'
+    const checkoutNotice = refundFailed && params.get("paid") === "1"
+        ? { tone: "warning", text: servicePaymentStatusText(job.payment?.status, job.payment?.stripeRefundStatus) }
+        : checkoutPaymentNotice(params.get("paid"), job.payment?.status)
     const paymentEvidence = servicePaymentEvidence(job.payment, job.agreedAmountPence)
     const completionReview = serviceCompletionReview(job)
     const activeQuotes = comparableServiceQuotes(job.quotes)
@@ -483,15 +486,15 @@ function JobDetail({ id }: { id: string }) {
                         <div className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5">
                             <p className="text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">Price</p>
                             <p className="text-3xl font-black font-heading">{formatPence(job.agreedAmountPence)}</p>
-                            <p className="text-xs text-[var(--text-muted)] mt-1">
-                                {servicePaymentStatusText(job.payment?.status)}
+                            <p role={refundFailed ? "alert" : undefined} className={`text-xs mt-1 ${refundFailed ? "text-amber-700 dark:text-amber-300 font-semibold" : "text-[var(--text-muted)]"}`}>
+                                {servicePaymentStatusText(job.payment?.status, job.payment?.stripeRefundStatus)}
                             </p>
                             {paymentEvidence ? (
                                 <dl className="mt-4 border-t border-[var(--border-default)] pt-3 space-y-2 text-xs">
                                     <div className="flex justify-between gap-3"><dt>Recorded customer amount</dt><dd className="font-semibold">{formatPence(paymentEvidence.grossPence)}</dd></div>
                                     {paymentEvidence.refundPence > 0 && <>
-                                        <div className="flex justify-between gap-3"><dt>Recorded customer refund</dt><dd className="font-semibold">{formatPence(paymentEvidence.refundPence)}</dd></div>
-                                        <div className="flex justify-between gap-3"><dt>Remaining service amount</dt><dd className="font-semibold">{formatPence(paymentEvidence.netServicePence)}</dd></div>
+                                        <div className="flex justify-between gap-3"><dt>{refundFailed ? 'Refund amount requiring review' : 'Recorded customer refund'}</dt><dd className="font-semibold">{formatPence(paymentEvidence.refundPence)}</dd></div>
+                                        <div className="flex justify-between gap-3"><dt>{refundFailed ? 'Recorded remaining service amount' : 'Remaining service amount'}</dt><dd className="font-semibold">{formatPence(paymentEvidence.netServicePence)}</dd></div>
                                     </>}
                                     <div className="flex justify-between gap-3"><dt>CarMazium service fee (9%)</dt><dd className="font-semibold">{formatPence(paymentEvidence.platformFeePence)}</dd></div>
                                     <div className="flex justify-between gap-3"><dt>Provider allocation (91%)</dt><dd className="font-semibold">{formatPence(paymentEvidence.contractorPence)}</dd></div>

@@ -59,8 +59,11 @@ test('monitor and banner recover after a failed probe without leaking listeners'
   assert.equal(listeners.size, 0);
 });
 function client(fetchImpl) {
+  const workspace = load('nativeWorkspace', {});
+  // Connectivity checks run after the signed-in profile has been verified.
+  workspace.hydrateWorkspaceProfile({ id: 'network-test-user', role: 'BUYER' });
   return load('apiClient', {
-    './nativeWorkspace': load('nativeWorkspace', {}),
+    './nativeWorkspace': workspace,
     './nativeWorkspaceCompatibility': load('nativeWorkspaceCompatibility', {}, fetchImpl),
     './supabase': { getAccessToken: async () => 'unit-test-token' },
     './authEvents': { emitAuthRedirect() { throw new Error('Unexpected auth redirect'); } },

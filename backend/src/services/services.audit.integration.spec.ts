@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
 import { ServicesService } from './services.service';
+import { ServiceOperationsService } from './service-operations.service';
 import { ServicesLifecycleService } from './services-lifecycle.service';
 import { TradeTeamService } from './trade-team.service';
 
@@ -20,8 +21,10 @@ integration('TradeXchange: real PostgreSQL transactions, synthetic Stripe only',
   beforeAll(async () => {
     const database = new URL(process.env.DATABASE_URL || 'invalid:');
     if (!['postgres:', 'postgresql:'].includes(database.protocol) || database.hostname !== '127.0.0.1' || database.port !== '5432'
-      || !['/carmazium_damage_qa', '/carmazium_damage_qa_payment_recovery_20261205'].includes(database.pathname)) throw new Error('Exact disposable CI Postgres database only.');
+      || !['/carmazium_damage_qa', '/carmazium_damage_qa_payment_recovery_20261205', '/carmazium_damage_qa_refund_failure_20261205'].includes(database.pathname)) throw new Error('Exact disposable CI Postgres database only.');
     db = new PrismaService();
+    const caseSchema = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260913_trade_exchange_admin_operations.sql'), 'utf8');
+    await db.$executeRawUnsafe(caseSchema.slice(caseSchema.indexOf('CREATE TABLE'), caseSchema.indexOf('CREATE INDEX')));
     const baseline = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260919_tradexchange_admin_disputes_reviews_ops.sql'), 'utf8');
     await db.$executeRawUnsafe(baseline.slice(0, baseline.indexOf('create index')));
     await db.$executeRawUnsafe('ALTER TABLE service_jobs DROP CONSTRAINT IF EXISTS service_jobs_purchase_source_service_type');
@@ -233,6 +236,362 @@ integration('TradeXchange: real PostgreSQL transactions, synthetic Stripe only',
     stripe.paymentIntents.retrieve.mockResolvedValue(intent);
     return { j, p, settled, transfer, refund, intent, event: { id: transfer.id, metadata } };
   }
+  it.each([2000, 10000])('a canonical late failed refund requires review after finalized %ip refund', async amount => {
+    const f = await finalizedPostTransferRefund(amount);
+    const alert = jest.spyOn(service as any, 'notifyAdmins').mockResolvedValue(undefined);
+    const failed = { ...f.refund, status: 'failed', failure_reason: 'declined', failure_balance_transaction: 'txn_returned' };
+    stripe.refunds.retrieve.mockResolvedValue(failed);
+    stripe.charges = { retrieve: jest.fn().mockResolvedValue({ id: 'ch_synthetic', payment_intent: f.intent.id,
+      amount: f.p.grossPence, amount_captured: f.p.grossPence, currency: 'gbp', livemode: false, paid: true, status: 'succeeded',
+      metadata: { serviceJobId: f.j.id, servicePaymentId: f.p.id } }) };
+    await service.reconcileSettlementEvent('refund.failed', { id: failed.id, metadata: failed.metadata });
+    const after = await current(f.j.id);
+    expect(after.payment?.stripeRefundStatus).toBe('failed');
+    expect(after.payment).toMatchObject({ status: f.settled.payment!.status, refundedAt: f.settled.payment!.refundedAt,
+      grossPence: f.p.grossPence, refundAmountPence: amount, stripeRefundId: f.refund.id,
+      contractorPence: f.settled.payment!.contractorPence, platformFeePence: f.settled.payment!.platformFeePence });
+    expect(after.status).toBe(f.settled.status);
+    expect(alert).toHaveBeenCalled();
+    alert.mockRestore();
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+    expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1);
+  });
+
+
+  async function finalizedRefundFailure(amount = 2000, afterTransfer = true) {
+    let f: any;
+    if (afterTransfer) f = await finalizedPostTransferRefund(amount);
+    else {
+      const { j, p } = await job('DISPUTED');
+      await service.adminResolveDispute(customer.id, j.id, { outcome: amount === p.grossPence ? 'REFUND' : 'PARTIAL_REFUND', refundAmountPence: amount });
+      const settled = await current(j.id);
+      const metadata = { serviceJobId: j.id, servicePaymentId: p.id };
+      f = { j, p, settled, refund: { id: settled.payment!.stripeRefundId, amount, status: 'succeeded', currency: 'gbp',
+        payment_intent: p.stripePaymentIntentId, charge: 'ch_synthetic', metadata },
+        intent: { id: p.stripePaymentIntentId, latest_charge: 'ch_synthetic', currency: 'gbp', amount: p.grossPence,
+          amount_received: p.grossPence, status: 'succeeded', livemode: false } };
+    }
+    f.refund.status = 'failed';
+    f.charge = { id: 'ch_synthetic', payment_intent: f.intent.id, amount: f.p.grossPence, amount_captured: f.p.grossPence,
+      currency: 'gbp', livemode: false, paid: true, status: 'succeeded' };
+    // Normal checkout writes session metadata, not PaymentIntent/Charge metadata.
+    delete f.intent.metadata;
+    stripe.refunds.retrieve.mockResolvedValue(f.refund);
+    stripe.paymentIntents.retrieve.mockResolvedValue(f.intent);
+    stripe.charges = { retrieve: jest.fn().mockResolvedValue(f.charge) };
+    f.failureEvent = { id: f.refund.id, metadata: { ...f.refund.metadata } };
+    return f;
+  }
+  const failureNotes = (jobId: string) => db.$queryRawUnsafe<any[]>(
+    'SELECT * FROM service_case_entries WHERE "entityId" = $1 AND "label" = $2', jobId, 'Refund failed — review required');
+
+  it.each([2000, 10000])('late failed %ip refund before the original provider transfer preserves historical money', async amount => {
+    const f = await finalizedRefundFailure(amount, false), before = await current(f.j.id);
+    const creates = stripe.transfers.create.mock.calls.length;
+    await service.reconcileSettlementEvent('refund.failed', f.failureEvent);
+    const after = await current(f.j.id);
+    expect(after).toEqual({ ...before, payment: { ...before.payment, stripeRefundStatus: 'failed', updatedAt: after.payment!.updatedAt } });
+    expect(await failureNotes(f.j.id)).toHaveLength(1);
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+    expect(stripe.transfers.create).toHaveBeenCalledTimes(creates);
+    expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['refund identity', (f: any) => { f.refund.id = 're_wrong'; }],
+    ['refund payment', (f: any) => { f.refund.payment_intent = 'pi_wrong'; }],
+    ['refund amount', (f: any) => { f.refund.amount++; }],
+    ['refund currency', (f: any) => { f.refund.currency = 'usd'; }],
+    ['refund status', (f: any) => { f.refund.status = 'pending'; }],
+    ['refund job metadata', (f: any) => { f.refund.metadata.serviceJobId = 'wrong'; }],
+    ['refund payment metadata', (f: any) => { f.refund.metadata.servicePaymentId = 'wrong'; }],
+    ['refund charge', (f: any) => { f.refund.charge = 'ch_wrong'; }],
+    ['missing refund charge', (f: any) => { delete f.refund.charge; }],
+    ['intent identity', (f: any) => { f.intent.id = 'pi_wrong'; }],
+    ['intent status', (f: any) => { f.intent.status = 'processing'; }],
+    ['intent amount', (f: any) => { f.intent.amount++; }],
+    ['intent received amount', (f: any) => { f.intent.amount_received--; }],
+    ['intent currency', (f: any) => { f.intent.currency = 'usd'; }],
+    ['intent charge', (f: any) => { f.intent.latest_charge = 'ch_wrong'; }],
+    ['missing intent mode', (f: any) => { delete f.intent.livemode; }],
+    ['charge identity', (f: any) => { f.charge.id = 'ch_wrong'; }],
+    ['charge payment', (f: any) => { f.charge.payment_intent = 'pi_wrong'; }],
+    ['charge amount', (f: any) => { f.charge.amount++; }],
+    ['charge captured amount', (f: any) => { f.charge.amount_captured--; }],
+    ['charge currency', (f: any) => { f.charge.currency = 'usd'; }],
+    ['unpaid charge', (f: any) => { f.charge.paid = false; }],
+    ['charge status', (f: any) => { f.charge.status = 'pending'; }],
+    ['missing charge mode', (f: any) => { delete f.charge.livemode; }],
+    ['different canonical modes', (f: any) => { f.charge.livemode = true; }],
+    ['missing both canonical modes', (f: any) => { delete f.charge.livemode; delete f.intent.livemode; }],
+  ])('late refund failure rejects mismatching %s without changing settlement', async (_name, mutate) => {
+    const f = await finalizedRefundFailure();
+    mutate(f);
+    const before = await current(f.j.id);
+    await service.reconcileSettlementEvent('refund.failed', f.failureEvent);
+    expect(await current(f.j.id)).toEqual(before);
+    expect(await failureNotes(f.j.id)).toHaveLength(0);
+    expect(notify.create).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'SERVICE_REFUND_FAILED' }), expect.anything());
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+    expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1);
+  });
+  it('late refund failure rejects a test receipt bound to live canonical objects', async () => {
+    const f = await finalizedRefundFailure();
+    await db.servicePayment.update({ where: { id: f.p.id }, data: { stripeCheckoutSessionId: 'cs_test_' + randomUUID() } });
+    f.intent.livemode = f.charge.livemode = true;
+    const before = await current(f.j.id);
+    await service.reconcileSettlementEvent('refund.failed', f.failureEvent);
+    expect(await current(f.j.id)).toEqual(before);
+    expect(await failureNotes(f.j.id)).toHaveLength(0);
+  });
+
+  it('concurrent failed-refund replays create one durable note and one notification per administrator', async () => {
+    const f = await finalizedRefundFailure();
+    const admin = await db.user.create({ data: { email: 'refund-review-' + randomUUID() + '@invalid.example', passwordHash: 'synthetic', role: 'ADMIN' } });
+    const gateway = { sendNotification: jest.fn(), isUserConnected: () => true };
+    const realNotifications = new NotificationsService(db, { get: () => gateway } as any, email as any);
+    const reviewing = new ServicesService(db, realNotifications, email as any, payments as any, config as any);
+    await Promise.all([reviewing.reconcileSettlementEvent('refund.failed', f.failureEvent), reviewing.reconcileSettlementEvent('refund.updated', f.failureEvent)]);
+    const recorded = await current(f.j.id);
+    await reviewing.reconcileSettlementEvent('refund.failed', f.failureEvent);
+    expect(await current(f.j.id)).toEqual(recorded);
+    expect(await failureNotes(f.j.id)).toHaveLength(1);
+    const notices = await db.notification.findMany({ where: { userId: admin.id, entityId: f.j.id, type: 'SERVICE_REFUND_FAILED' } });
+    expect(notices).toHaveLength(1);
+    expect((notices[0].data as any).link).toBe('/dashboard/admin/services/jobs/' + f.j.id);
+    expect(gateway.sendNotification.mock.calls.filter((x: any[]) => x[0] === admin.id)).toHaveLength(1);
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+    expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed notification write is retried after the financial review commits without duplicates', async () => {
+    const f = await finalizedRefundFailure();
+    await db.user.create({ data: { email: 'refund-retry-' + randomUUID() + '@invalid.example', passwordHash: 'synthetic', role: 'ADMIN' } });
+    const gateway = { sendNotification: jest.fn(), isUserConnected: () => true };
+    const realNotifications = new NotificationsService(db, { get: () => gateway } as any, email as any);
+    const reviewing = new ServicesService(db, realNotifications, email as any, payments as any, config as any);
+    const spy = jest.spyOn(realNotifications, 'create').mockRejectedValueOnce(new Error('synthetic notification database failure'));
+    try {
+      await expect(reviewing.reconcileSettlementEvent('refund.failed', f.failureEvent)).rejects.toThrow('synthetic notification database failure');
+      const recorded = await current(f.j.id);
+      expect(recorded.payment!.stripeRefundStatus).toBe('failed');
+      expect(await failureNotes(f.j.id)).toHaveLength(1);
+      await reviewing.reconcileSettlementEvent('refund.failed', f.failureEvent);
+      const first = await db.notification.count({ where: { entityId: f.j.id, type: 'SERVICE_REFUND_FAILED' } });
+      expect(first).toBeGreaterThan(0);
+      await reviewing.reconcileSettlementEvent('refund.failed', f.failureEvent);
+      expect(await db.notification.count({ where: { entityId: f.j.id, type: 'SERVICE_REFUND_FAILED' } })).toBe(first);
+      expect(await current(f.j.id)).toEqual(recorded);
+      expect(await failureNotes(f.j.id)).toHaveLength(1);
+    } finally { spy.mockRestore(); }
+  });
+
+  it.each(['DISPUTED', 'CANCELLED', 'EXPIRED'] as const)('late failed refund preserves independent %s history and blocks every automatic resolution', async status => {
+    const f = await finalizedRefundFailure();
+    await db.serviceJob.update({ where: { id: f.j.id }, data: { status, cancelReason: 'Independent customer explanation' } });
+    await db.servicePayment.update({ where: { id: f.p.id }, data: { externalDisputeId: 'dp_independent', externalDisputeStatus: 'needs_response' } });
+    const before = await current(f.j.id);
+    await service.reconcileSettlementEvent('refund.failed', f.failureEvent);
+    const after = await current(f.j.id);
+    expect(after).toEqual({ ...before, payment: { ...before.payment, stripeRefundStatus: 'failed', updatedAt: after.payment!.updatedAt } });
+    for (const outcome of ['REFUND', 'PARTIAL_REFUND', 'RELEASE'] as const)
+      await expect(service.adminResolveDispute(customer.id, f.j.id, { outcome, refundAmountPence: 2000 })).rejects.toThrow('manual Stripe reconciliation');
+    await (service as any).reconcileHeldSettlement(f.p.id);
+    expect(await current(f.j.id)).toEqual(after);
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+    expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1);
+  });
+
+  it('late refund lookup failure leaves financial status and case history unchanged', async () => {
+    const f = await finalizedRefundFailure();
+    stripe.charges.retrieve.mockRejectedValueOnce(new Error('synthetic canonical timeout'));
+    await expect(service.reconcileSettlementEvent('refund.failed', f.failureEvent)).rejects.toThrow('synthetic canonical timeout');
+    expect(await current(f.j.id)).toEqual(f.settled);
+    expect(await failureNotes(f.j.id)).toHaveLength(0);
+  });
+
+  it('an exact reversal replay after failed refund keeps review silent, while additional reversal still escalates', async () => {
+    const f = await finalizedRefundFailure();
+    await service.reconcileSettlementEvent('refund.failed', f.failureEvent);
+    const recorded = await current(f.j.id), alert = jest.spyOn(service as any, 'notifyAdmins').mockResolvedValue(undefined);
+    try {
+      await service.reconcileSettlementEvent('transfer.reversed', f.event);
+      expect(await current(f.j.id)).toEqual(recorded);
+      expect(alert).not.toHaveBeenCalled();
+      f.transfer.amount_reversed++;
+      f.transfer.reversals.data.push({ ...f.transfer.reversals.data[0], id: 'trr_extra', amount: 1 });
+      await service.reconcileSettlementEvent('transfer.reversed', f.event);
+      expect((await current(f.j.id)).status).toBe('DISPUTED');
+      expect((await current(f.j.id)).payment).toEqual(recorded.payment);
+      expect(alert).toHaveBeenCalledTimes(1);
+      expect(await failureNotes(f.j.id)).toHaveLength(1);
+    } finally { alert.mockRestore(); }
+  });
+
+  it('later canonical success cannot erase a recorded refund failure or authorize another payment action', async () => {
+    const f = await finalizedRefundFailure();
+    await service.reconcileSettlementEvent('refund.failed', f.failureEvent);
+    const recorded = await current(f.j.id);
+    f.refund.status = 'succeeded';
+    await service.reconcileSettlementEvent('refund.updated', f.failureEvent);
+    expect(await current(f.j.id)).toEqual(recorded);
+    expect(await failureNotes(f.j.id)).toHaveLength(1);
+    await expect(service.adminResolveDispute(customer.id, f.j.id, { outcome: 'REFUND' })).rejects.toThrow('manual Stripe reconciliation');
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+  });
+
+
+  it('a stale admin release cannot close an independent bank dispute committed during Stripe lookup', async () => {
+    const f = await finalizedPostTransferRefund(), entered = gate(), resume = gate();
+    await db.serviceJob.update({ where: { id: f.j.id }, data: { status: 'DISPUTED', cancelReason: 'Customer case history' } });
+    stripe.transfers.retrieve.mockImplementationOnce(async () => { entered.resolve(); await resume.promise; return f.transfer; });
+    const release = service.adminResolveDispute(customer.id, f.j.id, { outcome: 'RELEASE' }).then(() => null, e => e);
+    await entered.promise;
+    stripe.disputes.retrieve.mockResolvedValue({ id: 'dp_' + randomUUID(), payment_intent: f.p.stripePaymentIntentId, status: 'needs_response' });
+    const dispute = await stripe.disputes.retrieve();
+    await service.reconcileSettlementEvent('charge.dispute.created', { id: dispute.id });
+    const recorded = await current(f.j.id);
+    resume.resolve();
+    expect(await release).toEqual(expect.objectContaining({ message: expect.stringContaining('bank dispute') }));
+    expect(await current(f.j.id)).toEqual(recorded);
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+    expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1);
+  });
+
+  it('a stale admin release cannot close a case after canonical refund failure commits', async () => {
+    const f = await finalizedRefundFailure(), entered = gate(), resume = gate();
+    await db.serviceJob.update({ where: { id: f.j.id }, data: { status: 'DISPUTED' } });
+    stripe.transfers.retrieve.mockImplementationOnce(async () => { entered.resolve(); await resume.promise; return f.transfer; });
+    const release = service.adminResolveDispute(customer.id, f.j.id, { outcome: 'RELEASE' }).then(() => null, e => e);
+    await entered.promise;
+    await service.reconcileSettlementEvent('refund.failed', f.failureEvent);
+    const recorded = await current(f.j.id);
+    resume.resolve();
+    expect(await release).toEqual(expect.objectContaining({ message: expect.stringContaining('manual Stripe reconciliation') }));
+    expect(await current(f.j.id)).toEqual(recorded);
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+    expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1);
+  });
+
+  it('an active refund event rereads finalization that wins during canonical lookup', async () => {
+    const f = await finalizedRefundFailure(), entered = gate(), resume = gate();
+    await restoreRefundClaim(f);
+    stripe.refunds.retrieve.mockImplementationOnce(async () => { entered.resolve(); await resume.promise; return f.refund; });
+    const event = service.reconcileSettlementEvent('refund.failed', f.failureEvent);
+    await entered.promise;
+    const final = f.settled.payment!;
+    await db.$transaction(async tx => {
+      await tx.$queryRawUnsafe('SELECT id FROM service_jobs WHERE id = $1 FOR UPDATE', f.j.id);
+      await tx.servicePayment.update({ where: { id: f.p.id }, data: {
+        status: final.status, stripeTransferId: final.stripeTransferId, originalTransferId: final.originalTransferId,
+        contractorPence: final.contractorPence, platformFeePence: final.platformFeePence, refundedAt: final.refundedAt,
+        stripeReversalId: final.stripeReversalId, stripeRefundId: final.stripeRefundId, stripeRefundStatus: 'succeeded',
+      } });
+      await tx.serviceJob.update({ where: { id: f.j.id }, data: { status: f.settled.status } });
+    });
+    resume.resolve(); await event;
+    expect((await current(f.j.id)).payment).toMatchObject({ stripeRefundStatus: 'failed', stripeRefundId: final.stripeRefundId, refundedAt: final.refundedAt });
+    expect(await failureNotes(f.j.id)).toHaveLength(1);
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+    expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1);
+  });
+
+
+  it.each(['succeeded', 'pending', 'requires_action', 'canceled'])('sticky refund review retries a missing alert after canonical status becomes %s', async status => {
+    const f = await finalizedRefundFailure();
+    await db.user.create({ data: { email: 'refund-later-' + randomUUID() + '@invalid.example', passwordHash: 'synthetic', role: 'ADMIN' } });
+    const gateway = { sendNotification: jest.fn(), isUserConnected: () => true };
+    const realNotifications = new NotificationsService(db, { get: () => gateway } as any, email as any);
+    const reviewing = new ServicesService(db, realNotifications, email as any, payments as any, config as any);
+    const spy = jest.spyOn(realNotifications, 'create').mockRejectedValueOnce(new Error('synthetic missing durable notification'));
+    try {
+      await expect(reviewing.reconcileSettlementEvent('refund.failed', f.failureEvent)).rejects.toThrow('missing durable notification');
+      const recorded = await current(f.j.id);
+      f.refund.status = status;
+      await reviewing.reconcileSettlementEvent('refund.updated', f.failureEvent);
+      const count = await db.notification.count({ where: { entityId: f.j.id, type: 'SERVICE_REFUND_FAILED' } });
+      expect(count).toBeGreaterThan(0);
+      await reviewing.reconcileSettlementEvent('refund.updated', f.failureEvent);
+      expect(await db.notification.count({ where: { entityId: f.j.id, type: 'SERVICE_REFUND_FAILED' } })).toBe(count);
+      expect(await current(f.j.id)).toEqual(recorded);
+      expect(await failureNotes(f.j.id)).toHaveLength(1);
+    } finally { spy.mockRestore(); }
+  });
+
+  it('a sticky failed flag without its durable case proof cannot fabricate an alert from canonical success', async () => {
+    const f = await finalizedRefundFailure();
+    await db.servicePayment.update({ where: { id: f.p.id }, data: { stripeRefundStatus: 'failed' } });
+    f.refund.status = 'succeeded';
+    const before = await current(f.j.id), alert = jest.spyOn(service as any, 'notifyAdmins').mockResolvedValue(undefined);
+    try {
+      await service.reconcileSettlementEvent('refund.updated', f.failureEvent);
+      expect(await current(f.j.id)).toEqual(before);
+      expect(await failureNotes(f.j.id)).toHaveLength(0);
+      expect(alert).not.toHaveBeenCalled();
+    } finally { alert.mockRestore(); }
+  });
+
+  it.each([
+    ['REFUND', true], ['PARTIAL_REFUND', true], ['RELEASE', true],
+    ['REFUND', false], ['PARTIAL_REFUND', false], ['RELEASE', false],
+  ] as const)('admin wrapper cannot return stale %s success while prior operation exists=%s', async (outcome, prior) => {
+    const f = await finalizedRefundFailure(outcome === 'REFUND' ? 10000 : 2000);
+    const operations = new ServiceOperationsService(db, service, notify as any);
+    if (prior) await db.$executeRawUnsafe('INSERT INTO service_settlement_operations ("jobId","paymentId","adminId",outcome,status,"attemptCount","updatedAt") VALUES ($1,$2,$3,$4,$5,1,CURRENT_TIMESTAMP)',
+      f.j.id, f.p.id, customer.id, outcome, 'SUCCEEDED');
+    const entered = gate(), resume = gate(), original = db.$queryRaw.bind(db);
+    const spy = jest.spyOn(db as any, '$queryRaw').mockImplementation(async (...args: any[]) => {
+      const result = await (original as any)(...args);
+      if (String(args[0]?.sql || '').includes('FROM "service_settlement_operations"')) { entered.resolve(); await resume.promise; }
+      return result;
+    });
+    const resolving = operations.adminResolveDispute(customer.id, f.j.id, { outcome, refundAmountPence: 2000 }).then(() => null, e => e);
+    await entered.promise;
+    await service.reconcileSettlementEvent('refund.failed', f.failureEvent);
+    const recorded = await current(f.j.id);
+    resume.resolve();
+    try {
+      expect(await resolving).toEqual(expect.objectContaining({ message: expect.stringContaining('manual Stripe reconciliation') }));
+      expect(await current(f.j.id)).toEqual(recorded);
+      const entries = await db.$queryRawUnsafe<any[]>('SELECT id FROM service_case_entries WHERE "entityId"=$1 AND kind=$2', f.j.id, 'RESOLUTION');
+      expect(entries).toHaveLength(0);
+      const rows = await db.$queryRawUnsafe<any[]>('SELECT status FROM service_settlement_operations WHERE "jobId"=$1', f.j.id);
+      expect(rows[0].status).toBe(prior ? 'SUCCEEDED' : 'REQUIRES_RECONCILIATION');
+      expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+    } finally { resume.resolve(); spy.mockRestore(); }
+  });
+
+  it('admin wrapper cannot mark fresh core success complete after a late failed refund commits', async () => {
+    const f = await finalizedRefundFailure();
+    await db.serviceJob.update({ where: { id: f.j.id }, data: { status: 'DISPUTED' } });
+    const resolvingCore = { adminResolveDispute: async (adminId: string, jobId: string, input: any) => {
+      const result = await service.adminResolveDispute(adminId, jobId, input);
+      await service.reconcileSettlementEvent('refund.failed', f.failureEvent);
+      return result;
+    } };
+    const operations = new ServiceOperationsService(db, resolvingCore as any, notify as any);
+    await expect(operations.adminResolveDispute(customer.id, f.j.id, { outcome: 'RELEASE' })).rejects.toThrow('manual Stripe reconciliation');
+    expect((await current(f.j.id)).payment!.stripeRefundStatus).toBe('failed');
+    const rows = await db.$queryRawUnsafe<any[]>('SELECT status FROM service_settlement_operations WHERE "jobId"=$1', f.j.id);
+    expect(rows[0].status).toBe('REQUIRES_RECONCILIATION');
+    expect(await db.$queryRawUnsafe<any[]>('SELECT id FROM service_case_entries WHERE "entityId"=$1 AND kind=$2', f.j.id, 'RESOLUTION')).toHaveLength(0);
+  });
+
+  it('resolution mirror SQL failure rolls back to its savepoint without aborting the completed operation', async () => {
+    const f = await finalizedRefundFailure();
+    f.refund.status = 'succeeded';
+    const operations = new ServiceOperationsService(db, service, notify as any);
+    const mirror = jest.spyOn(operations as any, 'ensureResolutionCaseEntry').mockImplementationOnce(async (...args: any[]) => {
+      await args[4].$queryRawUnsafe('SELECT * FROM synthetic_missing_resolution_table');
+    });
+    const result = await operations.adminResolveDispute(customer.id, f.j.id, { outcome: 'PARTIAL_REFUND', refundAmountPence: 2000 });
+    expect(result.success).toBe(true);
+    mirror.mockRestore();
+    await operations.adminResolveDispute(customer.id, f.j.id, { outcome: 'PARTIAL_REFUND', refundAmountPence: 2000 });
+    expect(await db.$queryRawUnsafe<any[]>('SELECT id FROM service_case_entries WHERE "entityId"=$1 AND kind=$2', f.j.id, 'RESOLUTION')).toHaveLength(1);
+    expect(await current(f.j.id)).toEqual(f.settled);
+  });
+
   it.each([2000, 10000])('a late canonical provider reversal leaves the finalized %ip refund unchanged', async amount => {
     const f = await finalizedPostTransferRefund(amount);
     const alert = jest.spyOn(service as any, 'notifyAdmins').mockResolvedValue(undefined);

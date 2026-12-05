@@ -1185,8 +1185,9 @@ export class ServiceOperationsService {
         jobId: string,
         outcome: 'RELEASE' | 'REFUND' | 'PARTIAL_REFUND',
         note?: string | null,
+        client: Pick<Prisma.TransactionClient, '$queryRaw'> = this.prisma,
     ) {
-        const existing = await this.prisma.$queryRaw<any[]>(Prisma.sql`
+        const existing = await client.$queryRaw<any[]>(Prisma.sql`
             SELECT "id"
             FROM "service_case_entries"
             WHERE "scope" = 'DISPUTE'
@@ -1208,7 +1209,7 @@ export class ServiceOperationsService {
                 kind: 'RESOLUTION',
                 note: [decision, this.cleanText(note, 4000)].filter(Boolean).join(' '),
             },
-            ['RESOLUTION'],
+            ['RESOLUTION'], null, undefined, client,
         );
     }
 
@@ -1228,6 +1229,8 @@ export class ServiceOperationsService {
         });
         if (!job) throw new NotFoundException('Service job not found.');
         if (!job.payment) throw new BadRequestException('This job has no payment to settle.');
+        if (job.payment.refundedAt && ['failed', 'canceled'].includes(job.payment.stripeRefundStatus || ''))
+            throw new BadRequestException('The recorded refund failed and requires manual Stripe reconciliation before any resolution.');
 
         const existing = await this.prisma.$queryRaw<any[]>(Prisma.sql`
             SELECT *
@@ -1240,16 +1243,59 @@ export class ServiceOperationsService {
         const prior = existing[0];
         const matchesOutcome = (snapshot: any) => input.outcome === 'REFUND'
             ? snapshot?.status === ServiceJobStatus.CANCELLED && snapshot?.payment?.status === ServicePaymentStatus.REFUNDED
+                && snapshot.payment.stripeRefundStatus === 'succeeded'
             : snapshot?.status === ServiceJobStatus.RELEASED && snapshot?.payment?.status === ServicePaymentStatus.RELEASED
+                && (!snapshot.payment.refundedAt || snapshot.payment.stripeRefundStatus === 'succeeded')
                 && (input.outcome === 'RELEASE' || (snapshot.payment.refundAmountPence === input.refundAmountPence && snapshot.payment.stripeRefundStatus === 'succeeded'));
 
 
+
+        const refundReviewRequired = (snapshot: any) => snapshot?.payment?.refundedAt
+            && ['failed', 'canceled'].includes(snapshot.payment.stripeRefundStatus || '');
+        const finalizeOperation = async (operationId: string, externalReference: string | null, write = true) =>
+            this.prisma.$transaction(async tx => {
+                await tx.$queryRaw`SELECT id FROM service_jobs WHERE id = ${jobId} FOR UPDATE`;
+                await tx.$queryRaw`SELECT id FROM service_payments WHERE id = ${job.payment!.id} FOR UPDATE`;
+                const current = await tx.serviceJob.findUnique({ where: { id: jobId }, include: { payment: true } });
+                if (!current?.payment || current.payment.id !== job.payment!.id || current.payment.jobId !== jobId)
+                    throw new ConflictException('Settlement payment changed; reconcile before resolving this case.');
+                if (refundReviewRequired(current))
+                    throw new ConflictException('The recorded refund failed and requires manual Stripe reconciliation before any resolution.');
+                if (!matchesOutcome(current)) throw new ConflictException('Settlement outcome changed; retry reconciliation before resolving this case.');
+                if (write) await tx.$executeRaw(Prisma.sql`
+                    UPDATE "service_settlement_operations"
+                    SET "status" = 'SUCCEEDED', "externalReference" = ${externalReference}, "error" = NULL,
+                        "completedAt" = COALESCE("completedAt", CURRENT_TIMESTAMP), "updatedAt" = CURRENT_TIMESTAMP
+                    WHERE "id" = ${operationId}
+                `);
+                // The note shares the same locked snapshot. Keep the existing best-effort
+                // mirror behavior without leaving PostgreSQL's transaction aborted.
+                await tx.$executeRawUnsafe('SAVEPOINT service_resolution_mirror');
+                try {
+                    await this.ensureResolutionCaseEntry(adminId, jobId, input.outcome, note, tx);
+                    await tx.$executeRawUnsafe('RELEASE SAVEPOINT service_resolution_mirror');
+                } catch (mirrorError: any) {
+                    await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT service_resolution_mirror');
+                    await tx.$executeRawUnsafe('RELEASE SAVEPOINT service_resolution_mirror');
+                    this.logger.warn(`Settlement ${operationId} is complete but its case-entry mirror could not be restored: ${mirrorError?.message}`);
+                }
+            }, { timeout: 10000 });
+        const recordFailure = async (operationId: string, error: any) => {
+            const current = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: { payment: true } });
+            const expectedClaim = `claim:${input.outcome === 'RELEASE' ? 'release' : 'refund'}:${job.payment!.id}`;
+            const status = current?.payment?.stripeTransferId === expectedClaim || refundReviewRequired(current)
+                ? 'REQUIRES_RECONCILIATION' : 'FAILED';
+            const errorText = this.cleanText(error?.message || String(error), 2000);
+            await this.prisma.$executeRaw(Prisma.sql`
+                UPDATE "service_settlement_operations"
+                SET "status" = ${status}, "externalReference" = NULL, "error" = ${errorText},
+                    "completedAt" = NULL, "updatedAt" = CURRENT_TIMESTAMP
+                WHERE "id" = ${operationId}
+            `);
+        };
+
         if (prior?.status === 'SUCCEEDED' && matchesOutcome(job)) {
-            try {
-                await this.ensureResolutionCaseEntry(adminId, jobId, input.outcome, note);
-            } catch (error: any) {
-                this.logger.warn(`Settlement ${prior.id} is complete but its case-entry mirror could not be restored: ${error?.message}`);
-            }
+            await finalizeOperation(prior.id, prior.externalReference ?? null, false);
             return {
                 success: true,
                 alreadyResolved: true,
@@ -1312,20 +1358,8 @@ export class ServiceOperationsService {
                 : job.payment.stripePaymentIntentId
                     ? `refund:${job.payment.stripePaymentIntentId}`
                     : 'refund:completed';
-            await this.prisma.$executeRaw(Prisma.sql`
-                UPDATE "service_settlement_operations"
-                SET "status" = 'SUCCEEDED',
-                    "externalReference" = ${externalReference},
-                    "error" = NULL,
-                    "completedAt" = COALESCE("completedAt", CURRENT_TIMESTAMP),
-                    "updatedAt" = CURRENT_TIMESTAMP
-                WHERE "id" = ${operation.id}
-            `);
-            try {
-                await this.ensureResolutionCaseEntry(adminId, jobId, input.outcome, note);
-            } catch (error: any) {
-                this.logger.warn(`Recovered settlement ${operation.id} but could not restore its case-entry mirror: ${error?.message}`);
-            }
+            try { await finalizeOperation(operation.id, externalReference); }
+            catch (error: any) { await recordFailure(operation.id, error); throw error; }
             return {
                 success: true,
                 alreadyResolved: true,
@@ -1345,21 +1379,7 @@ export class ServiceOperationsService {
                 ?? (result as any)?.refundId
                 ?? null;
 
-            await this.prisma.$executeRaw(Prisma.sql`
-                UPDATE "service_settlement_operations"
-                SET "status" = 'SUCCEEDED',
-                    "externalReference" = ${externalReference},
-                    "error" = NULL,
-                    "completedAt" = CURRENT_TIMESTAMP,
-                    "updatedAt" = CURRENT_TIMESTAMP
-                WHERE "id" = ${operation.id}
-            `);
-
-            try {
-                await this.ensureResolutionCaseEntry(adminId, jobId, input.outcome, note);
-            } catch (error: any) {
-                this.logger.warn(`Settlement ${operation.id} succeeded but its case-entry mirror failed: ${error?.message}`);
-            }
+            await finalizeOperation(operation.id, externalReference);
 
             return {
                 ...result,
@@ -1368,50 +1388,21 @@ export class ServiceOperationsService {
             };
         } catch (error: any) {
             const current = await this.prisma.serviceJob.findUnique({
-                where: { id: jobId },
-                include: { payment: true },
+                where: { id: jobId }, include: { payment: true },
             });
-            const claim = current?.payment?.stripeTransferId;
-            const expectedClaim = `claim:${input.outcome === 'RELEASE' ? 'release' : 'refund'}:${job.payment.id}`;
-            const recoveredSuccess = matchesOutcome(current);
-            const status = recoveredSuccess
-                ? 'SUCCEEDED'
-                : claim === expectedClaim
-                    ? 'REQUIRES_RECONCILIATION'
-                    : 'FAILED';
-            const externalReference = recoveredSuccess
-                ? input.outcome === 'RELEASE'
+            if (matchesOutcome(current)) {
+                const externalReference = input.outcome === 'RELEASE'
                     ? current?.payment?.stripeTransferId ?? null
-                    : current?.payment?.stripePaymentIntentId
-                        ? `refund:${current.payment.stripePaymentIntentId}`
-                        : 'refund:completed'
-                : null;
-            const errorText = this.cleanText(error?.message || String(error), 2000);
-
-            await this.prisma.$executeRaw(Prisma.sql`
-                UPDATE "service_settlement_operations"
-                SET "status" = ${status},
-                    "externalReference" = ${externalReference},
-                    "error" = ${errorText},
-                    "completedAt" = CASE WHEN ${status} = 'SUCCEEDED' THEN CURRENT_TIMESTAMP ELSE NULL END,
-                    "updatedAt" = CURRENT_TIMESTAMP
-                WHERE "id" = ${operation.id}
-            `);
-
-            if (recoveredSuccess) {
+                    : current?.payment?.stripePaymentIntentId ? 'refund:' + current.payment.stripePaymentIntentId : 'refund:completed';
                 try {
-                    await this.ensureResolutionCaseEntry(adminId, jobId, input.outcome, note);
-                } catch (mirrorError: any) {
-                    this.logger.warn(`Recovered settlement ${operation.id} but its case-entry mirror failed: ${mirrorError?.message}`);
+                    await finalizeOperation(operation.id, externalReference);
+                    return { success: true, recovered: true, settlementOperationId: operation.id, externalReference };
+                } catch (finalizationError: any) {
+                    await recordFailure(operation.id, finalizationError);
+                    throw finalizationError;
                 }
-                return {
-                    success: true,
-                    recovered: true,
-                    settlementOperationId: operation.id,
-                    externalReference,
-                };
             }
-
+            await recordFailure(operation.id, error);
             throw error;
         }
     }

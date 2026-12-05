@@ -128,11 +128,14 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
 
   const myQuote = job?.quotes?.[0];
   const paymentEvidence = servicePaymentEvidence(job?.payment, job?.agreedAmountPence);
+  const refundFailed = job?.payment?.stripeRefundStatus === 'failed';
   const isMine = job?.viewerRole === 'contractor';
   const canQuote = !job?.directBooking && job?.status === 'OPEN' && job.canQuote === true;
   const hasOpenQuote = myQuote?.status === 'ACTIVE';
   const canWithdrawQuote = !job?.directBooking && job?.status === 'OPEN' && job.canWithdrawQuote === true && hasOpenQuote;
-  const nextStep = job?.status === 'OPEN'
+  const nextStep = refundFailed
+    ? servicePaymentStatusText(job?.payment?.status, job?.payment?.stripeRefundStatus)
+    : job?.status === 'OPEN'
     ? 'Review the vehicle and location, then send a quote. You cannot start work until the customer accepts and pays.'
     : job?.status === 'ACCEPTED'
       ? 'Your quote was accepted. Wait for the customer’s service payment before beginning.'
@@ -518,14 +521,14 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
 
         {isMine && job.agreedAmountPence != null && (!job.directBooking || job.payment) ? (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Your payout</Text>
+            <Text style={styles.cardTitle}>{refundFailed ? "Recorded provider allocation" : "Your payout"}</Text>
             {paymentEvidence ? (
               <>
                 <Text style={styles.payoutAmount}>{formatPence(paymentEvidence.contractorPence)}</Text>
                 <Info label="Customer total" value={formatPence(paymentEvidence.grossPence)} />
                 {paymentEvidence.refundPence > 0 ? <>
-                  <Info label="Recorded customer refund" value={formatPence(paymentEvidence.refundPence)} />
-                  <Info label="Remaining service amount" value={formatPence(paymentEvidence.netServicePence)} />
+                  <Info label={refundFailed ? "Refund amount requiring review" : "Recorded customer refund"} value={formatPence(paymentEvidence.refundPence)} />
+                  <Info label={refundFailed ? "Recorded remaining service amount" : "Remaining service amount"} value={formatPence(paymentEvidence.netServicePence)} />
                 </> : null}
                 <Info label="CarMazium fee (9%)" value={formatPence(paymentEvidence.platformFeePence)} />
                 <Info label="Provider allocation (91%)" value={formatPence(paymentEvidence.contractorPence)} />
@@ -535,7 +538,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
                 Payment breakdown needs verification. Refresh or contact support before relying on this payout amount.
               </Text>
             )}
-            <Text style={styles.bodyText}>{servicePaymentStatusText(job.payment?.status)}</Text>
+            <Text accessibilityRole={refundFailed ? "alert" : undefined} style={[styles.bodyText, refundFailed && { color: Colors.warning }]}>{servicePaymentStatusText(job.payment?.status, job.payment?.stripeRefundStatus)}</Text>
           </View>
         ) : null}
 

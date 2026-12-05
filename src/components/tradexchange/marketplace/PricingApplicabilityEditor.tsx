@@ -1,5 +1,6 @@
 "use client"
 
+import type { ReactNode } from 'react'
 import { money, vehicleTypes, vehicleConditions, type AdjustmentWhen, type PriceRule } from '@/lib/tradeMarketplace'
 import { setAdjustmentWhen, supportsAdjustmentEditing } from '@/lib/tradeMarketplaceApplicability'
 
@@ -7,7 +8,7 @@ const input = 'mt-1 w-full rounded-xl border border-[var(--border-default)] bg-[
 const vehicleLabels = { CAR: 'Cars', SUV: 'SUVs', VAN: 'Vans', MOTORCYCLE: 'Motorcycles', MOTORHOME: 'Motorhomes', LIGHT_COMMERCIAL: 'Light commercial', OTHER: 'Other vehicles' }
 const conditionLabels = { RUNNING: 'Running', NON_RUNNING: 'Non-running', DAMAGED: 'Damaged' }
 
-export function PricingApplicabilityEditor({ value, onChange, inspection = false }: { value: PriceRule; onChange: (value: PriceRule) => void; inspection?: boolean }) {
+export function PricingApplicabilityEditor({ value, onChange, inspection = false, renderActions }: { value: PriceRule; onChange: (value: PriceRule) => void; inspection?: boolean; renderActions?: (group: 'charges' | 'discounts', id: string) => ReactNode }) {
     if (!value.charges.length && !value.discounts.length) return null
     if (!supportsAdjustmentEditing(value)) return <p>These pricing conditions are preserved. They cannot be edited in this form.</p>
     const policy = value.adjustmentApplicability
@@ -31,6 +32,7 @@ export function PricingApplicabilityEditor({ value, onChange, inspection = false
             const amount = 'amountPence' in item ? money(item.amountPence) : (item.basisPoints / 100).toFixed(2).replace(/\.00$/, '') + '%'
             return <fieldset key={group + ':' + item.id} className="space-y-3 rounded-lg border border-[var(--border-default)] p-3">
                 <legend className="px-1 font-semibold">{item.label} · {amount} {group === 'charges' ? 'charge' : 'discount'}</legend>
+                {renderActions?.(group, item.id)}
                 <p className="text-sm text-[var(--text-muted)]">{group === 'charges' ? ('minimumIncludes' in item && item.minimumIncludes ? 'Included when checking the minimum booking charge.' : 'Added after the minimum booking charge.') : value.discountTiming === 'BEFORE_MINIMUM' ? 'Applied before the minimum booking charge.' : 'Applied after the minimum booking charge.'}</p>
                 <label className="block text-sm font-semibold">When this {group === 'charges' ? 'charge' : 'discount'} applies
                     <select className={input} required={!!policy} value={when?.kind ?? ''} onChange={event => update(event.target.value === 'ALWAYS' ? { kind: 'ALWAYS' } : event.target.value === 'MATCH' ? { kind: 'MATCH' } : null)}>

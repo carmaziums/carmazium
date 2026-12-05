@@ -20,6 +20,7 @@ describe('ServiceOperationsService', () => {
             $queryRaw: jest.fn(),
             $executeRaw: jest.fn().mockResolvedValue(0),
         };
+        prisma.$transaction = jest.fn(async (work: any) => work({ ...prisma, $queryRaw: jest.fn().mockResolvedValue([]), $executeRawUnsafe: jest.fn().mockResolvedValue(0) }));
         services = { adminResolveDispute: jest.fn().mockResolvedValue({ ok: true }) };
         notifications = { create: jest.fn().mockResolvedValue({}) };
         service = new ServiceOperationsService(prisma, services, notifications);
@@ -297,7 +298,10 @@ describe('ServiceOperationsService', () => {
             .mockResolvedValueOnce([])
             .mockResolvedValueOnce([{ id: 'settlement-1', status: 'STARTED' }])
             .mockResolvedValueOnce([{ id: 'resolution-1' }]);
-        services.adminResolveDispute.mockResolvedValue({ success: true, refundId: 're_1' });
+        services.adminResolveDispute.mockImplementation(async () => {
+            prisma.serviceJob.findUnique.mockResolvedValue({ id: 'job-1', status: 'CANCELLED', payment: { id: 'payment-1', jobId: 'job-1', status: 'REFUNDED', stripeRefundStatus: 'succeeded' } });
+            return { success: true, refundId: 're_1' };
+        });
 
         const result = await service.adminResolveDispute('admin-1', 'job-1', {
             outcome: 'REFUND',
@@ -325,7 +329,7 @@ describe('ServiceOperationsService', () => {
                 status: 'DISPUTED',
                 payment: { id: 'payment-1', status: 'PAID', stripeTransferId: null },
             })
-            .mockResolvedValueOnce({
+            .mockResolvedValue({
                 id: 'job-1',
                 status: 'DISPUTED',
                 payment: {
@@ -345,6 +349,32 @@ describe('ServiceOperationsService', () => {
 
         const values = prisma.$executeRaw.mock.calls.flatMap((call: any[]) => call[0]?.values ?? []);
         expect(values).toContain('REQUIRES_RECONCILIATION');
+    });
+
+
+    it.each(['REFUND', 'PARTIAL_REFUND', 'RELEASE'] as const)('does not report failed historical refund as already-resolved %s', async outcome => {
+        prisma.serviceJob.findUnique.mockResolvedValue({ id: 'job-1', status: outcome === 'REFUND' ? 'CANCELLED' : 'RELEASED',
+            payment: { id: 'payment-1', status: outcome === 'REFUND' ? 'REFUNDED' : 'RELEASED', refundedAt: new Date(),
+                stripeRefundStatus: 'failed', refundAmountPence: 2000, stripeTransferId: 'tr_1' } });
+        prisma.$queryRaw.mockResolvedValue([{ id: 'settlement-1', status: 'SUCCEEDED' }]);
+        await expect(service.adminResolveDispute('admin-1', 'job-1', { outcome, refundAmountPence: 2000 }))
+            .rejects.toThrow('manual Stripe reconciliation');
+        expect(prisma.$queryRaw).not.toHaveBeenCalled();
+        expect(prisma.$executeRaw).not.toHaveBeenCalled();
+        expect(services.adminResolveDispute).not.toHaveBeenCalled();
+    });
+    it.each(['REFUND', 'PARTIAL_REFUND', 'RELEASE'] as const)('records %s race with late refund failure as requiring reconciliation', async outcome => {
+        prisma.serviceJob.findUnique.mockResolvedValueOnce({ id: 'job-1', status: 'DISPUTED',
+            payment: { id: 'payment-1', status: 'PAID', stripeTransferId: null } })
+            .mockResolvedValue({ id: 'job-1', status: outcome === 'REFUND' ? 'CANCELLED' : 'RELEASED',
+                payment: { id: 'payment-1', status: outcome === 'REFUND' ? 'REFUNDED' : 'RELEASED', stripeTransferId: 'tr_1',
+                    refundedAt: new Date(), stripeRefundStatus: 'failed', refundAmountPence: 2000 } });
+        prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'settlement-1', status: 'STARTED' }]);
+        services.adminResolveDispute.mockRejectedValue(new Error('refund requires manual review'));
+        await expect(service.adminResolveDispute('admin-1', 'job-1', { outcome, refundAmountPence: 2000 })).rejects.toThrow('manual review');
+        const values = prisma.$executeRaw.mock.calls.flatMap((call: any[]) => call[0]?.values ?? []);
+        expect(values).toContain('REQUIRES_RECONCILIATION');
+        expect(values).not.toContain('SUCCEEDED');
     });
 
     it('does not allow dispute evidence deletion after the case is resolved', async () => {

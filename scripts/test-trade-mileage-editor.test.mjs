@@ -181,7 +181,7 @@ test('new whole-journey pricing can explicitly choose no VAT', async () => {
 })
 test('inspection remains fixed-only and unsupported rules remain untouched', async () => {
     const newInspection = await mount(null, true)
-    assert.deepEqual(newInspection.tree.root.findAllByType('option').map(node => node.props.value), ['FIXED'])
+    assert.deepEqual(field(newInspection.tree, 'Pricing method').findAllByType('option').map(node => node.props.value), ['FIXED'])
     await newInspection.close()
     for (const model of [{ kind: 'HOURLY', pencePerHour: 5000 }, { kind: 'MILEAGE', pencePerMile: 125, futureField: true }]) {
         const initial = { ...rule(), model }, h = await mount(initial)

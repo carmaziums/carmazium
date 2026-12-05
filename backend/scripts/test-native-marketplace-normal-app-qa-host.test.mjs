@@ -207,3 +207,51 @@ test('assembly rejects ambient private storage keys before instantiating real do
         }
     }
 });
+
+test('identity boundary reports upstream unavailability as503 without granting access or exposing details', async () => {
+    const { identityBoundary } = require(hostPath);
+    const f = boundaryFixture();
+    f.auth.getSupabaseIdentity = async () => { throw Error('sensitive-upstream-detail'); };
+    const reply = { code: 0, payload: null, status(code) { this.code = code; return this; },
+        json(payload) { this.payload = payload; return this; } };
+    let granted = false;
+    await identityBoundary(f.auth, f.db, f.identities)(f.request, reply, () => { granted = true; });
+    assert.equal(reply.code, 503);
+    assert.equal(granted, false);
+    assert.equal(f.reads()[1], 0);
+    assert.deepEqual(reply.payload, { message: 'Authorised QA identity verification is unavailable.' });
+});
+
+test('identity boundary keeps rejected credentials401 and verified exact identities successful', async () => {
+    const { identityBoundary } = require(hostPath);
+    for (const [identity, expected] of [[null, 401], [{ id: ownerId, email: owner.email, isEmailVerified: true }, 200]]) {
+        const f = boundaryFixture(identity);
+        const reply = { code: 0, status(code) { this.code = code; return this; }, json() { return this; } };
+        let granted = false;
+        await identityBoundary(f.auth, f.db, f.identities)(f.request, reply, () => { granted = true; });
+        assert.equal(granted ? 200 : reply.code, expected);
+    }
+});
+
+test('response diagnostics contain only timestamp and status, with no request or response data', () => {
+    const { responseStatusDiagnostics } = require(hostPath);
+    const original = console.log;
+    const output = [];
+    let finished, advanced = false;
+    try {
+        console.log = entry => output.push(entry);
+        const request = new Proxy({}, { get() { assert.fail('Diagnostics must never read request data'); } });
+        responseStatusDiagnostics(request, { statusCode: 503, once(event, callback) {
+            assert.equal(event, 'finish'); finished = callback;
+        } }, () => { advanced = true; });
+        assert.equal(advanced, true);
+        assert.deepEqual(output, []);
+        finished();
+        assert.equal(output.length, 1);
+        const record = JSON.parse(output[0]);
+        assert.deepEqual(Object.keys(record).sort(), ['at', 'event', 'status']);
+        assert.equal(record.event, 'normal-app-qa-response');
+        assert.equal(record.status, 503);
+        assert.ok(Number.isFinite(Date.parse(record.at)));
+    } finally { console.log = original; }
+});

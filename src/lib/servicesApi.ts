@@ -306,7 +306,11 @@ export function classifyServiceCheckoutTarget(
 /** Human-readable server payment state. A browser return URL is not evidence. */
 export function servicePaymentStatusText(
   status: ServicePayment['status'] | null | undefined,
+  refundStatus?: ServicePayment['stripeRefundStatus'],
 ): string {
+  if (refundStatus === 'failed') {
+    return 'Refund failed. CarMazium must review the payment. Recorded amounts do not confirm receipt of the refund.';
+  }
   switch (status) {
     case 'PENDING': return 'Payment is not yet confirmed. If you just paid, allow Stripe confirmation to arrive before trying another payment.';
     case 'PAID': return 'Customer payment is confirmed by CarMazium. Provider payout remains pending completion confirmation or the applicable release process.';

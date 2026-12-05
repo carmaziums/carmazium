@@ -112,6 +112,28 @@ function identityDatabase(db) {
     } });
 }
 
+// Diagnostics deliberately omit URLs, account IDs, headers, bodies and upstream errors.
+function responseStatusDiagnostics(_request, response, next) {
+    response.once('finish', () => console.log(JSON.stringify({
+        event: 'normal-app-qa-response', at: new Date().toISOString(), status: response.statusCode,
+    })));
+    next();
+}
+
+function identityBoundary(auth, db, identities) {
+    return async (request, response, next) => {
+        try {
+            const status = await authorizeRequest(request, auth, db, identities);
+            if (status !== 200) return response.status(status).json({ message: status === 401
+                ? 'A verified existing-account bearer session is required.'
+                : 'The verified identity does not match an allowlisted local QA projection.' });
+            next();
+        } catch {
+            response.status(503).json({ message: 'Authorised QA identity verification is unavailable.' });
+        }
+    };
+}
+
 async function buildApplication(db, settings, identities) {
     if (process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)
         throw Error('Private storage keys are forbidden in normal-app QA');
@@ -201,6 +223,7 @@ async function buildApplication(db, settings, identities) {
     const app = mod.createNestApplication({ logger: false });
     const store = new session.MemoryStore();
     app.enableCors({ origin: ORIGINS, credentials: true, methods: ['GET', 'POST', 'PUT', 'OPTIONS'] });
+    app.use(responseStatusDiagnostics);
     app.use(express.json({ limit: '64kb' }));
     app.use(session({ store, secret: randomBytes(32).toString('hex'), name: 'sid',
         resave: false, saveUninitialized: false, cookie: { httpOnly: true, sameSite: 'lax', secure: false, maxAge: 3600000 } }));
@@ -212,17 +235,7 @@ async function buildApplication(db, settings, identities) {
             return response.status(403).json({ message: 'This operation is outside the isolated normal-app QA scope.' });
         next();
     });
-    app.use(async (request, response, next) => {
-        try {
-            const status = await authorizeRequest(request, auth, db, identities);
-            if (status !== 200) return response.status(status).json({ message: status === 401
-                ? 'A verified existing-account bearer session is required.'
-                : 'The verified identity does not match an allowlisted local QA projection.' });
-            next();
-        } catch {
-            response.status(503).json({ message: 'Authorised QA identity verification is unavailable.' });
-        }
-    });
+    app.use(identityBoundary(auth, db, identities));
     app.use(workspace);
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true,
         transformOptions: { enableImplicitConversion: true } }));
@@ -266,7 +279,7 @@ async function main() {
     }
 }
 
-module.exports = { configuration, preparedIdentities, authorizeRequest, routeAllowed, identityDatabase, buildApplication, DATABASE, PROJECT };
+module.exports = { responseStatusDiagnostics, identityBoundary, configuration, preparedIdentities, authorizeRequest, routeAllowed, identityDatabase, buildApplication, DATABASE, PROJECT };
 if (require.main === module) main().catch(() => {
     // Never log tokens, request bodies, DB URLs or third-party error traces.
     console.error('Normal-app QA host refused to start or stopped; verify opt-in, exact disposable database, public project configuration and prepared identities.');

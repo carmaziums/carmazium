@@ -33,12 +33,17 @@ export function NativeQuotation({ provider, initial = {}, onBooked }: {
     const valid = !!details.collectionPostcode?.trim() && provider.vehicleTypes.includes(details.vehicleType || '') &&
         (inspection ? !!pack?.vehicleTypes.includes(details.vehicleType || '') : !!details.destinationPostcode?.trim() && conditions.some(c => c.value === details.vehicleCondition)) &&
         (!details.preferredDate || /^\d{4}-\d{2}-\d{2}$/.test(details.preferredDate));
+    const needsFullAddress = provider.coverageRequiresAddress === true || provider.collectionCoverage?.kind === 'BASE_RADIUS' ||
+        (!inspection && (provider.destinationCoverage?.kind === 'BASE_RADIUS' ||
+            !!provider.pricing?.billableLegs?.some(leg => leg !== 'COLLECTION_TO_DESTINATION')));
+    const addressRequested = needsFullAddress || !!collectionAddress.trim() || (!inspection && !!destinationAddress.trim());
+    const validAddresses = !!collectionAddress.trim() && (inspection || !!destinationAddress.trim());
     const change = (key: keyof JourneyInput, value: string) => { request.invalidate(); setBase(null); setAddressQuote(null); setDetails(old => ({ ...old, [key]: value, ...(key === 'vehicleType' ? { packageId: undefined } : {}) })); };
     const changeAddress = (kind: 'collection' | 'destination', value: string) => { request.invalidate(); setAddressQuote(null); (kind === 'collection' ? setCollectionAddress : setDestinationAddress)(value); };
-    function calculate(addresses = false) {
+    function calculate(addresses = addressRequested) {
         if (!valid || request.scope.current.pending || !request.scope.current.active)
             return;
-        if (addresses && (!base || !liveUntil(base.expiresAt) || !collectionAddress.trim() || (!inspection && !destinationAddress.trim())))
+        if (addresses && !validAddresses)
             return;
         setAddressQuote(null);
         if (!addresses)
@@ -49,7 +54,7 @@ export function NativeQuotation({ provider, initial = {}, onBooked }: {
             ...(addresses ? { collectionAddress: addressWithPostcode(collectionAddress, details.collectionPostcode!), ...(!inspection ? { destinationAddress: addressWithPostcode(destinationAddress, details.destinationPostcode!) } : {}) } : {}) };
         void request.run(async () => verifiedQuote((await apiClient<{
             data: Quotation;
-        }>('/services/marketplace/revisions/' + encodeURIComponent(provider.id) + '/quotations', { method: 'POST', body: JSON.stringify(body) })).data, addresses ? 'ADDRESS_ESTIMATE' : 'POSTCODE_ESTIMATE'), value => { (addresses ? setAddressQuote : setBase)(value); setNow(Date.now()); });
+        }>('/services/marketplace/revisions/' + encodeURIComponent(provider.id) + '/quotations', { method: 'POST', body: JSON.stringify(body), timeoutMs: 30_000 })).data, addresses ? 'ADDRESS_ESTIMATE' : 'POSTCODE_ESTIMATE'), value => { (addresses ? setAddressQuote : setBase)(value); setNow(Date.now()); });
     }
     const quote = addressQuote || base, expired = !!quote && (!liveUntil(quote.expiresAt) || now >= Date.parse(quote.expiresAt));
     return <View style={s.card}><Text accessibilityRole="header" style={s.title}>Calculate your {provider.category} price</Text>
@@ -60,18 +65,22 @@ export function NativeQuotation({ provider, initial = {}, onBooked }: {
             : <MarketChoice label="Vehicle condition" value={details.vehicleCondition || ''} options={conditions} onChange={v => change('vehicleCondition', v)}/>}
     {pack && <View style={{ gap: 8 }}><Text style={s.body}>{pack.description}</Text>{pack.includedChecks.map((check, i) => <Text key={i} style={s.body}>• {check}</Text>)}</View>}
     <MarketField label="Preferred date (YYYY-MM-DD, optional for a price)" value={details.preferredDate || ''} maxLength={10} onChange={v => change('preferredDate', v)}/>
+    <Text style={s.body}>{needsFullAddress
+        ? (inspection ? 'A full vehicle location address is required to calculate this service.' : 'Full collection and destination addresses are required to calculate this service.')
+        : (inspection ? 'A full location address is optional for a postcode estimate. Add it for an address-specific price.' : 'Full addresses are optional for a postcode estimate. Enter both for an address-specific price.')}</Text>
+    <MarketField label={inspection ? 'Full vehicle location address' : 'Full collection address'} value={collectionAddress} maxLength={300} onChange={v => changeAddress('collection', v)}/>
+    {!!details.collectionPostcode && <Text style={s.body}>Postcode already included: {details.collectionPostcode}</Text>}
+    {!inspection && <><MarketField label="Full destination address" value={destinationAddress} maxLength={300} onChange={v => changeAddress('destination', v)}/>
+      {!!details.destinationPostcode && <Text style={s.body}>Postcode already included: {details.destinationPostcode}</Text>}</>}
     {!valid && <Text style={s.body}>Enter the postcodes and choose the vehicle {inspection ? 'and package' : 'condition'}. A date is optional for a price.</Text>}
-    <MarketButton label={request.busy ? 'Calculating…' : 'Calculate price'} disabled={!valid || request.busy} onPress={() => calculate()}/>
+    <MarketButton label={request.busy ? 'Calculating…' : 'Calculate price'} disabled={!valid || (addressRequested && !validAddresses) || request.busy} onPress={() => calculate()}/>
     <MarketError message={request.error}/>
     {quote && <View style={{ gap: 12 }}><Text accessibilityRole="header" style={s.total}>{expired ? 'Estimate expired — calculate again' : (addressQuote ? 'Address-specific total ' : 'Estimated total ') + money(quote.price.grossPence)}</Text>
       <NativeRoutingAttribution routeMiles={quote.routeMiles} attribution={quote.attribution}/>
       <NativePriceBreakdown price={quote.price} serviceLabel={inspection ? 'Package price' : 'Mileage / service charge'}/>
       <Text style={s.body}>{quote.message}</Text>
       <Text style={s.body}>A price is not a booking. Full addresses and current capacity must be confirmed.</Text>
-      {!expired && <><MarketField label={inspection ? 'Full vehicle location address' : 'Full collection address'} value={collectionAddress} maxLength={300} onChange={v => changeAddress('collection', v)}/>
-        <Text style={s.body}>Postcode already included: {details.collectionPostcode}</Text>
-        {!inspection && <><MarketField label="Full destination address" value={destinationAddress} maxLength={300} onChange={v => changeAddress('destination', v)}/><Text style={s.body}>Postcode already included: {details.destinationPostcode}</Text></>}
-        <MarketButton label="Recalculate for these addresses" disabled={request.busy || !collectionAddress.trim() || (!inspection && !destinationAddress.trim())} onPress={() => calculate(true)}/>
+      {!expired && <><MarketButton label="Recalculate for these addresses" disabled={request.busy || !validAddresses} onPress={() => calculate(true)}/>
         {addressQuote && base && <Text style={s.body}>{addressQuote.price.grossPence === base.price.grossPence ? 'The total is unchanged.' : 'The address total has ' + (addressQuote.price.grossPence > base.price.grossPence ? 'increased' : 'decreased') + ' by ' + money(Math.abs(addressQuote.price.grossPence - base.price.grossPence)) + '.'} Review the itemised total before continuing.</Text>}
       </>}
       {addressQuote && addressQuote.reservationAvailable === true && !request.busy && <NativeCapacity key={addressQuote.id} quote={addressQuote} initialDate={details.preferredDate} vehicle={details} onBooked={onBooked}/>}

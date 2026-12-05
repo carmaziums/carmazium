@@ -8,7 +8,7 @@ import ts from 'typescript';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const vehicleHelpers={};runInNewContext(ts.transpileModule(readFileSync(new URL('../../../src/lib/marketplaceVehicle.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:vehicleHelpers,URLSearchParams});
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
-const quote=(extra={})=>({id:'quote-1',expiresAt:new Date(Date.now()+600000).toISOString(),precision:'ADDRESS_ESTIMATE',reservationAvailable:true,price:{grossPence:6250},...extra});
+const quote=(extra={})=>({id:'quote-1',expiresAt:new Date(Date.now()+600000).toISOString(),precision:'ADDRESS_ESTIMATE',reservationAvailable:true,price:{servicePence:6250,basePence:0,minimumAdjustmentPence:0,discountPence:0,subtotalPence:6250,tax:{mode:'NONE'},taxPence:0,grossPence:6250},...extra});
 const windows=(date='2026-12-10',extra={})=>({data:{date,timeZone:'Europe/London',windows:[{startMinute:540,endMinute:1020,remaining:1}],...extra}});
 const held=(q,extra={})=>({data:{id:'hold-1',quotationId:q.id,date:'2026-12-10',startMinute:540,endMinute:1020,expiresAt:new Date(Date.parse(q.expiresAt)-1000).toISOString(),status:'HELD',message:'Temporary hold',bookingAvailable:true,...extra}});
 const booked=(extra={})=>({data:{jobId:'job-1',href:'/services/jobs/job-1',viewer:'customer',grossPence:6250,...extra}});
@@ -217,4 +217,83 @@ test('address quotes exclude vehicle hints while availability receives them sepa
  await addresses(h);await act(async()=>h.submit());
  for(const key of Object.keys(linkedVehicle))assert.equal(key in h.calls[0].body,false);
  assert.deepEqual(h.renderer.root.findByType('availability').props.selectedVehicle,linkedVehicle);
+});
+
+const fullAddressProvider=(extra={})=>({...provider,collectionCoverage:{kind:'UK_NATIONWIDE'},destinationCoverage:{kind:'UK_NATIONWIDE'},...extra});
+async function firstAddresses(h,values=['10 Synthetic Road','20 Synthetic Road']) {
+ const inputs=h.renderer.root.findAllByType('input').filter(i=>i.props.maxLength===300);
+ assert.equal(inputs.length,values.length);
+ await act(async()=>inputs.forEach((input,index)=>input.props.onChange({target:{value:values[index]}})));
+}
+test('base-dependent transport can quote full addresses in its first request',async t=>{
+ for(const change of [{coverageRequiresAddress:true},{collectionCoverage:{kind:'BASE_RADIUS'}},{destinationCoverage:{kind:'BASE_RADIUS'}},{pricing:{billableLegs:['COLLECTION_TO_DESTINATION','BASE_TO_COLLECTION']}},{pricing:{billableLegs:['DESTINATION_TO_BASE']}}]) {
+  const h=await harness(t,async()=>({data:quote()}),{file:'BusinessServices',props:{provider:fullAddressProvider(change)}});
+  assert.equal(h.calls.length,0);await firstAddresses(h);await act(async()=>h.submit());
+  assert.equal(h.calls.length,1);assert.match(h.calls[0].body.collectionAddress,/10 Synthetic Road.*B19 1ES/);assert.match(h.calls[0].body.destinationAddress,/20 Synthetic Road.*B1 1AA/);
+  assert.doesNotMatch(h.calls[0].path,/Synthetic|B19|B1/);assert.equal(h.renderer.root.findAllByType('addresses').length,0);
+  assert.equal(h.renderer.root.findAllByType('availability').length,1);
+ }
+});
+test('partial full addresses cannot request base-dependent transport',async t=>{
+ const h=await harness(t,async()=>({data:quote()}),{file:'BusinessServices',props:{provider:fullAddressProvider({coverageRequiresAddress:true})}});
+ await firstAddresses(h,['10 Synthetic Road','']);await act(async()=>h.submit());assert.equal(h.calls.length,0);assert.match(h.text(),/Enter both full addresses/);
+});
+test('base-dependent quotations reject a postcode estimate instead of exposing capacity',async t=>{
+ const h=await harness(t,async()=>({data:quote({precision:'POSTCODE_ESTIMATE'})}),{file:'BusinessServices',props:{provider:fullAddressProvider({coverageRequiresAddress:true})}});
+ await firstAddresses(h);await act(async()=>h.submit());assert.match(h.text(),/quotation could not be verified/);assert.equal(h.renderer.root.findAllByType('availability').length,0);
+});
+test('base-dependent inspection sends one full location before its first quote',async t=>{
+ const inspection=fullAddressProvider({category:'inspection',coverageRequiresAddress:true,inspectionPackages:[{id:'package-1',name:'Inspection',vehicleTypes:['CAR'],includedChecks:[],pricing:{model:{kind:'FIXED',pricePence:10000}}}]});
+ const h=await harness(t,async()=>({data:quote()}),{file:'BusinessServices',props:{provider:inspection}});
+ await act(async()=>h.renderer.root.findAllByType('select')[1].props.onChange({target:{value:'package-1'}}));
+ await firstAddresses(h,['10 Synthetic Road']);await act(async()=>h.submit());
+ assert.equal(h.calls.length,1);assert.equal(h.calls[0].body.packageId,'package-1');assert.match(h.calls[0].body.collectionAddress,/10 Synthetic Road/);
+ for(const key of ['destinationAddress','destinationPostcode','vehicleCondition'])assert.equal(key in h.calls[0].body,false);
+});
+test('editing a first full address removes capacity and rejects its late response',async t=>{
+ const p=deferred();let attempt=0;const h=await harness(t,()=>++attempt===1?Promise.resolve({data:quote()}):p.promise,{file:'BusinessServices',props:{provider:fullAddressProvider({coverageRequiresAddress:true})}});
+ await firstAddresses(h);await act(async()=>h.submit());assert.equal(h.renderer.root.findAllByType('availability').length,1);
+ await act(async()=>{h.renderer.root.findByType('form').props.onChange();});assert.equal(h.renderer.root.findAllByType('availability').length,0);
+ await act(async()=>{h.submit();});await act(async()=>h.renderer.root.findByType('form').props.onChange());
+ await act(async()=>p.resolve({data:quote()}));assert.equal(h.renderer.root.findAllByType('availability').length,0);
+});
+test('account changes clear first-address inputs and ignore old quotation results',async t=>{
+ const p=deferred(),h=await harness(t,()=>p.promise,{file:'BusinessServices',props:{provider:fullAddressProvider({coverageRequiresAddress:true})}});
+ await firstAddresses(h);await act(async()=>{h.submit();});await h.account('other-customer');
+ assert.ok(h.renderer.root.findAllByType('input').filter(i=>i.props.maxLength===300).every(i=>i.props.value===''));
+ await act(async()=>p.resolve({data:quote()}));assert.equal(h.renderer.root.findAllByType('availability').length,0);
+});
+test('ordinary services retain postcode preview followed by address repricing',async t=>{
+ const h=await harness(t,async()=>({data:quote({precision:'POSTCODE_ESTIMATE',reservationAvailable:false})}),{file:'BusinessServices',props:{provider:fullAddressProvider()}});
+ assert.equal(h.renderer.root.findAllByType('input').filter(i=>i.props.maxLength===300).length,0);
+ await act(async()=>h.submit());assert.equal(h.calls.length,1);assert.equal('collectionAddress' in h.calls[0].body,false);assert.equal(h.renderer.root.findAllByType('addresses').length,1);
+});
+
+test('retained first-address submit callbacks cannot dispatch after account/provider changes or unmount',async t=>{
+ for(const change of ['account','provider','unmount']){
+  const h=await harness(t,async()=>({data:quote()}),{file:'BusinessServices',props:{provider:fullAddressProvider({coverageRequiresAddress:true})}});
+  await firstAddresses(h);const obsolete=h.renderer.root.findByType('form').props.onSubmit;
+  if(change==='account')await h.account('new-customer');
+  else if(change==='provider')await h.context({provider:fullAddressProvider({id:'revision-new',coverageRequiresAddress:true})});
+  else await act(async()=>h.renderer.unmount());
+  await act(async()=>obsolete(event));assert.equal(h.calls.length,0,change);
+ }
+});
+test('an obsolete first-address handler cannot submit values from before an edit',async t=>{
+ const h=await harness(t,async()=>({data:quote()}),{file:'BusinessServices',props:{provider:fullAddressProvider({coverageRequiresAddress:true})}});
+ await firstAddresses(h);const form=h.renderer.root.findByType('form'),obsolete=form.props.onSubmit;
+ await act(async()=>{h.renderer.root.findAllByType('input').find(i=>i.props.maxLength===300).props.onChange({target:{value:'30 Changed Road'}});form.props.onChange();});
+ await act(async()=>obsolete(event));assert.equal(h.calls.length,0);
+ await act(async()=>h.submit());assert.equal(h.calls.length,1);assert.match(h.calls[0].body.collectionAddress,/30 Changed Road/);
+});
+test('duplicate first-address submissions issue one request',async t=>{
+ const p=deferred(),h=await harness(t,()=>p.promise,{file:'BusinessServices',props:{provider:fullAddressProvider({coverageRequiresAddress:true})}});
+ await firstAddresses(h);await act(async()=>{h.submit();h.submit();});assert.equal(h.calls.length,1);
+ await act(async()=>p.resolve({data:quote()}));assert.equal(h.renderer.root.findAllByType('availability').length,1);
+});
+test('first-address quotations retain disabled capacity and reject non-string identities',async t=>{
+ for(const response of [quote({reservationAvailable:false}),quote({reservationAvailable:'true'}),quote({id:123})]){
+  const h=await harness(t,async()=>({data:response}),{file:'BusinessServices',props:{provider:fullAddressProvider({coverageRequiresAddress:true})}});
+  await firstAddresses(h);await act(async()=>h.submit());assert.equal(h.renderer.root.findAllByType('availability').length,0);
+ }
 });

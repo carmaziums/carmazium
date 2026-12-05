@@ -37,3 +37,35 @@ The mobile authentication workflow runs the recovery and workspace tests and wat
 Post-fix ordinary-app runtime recovery and the complete owner/customer/staff service journeys remain pending. The prior normal full-app run used Expo Go on an Android emulator, real allowlisted Supabase identities, and an isolated local database containing explicitly synthetic business eligibility and prices. It was not a signed-binary, physical-device, production-eligibility or live-payment acceptance run.
 
 No production writes, global sign-outs, original installed-app changes, or other-device session revocations were performed for this correction. The local QA host still blocks payments. No new completion percentage is inferred from these regression results.
+
+
+## Remote identity availability follow-up
+
+A later ordinary-app run showed a network-failure banner followed by a sign-in prompt while the isolated API remained healthy. The host log recorded a Supabase DNS lookup failure. Source inspection found that both remote identity methods returned the same null result for a rejected token and an unavailable upstream. The host consequently converted a network failure into HTTP 401. The exact request that caused that observed prompt was not captured; this source defect was independently reproduced with controlled SDK responses.
+
+`AuthService.getSupabaseIdentity` and the remote fallback of `verifySupabaseToken` now use the same strict remote read. They still require actual Supabase verification. They never substitute a cached or synthetic identity when the remote read is unavailable.
+
+| Remote getUser result | Outcome |
+| --- | --- |
+| HTTP 400, 401, 403, 404 or 422, or AuthSessionMissingError / AuthInvalidJwtError | Invalid identity; existing callers return 401 |
+| AuthRetryableFetchError (including one carrying a 400 status) | Controlled 503; no access granted |
+| Network/DNS/timeout, HTTP 408/425/429, any 5xx, other error status or unknown error | Controlled 503; no access granted |
+| Successful verified user | Existing identity/local-account resolution continues |
+| Missing token or successful response without a user | Existing invalid-identity behavior |
+
+The 503 message contains no upstream message, headers, body, token or account data. The login bridge, bearer guard, admin step-up and user-sync caller preserve the 503. Tests assert that an unavailable remote identity neither writes identity/role rows, attaches a user, rotates a session nor grants access. The existing locally verified signature path is unchanged. Definitive invalid-token, account-deletion and signup-concurrency behavior remains covered.
+
+The focused backend run passed 105/105 tests, including 68 new availability/caller cases. All 47 isolated-host guards passed against the rebuilt compiled application, with no external network or listening server in those tests. Backend TypeScript and Nest build both completed with exit code 0. Run from `backend`:
+
+```text
+node node_modules/jest/bin/jest.js --runInBand src/auth/identity-availability.spec.ts src/auth/guards/session-auth.guard.spec.ts src/auth/guards/roles.guard.spec.ts src/auth/session-lifetime.spec.ts src/users/account-reregistration.spec.ts src/users/signup-concurrency.spec.ts
+node --test scripts/test-native-marketplace-normal-app-qa-host.test.mjs scripts/test-native-marketplace-normal-app-qa-identities.test.mjs scripts/test-native-marketplace-normal-app-qa-fixtures.test.mjs scripts/test-native-marketplace-qa-host.test.mjs
+node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json
+node node_modules/@nestjs/cli/bin/nest.js build
+```
+
+The isolated host now records only an event name, timestamp and HTTP response status. It records no request URL, account identifier, request/response body or authentication material. Sanitized test/build logs are `normal-app-identity-availability-tests.log`, `normal-app-identity-all-host-guards.log`, `normal-app-identity-typecheck.log` and `normal-app-identity-build.log` in the same temporary log directory above.
+
+The replacement local host was built from HEAD `31091b7c1e7bec05e38d796f7052d359733f5cd5` plus the reviewed auth/host changes and concurrent payment-service fixes. Its 386 implementation/schema/host file digest matched before and after compilation: `8cd2357f6b77163cac504f8779da80c0159752cb45340683ffea45319435fbf9`. The compiled auth service SHA256 was `7aa45c16a3bd1135546094fb497cec82caca1c7db1760b84a4ebff4dc743a414`. These identify this local compiled snapshot, not a released binary.
+
+After this host restart the staff account completed an ordinary visible sign-in and returned to the marketplace with signed-in comparison controls. Complete owner/customer/staff booking and recovery acceptance remains pending. Payment flags remain disabled, the original installed app and original database remain unchanged, and no completion percentage is inferred.

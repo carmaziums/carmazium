@@ -92,6 +92,7 @@ function ContractorJobDetail({ id }: { id: string }) {
     const platformFeePence = settings ? Math.round(amountPence * settings.platformFeeRate) : null
     const providerPence = platformFeePence == null ? null : amountPence - platformFeePence
     const paymentEvidence = servicePaymentEvidence(job?.payment, job?.agreedAmountPence)
+    const refundFailed = job?.payment?.stripeRefundStatus === 'failed'
     const canMessageCustomer = isMine && ["PAID", "IN_PROGRESS", "COMPLETED", "RELEASED", "DISPUTED"].includes(job?.status || "")
 
     return (
@@ -197,22 +198,22 @@ function ContractorJobDetail({ id }: { id: string }) {
 
                                 {isMine && job.agreedAmountPence != null && (!job.directBooking || !!job.payment) && (
                                     <div className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">Your payout</p>
+                                        <p className="text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">{refundFailed ? "Recorded provider allocation" : "Your payout"}</p>
                                         {paymentEvidence ? (
                                             <div className="space-y-2">
                                                 <p className="text-3xl font-black font-heading">{formatPence(paymentEvidence.contractorPence)}</p>
                                                 <dl className="text-xs border-t border-[var(--border-default)] pt-3 space-y-2">
                                                     <div className="flex justify-between gap-2"><dt>Customer total</dt><dd>{formatPence(paymentEvidence.grossPence)}</dd></div>
                                                     {paymentEvidence.refundPence > 0 && <>
-                                                        <div className="flex justify-between gap-2"><dt>Recorded customer refund</dt><dd>{formatPence(paymentEvidence.refundPence)}</dd></div>
-                                                        <div className="flex justify-between gap-2"><dt>Remaining service amount</dt><dd>{formatPence(paymentEvidence.netServicePence)}</dd></div>
+                                                        <div className="flex justify-between gap-2"><dt>{refundFailed ? 'Refund amount requiring review' : 'Recorded customer refund'}</dt><dd>{formatPence(paymentEvidence.refundPence)}</dd></div>
+                                                        <div className="flex justify-between gap-2"><dt>{refundFailed ? 'Recorded remaining service amount' : 'Remaining service amount'}</dt><dd>{formatPence(paymentEvidence.netServicePence)}</dd></div>
                                                     </>}
                                                     <div className="flex justify-between gap-2"><dt>CarMazium fee (9%)</dt><dd>{formatPence(paymentEvidence.platformFeePence)}</dd></div>
                                                     <div className="flex justify-between gap-2"><dt>Provider allocation (91%)</dt><dd>{formatPence(paymentEvidence.contractorPence)}</dd></div>
                                                 </dl>
                                             </div>
                                         ) : <p role="status" className="text-sm text-amber-600 dark:text-amber-300">Payment breakdown needs verification. Refresh or contact support before relying on this payout amount.</p>}
-                                        <p className="text-xs text-[var(--text-muted)] mt-3">{servicePaymentStatusText(job.payment?.status)}</p>
+                                        <p role={refundFailed ? "alert" : undefined} className={`text-xs mt-3 ${refundFailed ? "text-amber-700 dark:text-amber-300 font-semibold" : "text-[var(--text-muted)]"}`}>{servicePaymentStatusText(job.payment?.status, job.payment?.stripeRefundStatus)}</p>
                                     </div>
                                 )}
 

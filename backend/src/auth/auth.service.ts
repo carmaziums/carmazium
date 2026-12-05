@@ -3,6 +3,7 @@ import {
     Injectable,
     ConflictException,
     UnauthorizedException,
+    ServiceUnavailableException,
     BadRequestException,
     Logger,
 } from '@nestjs/common';
@@ -327,23 +328,43 @@ export class AuthService {
      * to" before deciding what to write (e.g. /users/sync, which must trust
      * the token for identity, never the request body).
      */
+    /**
+     * Remote rejection and remote unavailability have different consequences:
+     * only the former proves that a caller must sign in again. Never return a
+     * cached identity or expose the upstream error when verification is down.
+     */
+    private async getVerifiedSupabaseUser(token: string) {
+        const rejected = (error: any): boolean => {
+            if (error?.name === 'AuthRetryableFetchError') return false;
+            if (error?.name === 'AuthSessionMissingError'
+                || error?.name === 'AuthInvalidJwtError') return true;
+            return [400, 401, 403, 404, 422].includes(error?.status);
+        };
+        let result: Awaited<ReturnType<SupabaseClient['auth']['getUser']>>;
+        try {
+            result = await this.supabase.auth.getUser(token);
+        } catch (error) {
+            if (rejected(error)) return null;
+            throw new ServiceUnavailableException('Identity verification is temporarily unavailable. Please retry.');
+        }
+        if (result.error) {
+            if (rejected(result.error)) return null;
+            throw new ServiceUnavailableException('Identity verification is temporarily unavailable. Please retry.');
+        }
+        return result.data?.user ?? null;
+    }
+
     async getSupabaseIdentity(token: string): Promise<{ id: string; email: string; isEmailVerified: boolean } | null> {
         if (!token?.trim()) return null;
-        try {
-            const { data, error } = await this.supabase.auth.getUser(token);
-            if (error || !data.user?.email) return null;
-            return {
-                id: data.user.id,
-                email: data.user.email.toLowerCase().trim(),
-                // Only the Auth server's confirmation timestamp is authoritative.
-                // Never infer verification from a provider name, relay domain or
-                // client-editable user_metadata.email_verified.
-                isEmailVerified: Boolean(data.user.email_confirmed_at),
-            };
-        } catch (e: any) {
-            this.logger.warn(`getSupabaseIdentity failed: ${e?.message}`);
-            return null;
-        }
+        const user = await this.getVerifiedSupabaseUser(token);
+        if (!user?.email) return null;
+        return {
+            id: user.id,
+            email: user.email.toLowerCase().trim(),
+            // Only the Auth server's confirmation timestamp is authoritative.
+            // Never infer verification from a provider or editable metadata.
+            isEmailVerified: Boolean(user.email_confirmed_at),
+        };
     }
 
     /**
@@ -429,14 +450,9 @@ export class AuthService {
         if (fast) return fast; // eslint-disable-line @typescript-eslint/no-unsafe-return
 
         try {
-            const { data, error } = await this.supabase.auth.getUser(token);
-
-            if (error || !data.user) {
-                this.logger.warn(
-                    `Supabase getUser failed: ${error?.message || 'No user returned'}`
-                );
-                return null;
-            }
+            const remoteUser = await this.getVerifiedSupabaseUser(token);
+            if (!remoteUser) return null;
+            const data = { user: remoteUser };
 
             const email = data.user.email;
             if (!email) {
@@ -599,6 +615,7 @@ export class AuthService {
             const safeUser = stripSecrets(localUser);
             return safeUser;
         } catch (err: any) {
+            if (err instanceof ServiceUnavailableException) throw err;
             this.logger.error(`Supabase token verification error: ${err?.message}`, err?.stack);
             return null;
         }

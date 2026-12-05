@@ -11,6 +11,8 @@ on:
       - "src/lib/tradeMarketplace*.ts"
       - "src/components/tradexchange/marketplace/**"
       - "scripts/test-trade-marketplace-editing.test.mjs"
+      - "scripts/test-trade-marketplace-adjustments.test.mjs"
+      - "scripts/test-trade-mileage-editor.test.mjs"
       - "scripts/test-trade-pricing-applicability.test.mjs"
       - "src/lib/vehicleSharing.ts"
       - "scripts/test-vehicle-sharing.test.mjs"
@@ -248,7 +250,7 @@ jobs:
         run: npm ci
 
       - name: Trade Exchange editing and earnings regressions
-        run: node --test scripts/test-trade-marketplace-editing.test.mjs scripts/test-trade-pricing-applicability.test.mjs
+        run: node --test scripts/test-trade-marketplace-editing.test.mjs scripts/test-trade-pricing-applicability.test.mjs scripts/test-trade-mileage-editor.test.mjs scripts/test-trade-marketplace-adjustments.test.mjs
 
       - name: Seller gearbox and body-type regression tests
         run: npm run test:seller-specs

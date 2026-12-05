@@ -143,7 +143,7 @@ function AvailabilityForm({ quote, selectedVehicle }: { quote: Quotation; select
                 </form>}
             </div> : expired ? <p role="status">This quotation has expired. Recalculate to continue.</p> : <>
                 <form onSubmit={check} className="flex flex-wrap items-end gap-3">
-                    <label className="min-w-0 flex-1 font-semibold">Preferred service date
+                    <label className="min-w-0 flex-[1_1_12rem] font-semibold">Preferred service date
                         <input type="date" required value={date} disabled={busy || holdAttempted} onChange={e => changeDate(e.target.value)} className={field} />
                     </label>
                     <Button type="submit" className="min-h-12 bg-[#c91620] text-white hover:bg-[#a9121b] disabled:opacity-100 disabled:bg-[var(--bg-input)] disabled:text-[var(--text-primary)]" disabled={busy || !date || holdAttempted}>{busy ? 'Checking…' : 'Check availability'}</Button>

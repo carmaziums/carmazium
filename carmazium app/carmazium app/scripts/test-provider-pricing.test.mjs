@@ -266,3 +266,168 @@ test('explicit reload discards local replacement and invalid text even when the 
  await act(async()=>button(view.tree,'Reload saved prices').props.onPress());await act(async()=>h.state.alerts.at(-1)[2][1].onPress());
  assert.equal(button(view.tree,'Apply replacement'),undefined);assert.equal(field(view.tree,'Price per road mile (£)').props.value,'1.25');assert.equal(button(view.tree,'Save draft prices').props.disabled,true);await view.close();
 });
+
+
+const press = async (tree, label) => act(async () => button(tree, label).props.onPress());
+const enter = async (tree, label, text) => act(async () => field(tree, label).props.onChangeText(text));
+const choose = async (tree, label, value) => act(async () => choice(tree, label).props.onChange(value));
+const writtenPrice = h => JSON.parse(h.state.calls.find(call => call.kind === 'write').request.body).settings.defaults.pricing;
+const onlyDelivery = h => { h.state.rows = h.state.rows.filter(row => row.category === 'delivery'); };
+
+test('native owner can add an explicit charge and percentage discount without changing other pricing facts', async () => {
+ const h=harness();onlyDelivery(h);h.state.rows[0].configuration.pricing.charges=[];h.state.rows[0].configuration.pricing.discounts=[];
+ const view=await h.mount();
+ await press(view.tree,'Add charge');assert.equal(button(view.tree,'Save draft prices').props.disabled,true);
+ await enter(view.tree,'Adjustment label','Handling');await enter(view.tree,'Adjustment amount in pounds','12.34');
+ assert.equal(button(view.tree,'Apply adjustment').props.disabled,true);
+ await choose(view.tree,'Charge and minimum booking price','AFTER_MINIMUM');await choose(view.tree,'When this adjustment applies','ALWAYS');
+ await press(view.tree,'Apply adjustment');await press(view.tree,'Add discount');
+ await enter(view.tree,'Adjustment label','Car saving');await choose(view.tree,'Discount amount type','PERCENT');await enter(view.tree,'Adjustment percentage','12.34');
+ await choose(view.tree,'When this adjustment applies','MATCH');await act(async()=>field(view.tree,'Cars').props.onPress());
+ await press(view.tree,'Apply adjustment');await choose(view.tree,'Discount timing','AFTER_MINIMUM');
+ await press(view.tree,'Save draft prices');
+ const saved=writtenPrice(h);
+ assert.deepEqual(saved.charges,[{id:'charge-1',label:'Handling',amountPence:1234,minimumIncludes:false}]);
+ assert.deepEqual(saved.discounts,[{id:'discount-1',label:'Car saving',kind:'PERCENT',basisPoints:1234}]);
+ assert.deepEqual(saved.adjustmentApplicability.charges,[{id:'charge-1',when:{kind:'ALWAYS'}}]);
+ assert.deepEqual(saved.adjustmentApplicability.discounts,[{id:'discount-1',when:{kind:'MATCH',vehicleTypes:['CAR']}}]);
+ assert.equal(saved.discountTiming,'AFTER_MINIMUM');assert.deepEqual(saved.tax,{mode:'INCLUSIVE',basisPoints:2000});
+ assert.equal(saved.basePence,500);assert.equal(saved.minimumPence,5000);assert.equal(saved.model.pencePerMile,125);
+ await view.close();
+});
+
+test('native adjustment drafting and cancellation preserve invalid raw text, existing rules and other unsaved edits', async () => {
+ const h=harness(),view=await h.mount();
+ await enter(view.tree,'Minimum booking charge (£)','60');await press(view.tree,'Add charge');
+ await enter(view.tree,'Adjustment label','New charge');await enter(view.tree,'Adjustment amount in pounds','1.999');
+ await choose(view.tree,'Charge and minimum booking price','INCLUDED');await choose(view.tree,'When this adjustment applies','ALWAYS');
+ assert.equal(button(view.tree,'Apply adjustment').props.disabled,true);assert.equal(button(view.tree,'Save draft prices').props.disabled,true);
+ h.state.focused=false;await view.update();h.state.focused=true;await view.update();
+ assert.equal(field(view.tree,'Adjustment amount in pounds').props.value,'1.999');assert.equal(field(view.tree,'Minimum booking charge (£)').props.value,'60');
+ await press(view.tree,'Cancel adjustment');assert.equal(button(view.tree,'Save draft prices').props.disabled,false);
+ await press(view.tree,'Save draft prices');const saved=writtenPrice(h);
+ assert.deepEqual(saved.charges,rule().charges);assert.deepEqual(saved.discounts,rule().discounts);
+ assert.equal(saved.adjustmentApplicability,undefined);assert.equal(saved.minimumPence,6000);await view.close();
+});
+
+test('native amount editing preserves IDs/order and never infers another legacy adjustment binding', async () => {
+ const h=harness(),view=await h.mount();
+ await press(view.tree,'Edit charge Large vehicle');
+ await enter(view.tree,'Adjustment label','Large van');await enter(view.tree,'Adjustment amount in pounds','15.67');
+ await choose(view.tree,'Charge and minimum booking price','AFTER_MINIMUM');
+ assert.equal(button(view.tree,'Apply adjustment').props.disabled,true);
+ await choose(view.tree,'When this adjustment applies','ALWAYS');await press(view.tree,'Apply adjustment');
+ assert.equal(button(view.tree,'Save draft prices').props.disabled,true);
+ await choose(view.tree,'When Small vehicle saving applies','ALWAYS');await press(view.tree,'Save draft prices');
+ const saved=writtenPrice(h);
+ assert.deepEqual(saved.charges,[{id:'charge-private',label:'Large van',amountPence:1567,minimumIncludes:false}]);
+ assert.deepEqual(saved.discounts,rule().discounts);
+ assert.deepEqual(saved.adjustmentApplicability.charges,[{id:'charge-private',when:{kind:'ALWAYS'}}]);
+ await view.close();
+});
+
+test('native discount kind switches retain separate money and percentage drafts until explicit apply', async () => {
+ const h=harness(),view=await h.mount();
+ await press(view.tree,'Edit discount Small vehicle saving');
+ await choose(view.tree,'Discount amount type','FIXED');assert.equal(field(view.tree,'Adjustment amount in pounds').props.value,'');
+ await enter(view.tree,'Adjustment amount in pounds','3.21');await choose(view.tree,'Discount amount type','PERCENT');
+ assert.equal(field(view.tree,'Adjustment percentage').props.value,'5.00');await enter(view.tree,'Adjustment percentage','7.89');
+ await choose(view.tree,'Discount amount type','FIXED');assert.equal(field(view.tree,'Adjustment amount in pounds').props.value,'3.21');
+ await choose(view.tree,'When this adjustment applies','ALWAYS');await press(view.tree,'Apply adjustment');
+ await choose(view.tree,'When Large vehicle applies','ALWAYS');await press(view.tree,'Save draft prices');
+ assert.deepEqual(writtenPrice(h).discounts,[{id:'discount-private',label:'Small vehicle saving',kind:'FIXED',amountPence:321}]);await view.close();
+});
+
+test('native invalid same-cycle adjustment input cannot apply or save a previously valid amount', async () => {
+ const h=harness(),view=await h.mount();await press(view.tree,'Edit charge Large vehicle');
+ await choose(view.tree,'When this adjustment applies','ALWAYS');
+ const staleApply=button(view.tree,'Apply adjustment').props.onPress, staleSave=button(view.tree,'Save draft prices').props.onPress;
+ await act(async()=>{field(view.tree,'Adjustment amount in pounds').props.onChangeText('invalid');staleApply();staleSave()});
+ assert.equal(h.state.calls.filter(call=>call.kind==='write').length,0);
+ assert.equal(field(view.tree,'Adjustment amount in pounds').props.value,'invalid');assert.match(texts(view.tree),/pounds|decimal/i);await view.close();
+});
+
+test('native adjustment deletion removes only the exact item and its applicability binding', async () => {
+ const h=harness();onlyDelivery(h);const pricing=h.state.rows[0].configuration.pricing;
+ pricing.adjustmentApplicability={schemaVersion:1,charges:[{id:'charge-private',when:{kind:'MATCH',vehicleTypes:['VAN']}}],discounts:[{id:'discount-private',when:{kind:'ALWAYS'}}]};
+ const view=await h.mount();await press(view.tree,'Remove charge Large vehicle');await press(view.tree,'Save draft prices');
+ const saved=writtenPrice(h);assert.deepEqual(saved.charges,[]);assert.deepEqual(saved.adjustmentApplicability.charges,[]);
+ assert.deepEqual(saved.discounts,rule().discounts);assert.deepEqual(saved.adjustmentApplicability.discounts,pricing.adjustmentApplicability.discounts);await view.close();
+});
+
+test('native creation rejects excessive amounts and percentages without silently clamping or applying', async () => {
+ const h=harness(),view=await h.mount();await press(view.tree,'Add discount');await enter(view.tree,'Adjustment label','Invalid saving');
+ await choose(view.tree,'Discount amount type','PERCENT');await choose(view.tree,'When this adjustment applies','ALWAYS');
+ for(const raw of ['100.01','-1','1.001','']){await enter(view.tree,'Adjustment percentage',raw);assert.equal(button(view.tree,'Apply adjustment').props.disabled,true);assert.equal(field(view.tree,'Adjustment percentage').props.value,raw)}
+ await choose(view.tree,'Discount amount type','FIXED');await enter(view.tree,'Adjustment amount in pounds','21474836.48');
+ assert.equal(button(view.tree,'Apply adjustment').props.disabled,true);await enter(view.tree,'Adjustment amount in pounds','0');
+ assert.equal(button(view.tree,'Apply adjustment').props.disabled,false);await press(view.tree,'Cancel adjustment');await view.close();
+});
+
+test('native adjustment creation observes group limits and preserves unsupported future item fields', async () => {
+ const full=harness();onlyDelivery(full);full.state.rows[0].configuration.pricing.charges=Array.from({length:100},(_,i)=>({id:'c-'+i,label:'Charge '+i,amountPence:0,minimumIncludes:true}));
+ const limit=await full.mount();assert.equal(button(limit.tree,'Add charge').props.disabled,true);assert.equal(button(limit.tree,'Add discount').props.disabled,false);await limit.close();
+ const h=harness();onlyDelivery(h);h.state.rows[0].configuration.pricing.charges[0].futureCalculation={kind:'UNKNOWN'};const before=clone(h.state.rows[0].configuration.pricing);
+ const view=await h.mount();assert.match(texts(view.tree),/saved charges or discounts use settings that cannot be edited here/i);
+ assert.equal(button(view.tree,'Add charge'),undefined);
+ await enter(view.tree,'Minimum booking charge (£)','60');await press(view.tree,'Save draft prices');
+ assert.deepEqual(writtenPrice(h).charges,before.charges);await view.close();
+});
+
+test('inspection adjustment creation allows explicit vehicle types and retains package details', async () => {
+ const h=harness(),view=await h.mount();await choose(view.tree,'Service prices to edit','inspection');await press(view.tree,'Add charge');
+ await enter(view.tree,'Adjustment label','Large inspection');await enter(view.tree,'Adjustment amount in pounds','25');
+ await choose(view.tree,'Charge and minimum booking price','INCLUDED');await choose(view.tree,'When this adjustment applies','MATCH');
+ assert.equal(view.tree.root.findAllByProps({accessibilityLabel:'Damaged'}).length,0);
+ await act(async()=>field(view.tree,'Vans').props.onPress());await press(view.tree,'Apply adjustment');
+ await choose(view.tree,'When Large vehicle applies','ALWAYS');await choose(view.tree,'When Small vehicle saving applies','ALWAYS');
+ await press(view.tree,'Save draft prices');const body=JSON.parse(h.state.calls.find(c=>c.kind==='write').request.body),pkg=body.configuration.inspectionPackages[0];
+ assert.equal(pkg.durationMinutes,60);assert.deepEqual(pkg.includedChecks,['Mechanics']);
+ assert.deepEqual(pkg.pricing.adjustmentApplicability.charges.find(item=>item.id==='charge-1').when,{kind:'MATCH',vehicleTypes:['VAN']});await view.close();
+});
+
+test('existing native VAT changes require an explicit rate when none is saved and preserve other facts', async () => {
+ const h=harness();onlyDelivery(h);h.state.rows[0].configuration.pricing.tax={mode:'NONE'};const view=await h.mount();
+ await press(view.tree,'Edit VAT treatment');await choose(view.tree,'Provider VAT treatment','EXCLUSIVE');
+ assert.equal(field(view.tree,'VAT rate percent').props.value,'');assert.equal(button(view.tree,'Apply VAT treatment').props.disabled,true);assert.equal(button(view.tree,'Save draft prices').props.disabled,true);
+ await enter(view.tree,'VAT rate percent','20');await press(view.tree,'Apply VAT treatment');await press(view.tree,'Save draft prices');
+ const saved=writtenPrice(h);assert.deepEqual(saved.tax,{mode:'EXCLUSIVE',basisPoints:2000});assert.deepEqual(saved.charges,rule().charges);assert.equal(saved.adjustmentApplicability,undefined);await view.close();
+});
+
+test('native VAT draft cancellation and refocus retain raw input without changing saved treatment', async () => {
+ const h=harness(),view=await h.mount();await enter(view.tree,'Additional base / call-out (£)','7');
+ await press(view.tree,'Edit VAT treatment');await choose(view.tree,'Provider VAT treatment','EXCLUSIVE');await enter(view.tree,'VAT rate percent','20.001');
+ h.state.focused=false;await view.update();h.state.focused=true;await view.update();
+ assert.equal(field(view.tree,'VAT rate percent').props.value,'20.001');assert.equal(button(view.tree,'Apply VAT treatment').props.disabled,true);
+ await press(view.tree,'Cancel VAT changes');await press(view.tree,'Save draft prices');
+ assert.deepEqual(writtenPrice(h).tax,rule().tax);assert.equal(writtenPrice(h).basePence,700);await view.close();
+});
+
+test('native VAT rejects invalid rates and stale apply callbacks, and no-VAT is an explicit supported choice', async () => {
+ const h=harness(),view=await h.mount();await press(view.tree,'Edit VAT treatment');
+ const oldApply=button(view.tree,'Apply VAT treatment').props.onPress;
+ await act(async()=>{field(view.tree,'VAT rate percent').props.onChangeText('100.01');oldApply();button(view.tree,'Save draft prices').props.onPress()});
+ assert.equal(h.state.calls.filter(call=>call.kind==='write').length,0);assert.equal(field(view.tree,'VAT rate percent').props.value,'100.01');
+ for(const raw of ['-1','1.001','']){await enter(view.tree,'VAT rate percent',raw);assert.equal(button(view.tree,'Apply VAT treatment').props.disabled,true)}
+ await choose(view.tree,'Provider VAT treatment','NONE');await press(view.tree,'Apply VAT treatment');await press(view.tree,'Save draft prices');
+ assert.deepEqual(writtenPrice(h).tax,{mode:'NONE'});await view.close();
+});
+
+test('native VAT preserves future tax fields instead of rewriting an unsupported tax shape', async () => {
+ const h=harness();onlyDelivery(h);h.state.rows[0].configuration.pricing.tax={mode:'INCLUSIVE',basisPoints:2000,futureJurisdiction:'retain'};
+ const view=await h.mount();assert.equal(button(view.tree,'Edit VAT treatment'),undefined);assert.match(texts(view.tree),/saved VAT settings cannot be edited here/);
+ await enter(view.tree,'Minimum booking charge (£)','60');await press(view.tree,'Save draft prices');
+ assert.deepEqual(writtenPrice(h).tax,{mode:'INCLUSIVE',basisPoints:2000,futureJurisdiction:'retain'});await view.close();
+});
+
+
+test('applying a native adjustment cannot race a stale Save into persisting the previous rule', async () => {
+ const h=harness();onlyDelivery(h);h.state.rows[0].configuration.pricing.charges=[];h.state.rows[0].configuration.pricing.discounts=[];
+ const view=await h.mount();await press(view.tree,'Add charge');
+ await enter(view.tree,'Adjustment label','Exact applied charge');await enter(view.tree,'Adjustment amount in pounds','9.87');
+ await choose(view.tree,'Charge and minimum booking price','INCLUDED');await choose(view.tree,'When this adjustment applies','ALWAYS');
+ const staleSave=button(view.tree,'Save draft prices').props.onPress;
+ await act(async()=>{button(view.tree,'Apply adjustment').props.onPress();staleSave()});
+ assert.equal(h.state.calls.filter(call=>call.kind==='write').length,0);
+ await press(view.tree,'Save draft prices');assert.equal(writtenPrice(h).charges[0].amountPence,987);await view.close();
+});

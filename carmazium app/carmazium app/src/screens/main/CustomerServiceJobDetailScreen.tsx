@@ -348,6 +348,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
   }
 
   const paymentEvidence = servicePaymentEvidence(job.payment, job.agreedAmountPence);
+  const refundFailed = job.payment?.stripeRefundStatus === 'failed';
   const completionReview = serviceCompletionReview(job);
   const isInspection = job.serviceType === 'INSPECTION';
   const paidState = ['PAID', 'IN_PROGRESS', 'COMPLETED', 'RELEASED', 'DISPUTED'].includes(job.status);
@@ -640,15 +641,15 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
           <View style={styles.card}>
             <Text style={styles.sectionLabel}>SERVICE PAYMENT</Text>
             <Text style={styles.bigPrice}>{formatPence(job.agreedAmountPence)}</Text>
-            <Text style={styles.bodyText}>
-              {servicePaymentStatusText(job.payment?.status)}
+            <Text accessibilityRole={refundFailed ? 'alert' : undefined} style={[styles.bodyText, refundFailed && { color: Colors.warning }]}>
+              {servicePaymentStatusText(job.payment?.status, job.payment?.stripeRefundStatus)}
             </Text>
             {paymentEvidence ? (
               <View style={{ gap: 8, marginTop: 12 }}>
                 <Info icon="cash-outline" label="Recorded customer amount" value={formatPence(paymentEvidence.grossPence)} />
                 {paymentEvidence.refundPence > 0 ? <>
-                  <Info icon="cash-outline" label="Recorded customer refund" value={formatPence(paymentEvidence.refundPence)} />
-                  <Info icon="cash-outline" label="Remaining service amount" value={formatPence(paymentEvidence.netServicePence)} />
+                  <Info icon="cash-outline" label={refundFailed ? "Refund amount requiring review" : "Recorded customer refund"} value={formatPence(paymentEvidence.refundPence)} />
+                  <Info icon="cash-outline" label={refundFailed ? "Recorded remaining service amount" : "Remaining service amount"} value={formatPence(paymentEvidence.netServicePence)} />
                 </> : null}
                 <Info icon="cash-outline" label="CarMazium service fee (9%)" value={formatPence(paymentEvidence.platformFeePence)} />
                 <Info icon="cash-outline" label="Provider allocation (91%)" value={formatPence(paymentEvidence.contractorPence)} />
