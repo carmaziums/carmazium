@@ -120,6 +120,11 @@ on:
       - "carmazium app/carmazium app/scripts/test-admin-service-settlement-review.test.mjs"
       - "carmazium app/carmazium app/scripts/test-transport-vehicle-conditions.test.mjs"
       - "carmazium app/carmazium app/scripts/test-marketplace-accessibility.test.mjs"
+      - ".github/workflows/carmazium-android-offline-qa-apk.yml"
+      - "scripts/prepare-normal-app-qa.mjs"
+      - "scripts/verify-normal-app-qa-apk.mjs"
+      - "scripts/test-normal-app-qa-build.test.mjs"
+      - "carmazium app/carmazium app/plugins/withAndroidNormalAppQa.js"
       - "carmazium app/carmazium app/src/components/tradexchange/NativeTransportVehicleConditions.tsx"
       - "carmazium app/carmazium app/scripts/test-native-marketplace-routing-deadline.test.mjs"
       - "carmazium app/carmazium app/scripts/test-service-refund-review.test.mjs"
@@ -213,6 +218,9 @@ jobs:
 
       - name: Local normal-app QA push isolation
         run: node --test scripts/test-normal-app-qa-push.test.mjs
+
+      - name: Isolated signed QA build and artifact guards
+        run: node --test ../../scripts/test-normal-app-qa-build.test.mjs
 
       - name: Native seller gearbox and body-type regression suite
         run: npm run test:seller-specs
