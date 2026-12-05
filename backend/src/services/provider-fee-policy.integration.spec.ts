@@ -1,5 +1,5 @@
 import { PROVIDER_FEE_POLICY_V2_VERSION, PROVIDER_FEE_POLICY_V2_SHA256, PROVIDER_FEE_POLICY_V2_TEXT } from './provider-fee-policy.document';
-import { recordSupplierReceipt, supplierReceipts, reviewPaymentAdjustments } from '../payments/service-payment-fee-accounting';
+import { prepareCommissionPreviews, commissionPreviews, recordSupplierReceipt, supplierReceipts, reviewPaymentAdjustments } from '../payments/service-payment-fee-accounting';
 import { ServicesService } from './services.service';
 import { bindServicePaymentFeePolicy, reconcileServicePaymentFeeEvidence } from '../payments/service-payment-fee-accounting';
 import { quotationProviderFeePolicy } from './marketplace-fee-policy-snapshot';
@@ -31,6 +31,8 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
         for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261205170000_service_payment_fee_accounting/migration.sql'), 'utf8').split('-- statement-break'))
             if (sql.trim()) await db.$executeRawUnsafe(sql);
         for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261205200000_supplier_recoveries/migration.sql'), 'utf8').split('-- statement-break'))
+            if (sql.trim()) await db.$executeRawUnsafe(sql);
+        for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261205213000_commission_previews/migration.sql'), 'utf8').split('-- statement-break'))
             if (sql.trim()) await db.$executeRawUnsafe(sql);
         service = new ProviderFeePolicyService(db, flags);
         // Authentication transport is synthetic; controller, ownership, consent and persistence are real.
@@ -258,6 +260,94 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
         expect(await read()).toMatchObject({ recoveredPence: 0, remainingPence: -170 });
         await write({ reference: randomUUID(), amountPence: 170, reviewId: (await read()).reviewId });
         expect(await read()).toMatchObject({ remainingPence: 0 });
+    });
+    async function verifiedCompany(f: Awaited<ReturnType<typeof feePayment>>) {
+        await db.dealerProfile.update({where:{id:f.o.business.id},data:{isVerified:true,kyc:{create:{
+            status:'APPROVED',companyHouseName:'Original synthetic company',companyRegistrationNumber:'12345678',
+            businessRegisteredAddress:'Synthetic billing address',representativeName:'Test',representativePosition:'Director',
+            vatNumber:'',personOfSignificantControl:'Test',directorName:'Test',businessWebsite:'https://example.invalid',
+        }}}});
+    }
+
+    it('restores only the incremental commission when lost principal is later recovered', async () => {
+        const f = await feePayment(); await f.bind(); await f.paid(); await f.reconcile(); await verifiedCompany(f);
+        const jobId = f.job.id;
+        await db.serviceJob.update({where:{id:jobId},data:{completedAt:new Date(),confirmedAt:new Date()}});
+        const empty = {object:'list',has_more:false,data:[]};
+        const movement = (amount:number,id:string) => ({object:'balance_transaction',id,source:'du_test',
+            type:'adjustment',reporting_category:amount<0?'dispute':'dispute_reversal',currency:'gbp',amount,net:amount,
+            status:'available',fee:0,fee_details:[]});
+        const movements = [movement(-10000,'txn_loss')];
+        const client = async ():Promise<any> => ({
+            transfers:{list:async()=>empty},refunds:{list:async()=>empty},
+            charges:{retrieve:async()=>({...f.charge,balance_transaction:f.balance.id,disputed:true,refunded:false,amount_refunded:0})},
+            disputes:{list:async()=>({...empty,data:[{object:'dispute',id:'du_test',charge:f.charge.id,payment_intent:f.intent.id,
+                amount:10000,currency:'gbp',livemode:false,status:'lost',balance_transactions:movements}]})},
+        });
+        const save = async () => {
+            const result = await reviewPaymentAdjustments(db,jobId,true,client);
+            if (result.status !== 'ALLOCATION_ONLY') throw Error(JSON.stringify(result));
+            return prepareCommissionPreviews(db,jobId,true,client,'admin',{reviewId:result.reviewId});
+        };
+        const initial = await save();
+        expect(initial.map(r=>r.amountPence)).toEqual([900,-900]);
+        movements.push(movement(4000,'txn_return'));
+        const adjusted = await save();
+        expect(adjusted[2]).toMatchObject({kind:'ADDITIONAL_CHARGE',amountPence:360,balancePence:360,originalNumber:initial[0].number});
+        expect(await save()).toEqual(adjusted);
+    });
+
+    it('keeps private sandbox originals, credits only the new difference and preserves the original billing identity', async () => {
+        const f = await feePayment(); await f.bind(); await f.paid(); await f.reconcile();
+        const jobId = f.job.id, paymentId = f.payment.id;
+        const empty = { object:'list', has_more:false, data:[] };
+        let refunded = 0;
+        const stripe: any = {
+            transfers:{ list:async () => empty }, disputes:{ list:async () => empty },
+            charges:{ retrieve:async () => ({ ...f.charge, balance_transaction:f.balance.id, disputed:false,
+                amount_refunded:refunded, refunded:refunded===10000 }) },
+            refunds:{ list:async () => ({ ...empty, data:[4000,6000].slice(0,refunded===0?0:refunded===4000?1:2).map((amount,i)=>({
+                object:'refund',id:'re_'+i,charge:f.charge.id,payment_intent:f.intent.id,currency:'gbp',amount,status:'succeeded',
+                balance_transaction:{object:'balance_transaction',id:'txn_refund_'+i,source:'re_'+i,type:'refund',currency:'gbp',
+                    amount:-amount,net:-amount,fee:0,fee_details:[],status:'available'},
+            })) }) },
+        };
+        const client = async () => stripe;
+        const read = async () => {
+            const r = await reviewPaymentAdjustments(db,jobId,true,client);
+            if (r.status !== 'ALLOCATION_ONLY') throw Error(JSON.stringify(r));
+            return { reviewId:r.reviewId };
+        };
+        const save = (body:unknown, mode=true) => prepareCommissionPreviews(db,jobId,mode,client,'admin',body);
+        const update = async (value:number) => {
+            refunded=value;
+            await db.servicePayment.update({where:{id:paymentId},data:{refundAmountPence:value}});
+        };
+        const first = await read();
+        await expect(save(first,false)).rejects.toThrow();
+        await expect(commissionPreviews(db,jobId,false)).rejects.toThrow();
+        await expect(save({...first,amountPence:1})).rejects.toThrow();
+        await expect(save(first)).rejects.toThrow();
+        await db.serviceJob.update({where:{id:jobId},data:{completedAt:new Date(),confirmedAt:new Date()}});
+        await expect(save(await read())).rejects.toThrow();
+        await verifiedCompany(f);
+        await update(4000);
+        await expect(save(first)).rejects.toThrow();
+        const current = await read();
+        const [rows,retry] = await Promise.all([save(current),save(current)]);
+        expect(retry).toEqual(rows);
+        expect(rows.map(r=>[r.kind,r.amountPence,r.balancePence])).toEqual([['INVOICE',900,900],['CREDIT',-360,540]]);
+        expect(rows[1].originalNumber).toBe(rows[0].number);
+        await db.dealerKyc.update({where:{dealerProfileId:f.o.business.id},data:{companyHouseName:'Changed company'}});
+        await update(10000);
+        const full = await save(await read());
+        expect(full[2]).toMatchObject({originalNumber:rows[0].number,amountPence:-540,balancePence:0,
+            snapshot:{parties:{customer:{name:'Original synthetic company'}},commissionVatPence:0,excludedCosts:{retainedProcessingFeePence:170}}});
+        expect(await save(await read())).toEqual(full);
+        expect(await commissionPreviews(db,jobId,true)).toEqual(full);
+        await expect(db.serviceCommissionPreview.delete({where:{number:rows[0].number}})).rejects.toThrow();
+        await expect(db.serviceCommissionPreview.update({where:{number:rows[1].number},data:{amountPence:-1}})).rejects.toThrow();
+        await expect(db.serviceCommissionPreview.create({data:{...rows[1],snapshot:{},number:'TEST-invalid',revision:4}})).rejects.toThrow();
     });
     const feeRows = (paymentId: string) => db.$queryRaw<any[]>(Prisma.sql`SELECT * FROM service_payment_fee_evidence WHERE "paymentId"=${paymentId}`);
     const policyRows = (paymentId: string) => db.$queryRaw<any[]>(Prisma.sql`SELECT * FROM service_payment_fee_policies WHERE "paymentId"=${paymentId}`);

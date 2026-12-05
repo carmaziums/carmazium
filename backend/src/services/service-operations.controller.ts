@@ -293,6 +293,19 @@ export class AdminServiceOperationsController {
         return new StandardResponse(await this.operations.adminDeleteDisputeDocument(id, entryId));
     }
 
+    @Get('jobs/:id/commission-previews')
+    @Header('Cache-Control', 'private, no-store')
+    async commissionPreviews(@Param('id') id: string) {
+        return new StandardResponse(await this.operations.commissionPreviews(id));
+    }
+
+    @Post('jobs/:id/commission-previews')
+    @Throttle({ default: { limit: 10, ttl: 60000 } })
+    @Header('Cache-Control', 'private, no-store')
+    async prepareCommissionPreviews(@Param('id') id: string, @CurrentUser() user: any, @Body() body: unknown) {
+        return new StandardResponse(await this.operations.prepareCommissionPreviews(id, user.id, body));
+    }
+
     @Get('jobs/:id/supplier-receipts')
     @Header('Cache-Control', 'private, no-store')
     async supplierReceipts(@Param('id') id: string) {

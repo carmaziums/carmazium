@@ -322,3 +322,39 @@ test('administrator records a cleared receipt in pence and can correct it with S
   assert.equal(button('Correct mistaken receipt'),undefined);
   assert.equal(rows.length,2);
 });
+
+test('private commission previews use the reviewed balance, show linked credits and disappear outside sandbox', async t => {
+  let sandbox = true;
+  const company = { name:'Synthetic Ltd',companyNumber:'12345678',address:'Synthetic address' };
+  const snapshot = { parties:{issuer:company,customer:company,jobId:'job-one',service:'DELIVERY',
+    completedAt:'2026-12-04T10:00:00Z',confirmedAt:'2026-12-04T11:00:00Z'},
+    description:'Commission',excludedCosts:{retainedProcessingFeePence:170,disputeFeePence:0} };
+  const h = await harness(t, async call => {
+    if (call.url.endsWith('/commission-previews')) {
+      assert.equal(call.options.headers.Authorization,'Bearer synthetic-admin-token');
+      if (call.method === 'POST') assert.deepEqual(JSON.parse(call.options.body),{reviewId:'review'});
+      return reply([{number:'TEST-credit',originalNumber:'TEST-original',kind:'CREDIT',
+        recordedAt:'2026-12-05T01:00:00Z',amountPence:-360,balancePence:540,snapshot}]);
+    }
+    if (!call.url.endsWith('/payment-allocation')) return reply(job());
+    return reply({sandbox,status:'ALLOCATION_ONLY',currency:'gbp',grossPence:10000,refundedPence:4000,lostPrincipalPence:0,
+      originalCommissionPence:900,reversedCommissionPence:360,remainingServicePence:6000,
+      commissionPence:540,commissionVatPence:0,processingFeePence:170,processingFeeReturnedPence:0,
+      retainedProcessingFeePence:170,disputeFeePence:0,supplierNetBeforeTransfersPence:5290,
+      transferredPence:0,reversedPence:0,differenceBeforeOtherRecoveriesPence:5290,recoveredPence:0,remainingPence:5290,reviewId:'review',receipts:[]});
+  });
+  const button = label => h.tree.root.findAllByType('button').find(b => flatten(b.props.children) === label);
+  const click = label => act(async () => button(label).props.onClick());
+  await click('Check supplier balance');
+  await click('Prepare test documents');
+  assert.equal(h.calls.at(-1).method,'POST');
+  assert.match(h.text(),/Nothing payable/);
+  assert.match(h.text(),/TEST-original/);
+  assert.match(h.text(),/-3.60/);
+  await click('View saved previews');
+  assert.equal(h.calls.at(-1).method,'GET');
+  sandbox = false;
+  await click('Check supplier balance');
+  assert.equal(button('Prepare test documents'),undefined);
+  assert.doesNotMatch(h.text(),/TEST-original/);
+});

@@ -26,7 +26,7 @@ const labels = {
 }
 type Field = keyof typeof labels
 type Receipt = { id: string; reference: string | null; amountPence: number; cancelsId: string | null; recordedAt: string; actorId: string }
-type Figures = Record<Field, number> & { reviewId: string; receipts: Receipt[] }
+type Figures = Record<Field, number> & { sandbox?: boolean; reviewId: string; receipts: Receipt[] }
 const fields = Object.keys(labels) as Field[]
 
 export function PaymentAllocation({ id }: { id: string }) {
@@ -94,6 +94,7 @@ export function PaymentAllocation({ id }: { id: string }) {
                     <dt>{labels[k]}</dt><dd className="font-semibold tabular-nums">{formatPence(result[k])}</dd>
                 </div>)}</dl>
                 <p className="mt-3">A negative balance may be owed by the supplier. A positive balance may be due to the supplier. Verify all collections before acting. Commission figures are cumulative. This review does not issue an invoice or credit note.</p>
+                {result.sandbox === true && <CommissionPreviews key={result.reviewId} id={id} reviewId={result.reviewId} />}
                 {result.remainingPence < 0 && <fieldset disabled={busy} className="mt-4 grid gap-3">
                     <legend className="font-bold">Record money already received</legend>
                     <p>Only enter cleared external bank receipts for this booking. Stripe reversals are already counted. Use a unique bank reference without personal or bank account details.</p>
@@ -118,4 +119,62 @@ export function PaymentAllocation({ id }: { id: string }) {
             </section>}
         </div>
     </div>
+}
+
+type Party = { name: string; companyNumber: string; address: string; contact?: string }
+type Preview = {
+    number: string; originalNumber: string | null; kind: "INVOICE" | "CREDIT" | "ADDITIONAL_CHARGE"
+    recordedAt: string; amountPence: number; balancePence: number
+    snapshot: {
+        parties: { issuer: Party; customer: Party; service: string; confirmedAt: string; completedAt: string; jobId: string }
+        description: string; excludedCosts: { retainedProcessingFeePence: number; disputeFeePence: number }
+    }
+}
+const titles = { INVOICE: "Commission invoice", CREDIT: "Commission credit note", ADDITIONAL_CHARGE: "Additional commission" }
+const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Europe/London" })
+
+function CommissionPreviews({ id, reviewId }: { id: string; reviewId: string }) {
+    const [rows, setRows] = React.useState<Preview[]>([])
+    const [busy, setBusy] = React.useState(false)
+    const [message, setMessage] = React.useState("")
+    async function load(prepare: boolean) {
+        if (busy) return
+        setBusy(true)
+        setRows([])
+        setMessage("")
+        try {
+            const { data } = await apiClient<{ data: Preview[] }>(
+                "/admin/services/operations/jobs/" + encodeURIComponent(id) + "/commission-previews",
+                prepare ? { method: "POST", body: JSON.stringify({ reviewId }) } : { cache: "no-store" })
+            if (!Array.isArray(data)) throw Error()
+            setRows(data)
+            if (!data.length) setMessage("No saved test documents for this booking.")
+        } catch {
+            setMessage(prepare ? "Could not prepare previews. Refresh the balance and check confirmed completion and the verified company billing details." : "Could not load saved previews.")
+        } finally { setBusy(false) }
+    }
+    return <section className="mt-4 rounded-lg border p-3">
+        <h3 className="font-bold">Sandbox commission documents</h3>
+        <p>Save a private test invoice and any new adjustment. No document is issued or sent. No money moves.</p>
+        <div className="my-2 flex flex-wrap gap-2">
+            <button type="button" className="min-h-11 rounded border px-3" disabled={busy} onClick={() => load(false)}>View saved previews</button>
+            <button type="button" className="min-h-11 rounded border px-3 font-bold" disabled={busy} onClick={() => load(true)}>Prepare test documents</button>
+        </div>
+        {message && <p>{message}</p>}
+        {rows.map(row => {
+            const { parties, excludedCosts } = row.snapshot
+            return <article key={row.number} className="mt-4 space-y-2 break-words border-t pt-3">
+                <h4 className="font-bold">TEST ONLY · {titles[row.kind]} · Nothing payable</h4>
+                <p>{row.number} · Prepared {date(row.recordedAt)}</p>
+                {row.originalNumber && <p>Original test invoice {row.originalNumber}</p>}
+                <p>From {parties.issuer.name} ({parties.issuer.companyNumber}), {parties.issuer.address}, {parties.issuer.contact}</p>
+                <p>To {parties.customer.name} ({parties.customer.companyNumber}), {parties.customer.address}</p>
+                <p>{parties.service} booking {parties.jobId} · Completed {date(parties.completedAt)} · Confirmed {date(parties.confirmedAt)}</p>
+                <p>{row.snapshot.description} at 9%. CarMazium is not VAT registered under the recorded policy. No VAT added.</p>
+                <p className="font-bold">Document total {formatPence(row.amountPence)}</p>
+                <p>Commission after this document {formatPence(row.balancePence)}</p>
+                <p>Excluded from this total · Retained processing {formatPence(excludedCosts.retainedProcessingFeePence)} · Dispute fees {formatPence(excludedCosts.disputeFeePence)}. These figures reflect the review when this preview was saved.</p>
+            </article>
+        })}
+    </section>
 }

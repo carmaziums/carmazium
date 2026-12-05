@@ -2,6 +2,10 @@
 
 Existing draft PR [#1061](https://github.com/carmaziums/carmazium/pull/1061), branch feat/tradexchange-direct-bookings. No merge, production deployment, store upload or payment activation. Component verification remains **63.21% / 36.79% remaining**; compound gates stay open.
 
+## Private commission previews
+
+[Sandbox commission records](COMMISSION_PREVIEWS_2026-12-05.md) preserve the original billing identity and link incremental credits and restored commission. No production documents are issued. The weighted score remains unchanged.
+
 ## External supplier receipts
 
 Administrators can now record cleared bank receipts against a verified negative balance and correct mistakes without deleting history. [Controls and remaining limits](SUPPLIER_RECEIPTS_2026-12-05.md). The acceptance score and production restrictions above remain unchanged.

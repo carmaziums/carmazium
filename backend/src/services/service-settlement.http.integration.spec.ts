@@ -215,12 +215,16 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
         const f = await fixture();
         const base = adminPath(f.job.id), path = base + '/supplier-receipts';
         const body = { reference: 'BANK-123', amountPence: 100, reviewId: 'a'.repeat(64) };
-        for (const url of [path, base + '/payment-allocation']) {
+        for (const url of [path, base + '/payment-allocation', base + '/commission-previews']) {
             await http(null, 'get', url).expect(401);
             await http(customer, 'get', url).expect(403);
             await http(providerUser, 'get', url).expect(403);
             await http(admin, 'get', url).expect('Cache-Control', /no-store/).expect(200);
         }
+        const previews = base + '/commission-previews';
+        await http(customer,'post',previews).send(body).expect(403);
+        await http(admin,'post',previews,null).send(body).expect(401);
+        await http(admin,'post',previews).send({reviewId:'a'.repeat(64)}).expect(409);
         await http(null, 'post', path).send(body).expect(401);
         await http(customer, 'post', path).send(body).expect(403);
         await http(providerUser, 'post', path).send(body).expect(403);

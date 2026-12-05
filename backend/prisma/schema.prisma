@@ -2881,7 +2881,26 @@ model ServicePaymentFeeEvidence {
   capturedAt DateTime @default(now())
   policy ServicePaymentFeePolicy @relation(fields: [paymentId], references: [paymentId], onDelete: Restrict)
   recoveries SupplierRecovery[]
+  commissionPreviews ServiceCommissionPreview[]
   @@map("service_payment_fee_evidence")
+}
+
+/// Private sandbox specimens only. These never consume production invoice numbers.
+model ServiceCommissionPreview {
+  number String @id
+  paymentId String
+  revision Int
+  originalNumber String?
+  kind String
+  amountPence Int
+  balancePence Int
+  actorId String
+  reviewId String
+  snapshot Json
+  recordedAt DateTime @default(now())
+  evidence ServicePaymentFeeEvidence @relation(fields: [paymentId], references: [paymentId], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([paymentId, revision])
+  @@map("service_commission_previews")
 }
 
 model SupplierRecovery {

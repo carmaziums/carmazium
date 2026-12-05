@@ -1,5 +1,6 @@
 import { PROVIDER_FEE_POLICY_V2_VERSION, PROVIDER_FEE_POLICY_V2_SHA256, PROVIDER_FEE_POLICY_V2_TEXT } from '../services/provider-fee-policy.document';
 import { reviewAdjustments, reviewTransferPosition } from './service-adjustment-review';
+import { appendCommissionPreviews } from './service-commission-preview';
 import { createHash } from 'node:crypto';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -200,7 +201,7 @@ export async function reviewPaymentAdjustments(db: PrismaService, jobId: string,
         const remainingPence = position.differenceBeforeOtherRecoveriesPence + recoveredPence;
         if (!Number.isSafeInteger(remainingPence) || recoveredPence < 0) throw conflict();
         const snapshotId = fingerprint(before);
-        return { ...allocation, ...position, recoveredPence, remainingPence, receipts: before.receipts, snapshotId,
+        return { ...allocation, ...position, sandbox: testMode, recoveredPence, remainingPence, receipts: before.receipts, snapshotId,
             reviewId: fingerprint({ snapshotId, allocation, position }) };
     } catch { throw new ConflictException('Payment adjustment evidence could not be verified. Retry the review.'); }
 }
@@ -261,4 +262,27 @@ export async function recordSupplierReceipt(db: PrismaService, jobId: string, te
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw stale();
         throw error;
     }
+}
+
+export async function commissionPreviews(db: PrismaService, jobId: string, testMode: boolean) {
+    if (!testMode) throw new ConflictException('Commission previews are sandbox only.');
+    return db.serviceCommissionPreview.findMany({
+        where:{ evidence:{ policy:{ testMode:true, payment:{ jobId } } } }, orderBy:{ revision:'asc' },
+    });
+}
+
+export async function prepareCommissionPreviews(db: PrismaService, jobId: string, testMode: boolean,
+    client: () => Promise<import('stripe').default>, actorId: string, body: unknown) {
+    if (!testMode) throw new ConflictException('Commission previews are sandbox only.');
+    const id = (body as {reviewId?:unknown} | null)?.reviewId;
+    if (!actorId || !body || Object.keys(body).length !== 1 || typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id))
+        throw new BadRequestException('A current supplier balance review is required.');
+    const review = await reviewPaymentAdjustments(db, jobId, true, client);
+    if (review.status !== 'ALLOCATION_ONLY' || review.reviewId !== id) throw conflict();
+    return db.$transaction(async tx => {
+        const payment = await tx.servicePayment.findUniqueOrThrow({ where:{ jobId }, select:{ id:true } });
+        await lockPayment(tx, await context(tx,payment.id));
+        if (fingerprint(await inspectPayment(jobId,true)(tx)) !== review.snapshotId) throw conflict();
+        return appendCommissionPreviews(tx,payment.id,actorId,review);
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 }

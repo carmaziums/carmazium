@@ -146,6 +146,7 @@ function main() {
     result.immutableProbes = [
       ['payment fee policy', "UPDATE service_payment_fee_policies SET \"testMode\"=false WHERE \"paymentId\"='release-fee-payment'"],
       ['payment fee policy deletion', "DELETE FROM service_payment_fee_policies WHERE \"paymentId\"='release-fee-payment'"],
+      ['commission preview deletion', "DELETE FROM service_commission_previews WHERE number='TEST-ORIGINAL'"],
       ['external receipt deletion', "DELETE FROM supplier_recoveries WHERE id='release-receipt'"],
       ['original fee evidence', "UPDATE service_payment_fee_evidence SET \"processingFeePence\"=0 WHERE \"paymentId\"='release-fee-payment'"],
       ['fee evidence deletion', "DELETE FROM service_payment_fee_evidence WHERE \"paymentId\"='release-fee-payment'"],
@@ -271,6 +272,10 @@ INSERT INTO service_payment_fee_policies("paymentId","quotationId","acceptanceId
 UPDATE service_payments SET status='PAID',"stripeCheckoutSessionId"='cs_test_release_fee',"stripePaymentIntentId"='pi_release_fee' WHERE id='release-fee-payment';
 INSERT INTO service_payment_fee_evidence("paymentId","checkoutSessionId","paymentIntentId","chargeId","balanceTransactionId","grossPence","processingFeePence")
  VALUES ('release-fee-payment','cs_test_release_fee','pi_release_fee','ch_release_fee','txn_release_fee',10000,170);
+INSERT INTO service_commission_previews(number,"paymentId",revision,kind,"amountPence","balancePence","actorId","reviewId",snapshot)
+ VALUES ('TEST-ORIGINAL','release-fee-payment',1,'INVOICE',900,900,'synthetic-admin',repeat('a',64),'{"parties":{"name":"Synthetic"}}');
+INSERT INTO service_commission_previews(number,"paymentId",revision,"originalNumber",kind,"amountPence","balancePence","actorId","reviewId",snapshot)
+ VALUES ('TEST-CREDIT','release-fee-payment',2,'TEST-ORIGINAL','CREDIT',-360,540,'synthetic-admin',repeat('b',64),'{"parties":{"name":"Synthetic"}}');
 INSERT INTO supplier_recoveries(id,"paymentId","actorId",reference,"amountPence") VALUES ('release-receipt','release-fee-payment','synthetic-admin','REHEARSAL-001',50);
 INSERT INTO supplier_recoveries(id,"paymentId","actorId","cancelsId","amountPence") VALUES ('release-correction','release-fee-payment','synthetic-admin','release-receipt',-50);
 

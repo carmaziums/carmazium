@@ -6,7 +6,7 @@
   "productionTouched": false,
   "externalCalls": 0,
   "candidateDbPush": false,
-  "candidateSha": "edaa7fa595b9636ddd965db5f4ba8ef0cf65054d",
+  "candidateSha": "bad1903dd1c44c09ec6a745f4c1377989c92eff0",
   "migrationHashes": {
     "backend/prisma/migrations/20261202150000_service_offering_drafts/migration.sql": "0307e13e2b029e44d10124ad3ef599380189b473227f5eae49bac525b99a9fe0",
     "backend/prisma/migrations/20261202180000_marketplace_publication_quotes/migration.sql": "ecc7edadf1eabeea6ddfd4cf92027d51d54ee64c684b84cb239b8c6642290890",
@@ -29,6 +29,7 @@
     "backend/prisma/migrations/20261205150000_provider_fee_acceptance/migration.sql": "2716fa2f289238302337c141c35381910464dfa26705138eb329f972de2f7dac",
     "backend/prisma/migrations/20261205170000_service_payment_fee_accounting/migration.sql": "94ee943a5965e16961ac9380cfe516523d26a412111cc8e8a71da47fcf945fb7",
     "backend/prisma/migrations/20261205200000_supplier_recoveries/migration.sql": "d0368a2726b51587dd9593f08589c21a5d520c876a5aa8fe1a4d848036056391",
+    "backend/prisma/migrations/20261205213000_commission_previews/migration.sql": "2c942b887e627ed752c00c5fd50d0016ca602eb502dff0e58d1e3db663140f55",
     "backend/prisma/manual-migrations/20260913_trade_exchange_admin_operations.sql": "8e57e7e438634b31d8c9ac694b70b8f25908d47fc86b524456698ef59f29574c",
     "backend/prisma/manual-migrations/20260913_trade_exchange_team_roles.sql": "3cbb8e14078eecc5acc217e95f020edf05ca0fcce74ac0832bf6a456e3f46544",
     "backend/prisma/manual-migrations/20260919_tradexchange_provider_verification.sql": "f50017883d9337e97472b76137ec7aa90fd95a9c73f0a25dd3394d19088d16fd",
@@ -37,7 +38,7 @@
     "backend/prisma/manual-migrations/20261107_tradexchange_audit_settlement_and_job_changes.sql": "3935e9143fd09829228997621462428b2bdd2fae0006adc76bc8f45f0e0ec497"
   },
   "baseSchemaSha256": "d4f7adafc275b5615d58331a01754a758c0b9d84bd541595261650fd568295da",
-  "candidateSchemaSha256": "603b0d87799e4946c2831c5d762e802a6ccda4facaae50bff88fe50dbd1d5d38",
+  "candidateSchemaSha256": "17b71acdb0a231a5a7386f0fb320c0e74484f352cb24bd11f83745d1895e0525",
   "appliedFoundation": [
     {
       "file": "backend/prisma/migrations/20261202150000_service_offering_drafts/migration.sql",
@@ -155,6 +156,10 @@
     {
       "file": "backend/prisma/migrations/20261205200000_supplier_recoveries/migration.sql",
       "appliedSqlSha256": "d0368a2726b51587dd9593f08589c21a5d520c876a5aa8fe1a4d848036056391"
+    },
+    {
+      "file": "backend/prisma/migrations/20261205213000_commission_previews/migration.sql",
+      "appliedSqlSha256": "2c942b887e627ed752c00c5fd50d0016ca602eb502dff0e58d1e3db663140f55"
     }
   ],
   "existingHistoryPreserved": [
@@ -201,32 +206,32 @@
   ],
   "schemaContract": {
     "tables": {
-      "count": 44,
-      "sha256": "528b05f19685a15bffc77ef0fdbf689593561f9a749f635bedd9ff22437418c3"
+      "count": 45,
+      "sha256": "8c070965e6d1f9d6d5fbbcfdf5a2c08ab1da65b614fae17ec9ce5ffeda8dd9c6"
     },
     "columns": {
-      "count": 619,
-      "sha256": "b2d3d45bb14b5af77310053730c77c4e7d1bdb53aaaef40ae0e4d5adbc9d611f"
+      "count": 630,
+      "sha256": "b49111f2db30d8f31e9564b0d02098f5267f983a8b512860dbf3540206bf9879"
     },
     "constraints": {
-      "count": 211,
-      "sha256": "09c1560044adffef392e120d3d1b5cdcf5924541af7fbdcc57bbb475a8499b4a"
+      "count": 213,
+      "sha256": "03266e8ad9194163a44b70230484af0fc1e74a27887e82290f71468b495475e9"
     },
     "indexes": {
-      "count": 163,
-      "sha256": "18d94bbd736c5ecd657eb82a5a09b92a6f6a549d9713c6fc20251aa98c42ef63"
+      "count": 165,
+      "sha256": "d40d36e2da86087e08cd5c7c07501c8148aee940c489e68fc44da2d06b1c56e8"
     },
     "triggers": {
-      "count": 40,
-      "sha256": "e30802e25d92cffa6c8fe59d868a388a5ba84fe713bbb286f6e422bf2c985be0"
+      "count": 42,
+      "sha256": "0c2112f7f4d1ee72e7502d36713ff6fffef4523e45873f2768fa320fb665a602"
     },
     "policies": {
       "count": 0,
       "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "exposure": {
-      "count": 88,
-      "sha256": "24f4ff3691071fcf00fd98d84b7c0ef5d293fee9b95ce40d43bd4a5ab159ba3d"
+      "count": 90,
+      "sha256": "2a1c8b47aedde264de47698bf8f2847c90c05473a500de79b6828f0f0febb475"
     },
     "publicGrants": {
       "count": 0,
@@ -237,22 +242,22 @@
       "sha256": "e8adbc01895b742acb3be2caff612da5c793766a48861c786cb1cef0a7d7553c"
     },
     "functions": {
-      "count": 29,
-      "sha256": "007e610feee75a677bd9399ce656beef777a29e97874d94712a0395698020463"
+      "count": 30,
+      "sha256": "37aad97c5935920f77d2afa0793abc385588f91113c3f9df7dc95f8f22c3d9d1"
     }
   },
   "implementationHashes": {
-    "scripts/tradexchange-release-schema.cjs": "b0b677bec8a6b8396473cd755a77459dece86f4f0cfadda46cb04df99fdf107c",
-    "scripts/tradexchange-release-rehearsal.cjs": "afeb3f9e4e7d9d4622bb79d7acbb95e444cfc4d6f4aab9fee3bc441bdcc7831f",
-    "src/services/services.service.ts": "4554502f6455793439b01d803a16b805b7ce1182c0fe5455ee87a02fb7967b70",
+    "scripts/tradexchange-release-schema.cjs": "de380c5b029703ab3f3f530906f4f89c813d5ff7a474ee735295a1cdae9b6399",
+    "scripts/tradexchange-release-rehearsal.cjs": "c35524c7cbbf3af1e073ed8608fe0f896fdc14cd4762bf85eb6b64dab9aaa287",
+    "src/services/services.service.ts": "1dbf79b8ea6cae3682f7d10f8f41df0ba1e3ec0f21c32a8fb9ff70e9819280c3",
     "src/services/marketplace-legacy-capacity.ts": "8a126d52b9f11af7393ef0f1c6d96e7b948770019781ea76ec930d89464de66b"
   },
   "migrationChecks": {
     "foundation": 2,
     "manual": 6,
-    "candidate": 19
+    "candidate": 20
   },
-  "backupSha256": "b0c3e7d2a7b4fd2b2b227a8dda0e458bf3507285287aa941727a6a9a1f7db921",
+  "backupSha256": "f9308301e90663d019533471a18a761b522a4e942ebe2e76b7ac4aa5c2c2eb36",
   "restoredTables": [
     {
       "table": "account_partner_notices",
@@ -590,6 +595,11 @@
       "checksumMatch": true
     },
     {
+      "table": "service_commission_previews",
+      "rows": "2",
+      "checksumMatch": true
+    },
+    {
       "table": "service_customer_action_events",
       "rows": "1",
       "checksumMatch": true
@@ -813,6 +823,10 @@
     },
     {
       "name": "payment fee policy deletion",
+      "rejected": true
+    },
+    {
+      "name": "commission preview deletion",
       "rejected": true
     },
     {

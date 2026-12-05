@@ -1213,6 +1213,14 @@ export class ServiceOperationsService {
         );
     }
 
+    commissionPreviews(jobId: string) {
+        return this.services.commissionPreviews(jobId);
+    }
+
+    prepareCommissionPreviews(jobId: string, actorId: string, body: unknown) {
+        return this.services.prepareCommissionPreviews(jobId, actorId, body);
+    }
+
     adminSupplierReceipts(jobId: string) {
         return this.services.adminSupplierReceipts(jobId);
     }
