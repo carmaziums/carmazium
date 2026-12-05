@@ -142,13 +142,13 @@ describe('Approved-base radius quotations and provisional catalogue', () => {
     it.each([undefined, {}, { ...operatingBaseStamp(base), revision: 6 }, { ...operatingBaseStamp(base), businessId: 'other' },
         { ...operatingBaseStamp(base), point: inside }])('fails closed on a missing or mismatched new-admission stamp (%j)', async stamp => {
         const f = setup();
-        await expect(f.service.lockReservationRevision(f.db as any, 'revision', true, { operatingBaseAuthority: stamp }))
+        await expect(f.service.lockReservationRevision(f.db as any, 'revision', true, { operatingBaseAuthority: stamp, vehicleCondition: 'RUNNING' }))
             .rejects.toBeInstanceOf(ConflictException);
     });
     it('admits a fresh matching stamp and keeps existing confirmation independent of later base withdrawal', async () => {
         const f = setup();
         await expect(f.service.lockReservationRevision(f.db as any, 'revision', true,
-            { operatingBaseAuthority: operatingBaseStamp(base) })).resolves.toMatchObject({ id: 'revision' });
+            { operatingBaseAuthority: operatingBaseStamp(base), vehicleCondition: 'RUNNING' })).resolves.toMatchObject({ id: 'revision' });
         f.bases.resolveApprovedBases.mockClear().mockRejectedValue(new Error('Base resolver unavailable'));
         f.flags.TRADEXCHANGE_BASE_RADIUS_COVERAGE_ENABLED = 'false';
         await expect(f.service.lockExistingBookingRevision(f.db as any, 'revision', 'owner')).resolves.toMatchObject({ id: 'revision' });

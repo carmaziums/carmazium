@@ -213,7 +213,7 @@ describe('Approved operating-base provider-leg pricing consumer', () => {
         const f = setup();
         await expect(f.service.lockReservationRevision(f.db as any, 'revision', true, {})).rejects.toBeInstanceOf(ConflictException);
         await expect(f.service.lockReservationRevision(f.db as any, 'revision', true,
-            { operatingBaseAuthority: operatingBaseStamp(base()) })).resolves.toMatchObject({ id: 'revision' });
+            { operatingBaseAuthority: operatingBaseStamp(base()), vehicleCondition: 'RUNNING' })).resolves.toMatchObject({ id: 'revision' });
         f.flags.TRADEXCHANGE_BASE_LEG_PRICING_ENABLED = 'false';
         f.bases.resolveApprovedBases.mockClear().mockRejectedValue(new Error('Must not read base authority for accepted booking'));
         await expect(f.service.lockExistingBookingRevision(f.db as any, 'revision', 'owner')).resolves.toMatchObject({ id: 'revision' });

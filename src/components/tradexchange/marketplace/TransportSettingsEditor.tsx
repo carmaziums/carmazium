@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { serviceLabels, transportOverrideFields, type TransportCategory, type TransportSettings, type OfferingConfiguration } from '@/lib/tradeMarketplace'
 import { ServiceConfigurationEditor } from './ServiceConfigurationEditor'
-const labels = { pricing: 'Pricing', collectionCoverage: 'Collection coverage', destinationCoverage: 'Destination coverage', vehicleTypes: 'Supported vehicles', availability: 'Availability', description: 'Description' }
+import { transportConditionSettingsEditable } from '@/lib/tradeMarketplaceEditing'
+const labels = { pricing: 'Pricing', collectionCoverage: 'Collection coverage', destinationCoverage: 'Destination coverage', vehicleTypes: 'Supported vehicles', transportVehicleConditions: 'Vehicle conditions', availability: 'Availability', description: 'Description' }
 export function TransportSettingsEditor({ value, onChange }: { value: TransportSettings; onChange: (value: TransportSettings) => void }) {
     const [service, setService] = useState<TransportCategory>('recovery')
     const overrides = value.overrides[service] || {}
@@ -13,6 +14,7 @@ export function TransportSettingsEditor({ value, onChange }: { value: TransportS
         for (const key of transportOverrideFields) if (JSON.stringify(next[key]) !== JSON.stringify(resolved[key])) Object.assign(updated, { [key]: next[key] })
         onChange({ ...value, overrides: { ...value.overrides, [service]: updated } })
     }
+    if (!transportConditionSettingsEditable(value)) return <p role="alert">These saved vehicle condition settings cannot be edited here. They have been retained. Reload compatible settings before saving.</p>
     return <div className="space-y-6">
         <div><h3 className="text-xl font-bold">Vehicle Transportation · shared settings</h3><p className="mt-2 text-sm">Configure delivery, collection and recovery once. Explicit service overrides take precedence. Saving prepares all three drafts; each service must pass its own publication checks.</p></div>
         <ServiceConfigurationEditor hideTitle category="delivery" value={value.defaults} onChange={defaults => onChange({ ...value, defaults })} />

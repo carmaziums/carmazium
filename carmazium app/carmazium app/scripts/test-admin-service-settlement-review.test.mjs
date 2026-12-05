@@ -28,7 +28,7 @@ function job(id = 'job-one', title = 'Synthetic admin case', held = false) {
 }
 async function harness(t, respond) {
   const auth = { user: { id: 'admin-one', email: 'admin@example.invalid' }, profile: null };
-  const params = { id: 'job-one' }, calls = [], prompts = [];
+  const params = { id: 'job-one' }, calls = [], prompts = [], promptDefaults = [], confirmations = [];
   let promptAnswers = ['Synthetic review', '20.00'], mounted = true;
   const fetch = async (url, options = {}) => {
     assert.ok(String(url).startsWith('http://127.0.0.1:41237/admin/services/operations/jobs/'), 'No external URL');
@@ -39,8 +39,8 @@ async function harness(t, respond) {
   const globals = { React, Response, Request, Headers, FormData, AbortController, AbortSignal, DOMException,
     URL, URLSearchParams, setTimeout, clearTimeout, fetch,
     process: { env: { NEXT_PUBLIC_API_URL: 'http://127.0.0.1:41237' } },
-    prompt: label => { prompts.push(label); return promptAnswers.shift() ?? null; },
-    confirm: () => true,
+    prompt: (label, value) => { prompts.push(label); promptDefaults.push(value); return promptAnswers.shift() ?? null; },
+    confirm: label => { confirmations.push(label); return true; },
   };
   function compile(path, modules = {}) {
     const exports = {};
@@ -73,8 +73,8 @@ async function harness(t, respond) {
   await act(async () => { tree = create(React.createElement(page.default)); });
   const unmount = async () => { if (mounted) { mounted = false; await act(async () => tree.unmount()); } };
   t.after(unmount);
-  const button = label => tree.root.findAllByType('Button').find(node => flatten(node.props.children) === label);
-  return { tree, calls, prompts, button, text: () => flatten(tree.toJSON()), unmount,
+  const button = label => tree.root.findAllByType('Button').find(node => flatten(node.props.children).trim() === label);
+  return { tree, calls, prompts, promptDefaults, confirmations, button, text: () => flatten(tree.toJSON()), unmount,
     answers: values => { promptAnswers = values; },
     update: async transition => {
       if (transition === 'unmount') return unmount();
@@ -210,4 +210,54 @@ for (const action of ['settlement', 'refresh']) test('retained ' + action + ' ca
   await act(async () => retained());
   assert.equal(h.calls.length, requests);
   assert.equal(h.prompts.length, prompts);
+});
+
+test('settlement history distinguishes full, partial and unknown outcomes without inferring a refund', async t => {
+  const current = job();
+  current.settlementOperations = ['RELEASE', 'REFUND', 'PARTIAL_REFUND', 'FUTURE_OUTCOME'].map((outcome, index) => ({
+    id: 'operation-' + index, outcome, status: 'SUCCEEDED', createdAt: current.createdAt, attemptCount: 1,
+  }));
+  const h = await harness(t, async () => reply(current));
+  for (const label of ['Release to provider', 'Full customer refund', 'Partial customer refund', 'Settlement outcome unavailable'])
+    assert.ok(h.tree.root.findAllByType('p').some(node => flatten(node.props.children) === label), label);
+  assert.equal(h.calls.length, 1);
+});
+
+for (const button of settlementButtons) test(button + ': rejects overlong decision before amount/confirmation/POST and retains the draft', async t => {
+  const h = await harness(t, async () => reply(job()));
+  const oversized = 'x'.repeat(1001);
+  h.answers([oversized]);
+  await act(async () => h.button(button).props.onClick());
+  assert.deepEqual(h.calls.map(call => call.method), ['GET']);
+  assert.equal(h.prompts.length, 1, 'Do not ask for partial-refund amount yet');
+  assert.equal(h.confirmations.length, 0);
+  assert.match(h.text(), /Settlement decision note must be 1,000 characters or fewer/);
+  h.answers([null]);
+  await act(async () => h.button(button).props.onClick());
+  assert.equal(h.promptDefaults.at(-1), oversized, 'Rejected text remains available for correction');
+  assert.deepEqual(h.calls.map(call => call.method), ['GET']);
+});
+
+for (const character of ['x', '🙂', '☑️']) test('a 1000-character settlement note is submitted intact (' + character + ')', async t => {
+  const h = await harness(t, async call => call.method === 'POST' ? reply({ success: true }) : reply(job()));
+  const note = character.repeat(1000);
+  h.answers(['  ' + note + '  ', '20.00']);
+  await act(async () => h.button(partialButton).props.onClick());
+  const posts = h.calls.filter(call => call.method === 'POST');
+  assert.equal(posts.length, 1);
+  assert.deepEqual(JSON.parse(posts[0].options.body), { outcome: 'PARTIAL_REFUND', note, refundAmountPence: 2000 });
+  assert.equal(h.confirmations.length, 1);
+});
+
+test('the separate case-note field retains its 4000-character allowance and endpoint', async t => {
+  const h = await harness(t, async call => call.method === 'POST' ? reply({ id: 'note' }) : reply(job()));
+  const note = 'n'.repeat(4000), field = h.tree.root.findByType('textarea');
+  assert.equal(field.props.maxLength, 4000);
+  await act(async () => field.props.onChange({ target: { value: note } }));
+  await act(async () => h.button('Add case note').props.onClick());
+  const posts = h.calls.filter(call => call.method === 'POST');
+  assert.equal(posts.length, 1);
+  assert.ok(posts[0].url.endsWith('/case-entry'));
+  assert.deepEqual(JSON.parse(posts[0].options.body), { kind: 'NOTE', note });
+  assert.equal(h.prompts.length, 0);
 });

@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { parseTransportVehicleConditions, type TransportVehicleConditions } from './marketplace-vehicle-conditions';
 import { validatePricingRule } from './marketplace-pricing';
 import { ApplicablePricingRule, PRICING_VEHICLE_TYPES, validateAdjustmentApplicability } from './marketplace-pricing-context';
 
@@ -9,7 +10,7 @@ type DraftCoverage = { kind: 'UK_NATIONWIDE' } | { kind: 'POSTCODE_AREAS'; areas
     | { kind: 'BASE_RADIUS'; miles: number };
 export const TRANSPORT_CATEGORIES = ['delivery', 'collection', 'recovery'] as const;
 export type TransportCategory = typeof TRANSPORT_CATEGORIES[number];
-export const TRANSPORT_OVERRIDE_FIELDS = ['pricing', 'collectionCoverage', 'destinationCoverage', 'vehicleTypes', 'availability', 'description'] as const;
+export const TRANSPORT_OVERRIDE_FIELDS = ['pricing', 'collectionCoverage', 'destinationCoverage', 'vehicleTypes', 'transportVehicleConditions', 'availability', 'description'] as const;
 export type TransportSettings = { defaults: OfferingConfiguration; overrides: Partial<Record<TransportCategory, Partial<Pick<OfferingConfiguration, typeof TRANSPORT_OVERRIDE_FIELDS[number]>>>> };
 export interface OfferingConfiguration {
     // Only the delivery draft stores the shared editing recipe. All categories retain
@@ -19,6 +20,7 @@ export interface OfferingConfiguration {
     title: string;
     description: string;
     vehicleTypes: string[];
+    transportVehicleConditions?: TransportVehicleConditions;
     collectionCoverage: DraftCoverage | null;
     destinationCoverage: DraftCoverage | null;
     pricing: ApplicablePricingRule | null;
@@ -99,7 +101,13 @@ export function parseOfferingConfiguration(category: OfferingCategory, input: un
         const value = JSON.parse(json);
         const settings = value.transportSettings;
         if (settings !== undefined) { if (category !== 'delivery') invalid('Shared settings belong to transportation.'); delete value.transportSettings; }
-        object(value, ['schemaVersion', 'title', 'description', 'vehicleTypes', 'collectionCoverage', 'destinationCoverage', 'pricing', 'inspectionPackages', 'availability'], 'service configuration');
+        const fields = ['schemaVersion', 'title', 'description', 'vehicleTypes', 'collectionCoverage', 'destinationCoverage', 'pricing', 'inspectionPackages', 'availability'];
+        if (Object.prototype.hasOwnProperty.call(value, 'transportVehicleConditions')) {
+            if (category === 'inspection') invalid('Transport vehicle conditions do not apply to inspections.');
+            fields.push('transportVehicleConditions');
+            value.transportVehicleConditions = parseTransportVehicleConditions(value.transportVehicleConditions);
+        }
+        object(value, fields, 'service configuration');
         if (value.schemaVersion !== 1) invalid('Unsupported service configuration version.');
         text(value.title, 'service title', 120, true);
         text(value.description, 'service description', 5000, true);

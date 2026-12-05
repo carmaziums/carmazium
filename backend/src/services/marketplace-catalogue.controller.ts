@@ -15,7 +15,7 @@ export class MarketplaceCatalogueController {
     constructor(private readonly catalogue: MarketplaceCatalogueService, private readonly reservations: MarketplaceReservationsService, private readonly bookings: MarketplaceBookingsService) {}
     @Get('providers')
     @Header('Cache-Control', 'no-store')
-    async list(@Query() query: DiscoveryQuery & { category?: string; businessUserId?: string; name?: string; collectionPostcode?: string; destinationPostcode?: string; vehicleType?: string; page?: string }) {
+    async list(@Query() query: DiscoveryQuery & { category?: string; businessUserId?: string; name?: string; collectionPostcode?: string; destinationPostcode?: string; vehicleType?: string; vehicleCondition?: string; page?: string }) {
         return new StandardResponse(await this.catalogue.list(query));
     }
     @Post('comparison')

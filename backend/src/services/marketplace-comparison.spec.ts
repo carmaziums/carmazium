@@ -89,7 +89,7 @@ describe('Shared journey provider comparison', () => {
         null, [], {}, { ...request(), mileage: '1' }, { ...request(), grossPence: '1' },
         { ...request(), vehicleType: ['CAR'] }, { ...request(), vehicleType: '' },
         { ...request(), category: 'other' }, { ...request(), page: '0' }, { ...request(), page: '1.5' },
-        { ...request(), collectionPostcode: 'invalid' }, { ...request(), vehicleCondition: 'NON_RUNNING' },
+        { ...request(), collectionPostcode: 'invalid' }, { ...request(), vehicleCondition: 'UNKNOWN' },
         { ...request(), preferredDate: '2099-02-30' }, { ...request(), preferredDate: '2000-01-01' },
         { ...request(), category: 'inspection' }, { ...request(), collectionAddress: 'Private address' },
     ])('rejects unsupported or tampered comparison input %#', async input => {
@@ -154,10 +154,12 @@ describe('Comparison and quotation share explicit applicability', () => {
         expect((await service.compare(request())).items).toEqual([]);
         expect(route).toHaveBeenCalledTimes(1);
     });
-    it('cannot acquire a non-running price or inject selected adjustment IDs', async () => {
+    it('excludes undeclared conditions and rejects injected adjustment IDs', async () => {
         const { service, route, db } = setup([adjusted()]);
+        for (const vehicleCondition of ['NON_RUNNING', 'DAMAGED']) {
+            expect((await service.compare({ ...request(), vehicleCondition })).total).toBe(0);
+        }
         for (const input of [
-            { ...request(), vehicleCondition: 'NON_RUNNING' }, { ...request(), vehicleCondition: 'DAMAGED' },
             { ...request(), chargeIds: 'car' }, { ...request(), discountIds: 'running' },
         ]) await expect(service.compare(input)).rejects.toBeInstanceOf(BadRequestException);
         expect(route).not.toHaveBeenCalled(); expect(db.$executeRaw).not.toHaveBeenCalled();

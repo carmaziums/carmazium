@@ -6,11 +6,12 @@ import { MainStackParamList } from '../../navigation/MainStackNavigator';
 import { WebsiteTopBar } from '../../components/WebsiteTopBar';
 import { MarketButton, MarketChoice, marketStyles as s } from '../../components/marketplace/MarketplaceFields';
 import { NativePriceRuleEditor } from '../../components/tradexchange/NativePriceRuleEditor';
+import { NativeTransportVehicleConditions } from '../../components/tradexchange/NativeTransportVehicleConditions';
 import { useAuthStore } from '../../store/authStore';
 import { useNativeWorkspace } from '../../lib/useNativeWorkspace';
 import { assertPricingScope, copyPricingData, loadOwnerPricing, saveOwnerPricing, type OwnerPricing, type PricingScope } from '../../lib/providerPricingApi';
-import { blankConfiguration, marketplacePreparationEnabled, serviceLabels, type OfferingConfiguration, type PriceRule, type TransportCategory, type TransportSettings } from '../../lib/tradeMarketplace';
-import { transportSettingsFromRows } from '../../lib/tradeMarketplaceEditing';
+import { blankConfiguration, marketplacePreparationEnabled, serviceLabels, type OfferingConfiguration, type PriceRule, type TransportCategory, type TransportSettings, type TransportVehicleConditions } from '../../lib/tradeMarketplace';
+import { transportSettingsFromRows, transportConditionSettingsEditable } from '../../lib/tradeMarketplaceEditing';
 import { inspectionConditionsComplete, transportConditionsComplete } from '../../lib/providerPricingEditing';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'ProviderPricing'>;
@@ -22,12 +23,14 @@ export function ProviderPricingScreen({ navigation }: Props) {
 }
 export function OwnerProviderPricing({ scope, navigation }: { scope: PricingScope; navigation: Props['navigation'] }) {
     const focused = useIsFocused(), generation = useRef(0), active = useRef(false), pending = useRef(false), discard = useRef(false), draftDirty = useRef(false), invalidFields = useRef<Record<string, boolean>>({});
+    const draftChangeRevision = useRef(0), renderedDraftRevision = draftChangeRevision.current;
     const [bundle, setBundle] = useState<OwnerPricing | null>(null), [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false), [reloadRequired, setReloadRequired] = useState(false);
     const [error, setError] = useState(''), [notice, setNotice] = useState(''), [section, setSection] = useState('transport'), [target, setTarget] = useState<'shared' | TransportCategory>('shared'), [packageId, setPackageId] = useState('');
     const [transport, setTransport] = useState<TransportSettings>({ defaults: blankConfiguration('delivery'), overrides: {} }), [inspection, setInspection] = useState<OfferingConfiguration>(blankConfiguration('inspection'));
     const [verified, setVerified] = useState(false), [editorRevision, setEditorRevision] = useState(0);
     const [invalid, setInvalid] = useState<Record<string, boolean>>({});
     const apply = useCallback((next: OwnerPricing) => {
+        draftChangeRevision.current++;
         const delivery = next.capabilities.find(cap => cap.serviceType === 'DELIVERY'), inspectionCapability = next.capabilities.find(cap => cap.serviceType === 'INSPECTION');
         const nextInspection = next.rows.find(row => row.capabilityId === inspectionCapability?.id && row.category === 'inspection')?.configuration ?? blankConfiguration('inspection');
         setBundle(next); setTransport(transportSettingsFromRows(next.rows.filter(row => row.capabilityId === delivery?.id), blankConfiguration('delivery')));
@@ -50,7 +53,7 @@ export function OwnerProviderPricing({ scope, navigation }: { scope: PricingScop
         if (pending.current) { Alert.alert('Pricing update in progress', 'Wait for the result before leaving this screen.'); return; }
         Alert.alert('Unsaved service prices', 'Discard your changes and leave?', [{ text: 'Keep editing', style: 'cancel' }, { text: 'Discard changes', style: 'destructive', onPress: () => { if (!active.current) return; try { assertPricingScope(scope); } catch { return; } discard.current = true; navigation.dispatch(event.data.action); } }]);
     }), [navigation, scope, dirty, busy]);
-    const change = (work: () => void) => { if (!active.current || !verified || pending.current || reloadRequired) return; try { assertPricingScope(scope); } catch { return; } work(); draftDirty.current = true; setDirty(true); setNotice(''); };
+    const change = (work: () => void) => { if (!active.current || !verified || pending.current || reloadRequired) return; try { assertPricingScope(scope); } catch { return; } draftChangeRevision.current++; work(); draftDirty.current = true; setDirty(true); setNotice(''); };
     const reportInvalid = useCallback((field: string, value: boolean) => {
         const next = { ...invalidFields.current }; if (value) next[field] = true; else delete next[field]; invalidFields.current = next; setInvalid(next);
         if (value) { draftDirty.current = true; setDirty(true); }
@@ -58,11 +61,16 @@ export function OwnerProviderPricing({ scope, navigation }: { scope: PricingScop
     const delivery = bundle?.capabilities.find(cap => cap.serviceType === 'DELIVERY'), inspectionCapability = bundle?.capabilities.find(cap => cap.serviceType === 'INSPECTION');
     const price = target === 'shared' ? transport.defaults.pricing : transport.overrides[target]?.pricing ?? transport.defaults.pricing;
     const packageValue = inspection.inspectionPackages.find(pkg => pkg.id === packageId);
-    const complete = section === 'transport' ? transportConditionsComplete(transport) : inspectionConditionsComplete(inspection);
-    const locked = busy || reloadRequired;
+    const conditionsEditable = section !== 'transport' || transportConditionSettingsEditable(transport);
+    const complete = conditionsEditable && (section === 'transport' ? transportConditionsComplete(transport) : inspectionConditionsComplete(inspection));
+    const locked = busy || reloadRequired || !conditionsEditable;
+    const transportConfig = target === 'shared' ? transport.defaults : { ...transport.defaults, ...transport.overrides[target] };
+    const updateTransportConditions = (transportVehicleConditions: TransportVehicleConditions) => change(() => setTransport(previous => target === 'shared'
+        ? { ...previous, defaults: { ...previous.defaults, transportVehicleConditions } }
+        : { ...previous, overrides: { ...previous.overrides, [target]: { ...previous.overrides[target], transportVehicleConditions } } }));
     const updateTransportPrice = (pricing: PriceRule) => change(() => setTransport(previous => target === 'shared' ? { ...previous, defaults: { ...previous.defaults, pricing } } : { ...previous, overrides: { ...previous.overrides, [target]: { ...previous.overrides[target], pricing } } }));
     async function save() {
-        if (!active.current || !verified || pending.current || reloadRequired || !bundle || !dirty || Object.keys(invalidFields.current).length || !complete) return;
+        if (!active.current || !verified || pending.current || reloadRequired || !bundle || !dirty || renderedDraftRevision !== draftChangeRevision.current || Object.keys(invalidFields.current).length || !complete) return;
         const capabilityId = section === 'transport' ? delivery?.id : inspectionCapability?.id; if (!capabilityId) return;
         try { assertPricingScope(scope); } catch { return; } const request = ++generation.current; pending.current = true; setBusy(true); setError(''); setNotice('');
         try {
@@ -87,9 +95,11 @@ export function OwnerProviderPricing({ scope, navigation }: { scope: PricingScop
                 {section === 'transport' && delivery ? <View style={s.card}><MarketChoice label="Transportation settings" value={target} disabled={locked || dirty} options={[{ value: 'shared', label: 'Shared transportation price' }, ...(['delivery', 'collection', 'recovery'] as const).map(category => ({ value: category, label: serviceLabels[category] }))]} onChange={value => { setTarget(value as typeof target); setInvalid({}); }}/>
                     <Text style={s.body}>{target === 'shared' ? 'This shared price is used by services without a separate price. Existing service-specific prices remain unchanged.' : transport.overrides[target]?.pricing ? 'This service has a separate price.' : 'This service uses the shared price. Editing here creates a separate price for this service.'}</Text>
                     {target !== 'shared' && transport.overrides[target]?.pricing && <MarketButton label="Use shared price for this service" outline disabled={locked} onPress={() => change(() => setTransport(previous => { const override = { ...previous.overrides[target] }; delete override.pricing; return { ...previous, overrides: { ...previous.overrides, [target]: override } }; }))}/>}
+                    <NativeTransportVehicleConditions value={transportConfig.transportVehicleConditions} disabled={locked} onChange={updateTransportConditions}/>
+                    {target !== 'shared' && Object.prototype.hasOwnProperty.call(transport.overrides[target] ?? {}, 'transportVehicleConditions') && <MarketButton label="Use shared vehicle conditions for this service" outline disabled={locked} onPress={() => change(() => setTransport(previous => { const override = { ...previous.overrides[target] }; delete override.transportVehicleConditions; return { ...previous, overrides: { ...previous.overrides, [target]: override } }; }))}/>}
                     <NativePriceRuleEditor key={'transport:' + target + ':' + editorRevision} value={price} onChange={updateTransportPrice} onInvalid={reportInvalid} disabled={locked}/>
                 </View> : section === 'inspection' && inspectionCapability ? <View style={s.card}>{inspection.inspectionPackages.length ? <><MarketChoice label="Inspection package" value={packageId} disabled={locked || dirty} options={inspection.inspectionPackages.map(pkg => ({ value: pkg.id, label: pkg.name }))} onChange={value => { setPackageId(value); setInvalid({}); }}/>{packageValue && <NativePriceRuleEditor key={'inspection:' + packageId + ':' + editorRevision} value={packageValue.pricing} inspection disabled={locked} onInvalid={reportInvalid} onChange={pricing => change(() => setInspection(previous => ({ ...previous, inspectionPackages: previous.inspectionPackages.map(pkg => pkg.id === packageId ? { ...pkg, pricing } : pkg) })))}/>}</> : <Text style={s.body}>No inspection packages are configured. Existing package details must be prepared before editing their prices here.</Text>}</View> : null}
-                {!complete && <Text accessibilityRole="alert" style={s.body}>Choose when every charge and discount applies before saving.</Text>}
+                {!conditionsEditable ? <Text accessibilityRole="alert" style={s.body}>These saved vehicle condition settings cannot be edited here. They have been retained. Reload compatible settings before saving.</Text> : !complete && <Text accessibilityRole="alert" style={s.body}>Choose when every charge and discount applies before saving.</Text>}
                 <MarketButton label="Save draft prices" disabled={locked || !dirty || Object.keys(invalid).length > 0 || !complete} onPress={() => void save()}/>
             </>}
         </View>}

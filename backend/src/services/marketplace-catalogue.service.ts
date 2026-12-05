@@ -13,11 +13,12 @@ import { BusinessOperatingBaseService, type ApprovedOperatingBase } from './busi
 import { assertQuotationOperatingBase, baseLegPricingSupported, coversOfferingLocation, operatingBaseStamp, providerBaseLegs, publicQuotationDetails, requiresOperatingBase } from './marketplace-operating-base-coverage';
 import { MarketplaceDiscovery, DISCOVERY_KEYS, DISCOVERY_ATTRIBUTION, type DiscoveryQuery } from './marketplace-discovery';
 import { indexedDiscoveryRows } from './marketplace-discovery-index';
-import { catalogueCoveragePredicate, catalogueVehiclePredicate } from './marketplace-catalogue-filters';
+import { catalogueCoveragePredicate, catalogueVehiclePredicate, catalogueVehicleConditionPredicate } from './marketplace-catalogue-filters';
 import { MarketplaceRoutingBudgetService } from './marketplace-routing-budget.service';
 import { MarketplaceRoadRouting, type MarketplaceBasePostcodeRequest, type MarketplaceRoutingRequest } from './marketplace-road-routing';
 import { requireUkPostcode } from './service-validation';
 import { requireMarketplaceAddress } from './marketplace-address';
+import { effectiveTransportVehicleConditions, isTransportVehicleCondition, supportsTransportVehicleCondition, validTransportConditionConfiguration } from './marketplace-vehicle-conditions';
 
 export type CatalogueRow = {
     /** Internal authority only; public cards and quotation details use explicit allowlists. */
@@ -52,11 +53,11 @@ function quotationPricingContext(rule: ApplicablePricingRule, category: Offering
 /** Fixed rules can be checked without a paid route. Mileage rules are checked against
  * the actual route in comparison/quote; no minimum, discount or overflow is clamped.
  */
-function fixedPricingAvailable(rule: ApplicablePricingRule, category: OfferingCategory, vehicleTypes: string[]): boolean {
+function fixedPricingAvailable(rule: ApplicablePricingRule, category: OfferingCategory, vehicleTypes: string[], conditions: readonly string[]): boolean {
     if (rule.model.kind !== 'FIXED' || !automaticAdjustmentsSupported(rule, category)) return true;
     try {
-        for (const vehicleType of vehicleTypes) calculateMarketplacePrice(rule,
-            quotationPricingContext(rule, category, { vehicleType, vehicleCondition: 'RUNNING' }, null));
+        for (const vehicleType of vehicleTypes) for (const vehicleCondition of conditions) calculateMarketplacePrice(rule,
+            quotationPricingContext(rule, category, { vehicleType, vehicleCondition }, null));
         return true;
     } catch { return false; }
 }
@@ -64,6 +65,10 @@ function fixedPricingAvailable(rule: ApplicablePricingRule, category: OfferingCa
 /** Listing and quoting apply the same current eligibility gate. Historical jobs are unaffected. */
 export function marketplaceEligibility(row: CatalogueRow, now = new Date(), requireOperatingBase = true): string[] {
     const reasons = offeringMissingFields(row.category, row.configuration);
+    const conditionsValid = validTransportConditionConfiguration(row.category, row.configuration);
+    if (!conditionsValid) reasons.push('transportVehicleConditions');
+    const conditions = conditionsValid && row.category !== 'inspection'
+        ? effectiveTransportVehicleConditions(row.configuration).supported : ['RUNNING'];
     if (!row.businessVerified || row.kycStatus !== 'APPROVED' || !row.emailVerified) reasons.push('businessVerification');
     if (row.capabilityStatus !== 'APPROVED' || row.verificationStatus !== 'VERIFIED' || !row.verificationExpiresAt || !(new Date(row.verificationExpiresAt).getTime() > now.getTime())) reasons.push('serviceVerification');
     if (!row.serviceEnabled) reasons.push('servicePaused');
@@ -78,7 +83,7 @@ export function marketplaceEligibility(row: CatalogueRow, now = new Date(), requ
         !automaticAdjustmentsSupported(p, row.category))) reasons.push('advancedPricingAutomation');
     const fixedRules = row.category === 'inspection' ? row.configuration.inspectionPackages : row.configuration.pricing
         ? [{ pricing: row.configuration.pricing, vehicleTypes: row.configuration.vehicleTypes }] : [];
-    if (fixedRules.some(option => !fixedPricingAvailable(option.pricing, row.category, option.vehicleTypes))) reasons.push('invalidAutomaticPrice');
+    if (fixedRules.some(option => !fixedPricingAvailable(option.pricing, row.category, option.vehicleTypes, conditions))) reasons.push('invalidAutomaticPrice');
     return reasons;
 }
 /** Never disclose a registered/residential street address in marketplace cards. */
@@ -218,7 +223,15 @@ export class MarketplaceCatalogueService {
         assertServiceAcceptingNewRequests(row.category === 'inspection' ? 'INSPECTION' : 'DELIVERY');
         if (marketplaceEligibility(row).length) throw new ConflictException('This provider is not eligible for new reservations.');
         assertQuotationOperatingBase(row, quotationDetails);
+        this.assertQuotedCondition(row, quotationDetails);
         return row;
+    }
+    private assertQuotedCondition(row: CatalogueRow, details: unknown) {
+        if (row.category === 'inspection') return;
+        const condition = details && typeof details === 'object' && !Array.isArray(details)
+            ? (details as Record<string, unknown>).vehicleCondition : undefined;
+        if (!supportsTransportVehicleCondition(row.configuration, condition))
+            throw new ConflictException('This provider does not support the quoted vehicle condition. Calculate a new quotation.');
     }
     async lockExistingBookingRevision(tx: Prisma.TransactionClient, id: string, providerUserId: string) {
         // Existing accepted obligations do not depend on a later base withdrawal
@@ -237,6 +250,7 @@ export class MarketplaceCatalogueService {
             businessName: row.companyName, logo: row.logo, operatingArea: publicOperatingArea(row.businessAddress),
             profileHref: `/profile/${row.businessUserId}#service-${row.category}`,
             title: c.title, description: c.description, vehicleTypes: c.vehicleTypes,
+            ...(row.category !== 'inspection' ? { transportVehicleConditions: effectiveTransportVehicleConditions(c) } : {}),
             collectionCoverage: c.collectionCoverage, destinationCoverage: c.destinationCoverage,
             coverageRequiresAddress: requiresOperatingBase(row.category, c),
             pricing: c.pricing, inspectionPackages: c.inspectionPackages,
@@ -265,11 +279,13 @@ export class MarketplaceCatalogueService {
             return { revisionId: id, published: action === 'PUBLISH' };
         });
     }
-    private async eligibleRows(query: DiscoveryQuery & { category?: string; businessUserId?: string; name?: string; collectionPostcode?: string; destinationPostcode?: string; vehicleType?: string; page?: string }) {
+    private async eligibleRows(query: DiscoveryQuery & { category?: string; businessUserId?: string; name?: string; collectionPostcode?: string; destinationPostcode?: string; vehicleType?: string; vehicleCondition?: string; page?: string }) {
         this.enabled();
-        if (Object.entries(query).some(([key, value]) => !['category', 'businessUserId', 'name', 'collectionPostcode', 'destinationPostcode', 'vehicleType', 'page', ...DISCOVERY_KEYS].includes(key) || typeof value !== 'string' || value.length > 120)) throw new BadRequestException('Invalid search filters.');
+        if (Object.entries(query).some(([key, value]) => !['category', 'businessUserId', 'name', 'collectionPostcode', 'destinationPostcode', 'vehicleType', 'vehicleCondition', 'page', ...DISCOVERY_KEYS].includes(key) || typeof value !== 'string' || value.length > 120)) throw new BadRequestException('Invalid search filters.');
         this.discovery.parse(query);
         if (query.category && !OFFERING_CATEGORIES.includes(query.category as OfferingCategory)) throw new BadRequestException('Unsupported category.');
+        if (query.vehicleCondition !== undefined && (!isTransportVehicleCondition(query.vehicleCondition) || query.category === 'inspection'))
+            throw new BadRequestException('Choose a valid transport vehicle condition.');
         const page = Number(query.page ?? 1);
         if (!Number.isInteger(page) || page < 1 || page > 1000) throw new BadRequestException('Invalid page.');
         const collection = query.collectionPostcode ? requireUkPostcode(query.collectionPostcode, 'Collection postcode') : null;
@@ -286,6 +302,7 @@ export class MarketplaceCatalogueService {
             ${collection ? Prisma.sql`AND ${catalogueCoveragePredicate('collectionCoverage', collection, this.radiusEnabled())}` : Prisma.empty}
             ${destination ? Prisma.sql`AND (r.category = 'inspection' OR ${catalogueCoveragePredicate('destinationCoverage', destination, this.radiusEnabled())})` : Prisma.empty}
             ${query.vehicleType ? Prisma.sql`AND ${catalogueVehiclePredicate(query.vehicleType)}` : Prisma.empty}
+            ${query.vehicleCondition ? Prisma.sql`AND ${catalogueVehicleConditionPredicate(query.vehicleCondition)}` : Prisma.empty}
             `;
         const indexed = this.config.get('TRADEXCHANGE_DISCOVERY_INDEX_ENABLED') === 'true' && this.discovery.parse(query).active;
         const rows = indexed
@@ -296,6 +313,7 @@ export class MarketplaceCatalogueService {
         const hydrated = await this.withOperatingBases(rows);
         const eligible = hydrated.filter(r => !marketplaceEligibility(r).length &&
             (!query.vehicleType || r.configuration.vehicleTypes.includes(query.vehicleType)) &&
+            (!query.vehicleCondition || (r.category !== 'inspection' && supportsTransportVehicleCondition(r.configuration, query.vehicleCondition))) &&
             (!collection || this.covered(r.configuration.collectionCoverage, collection, r.operatingBase)) &&
             (!destination || r.category === 'inspection' || this.covered(r.configuration.destinationCoverage, destination, r.operatingBase)));
         if (indexed && this.discovery.parse(query).nearest) eligible.sort((a, b) => a.discoveryDistanceMiles! - b.discoveryDistanceMiles! ||
@@ -330,9 +348,9 @@ export class MarketplaceCatalogueService {
         const destinationPostcode = category === 'inspection' ? null : requireUkPostcode(body.destinationPostcode, 'Destination postcode');
         if (!body.vehicleType) throw new BadRequestException('Choose a vehicle type.');
         if (category === 'inspection' && (body.destinationPostcode !== undefined || body.vehicleCondition !== undefined)) throw new BadRequestException('An inspection only needs the vehicle location and type.');
-        if (category !== 'inspection' && body.vehicleCondition !== 'RUNNING') throw new BadRequestException('Automatic pricing for non-running or damaged vehicles is not ready. No payment has been requested.');
+        if (category !== 'inspection' && !isTransportVehicleCondition(body.vehicleCondition)) throw new BadRequestException('Choose a valid vehicle condition.');
         this.validateDate(body.preferredDate);
-        const filters: Parameters<MarketplaceCatalogueService['eligibleRows']>[0] = { ...Object.fromEntries(DISCOVERY_KEYS.filter(key => body[key] !== undefined).map(key => [key, body[key]])), category, collectionPostcode, ...(destinationPostcode ? { destinationPostcode } : {}), vehicleType: body.vehicleType, ...(body.name ? { name: body.name } : {}), ...(body.page ? { page: body.page } : {}) };
+        const filters: Parameters<MarketplaceCatalogueService['eligibleRows']>[0] = { ...Object.fromEntries(DISCOVERY_KEYS.filter(key => body[key] !== undefined).map(key => [key, body[key]])), category, collectionPostcode, ...(destinationPostcode ? { destinationPostcode } : {}), vehicleType: body.vehicleType, ...(category !== 'inspection' ? { vehicleCondition: body.vehicleCondition } : {}), ...(body.name ? { name: body.name } : {}), ...(body.page ? { page: body.page } : {}) };
         const first = await this.eligibleRows(filters);
         const works = (row: CatalogueRow) => this.worksOn(row.configuration, body.preferredDate);
         const candidates = first.eligible.filter(works);
@@ -493,7 +511,10 @@ export class MarketplaceCatalogueService {
         const destinationAddress = addressRequested && destination ? requireMarketplaceAddress(body.destinationAddress, destination, 'Destination address') : null;
         if (!this.covered(c.collectionCoverage, collection, row.operatingBase) || (destination && !this.covered(c.destinationCoverage, destination, row.operatingBase))) throw new BadRequestException('This journey is outside the provider’s configured coverage.');
         if (!c.vehicleTypes.includes(body.vehicleType)) throw new BadRequestException('This provider does not support the selected vehicle type.');
-        if (row.category !== 'inspection' && body.vehicleCondition !== 'RUNNING') throw new BadRequestException('Automatic pricing for non-running or damaged vehicles is not ready. No payment has been requested.');
+        if (row.category !== 'inspection' && !isTransportVehicleCondition(body.vehicleCondition)) throw new BadRequestException('Choose a valid vehicle condition.');
+        if (row.category !== 'inspection' && !supportsTransportVehicleCondition(c, body.vehicleCondition))
+            throw new BadRequestException('This provider does not support the selected vehicle condition.');
+        if (row.category === 'inspection' && body.vehicleCondition !== undefined) throw new BadRequestException('An inspection does not use a transport vehicle condition.');
         // A date is optional for price comparison. This does not reserve capacity.
         this.validateDate(body.preferredDate);
         if (!this.worksOn(c, body.preferredDate)) throw new BadRequestException('The provider does not work on the selected date.');
@@ -526,6 +547,7 @@ export class MarketplaceCatalogueService {
             const current = await this.lockedRow(tx, id);
             if (marketplaceEligibility(current).length) throw new ConflictException('The provider’s eligibility changed. Please search again.');
             assertQuotationOperatingBase(current, details);
+            this.assertQuotedCondition(current, details);
             if (Date.now() >= new Date(snapshot.expiresAt).getTime()) throw new ConflictException('This quotation expired. Please calculate the price again.');
             await tx.$executeRaw(Prisma.sql`INSERT INTO marketplace_quotation_snapshots (id, "customerId", "revisionId", snapshot, details, "expiresAt") VALUES (${snapshot.id}, ${customerId}, ${id}, ${JSON.stringify(snapshot)}::jsonb, ${JSON.stringify(details)}::jsonb, ${new Date(snapshot.expiresAt)})`);
             await permissions.audit(tx, actor, 'QUOTATION_CREATED', snapshot.id);

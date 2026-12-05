@@ -7,6 +7,9 @@ export const serviceLabels: Record<ServiceCategory, string> = { delivery: 'Vehic
 export const vehicleTypes = ['CAR', 'SUV', 'VAN', 'MOTORCYCLE', 'MOTORHOME', 'LIGHT_COMMERCIAL', 'OTHER'] as const
 export type Coverage = { kind: 'UK_NATIONWIDE' } | { kind: 'POSTCODE_AREAS'; areas: string[] } | { kind: 'BASE_RADIUS'; miles: number }
 export const vehicleConditions = ['RUNNING', 'NON_RUNNING', 'DAMAGED'] as const
+export type VehicleCondition = typeof vehicleConditions[number]
+export type TransportVehicleConditions = { version: 1; supported: VehicleCondition[] }
+export const vehicleConditionLabels: Record<VehicleCondition, string> = { RUNNING: 'Running and driveable', NON_RUNNING: 'Non-running', DAMAGED: 'Damaged' }
 export type AdjustmentWhen = { kind: 'ALWAYS' } | {
     kind: 'MATCH'; vehicleTypes?: (typeof vehicleTypes[number])[]; vehicleConditions?: (typeof vehicleConditions[number])[]
 }
@@ -22,10 +25,11 @@ export type PriceRule = {
     tax: { mode: 'NONE' } | { mode: 'INCLUSIVE' | 'EXCLUSIVE'; basisPoints: number }
 }
 export type TransportCategory = Exclude<ServiceCategory, 'inspection'>
-export const transportOverrideFields = ['pricing', 'collectionCoverage', 'destinationCoverage', 'vehicleTypes', 'availability', 'description'] as const
+export const transportOverrideFields = ['pricing', 'collectionCoverage', 'destinationCoverage', 'vehicleTypes', 'transportVehicleConditions', 'availability', 'description'] as const
 export type TransportSettings = { defaults: OfferingConfiguration; overrides: Partial<Record<TransportCategory, Partial<Pick<OfferingConfiguration, typeof transportOverrideFields[number]>>>> }
 export type OfferingConfiguration = {
     transportSettings?: TransportSettings
+    transportVehicleConditions?: TransportVehicleConditions
     schemaVersion: 1; title: string; description: string; vehicleTypes: string[]
     collectionCoverage: Coverage | null; destinationCoverage: Coverage | null; pricing: PriceRule | null
     inspectionPackages: { id: string; name: string; description: string; includedChecks: string[]; durationMinutes: number; vehicleTypes: string[]; pricing: PriceRule }[]
@@ -58,6 +62,7 @@ export const completedJobsLabel = (value?: number | null) => Number.isSafeIntege
     ? value!.toLocaleString('en-GB') + ' completed paid service ' + (value === 1 ? 'job' : 'jobs')
     : 'Completed service count unavailable'
 export type ProviderOffering = {
+    transportVehicleConditions?: TransportVehicleConditions
     coverageRequiresAddress?: boolean
     discoveryDistanceMiles?: number | null; discoveryRegion?: string | null; discoveryCounty?: string | null; discoveryDistrict?: string | null
     completedJobs?: number | null

@@ -27,7 +27,7 @@ import { MarketplaceBookingsService } from './marketplace-bookings.service';
 import { lockLegacyServiceCapacity } from './marketplace-legacy-capacity';
 import { MarketplaceReservationsService } from './marketplace-reservations.service';
 import { MarketplaceCatalogueService } from './marketplace-catalogue.service';
-import { catalogueCoveragePredicate, catalogueVehiclePredicate } from './marketplace-catalogue-filters';
+import { catalogueCoveragePredicate, catalogueVehiclePredicate, catalogueVehicleConditionPredicate } from './marketplace-catalogue-filters';
 import { draftFixture } from './marketplace-offering.test-fixture';
 
 const request = require('supertest');
@@ -769,10 +769,11 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     });
 
 
-    async function reservationFixture(capacity = 1, bookingMode: 'INSTANT' | 'PROVIDER_CONFIRMED' = 'PROVIDER_CONFIRMED', staffEnabled = false) {
+    async function reservationFixture(capacity = 1, bookingMode: 'INSTANT' | 'PROVIDER_CONFIRMED' = 'PROVIDER_CONFIRMED', staffEnabled = false, vehicleCondition: 'RUNNING' | 'NON_RUNNING' | 'DAMAGED' = 'RUNNING') {
         await eligibleBusiness();
         await db.contractorCapability.update({ where: { id: cap }, data: { verificationExpiresAt: new Date(Date.now() + 365 * 86400000) } });
         const config = draftFixture(); config.collectionCoverage = { kind: 'POSTCODE_AREAS', areas: ['B'] };
+        if (vehicleCondition !== 'RUNNING') config.transportVehicleConditions = { version: 1, supported: [vehicleCondition] };
         config.availability!.bookingMode = bookingMode;
         config.availability!.weekly = [{ day: 1, startMinute: 540, endMinute: 1020, capacity }];
         const revision = await save(0, config);
@@ -782,7 +783,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const next = new Date(); next.setUTCDate(next.getUTCDate() + ((8 - next.getUTCDay()) % 7 || 7));
         const date = next.toISOString().slice(0, 10);
         const quote = (customerId = outsider, revisionId = revision.id) => market.quote(customerId, revisionId, {
-            collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'RUNNING',
+            collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition,
             collectionAddress: '10 Synthetic Road B19 1ES', destinationAddress: '20 Synthetic Road SW1A 1AA',
         });
         return { market, revision, quote, config, date, holds: new MarketplaceReservationsService(db, flags, market),
@@ -2662,5 +2663,112 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             }
         });
     }, 120000);
+
+    it('condition SQL rejects malformed declarations and treats only absent transport policy as legacy running', async () => {
+        const policies: unknown[] = [null, [], 'DAMAGED', {}, { version: 2, supported: ['DAMAGED'] },
+            { version: 1, supported: [] }, { version: 1, supported: ['DAMAGED', 'DAMAGED'] },
+            { version: 1, supported: ['DAMAGED', 'FUTURE'] }, { version: 1, supported: ['DAMAGED', null] },
+            { version: 1, supported: 'DAMAGED' }, { version: 1, supported: ['DAMAGED'], equipmentApproved: true }];
+        const configurations = [{}, ...policies.map(transportVehicleConditions => ({ transportVehicleConditions })),
+            { transportVehicleConditions: { version: 1, supported: ['NON_RUNNING', 'DAMAGED'] } },
+            { transportVehicleConditions: { version: 1, supported: ['RUNNING', 'NON_RUNNING', 'DAMAGED'] } }];
+        for (const category of ['delivery', 'collection', 'recovery', 'inspection']) {
+            for (const condition of ['RUNNING', 'NON_RUNNING', 'DAMAGED']) {
+                const values = Prisma.join(configurations.map((config, i) => Prisma.sql`(${i}::int, ${category}::text, ${JSON.stringify(config)}::jsonb)`));
+                const rows = await db.$queryRaw<{ id: number }[]>(Prisma.sql`SELECT r.id FROM (VALUES ${values}) AS r(id, category, configuration)
+                    WHERE ${catalogueVehicleConditionPredicate(condition)} ORDER BY r.id`);
+                expect(rows.map(r => r.id)).toEqual(category === 'inspection' ? [] :
+                    condition === 'RUNNING' ? [0, configurations.length - 1] : [configurations.length - 2, configurations.length - 1]);
+            }
+        }
+    });
+
+    it('filters owner-declared conditions before the 500-provider cap and global price pagination', async () => {
+        const prefix = 'Conditions-scale-' + randomUUID(), rollback = new Error('Rollback condition fixtures');
+        await expect(db.$transaction(async tx => {
+            const providers = Array.from({ length: 526 }, (_, i) => ({
+                id: randomUUID(), businessId: randomUUID(), contractorId: randomUUID(), capId: randomUUID(),
+                revisionId: randomUUID(), i, name: prefix + '-' + String(i).padStart(4, '0'),
+            }));
+            await tx.user.createMany({ data: providers.map(p => ({ id: p.id, email: p.id + '@invalid.example', passwordHash: 'synthetic', role: 'DEALER', isEmailVerified: true })) });
+            await tx.dealerProfile.createMany({ data: providers.map(p => ({ id: p.businessId, userId: p.id, companyName: p.name,
+                vatNumber: p.id, isVerified: true, businessAddress: 'Synthetic private street B19 1ES', deliveryServicesEnabled: true })) });
+            await tx.dealerKyc.createMany({ data: providers.map(p => ({ dealerProfileId: p.businessId, status: 'APPROVED',
+                companyHouseName: 'Synthetic', representativeName: 'Synthetic', representativePosition: 'Director', vatNumber: p.id,
+                companyRegistrationNumber: p.id, personOfSignificantControl: 'Synthetic', directorName: 'Synthetic',
+                businessWebsite: 'https://example.invalid', businessRegisteredAddress: 'Synthetic' })) });
+            await tx.contractorProfile.createMany({ data: providers.map(p => ({ id: p.contractorId, userId: p.id, serviceTypes: [], certifications: [] })) });
+            await tx.contractorCapability.createMany({ data: providers.map(p => ({ id: p.capId, contractorId: p.contractorId,
+                serviceType: 'DELIVERY', status: 'APPROVED', verificationStatus: 'VERIFIED',
+                verificationExpiresAt: new Date(Date.now() + 86400000) })) });
+            await tx.serviceOfferingRevision.createMany({ data: providers.map(p => {
+                const configuration = draftFixture(); configuration.collectionCoverage = { kind: 'UK_NATIONWIDE' };
+                configuration.pricing!.model = { kind: 'FIXED', pricePence: 10000 - p.i * 10 };
+                configuration.pricing!.minimumPence = 0; configuration.pricing!.billableLegs = [];
+                if (p.i >= 501) configuration.transportVehicleConditions = { version: 1, supported: ['DAMAGED'] };
+                return { id: p.revisionId, capabilityId: p.capId, category: 'delivery', revision: 1, configuration: configuration as any, createdById: p.id };
+            }) });
+            await tx.serviceOfferingPublication.createMany({ data: providers.map(p => ({ revisionId: p.revisionId, actorUserId: p.id, action: 'PUBLISH' })) });
+            const market = new MarketplaceCatalogueService(tx as any, { get: (key: string) =>
+                ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any);
+            const beforeQuotes = await tx.marketplaceQuotationSnapshot.count();
+            const route = jest.spyOn((market as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 1609344, attribution: 'Synthetic route' });
+            const filters = { name: prefix, category: 'delivery', collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'DAMAGED' };
+            const first = await market.list(filters), second = await market.list({ ...filters, page: '2' });
+            expect(first.total).toBe(25); expect(first.items).toHaveLength(20); expect(second.items).toHaveLength(5);
+            expect([...first.items, ...second.items].map(p => p.id)).toEqual(providers.slice(501).map(p => p.revisionId));
+            const compared = await market.compare(filters), page2 = await market.compare({ ...filters, page: '2' });
+            expect(compared.total).toBe(25); expect(compared.items[0].price.grossPence).toBe(4750);
+            expect([...compared.items, ...page2.items].map(p => p.provider.id)).toEqual(providers.slice(501).reverse().map(p => p.revisionId));
+            expect((await market.compare({ ...filters, vehicleCondition: 'NON_RUNNING' })).total).toBe(0);
+            expect(route).toHaveBeenCalledTimes(2);
+            expect(await tx.marketplaceQuotationSnapshot.count()).toBe(beforeQuotes);
+            throw rollback;
+        }, { timeout: 120000 })).rejects.toBe(rollback);
+        expect(await db.dealerProfile.count({ where: { companyName: { startsWith: prefix } } })).toBe(0);
+    }, 150000);
+
+    it('persists explicit condition defaults and narrower category overrides only through the owner', async () => {
+        const input = sharedInput();
+        input.settings.defaults.transportVehicleConditions = { version: 1, supported: ['NON_RUNNING', 'DAMAGED'] };
+        const settings = { ...input.settings, overrides: { ...input.settings.overrides,
+            collection: { transportVehicleConditions: { version: 1 as const, supported: ['RUNNING' as const] } } } };
+        const member = await db.user.create({ data: { email: randomUUID() + '@invalid.example', passwordHash: 'synthetic', role: 'DEALER' } });
+        const business = await db.dealerProfile.findUniqueOrThrow({ where: { userId: owner } });
+        await db.dealerStaff.create({ data: { dealerProfileId: business.id, userId: member.id, role: 'ADMIN' } });
+        for (const actor of [outsider, member.id]) {
+            await expect(service.saveTransport(actor, cap, { ...input, settings })).rejects.toBeInstanceOf(NotFoundException);
+        }
+        const rows = await service.saveTransport(owner, cap, { ...input, settings });
+        expect(rows.map(r => r.configuration.transportVehicleConditions!.supported)).toEqual([
+            ['NON_RUNNING', 'DAMAGED'], ['RUNNING'], ['NON_RUNNING', 'DAMAGED']]);
+        expect(rows.every(r => r.revision === 1)).toBe(true);
+        expect((await db.serviceOfferingRevision.findUniqueOrThrow({ where: { id: rows[0].id } })).createdById).toBe(owner);
+        await expect(db.$executeRaw(Prisma.sql`UPDATE service_offering_revisions SET configuration = '{}'::jsonb WHERE id = ${rows[0].id}`)).rejects.toThrow('append-only');
+    });
+
+    it.each(['NON_RUNNING', 'DAMAGED'] as const)('rechecks %s support at new admission but retains accepted obligations and immutable customer facts', async vehicleCondition => {
+        const f = await reservationFixture(2, 'PROVIDER_CONFIRMED', false, vehicleCondition), bookings = bookingService(f);
+        const quote = await f.quote(), held = await f.holds.reserve(outsider, quote.id, f.request);
+        const booked = await bookings.create(outsider, held.id, vehicleBooking);
+        const otherQuote = await f.quote();
+        const nextWeek = new Date(f.date); nextWeek.setUTCDate(nextWeek.getUTCDate() + 7);
+        const otherRequest = { ...f.request, date: nextWeek.toISOString().slice(0, 10) };
+        const otherHold = await f.holds.reserve(outsider, otherQuote.id, otherRequest);
+        const before = await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: quote.id } });
+        expect(before.details).toMatchObject({ vehicleCondition });
+        const changed = { ...f.config, transportVehicleConditions: { version: 1 as const, supported: ['RUNNING' as const] } };
+        const replacement = await save(1, changed); await f.market.publish(owner, replacement.id, 'PUBLISH');
+        await expect(f.holds.availability(outsider, otherQuote.id, otherRequest.date)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(f.holds.reserve(outsider, otherQuote.id, otherRequest)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(bookings.create(outsider, otherHold.id, vehicleBooking)).rejects.toBeInstanceOf(NotFoundException);
+        expect(await db.marketplaceBooking.count({ where: { holdId: otherHold.id } })).toBe(0);
+        expect((await bookings.create(outsider, held.id, vehicleBooking)).jobId).toBe(booked.jobId);
+        expect((await bookings.act(owner, booked.jobId, 'CONFIRM')).status).toBe('AWAITING_PAYMENT');
+        expect(await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: quote.id } })).toEqual(before);
+        expect((await db.serviceJob.findUniqueOrThrow({ where: { id: booked.jobId }, include: { vehicles: true } })).vehicles[0].notes).toContain(vehicleCondition);
+        expect(await db.servicePayment.count({ where: { jobId: booked.jobId } })).toBe(0);
+        expect(await db.serviceQuote.count({ where: { jobId: booked.jobId } })).toBe(0);
+    });
 
 });

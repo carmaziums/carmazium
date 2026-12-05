@@ -43,7 +43,7 @@ integration('Catalogue authority: PostgreSQL locking and canonical bindings', ()
     beforeAll(async () => {
         const url = new URL(process.env.DATABASE_URL || '');
         if (url.hostname !== '127.0.0.1' || url.port !== '5432' || ![
-            '/carmazium_damage_qa', '/carmazium_damage_qa_catalogue_locks_20261205',
+            '/carmazium_damage_qa', '/carmazium_damage_qa_catalogue_locks_20261205', '/carmazium_damage_qa_radius_regression_20261205',
         ].includes(url.pathname)) throw Error('Disposable local CI database only');
         db = new PrismaService();
         // Exercise the actual KYC -> business trigger, including db-push CI schemas.
@@ -84,14 +84,14 @@ integration('Catalogue authority: PostgreSQL locking and canonical bindings', ()
         expect(written).toEqual({ status: 'fulfilled', value: 'APPROVED' });
         expect((await db.dealerProfile.findUniqueOrThrow({ where: { id: f.business.id } })).operatingBaseRevision)
             .toBe(f.business.operatingBaseRevision + 2); // initial KYC insert + the concurrent source edit
-        await expect(db.$transaction(tx => service.lockReservationRevision(tx, f.revision.id))).resolves.toMatchObject({ id: f.revision.id });
+        await expect(db.$transaction(tx => service.lockReservationRevision(tx, f.revision.id, false, { vehicleCondition: 'RUNNING' }))).resolves.toMatchObject({ id: f.revision.id });
     });
 
     it.each(['capability', 'provider', 'user', 'business', 'kyc'] as const)(
         'retains the %s eligibility lock through the outer commit', async authority => {
             const locked = deferred(), release = deferred();
             const admission = db.$transaction(async tx => {
-                const row = await service.lockReservationRevision(tx, f.revision.id);
+                const row = await service.lockReservationRevision(tx, f.revision.id, false, { vehicleCondition: 'RUNNING' });
                 locked.resolve(); await release.promise; return row.id;
             }, { timeout: 6000 });
             await locked.promise;
@@ -112,7 +112,7 @@ integration('Catalogue authority: PostgreSQL locking and canonical bindings', ()
             } finally { release.resolve(); }
             await expect(admission).resolves.toBe(f.revision.id);
             await db.$executeRaw(mutations[authority]);
-            await expect(db.$transaction(tx => service.lockReservationRevision(tx, f.revision.id))).rejects.toThrow();
+            await expect(db.$transaction(tx => service.lockReservationRevision(tx, f.revision.id, false, { vehicleCondition: 'RUNNING' }))).rejects.toThrow();
         });
 
     // Pause immediately after the untrusted identity capture. Another session
@@ -155,7 +155,7 @@ integration('Catalogue authority: PostgreSQL locking and canonical bindings', ()
     });
     it('does not admit a business with no KYC', async () => {
         await db.dealerKyc.delete({ where: { id: f.kyc.id } });
-        await expect(db.$transaction(tx => service.lockReservationRevision(tx, f.revision.id))).rejects.toBeInstanceOf(ConflictException);
+        await expect(db.$transaction(tx => service.lockReservationRevision(tx, f.revision.id, false, { vehicleCondition: 'RUNNING' }))).rejects.toBeInstanceOf(ConflictException);
     });
 });
 

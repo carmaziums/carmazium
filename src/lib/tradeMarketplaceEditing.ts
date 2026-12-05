@@ -1,9 +1,24 @@
-import type { OfferingConfiguration, PriceRule, ServiceCategory } from './tradeMarketplace'
+import type { OfferingConfiguration, PriceRule, ServiceCategory, TransportSettings, VehicleCondition } from './tradeMarketplace'
+
+/** Absence is the legacy running-only declaration. Unknown data is never widened. */
+export function readTransportVehicleConditions(value: unknown): VehicleCondition[] | null {
+    if (value === undefined) return ['RUNNING']
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+    const object = value as Record<string, unknown>
+    if (Object.keys(object).length !== 2 || object.version !== 1 || !Array.isArray(object.supported) ||
+        !object.supported.length || object.supported.length > 3 || new Set(object.supported).size !== object.supported.length ||
+        object.supported.some(condition => !['RUNNING', 'NON_RUNNING', 'DAMAGED'].includes(condition))) return null
+    return [...object.supported] as VehicleCondition[]
+}
+export function transportConditionSettingsEditable(settings: TransportSettings): boolean {
+    return readTransportVehicleConditions(settings.defaults.transportVehicleConditions) !== null &&
+        Object.values(settings.overrides).every(override => !override || readTransportVehicleConditions(override.transportVehicleConditions) !== null)
+}
 
 /** Copies configuration only; never copies identity, approval, publication or revision. */
 export function copyTransportSettings(source: OfferingConfiguration, target: ServiceCategory, title: string): OfferingConfiguration {
     if (target === 'inspection' || source.inspectionPackages.length) throw new Error('Only transport settings can be copied between transport services.')
-    return { schemaVersion: 1, title, description: source.description, vehicleTypes: [...source.vehicleTypes], collectionCoverage: structuredClone(source.collectionCoverage), destinationCoverage: structuredClone(source.destinationCoverage), availability: structuredClone(source.availability), inspectionPackages: [], pricing: source.pricing ? { ...structuredClone(source.pricing), version: 'draft' } : null }
+    return { schemaVersion: 1, title, description: source.description, vehicleTypes: [...source.vehicleTypes], ...(source.transportVehicleConditions === undefined ? {} : { transportVehicleConditions: structuredClone(source.transportVehicleConditions) }), collectionCoverage: structuredClone(source.collectionCoverage), destinationCoverage: structuredClone(source.destinationCoverage), availability: structuredClone(source.availability), inspectionPackages: [], pricing: source.pricing ? { ...structuredClone(source.pricing), version: 'draft' } : null }
 }
 
 export function applyWorkingHours(weekly: NonNullable<OfferingConfiguration['availability']>['weekly'], selectedDays: number[], startMinute: number, endMinute: number, capacity: number) {
@@ -36,7 +51,16 @@ export function transportSettingsFromRows(rows: { category: ServiceCategory; con
         if (row.category === 'inspection') continue
         const own = copyTransportSettings(row.configuration, row.category, row.configuration.title)
         const different = fields.filter(k => JSON.stringify(own[k]) !== JSON.stringify(defaults[k]))
-        if (different.length) overrides[row.category] = Object.fromEntries(different.map(k => [k, own[k]]))
+        const ownConditions = readTransportVehicleConditions(own.transportVehicleConditions)
+        const sharedConditions = readTransportVehicleConditions(defaults.transportVehicleConditions)
+        const conditionDifference = ownConditions && sharedConditions
+            ? JSON.stringify([...ownConditions].sort()) !== JSON.stringify([...sharedConditions].sort())
+            : JSON.stringify(own.transportVehicleConditions) !== JSON.stringify(defaults.transportVehicleConditions)
+        if (different.length || conditionDifference) overrides[row.category] = {
+            ...Object.fromEntries(different.map(k => [k, own[k]])),
+            // Undefined would disappear over JSON and inherit broader shared support.
+            ...(conditionDifference ? { transportVehicleConditions: structuredClone(own.transportVehicleConditions === undefined ? { version: 1 as const, supported: ['RUNNING'] as VehicleCondition[] } : own.transportVehicleConditions) } : {}),
+        }
     }
     return { defaults, overrides }
 }

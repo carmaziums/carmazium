@@ -138,7 +138,7 @@ export interface ServiceSettlementOperation {
   jobId: string;
   paymentId: string;
   adminId: string;
-  outcome: 'RELEASE' | 'REFUND';
+  outcome: 'RELEASE' | 'REFUND' | 'PARTIAL_REFUND';
   status: 'STARTED' | 'SUCCEEDED' | 'FAILED' | 'REQUIRES_RECONCILIATION';
   note: string | null;
   externalReference: string | null;
