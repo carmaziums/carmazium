@@ -78,6 +78,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     const currentScope = useRef(scopeIdentity)
     currentScope.current = scopeIdentity
     const socketReady = useRef(false)
+    const socketScopeCurrent = useRef<() => boolean>(() => false)
     const socketIdentity = useRef<string | null>(null)
     const [rooms, setRooms] = useState<ChatRoom[]>([])
     const [unreadCount, setUnreadCount] = useState(0)
@@ -129,7 +130,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         const probe = new AbortController()
         const probeTimeout = setTimeout(() => probe.abort(), 10000)
         let lease: ReturnType<typeof createChatSocketScope> | undefined
-        const live = () => !cancelled && currentScope.current === scopeIdentity
+        const live = () => {
+            const saved = readWorkspaceSelection()
+            const original = selection?.userId === user.id ? selection.id : ''
+            const current = saved?.userId === user.id ? saved.id : ''
+            return !cancelled && currentScope.current === scopeIdentity && original === current
+        }
         socketReady.current = false
 
         const connectSocket = async () => {
@@ -272,7 +278,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
                 console.error('Chat socket error:', error)
             })
 
-            socketIdentity.current = scopeIdentity
+            socketScopeCurrent.current = live
+      socketIdentity.current = scopeIdentity
       socketRef.current = socket
         }
 
@@ -362,7 +369,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     ): Promise<ChatMessage> => {
         return new Promise((resolve, reject) => {
             const socket = socketRef.current
-            if (!socket?.connected || !socketReady.current || socketIdentity.current !== currentScope.current) {
+            if (!socket?.connected || !socketReady.current || !socketScopeCurrent.current() || socketIdentity.current !== currentScope.current) {
                 reject(chatSendError(
                     'SOCKET_UNAVAILABLE',
                     'Live chat connection is unavailable.',
@@ -375,7 +382,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
                 'message:send',
                 { roomId, content, clientMessageId },
                 (timeoutError: Error | null, response: ChatSendAck) => {
-                    if (scope !== currentScope.current || socket !== socketRef.current) { reject(chatSendError('CHAT_SCOPE_CHANGED', 'The selected account changed.')); return }
+                    if (!socketScopeCurrent.current() || scope !== currentScope.current || socket !== socketRef.current) { reject(chatSendError('CHAT_SCOPE_CHANGED', 'The selected account changed.')); return }
                     if (timeoutError) {
                         reject(chatSendError(
                             'CHAT_ACK_TIMEOUT',
@@ -399,15 +406,15 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     }, [])
 
     const startTyping = useCallback((roomId: string) => {
-        if (socketReady.current && socketIdentity.current === currentScope.current) socketRef.current?.emit('typing:start', { roomId })
+        if (socketReady.current && socketScopeCurrent.current() && socketIdentity.current === currentScope.current) socketRef.current?.emit('typing:start', { roomId })
     }, [])
 
     const stopTyping = useCallback((roomId: string) => {
-        if (socketReady.current && socketIdentity.current === currentScope.current) socketRef.current?.emit('typing:stop', { roomId })
+        if (socketReady.current && socketScopeCurrent.current() && socketIdentity.current === currentScope.current) socketRef.current?.emit('typing:stop', { roomId })
     }, [])
 
     const joinRoom = useCallback((roomId: string) => {
-        if (socketReady.current && socketIdentity.current === currentScope.current) socketRef.current?.emit('room:join', { roomId })
+        if (socketReady.current && socketScopeCurrent.current() && socketIdentity.current === currentScope.current) socketRef.current?.emit('room:join', { roomId })
     }, [])
 
     const setActiveRoom = useCallback((roomId: string | null) => {
@@ -428,7 +435,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
     const markAsRead = useCallback((roomId: string, notifyServer = true) => {
         if (notifyServer) {
-            if (socketReady.current && socketIdentity.current === currentScope.current) socketRef.current?.emit('message:read', { roomId })
+            if (socketReady.current && socketScopeCurrent.current() && socketIdentity.current === currentScope.current) socketRef.current?.emit('message:read', { roomId })
         }
         // Zero out this room's badge and subtract its exact count from the global total
         setRooms(prev => {

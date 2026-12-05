@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { createChatSocketScope, confirmChatWorkspace } from '../lib/chatSocketScope';
 import { useNativeWorkspace } from '../lib/useNativeWorkspace';
-import { workspaceHeaders } from '../lib/nativeWorkspace';
+import { workspaceHeaders, getWorkspaceSnapshot } from '../lib/nativeWorkspace';
 import { io, Socket } from 'socket.io-client';
 import { useAuthStore } from '../store/authStore';
 import {
@@ -61,6 +61,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const currentScope = useRef(scopeIdentity);
   currentScope.current = scopeIdentity;
   const socketReady = useRef(false);
+    const socketScopeCurrent = useRef<() => boolean>(() => false);
     const socketIdentity = useRef<string | null>(null);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const authLoading = useAuthStore((s) => s.isLoading);
@@ -96,7 +97,8 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const probe = new AbortController();
         const probeTimeout = setTimeout(() => probe.abort(), 10000);
     let lease: ReturnType<typeof createChatSocketScope> | undefined;
-    const live = () => !cancelled && currentScope.current === scopeIdentity;
+    const live = () => !cancelled && currentScope.current === scopeIdentity
+      && getWorkspaceSnapshot().version === workspace.version && getWorkspaceSnapshot().userId === user.id;
     socketReady.current = false;
 
     const connectSocket = async () => {
@@ -206,6 +208,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.error('Mobile chat socket error:', error);
       });
 
+      socketScopeCurrent.current = live;
       socketIdentity.current = scopeIdentity;
       socketRef.current = socket;
     };
@@ -282,7 +285,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ): Promise<ChatMessage> => {
     return new Promise((resolve, reject) => {
       const socket = socketRef.current;
-      if (!socket?.connected || !socketReady.current || socketIdentity.current !== currentScope.current) {
+      if (!socket?.connected || !socketReady.current || !socketScopeCurrent.current() || socketIdentity.current !== currentScope.current) {
         reject(createSendError(
           'SOCKET_UNAVAILABLE',
           'Live chat connection is unavailable.',
@@ -295,7 +298,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         'message:send',
         { roomId, content, clientMessageId },
         (timeoutError: Error | null, response: ChatSendAck) => {
-          if (scope !== currentScope.current || socket !== socketRef.current) { reject(createSendError('CHAT_SCOPE_CHANGED', 'The selected account changed.')); return; }
+          if (!socketScopeCurrent.current() || scope !== currentScope.current || socket !== socketRef.current) { reject(createSendError('CHAT_SCOPE_CHANGED', 'The selected account changed.')); return; }
           if (timeoutError) {
             reject(createSendError(
               'CHAT_ACK_TIMEOUT',
@@ -319,15 +322,15 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const startTyping = useCallback((roomId: string) => {
-    if (socketReady.current && socketIdentity.current === currentScope.current) socketRef.current?.emit('typing:start', { roomId });
+    if (socketReady.current && socketScopeCurrent.current() && socketIdentity.current === currentScope.current) socketRef.current?.emit('typing:start', { roomId });
   }, []);
 
   const stopTyping = useCallback((roomId: string) => {
-    if (socketReady.current && socketIdentity.current === currentScope.current) socketRef.current?.emit('typing:stop', { roomId });
+    if (socketReady.current && socketScopeCurrent.current() && socketIdentity.current === currentScope.current) socketRef.current?.emit('typing:stop', { roomId });
   }, []);
 
   const markAsRead = useCallback((roomId: string) => {
-    if (socketReady.current && socketIdentity.current === currentScope.current) socketRef.current?.emit('message:read', { roomId });
+    if (socketReady.current && socketScopeCurrent.current() && socketIdentity.current === currentScope.current) socketRef.current?.emit('message:read', { roomId });
     // Optimistically decrement count
     setUnreadCount((prev) => Math.max(0, prev - 1));
   }, []);

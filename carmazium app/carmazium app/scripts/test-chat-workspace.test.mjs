@@ -42,7 +42,7 @@ async function harness(kind, options = {}) {
     '../lib/supabase': { getAccessToken:getToken }, '../lib/chatApi':api, '@/lib/chatApi':api,
     '../store/authStore': { useAuthStore: selector => selector({ user,isAuthenticated:!!user,isLoading:false }) },
     '../lib/useNativeWorkspace': { useNativeWorkspace: () => workspace },
-    '../lib/nativeWorkspace': { workspaceHeaders: () => ({ 'X-Carmazium-Workspace': workspace.selected }) },
+    '../lib/nativeWorkspace': { getWorkspaceSnapshot:()=>workspace, workspaceHeaders: () => ({ 'X-Carmazium-Workspace': workspace.selected }) },
     './AuthContext': { useAuth: () => ({user,profile:user,loading:false}) },
     'next/navigation': { usePathname: () => '/dashboard/dealer/messages' },
     '@/lib/dashboardWorkspace': { readWorkspaceSelection: () => ({userId:user?.id,id:workspace.selected}),
@@ -52,7 +52,9 @@ async function harness(kind, options = {}) {
   function Reader() { current=module.useChat(); return null; }
   const element = () => React.createElement(module.ChatProvider,null,React.createElement(Reader));
   await act(async()=>{ tree=renderer.create(element()); await tick(); });
-  return { sockets, current:()=>current, switch:async selected => {
+  return { sockets, current:()=>current, changeBeforeRender:selected=>{
+    workspace={...workspace,selected,version:workspace.version+1};
+  }, switch:async selected => {
     workspace={...workspace,selected,version:workspace.version+1};
     await act(async()=>{ tree.update(element()); await tick(); });
   }, signOut:async()=>{ user=null; workspace={...workspace,userId:null,version:workspace.version+1};
@@ -101,6 +103,16 @@ for (const kind of ['native','web']) {
     await rejected;
     assert.equal(h.current().unreadCount,0);
     assert.equal(h.current().isConnected,false);
+    await h.close();
+  });
+  test(kind + ': changing selection closes old socket authority before React rerenders', async () => {
+    const h=await harness(kind);
+    await h.emit('workspace:ready',{version:1,userId:'actor',workspace:'dealer:a'});
+    const handler=h.sockets[0].handlers.get('message:new');
+    h.changeBeforeRender('personal');
+    await assert.rejects(h.current().sendMessage('job','hello','request'), /unavailable/);
+    await act(async()=>{handler({chatRoomId:'job',senderId:'other'});await tick();});
+    assert.equal(h.current().unreadCount,0);
     await h.close();
   });
   test(kind + ': a late token cannot open a socket after sign-out', async () => {
