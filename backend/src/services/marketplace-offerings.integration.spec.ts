@@ -2167,6 +2167,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
                     currency:'gbp',amount,balance_transaction:credit,source_refund:null,metadata});
                 transfer.amount_reversed+=amount;
                 transfer.reversed=transfer.amount_reversed===transfer.amount;
+                await services.reconcileSettlementEvent('transfer.reversed',{id,metadata:transfer.metadata});
             });
             stripe.refunds={list:async()=>({...empty,data:refunds}),create:jest.fn(async({amount,metadata}:any)=>{
                 const id='re_'+randomUUID();
@@ -2205,6 +2206,13 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(3);
             expect(stripe.transfers.create).toHaveBeenCalledTimes(1);
             expect(transfer.amount_reversed).toBe(4550);
+            await services.reconcileSettlementEvent('transfer.reversed',{id:transfer.id,metadata:transfer.metadata});
+            stripe.refunds.retrieve=async(id:string)=>({...refunds.find(r=>r.id===id),status:'failed'});
+            await services.reconcileSettlementEvent('refund.updated',refunds[2]);
+            expect(await db.servicePayment.findUniqueOrThrow({where:{id:payment.id}})).toMatchObject({
+                stripeRefundStatus:'failed',refundAmountPence:5150,stripeRefundId:refunds[0].id,
+            });
+            expect(await statement()).toEqual({status:'REVIEW'});
             return;
         }
         charge.amount_refunded=103;

@@ -2744,9 +2744,9 @@ export class ServicesService {
             });
             if (recorded.count !== 1) return; // A concurrent settlement already finalized this claim.
         } else if (type === 'transfer.reversed') {
-            if (payment.refundedAt && this.config?.get?.('TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST') === 'true' &&
+            if (payment.refundedAt && this.config?.get && customerCheckoutTest(this.config) &&
                 this.payments.isStripeInTestMode() && await confirmedSandboxRefundReplay(this.prisma,this.config,payment.id,object.id,stripe)) return;
-            const outcome = await this.reconcileTransferReversal(stripe, payment.id, object.id);
+            const outcome = await this.reconcileTransferReversal(stripe, payment.id, object.id, payment.stripeRefundId);
             if (outcome === 'review') {
                 await this.notifyAdmins('SERVICE_TRANSFER_REVERSED', 'Provider transfer reversed',
                     `Review Stripe reconciliation for service job ${payment.jobId}.`, '/dashboard/admin/services?tab=disputes');
@@ -2887,7 +2887,7 @@ export class ServicesService {
 
     /** Replays of an already settled refund are harmless only when every canonical
      * money reference still agrees. Unknown/additional reversals retain manual review. */
-    private async reconcileTransferReversal(stripe: any, paymentId: string, transferId: string) {
+    private async reconcileTransferReversal(stripe: any, paymentId: string, transferId: string, observedRefund?: string|null) {
         const discovered = await this.prisma.servicePayment.findUnique({ where: { id: paymentId }, select: { jobId: true } });
         if (!discovered) return 'ignored';
         return this.prisma.$transaction(async tx => {
@@ -2896,6 +2896,23 @@ export class ServicesService {
             await tx.$queryRaw`SELECT id FROM service_payments WHERE id = ${paymentId} FOR UPDATE`;
             const current = await tx.servicePayment.findUnique({ where: { id: paymentId }, include: { job: true, contractor: { include: { user: true } } } });
             if (!current || current.jobId !== discovered.jobId) return 'ignored';
+            // An approved reversal can arrive before the matching refund. The
+            // operation owns reconciliation and verifies every movement before
+            // closure. Reopening the job here would strand that approval.
+            if (this.config?.get && customerCheckoutTest(this.config) && this.payments.isStripeInTestMode() &&
+                current.settlementTransferId===transferId) {
+                const policy=await tx.servicePaymentFeePolicy.findUnique({where:{paymentId}});
+                if (policy?.testMode && policy.allocationVersion===CUSTOMER_CHARGE_POLICY) {
+                    await assertSandboxDatabase(tx,this.config);
+                    if (current.stripeRefundId!==observedRefund)
+                        throw new ConflictException('Refund history changed. Retry this reversal notification.');
+                    const pending=await tx.$queryRaw<{id:string}[]>(Prisma.sql`
+                        SELECT id FROM ${refundHistory(this.config)} s WHERE "paymentId"=${paymentId}
+                        AND "jobId"=${current.jobId} AND status IN ('STARTED','REQUIRES_RECONCILIATION')
+                        AND "externalReference" LIKE 'qa-refund-v1:%' LIMIT 1`);
+                    if (pending.length) return 'ignored';
+                }
+            }
             const transfer = await stripe.transfers.retrieve(transferId, { timeout: 4000, maxNetworkRetries: 0 });
             if (transfer.id !== transferId || ![current.originalTransferId, current.stripeTransferId, current.settlementTransferId].includes(transfer.id)) return 'ignored';
             const id = (value: any) => typeof value === 'string' ? value : value?.id;
