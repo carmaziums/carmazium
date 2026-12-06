@@ -27,6 +27,7 @@ async function harness(t,platform,locate,retail) {
  function Wrapper(){const[value,setValue]=React.useState({nearPostcode:'SW1A 1AA',radiusMiles:'25'});current=value;return React.createElement(ProviderLocationFilters,{value,onChange:setValue})}
  await act(async()=>{renderer=create(React.createElement(Wrapper))});t.after(async()=>act(async()=>renderer.unmount()));
  const button=label=>renderer.root.findAllByType(native?'Button':'button').find(n=>(native?n.props.label:n.props.children)===label);
+ if(native)assert.equal(renderer.root.findAllByType('Choice').find(c=>c.props.label==='Provider radius').props.preserveOrder,true);
  const order=()=>renderer.root.findAllByType(native?'Choice':'select').at(-1).props;
  return{order:()=>order().value,choose:async v=>act(async()=>order().onChange(native?v:{target:{value:v}})),value:()=>current,text:()=>JSON.stringify(renderer.toJSON()),
  press:async label=>act(async()=>{const b=button(label);assert.ok(b,label);(native?b.props.onPress:b.props.onClick)()}),
@@ -123,4 +124,27 @@ test('a deferred desktop resize cannot keep the sidebar over the mobile filter s
  await act(async()=>tree.update(panel(true)));
  assert.equal(tree.root.findAllByType('aside').length,0);
  assert.equal(tree.root.findAllByType('dialog').length,1);
+});
+
+test('radius picker keeps numerical order during search without changing alphabetical pickers',async t=>{
+ const source=readFileSync(new URL('../src/components/filters/ListPickerSheet.tsx',import.meta.url),'utf8');
+ const {ListPickerSheet}=evaluate(source,{
+  react:React,'react-native':{Modal:'Modal',SectionList:'SectionList',StyleSheet:{create:v=>v},Text:'Text',TextInput:'TextInput',TouchableOpacity:'Button',View:'View'},
+  'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},
+  '@/components/BrandIcon':{Ionicons:'Icon'},'../../constants/colors':{Colors:{}},
+  '../../constants/spacing':{Radius:{}},'../../constants/typography':{FontFamily:{},FontSize:{}}
+ });
+ const picker=(options,preserveOrder)=>React.createElement(ListPickerSheet,{visible:true,title:'Options',options,selected:[],preserveOrder,onChange(){},onClose(){}});
+ const miles=Array.from(library.discoveryRadii,v=>v==='unlimited'?'Any distance':v+' miles');
+ assert.deepEqual(miles,['5 miles','10 miles','25 miles','50 miles','100 miles','Any distance']);
+ let tree;
+ await act(async()=>{tree=create(picker(miles,true))});
+ t.after(async()=>act(async()=>tree.unmount()));
+ const labels=()=>Array.from(tree.root.findByType('SectionList').props.sections).flatMap(s=>Array.from(s.data));
+ assert.deepEqual(labels(),miles);
+ await act(async()=>tree.root.findByType('TextInput').props.onChangeText('5'));
+ assert.deepEqual(labels(),['5 miles','25 miles','50 miles']);
+ await act(async()=>tree.root.findByType('TextInput').props.onChangeText(''));
+ await act(async()=>tree.update(picker(['Volvo','Audi'],undefined)));
+ assert.deepEqual(labels(),['Audi','Volvo']);
 });

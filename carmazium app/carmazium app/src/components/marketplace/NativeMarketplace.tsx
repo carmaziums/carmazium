@@ -156,7 +156,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
     </View>
     {!!result?.discoveryAttribution && <Text style={s.body}>{result.discoveryAttribution}</Text>}
     {comparison && <Text style={s.body}>Provider location filters apply. Comparison remains lowest total first.</Text>}
-    <MarketError message={request.error}/><Text accessibilityLiveRegion="polite" style={s.body}>{request.busy ? 'Checking current providers and prices…' : result ? `Page ${result.page}: ${result.total} matching ${comparison ? 'prices' : 'providers'}` : ''}</Text>
+    <MarketError message={request.error}/><Text accessibilityLiveRegion="polite" style={s.body}>{request.busy ? 'Checking current providers and prices…' : result ? `Page ${result.page}: ${result.total} matching ${comparison ? (result.total === 1 ? 'price' : 'prices') : (result.total === 1 ? 'provider' : 'providers')}` : ''}</Text>
     <MarketButton label={list ? 'Show grid' : 'Show list'} outline onPress={() => setList(v => !v)}/>
     {comparison && <Text accessibilityLiveRegion="polite" style={s.body}>{expired ? 'Comparison expired. Compare again before selecting a price.' : comparison.message}</Text>}
     {(comparison?.unavailablePriceCount || 0) > 0 && <Text style={[s.body, { fontWeight: '700' }]}>{comparison!.unavailablePriceCount} matching options could not be priced and are not included in these results.</Text>}

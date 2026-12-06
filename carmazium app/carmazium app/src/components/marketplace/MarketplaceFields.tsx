@@ -35,9 +35,10 @@ export function MarketField({ label, value, onChange, maxLength = 120, disabled 
 }) {
     return <View style={{ gap: 8 }}><Text style={marketStyles.body}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChange} editable={!disabled} maxLength={maxLength} multiline={multiline} autoCorrect={false} autoCapitalize="none" style={marketStyles.input}/></View>;
 }
-export function MarketChoice({ label, value, options, onChange, disabled = false }: {
+export function MarketChoice({ label, value, options, onChange, disabled = false, preserveOrder = false }: {
     label: string;
     value: string;
+    preserveOrder?: boolean;
     options: {
         value: string;
         label: string;
@@ -49,7 +50,7 @@ export function MarketChoice({ label, value, options, onChange, disabled = false
     const choice = options.find(o => o.value === value);
     return <View style={{ gap: 8 }}><Text style={marketStyles.body}>{label}</Text>
     <MarketButton label={choice?.label || 'Choose ' + label.toLowerCase()} accessibilityLabel={label + ': ' + (choice?.label || 'Choose an option')} outline disabled={disabled} onPress={() => setOpen(true)}/>
-    <ListPickerSheet visible={open && !disabled} title={label} options={options.map(o => o.label)} selected={choice ? [choice.label] : []} allLabel="Choose an option" onChange={items => { if (!disabled)
+    <ListPickerSheet preserveOrder={preserveOrder} visible={open && !disabled} title={label} options={options.map(o => o.label)} selected={choice ? [choice.label] : []} allLabel="Choose an option" onChange={items => { if (!disabled)
         onChange(options.find(o => o.label === items[0])?.value || ''); }} onClose={() => setOpen(false)}/>
   </View>;
 }

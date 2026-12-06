@@ -36,7 +36,7 @@ export function ProviderLocationFilters({ value, onChange }: { value: DiscoveryF
         {saved.postcode && <MarketButton label="Use saved retail postcode" outline onPress={() => change({ ...value, nearPostcode: saved.postcode!, latitude: '', longitude: '' })} />}
         {!!value.latitude && !!value.longitude && <Text style={s.body}>Current location selected. Entering a postcode replaces it.</Text>}
         <MarketError message={error} />
-        <MarketChoice label="Provider radius" value={value.radiusMiles || 'unlimited'} options={discoveryRadii.map(v => ({ value: v, label: v === 'unlimited' ? 'Any distance' : v + ' miles' }))} onChange={v => change({ ...value, radiusMiles: v })} />
+        <MarketChoice preserveOrder label="Provider radius" value={value.radiusMiles || 'unlimited'} options={discoveryRadii.map(v => ({ value: v, label: v === 'unlimited' ? 'Any distance' : v + ' miles' }))} onChange={v => change({ ...value, radiusMiles: v })} />
         <MarketChoice label="Provider region" value={value.region || ''} options={[{ value: '', label: 'Any region' }, ...discoveryRegions.map(v => ({ value: v, label: v }))]} onChange={v => change({ ...value, region: v })} />
         <MarketField label="County or council area (full name, optional)" value={value.county || ''} onChange={v => change({ ...value, county: v })} />
         <MarketChoice label="Provider order" value={discoveryOrder(value)} options={[{ value: 'name', label: 'Business name A–Z' }, { value: 'nearest', label: 'Nearest first' }]} onChange={v => change({ ...value, sort: v })} />

@@ -27,6 +27,7 @@ export interface ListPickerSheetProps {
   selected: string[];
   multi?: boolean;
   allowCustom?: boolean;
+  preserveOrder?: boolean;
   /** Optional counts keyed by lower-case option label. */
   counts?: Record<string, number>;
   allLabel?: string;
@@ -49,6 +50,7 @@ export const ListPickerSheet: React.FC<ListPickerSheetProps> = ({
   selected,
   multi = false,
   allowCustom = false,
+  preserveOrder = false,
   counts,
   allLabel = 'All',
   searchPlaceholder = 'Search',
@@ -62,9 +64,9 @@ export const ListPickerSheet: React.FC<ListPickerSheetProps> = ({
 
   const sections = useMemo<Section[]>(() => {
     const q = query.trim().toLowerCase();
-    const filtered = options
-      .filter((o) => !q || o.toLowerCase().includes(q))
-      .sort((a, b) => a.localeCompare(b, 'en-GB'));
+    const filtered = options.filter(o => !q || o.toLowerCase().includes(q));
+    if (preserveOrder) return filtered.length ? [{ title: '', data: filtered }] : [];
+    filtered.sort((a, b) => a.localeCompare(b, 'en-GB'));
     const groups = new Map<string, string[]>();
     for (const o of filtered) {
       const k = sectionKey(o);
@@ -74,7 +76,7 @@ export const ListPickerSheet: React.FC<ListPickerSheetProps> = ({
     return Array.from(groups.entries())
       .sort(([a], [b]) => (a === '#' ? 1 : b === '#' ? -1 : a.localeCompare(b)))
       .map(([k, data]) => ({ title: k, data }));
-  }, [options, query]);
+  }, [options, query, preserveOrder]);
 
   const letters = sections.map((sct) => sct.title);
 
@@ -157,7 +159,7 @@ export const ListPickerSheet: React.FC<ListPickerSheetProps> = ({
               </TouchableOpacity>
             ) : null}
             ListEmptyComponent={<Text style={styles.empty}>No matches for “{query.trim()}”</Text>}
-            renderSectionHeader={({ section }) => (
+            renderSectionHeader={({ section }) => !section.title ? null : (
               <View style={styles.sectionHeader}><Text style={styles.sectionHeaderText}>{section.title}</Text></View>
             )}
             renderItem={({ item }) => {
