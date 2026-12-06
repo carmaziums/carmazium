@@ -647,6 +647,12 @@ export async function executeSandboxCustomerRefund(db:PrismaService,config:Sandb
     const scoped=async(tx:Db)=>{
         await lockPayment(tx,before);
         if (!permitted()) throw conflict();
+        // The HTTP guard authenticates the request. Re-read the acting administrator
+        // before each Stripe write and before closure, including after network waits.
+        const actor=await tx.user.findUnique({where:{id:adminId},
+            select:{role:true,deletedAt:true,lockoutUntil:true}});
+        if (!actor || actor.role!=='ADMIN' || actor.deletedAt ||
+            (actor.lockoutUntil && actor.lockoutUntil.getTime()>Date.now())) throw conflict();
         const released=before.payment.status==='RELEASED';
         const plan=await settlementSnapshot(tx,config,paymentId,destination,released,true,refundClaim);
         if (!plan.internalReview || !plan.price || (!released && (plan.held || plan.stored)) || plan.dispute || plan.b.jobId!==jobId ||
