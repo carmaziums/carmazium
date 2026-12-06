@@ -53,7 +53,9 @@ function CompletionEvidenceForm({ jobId, status, role, onInput }: CompletionProp
     }) }
     return <section aria-label="Completion evidence" className="my-4 space-y-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4">
         <h3 className="font-bold">Completion evidence and customer code</h3>
-        <p className="text-sm">Share the code only when the service has been carried out and you have reviewed the evidence. It records completion. Payment follows your confirmation or the 48-hour review window, unless disputed. If something is wrong, raise a dispute.</p>
+        <p className="text-sm">{role === 'provider'
+        ? 'Finish the work and upload the evidence before asking the customer for their code. Submitting the code records completion. It does not release payment.'
+        : 'Share the code with your provider only after checking the work and evidence. The code does not release payment. Check your booking for the release terms. If something is wrong, raise a dispute promptly.'}</p>
         {data?.proof && <p className="whitespace-pre-wrap text-sm">{data.proof.summary}</p>}
         {data?.entries.map(e => <div key={e.id} className="flex items-center gap-3 break-all text-sm">
             {role === 'provider' && status === 'IN_PROGRESS' && <input type="checkbox" aria-label={`Use ${e.label} as completion evidence`} checked={ids.includes(e.id)} disabled={busy} onChange={event => setIds(old => event.target.checked ? [...old, e.id].slice(0,10) : old.filter(id => id !== e.id))} />}

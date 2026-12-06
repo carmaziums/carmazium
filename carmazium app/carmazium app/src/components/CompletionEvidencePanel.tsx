@@ -56,7 +56,9 @@ function CompletionEvidenceForm({ jobId, status, role, onInput }: CompletionProp
   };
   return <View style={styles.card}>
     <Text style={[styles.text, { fontWeight: '700', fontSize: 18 }]}>Completion evidence and customer code</Text>
-    <Text style={styles.text}>Share the code only after the service is carried out and you review the evidence. Payment follows your confirmation or the 48-hour review window, unless disputed. If something is wrong, raise a dispute.</Text>
+    <Text style={styles.text}>{role === 'provider'
+        ? 'Finish the work and upload the evidence before asking the customer for their code. Submitting the code records completion. It does not release payment.'
+        : 'Share the code with your provider only after checking the work and evidence. The code does not release payment. Check your booking for the release terms. If something is wrong, raise a dispute promptly.'}</Text>
     {data?.proof && <Text style={styles.text}>{data.proof.summary}</Text>}
     {data?.entries.map(e => <View key={e.id}>
       {e.url ? button(e.label || 'View evidence', async () => { await Linking.openURL(e.url!); }) : <Text style={styles.text}>{e.label}: preview unavailable</Text>}

@@ -40,6 +40,16 @@ async function harness(t,native,api,picker=async()=>({canceled:true}),props={}) 
 }
 for(const native of [false,true]) {
  const platform=native?'native':'web';
+ test(platform+': completion codes have role-specific instructions without a payment deadline',async t=>{
+  const h=await harness(t,native,async()=>evidence('Current evidence'));
+  assert.match(h.text(),/Share the code with your provider only after checking/);
+  assert.match(h.text(),/code does not release payment/);
+  assert.doesNotMatch(h.text(),/48-hour|asking the customer/);
+  await h.update({role:'provider'});
+  assert.match(h.text(),/upload the evidence before asking the customer/);
+  assert.match(h.text(),/It does not release payment/);
+  assert.doesNotMatch(h.text(),/48-hour|Share the code with your provider/);
+ });
  test(platform+': repeated code taps send one request before React rerenders',async t=>{
   const pending=deferred();let requests=0;
   const h=await harness(t,native,async(path)=>path.endsWith('/completion-code')?(requests++,pending.promise):evidence('Current evidence'));
