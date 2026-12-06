@@ -25,7 +25,7 @@ const labels = {
     remainingPence: "Remaining supplier balance",
 }
 type MoneyRow = { label: string; pence: number }
-type ChargeReview = { executionReference: string | null; refundableServicePence: number; refundRows: MoneyRow[] | null; checkedAt: string; supplierRows: MoneyRow[]; platformRows: MoneyRow[] }
+type ChargeReview = { heldPayment: boolean; executionReference: string | null; refundableServicePence: number; refundRows: MoneyRow[] | null; checkedAt: string; supplierRows: MoneyRow[]; platformRows: MoneyRow[] }
 function validRows(value: unknown): value is MoneyRow[] {
     return Array.isArray(value) && value.length > 0 && value.every(row =>
         typeof row?.label === "string" && row.label.trim() && Number.isSafeInteger(row.pence))
@@ -113,7 +113,7 @@ export function PaymentAllocation({ id, pending, reload }: {
                     throw Error()
                 if (!Number.isSafeInteger(data.refundableServicePence) || (data.refundableServicePence ?? -1) < 0 ||
                     (refund !== undefined && !validRows(data.refundRows))) throw Error()
-                setReview({executionReference:typeof data.executionReference === "string" ? data.executionReference : null,refundableServicePence:data.refundableServicePence!,refundRows:data.refundRows ?? null,checkedAt:data.checkedAt,supplierRows:data.supplierRows,platformRows:data.platformRows})
+                setReview({heldPayment:data.heldPayment===true,executionReference:typeof data.executionReference === "string" ? data.executionReference : null,refundableServicePence:data.refundableServicePence!,refundRows:data.refundRows ?? null,checkedAt:data.checkedAt,supplierRows:data.supplierRows,platformRows:data.platformRows})
                 return
             }
             if (data.reason === "CUSTOMER_CHARGE_REVIEW_REQUIRED")
@@ -162,6 +162,7 @@ export function PaymentAllocation({ id, pending, reload }: {
                 <BalanceRows title="CarMazium" rows={review.platformRows} />
                 {!pending && review.refundableServicePence > 0 && <fieldset disabled={busy} className="mt-5 grid gap-3 border-t pt-4">
                     <legend className="font-bold">Calculate a full or partial refund</legend>
+                    {review.heldPayment && <p>The supplier has not been paid. You can calculate a partial refund, but only a full refund can be issued here while funds are held.</p>}
                     <label>Service amount in GBP, excluding the customer charge (up to {formatPence(review.refundableServicePence)})
                         <input className="mt-1 block min-h-11 w-full rounded border bg-transparent px-3" inputMode="decimal"
                             value={refundAmount} onChange={e=>{setRefundAmount(e.target.value);setReview({...review,refundRows:null,executionReference:null})}} />

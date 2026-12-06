@@ -3095,7 +3095,7 @@ export class ServicesService {
 
     async reconcileHeldSettlements() {
         const payments = await this.prisma.servicePayment.findMany({
-            where: { stripeTransferId: { startsWith: 'claim:' } }, take: 100, orderBy: { updatedAt: 'asc' },
+            where: { stripeTransferId: { startsWith: 'claim:', not: { startsWith: 'claim:qa-return:' } } }, take: 100, orderBy: { updatedAt: 'asc' },
         });
         for (const payment of payments) await this.reconcileHeldSettlement(payment.id);
         return payments.length;

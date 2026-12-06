@@ -322,7 +322,7 @@ export class AdminServiceOperationsController {
     @Post('jobs/:id/sandbox-customer-refund')
     @Throttle({ default: { limit: 3, ttl: 60000 } })
     @Header('Cache-Control', 'private, no-store')
-    @ApiOperation({ summary: 'Run or reconcile one confirmed post-transfer customer refund in the isolated sandbox' })
+    @ApiOperation({ summary: 'Run or reconcile one confirmed customer refund in the isolated sandbox' })
     async refundCustomerChargeSandbox(@Param('id') id:string,@CurrentUser() admin:any,@Body() body:unknown) {
         return new StandardResponse(await this.operations.refundCustomerChargeSandbox(id,admin.id,body));
     }
