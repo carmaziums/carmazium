@@ -2121,8 +2121,39 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(await services.supplierStatement(outsider,payment.contractorId,jobId)).toBeUndefined();
         expect(await services.supplierStatement(owner,payment.contractorId,jobId)).toMatchObject({
             status:'VERIFIED',rows:[5150,-150,-450,4550,-4550,0].map(pence=>({pence}))});
+        const statement=()=>services.supplierStatement(owner,payment.contractorId,jobId);
         charge.amount_refunded=103;
-        expect(await services.supplierStatement(owner,payment.contractorId,jobId)).toEqual({status:'REVIEW'});
+        expect(await statement()).toEqual({status:'REVIEW'});
+        charge.amount_refunded=0;
+        charge.disputed=true;
+        const id='dp_'+randomUUID();
+        const movement=(amount:number,fee:number)=>({object:'balance_transaction',id:'txn_'+randomUUID(),source:id,
+            currency:'gbp',status:'available',type:'adjustment',reporting_category:amount<0?'dispute':'dispute_reversal',
+            amount,fee,net:amount-fee,fee_details:fee?[{type:'stripe_fee',currency:'gbp',amount:fee}]:[]});
+        const dispute={object:'dispute',id,charge:chargeId,payment_intent:pi,livemode:false,currency:'gbp',
+            status:'lost',amount:5150,balance_transactions:[movement(-5150,1500)]};
+        stripe.disputes.list=async()=>({...empty,data:[dispute]});
+        expect(await statement()).toEqual({status:'REVIEW'});
+        await db.serviceJob.update({where:{id:jobId},data:{status:'DISPUTED'}});
+        const setStatus=(status:string)=>db.servicePayment.update({where:{id:payment.id},
+            data:{externalDisputeId:id,externalDisputeStatus:status}});
+        await setStatus('lost');
+        expect(await statement()).toMatchObject({status:'VERIFIED',
+            rows:[5000,-5000,-450,450,-1500,-1500,-4550,-6050].map(pence=>({pence}))});
+        dispute.balance_transactions.push(movement(1000,0));
+        expect(await statement()).toEqual({status:'REVIEW'});
+        dispute.balance_transactions.pop();
+        dispute.status='won';
+        await setStatus('won');
+        dispute.balance_transactions.push(movement(5150,0));
+        expect(await statement()).toEqual({status:'REVIEW'});
+        dispute.balance_transactions[1]=movement(5150,-1500);
+        expect(await statement()).toMatchObject({status:'VERIFIED',
+            rows:[5000,0,-450,0,0,4550,-4550,0].map(pence=>({pence}))});
+        dispute.status='under_review';
+        await setStatus(dispute.status);
+        expect(await statement()).toEqual({status:'REVIEW'});
+        expect(stripe.transfers.create).toHaveBeenCalledTimes(1);
     });
 
     async function currentFeeBooking() {

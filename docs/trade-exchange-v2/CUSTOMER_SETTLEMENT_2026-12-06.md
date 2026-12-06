@@ -10,6 +10,12 @@ A separate immediate-settlement test booking charged £50 plus £1.50. The commi
 
 The exercise used application services with synthetic identities and completion evidence, hosted Checkout and real sandbox API responses. Reversal and refund cleanup used Stripe directly. It does not certify application-driven adjustment recovery, signed clients, webhooks, payouts or final bank settlement. For a repeated exercise use a fresh isolated database and journal, and check available test funds first. After an interruption inspect the existing journal and Stripe history before retrying.
 
+## Final disputes after transfer
+
+The private test statement now checks one final dispute against both the stored bank status and complete Stripe movements. Full loss removes the supplier service share, credits all commission and includes the retained dispute fee once. The platform bears the lost customer charge. A fully restored win preserves supplier earnings. A retained fee on a win, partial or open loss, refund overlap, reversal, prior recovery or inconsistent evidence withholds the figure for review.
+
+For a £50 service already transferred at £45.50, a complete loss with a £15 retained dispute fee shows £4.50 commission credited and a £60.50 supplier shortfall for review. No automatic debit, invoice, collection or release follows. PostgreSQL tests used synthetic dispute responses. Actual Stripe dispute delivery, adjustments and bank reconciliation remain open.
+
 ## Remaining evidence
 
 The live Mazium account returned empty complete lists for connected accounts, charges, balance transactions, transfers and payouts on 6 December. Neither test fee establishes live pricing. Supplier payment, Connect, payout and dispute costs still need account-specific evidence. The 3% charge is not guaranteed to cover costs.

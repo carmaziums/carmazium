@@ -27,7 +27,7 @@ function movement(row: any, source: string, seen: Set<string>) {
 }
 
 /** Read-only, cumulative per-charge figures. Never a transfer instruction or an invoice. */
-export function reviewAdjustments(original: Original, charge: any, refunds: any, disputes: any) {
+export function verifiedMovements(original: Original, charge: any, refunds: any, disputes: any) {
     const { chargeId, paymentIntentId, grossPence, processingFeePence, testMode } = original;
     if (charge?.object !== 'charge' || charge.id !== chargeId || ref(charge.payment_intent) !== paymentIntentId ||
         charge.currency !== 'gbp' || charge.livemode !== !testMode || charge.status !== 'succeeded' ||
@@ -77,6 +77,16 @@ export function reviewAdjustments(original: Original, charge: any, refunds: any,
             lost += principal; disputeFees += fees;
         }
         if (refunded + lost > grossPence || (refunded && lost)) return review('REFUND_DISPUTE_OVERLAP');
+        return {status:'VERIFIED' as const,refunded,credits,lost,disputeFees:moneyPence(disputeFees)};
+    } catch { return review('UNVERIFIED_MOVEMENT'); }
+}
+
+export function reviewAdjustments(original: Original, charge: any, refunds: any, disputes: any) {
+    const movements=verifiedMovements(original,charge,refunds,disputes);
+    if (movements.status!=='VERIFIED') return movements;
+    const {grossPence,processingFeePence}=original;
+    const {refunded,credits,lost,disputeFees}=movements;
+    try {
         const allocation = calculateProviderProcessingSettlement({ policyVersion: PROVIDER_PROCESSING_POLICY,
             grossPence, refundedPence: refunded + lost, processingFeePence, processingFeeReturnedPence: credits });
         // Difference of rounded totals keeps successive credits consistent to the penny.

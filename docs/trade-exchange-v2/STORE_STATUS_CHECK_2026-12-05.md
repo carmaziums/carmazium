@@ -9,6 +9,10 @@ Read-only snapshot using the director's existing laptop Chrome, approximately 01
 | Microsoft Store, `9NM4J1WF051B` | Official UK listing available as CarMazium, publisher CarMazium Ltd, with Download and View in Store actions. | Existing listing remains available. Pending developer submissions/build state were not established because Partner Center requires sign-in. |
 | Apple App Store, `6837996479` | The official UK public page returns “The page you're looking for can't be found.” The website offers Home Screen installation, not an App Store download. App Store Connect requires sign-in. | Public UK native availability is not verified. Current review outcome/build/distribution cannot be inferred from the public page. Do not replace the earlier review record with an assumed approval or rejection; authenticated confirmation is still required before iOS release work. |
 
+## 6 December authenticated follow-up
+
+Microsoft Partner Center lists CarMazium in two markets. The [product overview](https://partner.microsoft.com/en-us/dashboard/products/9NM4J1WF051B/overview) identifies Submission 1, last modified 26 November 2026, as the current Store presence. It offers Start update. No update was started. This confirms the existing product only. App Store Connect redirected the app distribution page to sign-in. Apple review status remains unverified.
+
 ## Evidence
 
 - [Google public listing](https://play.google.com/store/apps/details?id=uk.carmazium.app&hl=en_GB&gl=GB)
