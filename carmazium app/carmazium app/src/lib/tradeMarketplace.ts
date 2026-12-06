@@ -137,6 +137,16 @@ export const discoveryKeys = ['nearPostcode', 'latitude', 'longitude', 'radiusMi
 export type DiscoveryFilters = Partial<Record<typeof discoveryKeys[number], string>>
 export const discoveryRegions = ['North East', 'North West', 'Yorkshire and The Humber', 'East Midlands', 'West Midlands', 'East of England', 'London', 'South East', 'South West', 'Scotland', 'Wales']
 export const discoveryRadii = ['5', '10', '25', '50', '100', 'unlimited']
+export function restoredDiscoveryFilters(query: URLSearchParams): DiscoveryFilters {
+    const filters: DiscoveryFilters = Object.fromEntries(discoveryKeys.filter(key => query.has(key)).map(key => [key, query.get(key)!]))
+    if (filters.nearPostcode || (filters.latitude && filters.longitude)) {
+        // Older saved searches omitted alphabetical order. Keep their visible order.
+        // Nearest is now automatic and should clear when the centre is removed.
+        if (filters.sort === 'nearest') delete filters.sort
+        else if (!filters.sort) filters.sort = 'name'
+    }
+    return filters
+}
 export function discoveryOrder(value: DiscoveryFilters) {
     const centre = value.nearPostcode?.trim() || (value.latitude?.trim() && value.longitude?.trim())
     return value.sort?.trim() || (centre ? 'nearest' : 'name')
