@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Inject, Param, Patch, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Inject, Param, Query, Patch, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
@@ -323,8 +323,8 @@ export class AdminServiceOperationsController {
     @Header('Cache-Control', 'private, no-store')
     @Throttle({ default: { limit: 10, ttl: 60000 } })
     @ApiOperation({ summary: 'Review supplier allocation before transfers and recoveries' })
-    async paymentAllocation(@Param('id') id: string) {
-        return new StandardResponse(await this.operations.adminPaymentAllocation(id));
+    async paymentAllocation(@Param('id') id: string, @Query('serviceRefundPence') amount?: string) {
+        return new StandardResponse(await this.operations.adminPaymentAllocation(id,amount));
     }
 
     @Post('jobs/:id/resolve')

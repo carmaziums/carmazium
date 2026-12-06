@@ -2122,6 +2122,16 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(await services.supplierStatement(owner,payment.contractorId,jobId)).toMatchObject({
             status:'VERIFIED',rows:[5150,-150,-450,4550,-4550,0].map(pence=>({pence}))});
         const detail=()=>services.getJob({userId:outsider,role:'DEALER' as any},jobId);
+        expect(await services.adminPaymentDisplay(jobId,'2000')).toMatchObject({
+            status:'CUSTOMER_CHARGE_REVIEW',refundableServicePence:5000,
+            refundRows:[2000,60,2060,180,1820,2730,1820].map(pence=>({pence})),
+            platformRows:[150,450,-100,500].map(pence=>({pence})),
+        });
+        expect(await services.adminPaymentDisplay(jobId,'5000')).toMatchObject({
+            refundRows:[5000,150,5150,450,4550,0,4550].map(pence=>({pence})),
+        });
+        expect(await services.adminPaymentDisplay(jobId,'5001')).toMatchObject({status:'REVIEW_REQUIRED'});
+        await expect(services.adminPaymentDisplay(jobId,'-1')).rejects.toThrow();
         const releasedDetail = await detail();
         expect(releasedDetail.requiresCustomerConfirmation).toBe(true);
         expect(releasedDetail.payment).not.toHaveProperty('feePolicy');
@@ -2144,6 +2154,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const setStatus=(status:string)=>db.servicePayment.update({where:{id:payment.id},
             data:{externalDisputeId:id,externalDisputeStatus:status}});
         await setStatus('lost');
+        expect(await services.adminPaymentDisplay(jobId,'2000')).toMatchObject({status:'REVIEW_REQUIRED'});
         expect((await detail()).payment.customerPricing).toBeNull();
         expect(await statement()).toMatchObject({status:'VERIFIED',
             rows:[5000,-5000,-450,450,-1500,-1500,-4550,-6050].map(pence=>({pence}))});
@@ -2157,9 +2168,47 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         Object.assign(sent[0],{amount_reversed:2000,reversals:{...empty,data:[reversal]}});
         expect(await statement()).toEqual({status:'REVIEW'});
         const record=(stripeReversalId:string|null)=>db.servicePayment.update({where:{id:payment.id},data:{stripeReversalId}});
-        await record('trr_'+randomUUID());
+        const otherReversal='trr_'+randomUUID();
+        await record(otherReversal);
         expect(await statement()).toEqual({status:'REVIEW'});
-        await record(reversalId);
+        // Exercise the signed webhook entry point. Event amounts and reversal IDs are untrusted.
+        const secret=randomUUID(), signer=new Stripe(flags.STRIPE_SECRET_KEY);
+        const webhook=new PaymentsService(db,{get:(key:string)=>key==='STRIPE_WEBHOOK_SECRET'?secret:flags[key]} as any,
+            {} as any,{} as any,{} as any,{get:()=>services} as any);
+        stripe.transfers.retrieve=async()=>sent[0];
+        stripe.disputes.retrieve=async()=>dispute;
+        const deliver=(type:string,object:any)=>{
+            const payload=JSON.stringify({id:'evt_'+randomUUID(),object:'event',type,livemode:false,data:{object}});
+            const signature=signer.webhooks.generateTestHeaderString({payload,secret});
+            return (tamper=false)=>webhook.handleWebhook(Buffer.from(payload+(tamper?' ':'')),signature);
+        };
+        const reversed=deliver('transfer.reversed',{id:sent[0].id,metadata:sent[0].metadata,amount_reversed:1});
+        const closed=deliver('charge.dispute.closed',{id:dispute.id});
+        const recordedReversal=async()=>(await db.servicePayment.findUniqueOrThrow({where:{id:payment.id}})).stripeReversalId;
+        await reversed();
+        expect(await recordedReversal()).toBe(otherReversal); // Never overwrite an existing reference.
+        await record(null);
+        await expect(reversed(true)).rejects.toThrow('signature');
+        expect(await recordedReversal()).toBeNull();
+        credit.status='pending';
+        await reversed();
+        expect(await recordedReversal()).toBeNull();
+        credit.status='available';
+        await services.reconcileSandboxLossReversals();
+        expect(await recordedReversal()).toBe(reversalId);
+        await record(null);
+        await Promise.all([reversed(),reversed()]);
+        expect(await recordedReversal()).toBe(reversalId);
+        await record(null);
+        dispute.status='under_review';
+        await setStatus(dispute.status);
+        await reversed();
+        expect(await recordedReversal()).toBeNull();
+        dispute.status='lost';
+        await closed();
+        expect(await recordedReversal()).toBe(reversalId);
+        await closed();
+        expect(await recordedReversal()).toBe(reversalId);
         expect(await statement()).toMatchObject({status:'VERIFIED',rows:[
             ...[5000,-5000,-450,450,-1500,-1500,-4550].map(pence=>({pence})),
             {label:'Verified transfer reversal',pence:2000},{label:'Supplier shortfall for review',pence:-4050}]});

@@ -32,7 +32,21 @@ The recorded reversal ID must match the only entry in the complete reversal list
 
 The PostgreSQL regression failed before the change. After the fix 156 integration tests passed and 16 were skipped. All 25 focused unit tests and the backend type check passed. The isolated suite used synthetic Stripe responses and a fresh local database with the test database name guard adapted to that copy. A separate read-only check used the earlier sandbox reversal. Stripe linked its balance transaction to the transfer and classified it as transfer_refund / transfer_reversal. The credit check matched 4550 pence using the real reversal and balance record with a simulated dispute context. That earlier booking was refunded. It does not establish a real disputed booking or bank payout.
 
-No automatic reversal recording was added. End-to-end webhook delivery, recovery recording, overlapping adjustments, payout reconciliation and live fee evidence remain open. No change to the weighted acceptance score.
+At that earlier checkpoint, reversal recording was manual. End-to-end webhook delivery, recovery recording, overlapping adjustments, payout reconciliation and live fee evidence remain open. No change to the weighted acceptance score.
+
+## Sandbox reversal recording and administrator breakdown
+
+The sandbox now checks for one matching transfer reversal after either a transfer reversal event or a final dispute event. The webhook supplies a lookup reference. Stripe's current records must independently establish the transfer, full loss and available credit. After the network reads, the handler locks the job and payment in order, rechecks the snapshot and fills an empty reversal reference only. An existing reference is never replaced. The existing administrator review alert remains.
+
+A local test account can receive its final event before the credit becomes available. An hourly scan at minute 31 revisits up to ten eligible records in ID order and wraps. Overlapping scans on one process are suppressed. No live scan, transfer, debit or automatic collection is enabled. Multiple reversals, partial dispute losses, conflicting records and overlapping refunds still require review.
+
+In the administrator job payment panel, Check supplier balance separates supplier movements from platform commission, customer charge and processing cost. For eligible bookings with no prior refund or bank dispute, enter the service amount excluding the customer charge or choose the full amount. The server rereads the payment and calculates the proportional charge refund, commission credit, revised supplier share and any excess already transferred. The calculation cannot issue a refund. Existing case notes and evidence remain available. Legacy settlement controls cannot apply the older allocation to the new agreement.
+
+The supplier statement on web and native explains that returned transfers are already included. The platform cost breakdown stays in the administrator response.
+
+Development status on 6 December 2026. The director requested implementation before the wider test pass. Signed webhook, replay, delayed credit and administrator calculation cases are in the integration suite for that pass. Use the connected laptop and its Android emulator for Android verification. Do not count the earlier manual reversal fixture as evidence for the new automatic recording path.
+
+Outstanding work includes durable execution and recovery of customer-charge refunds, overlapping adjustments, retained costs, payout reconciliation and release verification. Live bookings and payments remain disabled.
 
 ## Remaining evidence
 

@@ -205,13 +205,13 @@ function ContractorJobDetail({ id }: { id: string }) {
                                     <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5">
                                         <h2 className="font-bold">Sandbox supplier statement</h2>
                                         {job.supplierStatement.status === "VERIFIED" ? <>
-                                            <p className="my-2 text-sm">Checked {new Date(job.supplierStatement.checkedAt).toLocaleString("en-GB")}. Transfers reduce the remaining balance. Bank delivery is unverified.</p>
+                                            <p className="my-2 text-sm">Checked {new Date(job.supplierStatement.checkedAt).toLocaleString("en-GB")}. Transfers reduce the balance. Verified reversals add back money already returned. Any shortfall is for review only. This statement does not collect payment. Bank delivery is unverified.</p>
                                             <dl className="space-y-2">{job.supplierStatement.rows.map(({ label, pence }) => (
                                                 <div key={label} className="flex flex-wrap justify-between gap-2 last:font-bold">
                                                     <dt>{label}</dt><dd>{pence < 0 ? "−" : ""}{formatPence(Math.abs(pence))}</dd>
                                                 </div>
                                             ))}</dl>
-                                        </> : <p role="status">The balance needs verification. Refresh later or contact support.</p>}
+                                        </> : <p role="status">The balance needs verification. Pending or conflicting payment records can delay this statement. Refresh later or contact support before making any payment.</p>}
                                     </section>
                                 )}
 

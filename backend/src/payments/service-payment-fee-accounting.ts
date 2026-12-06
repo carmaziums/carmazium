@@ -8,7 +8,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { PROVIDER_PROCESSING_POLICY } from '../services/marketplace-provider-fees';
 import { PROVIDER_FEE_POLICY_VERSION, PROVIDER_FEE_POLICY_SHA256, PROVIDER_FEE_POLICY_TEXT } from '../services/provider-fee-policy.document';
-import { CUSTOMER_CHARGE_POLICY, hasCustomerCharge, storedCustomerCharge } from '../services/marketplace-customer-charge';
+import { customerChargeRefund, CUSTOMER_CHARGE_POLICY, hasCustomerCharge, storedCustomerCharge } from '../services/marketplace-customer-charge';
 import { customerChargeTerms } from '../services/provider-fee-policy.document';
 import { splitMarketplaceGross } from '../services/marketplace-money';
 import { assertSandboxDatabase, customerCheckoutTest, quotationProviderFeePolicy, assertSandboxQuotation, hasQuotationProviderFeePolicy } from '../services/marketplace-fee-policy-snapshot';
@@ -347,7 +347,7 @@ async function checkProviderSandbox(db:Db,config:SandboxConfig,c:Context) {
     return { c,b };
 }
 
-async function settlementSnapshot(db: Db, config: SandboxConfig, paymentId: string, destination: string, released=false) {
+async function settlementSnapshot(db: Db, config: SandboxConfig, paymentId: string, destination: string, released=false, adminDisplay=false) {
     const c = await context(db,paymentId);
     const customer = hasCustomerCharge(c.quotation?.details);
     const b = binding(c,true);
@@ -367,13 +367,15 @@ async function settlementSnapshot(db: Db, config: SandboxConfig, paymentId: stri
     const provider = await db.contractorProfile.findUniqueOrThrow({where:{id:p.contractorId},
         select:{deletedAt:true,user:{select:{id:true,deletedAt:true,stripeConnectAccountId:true}}}});
     const e = await db.servicePaymentFeeEvidence.findUnique({where:{paymentId}});
-    // Only the read-only post-transfer statement may inspect a final bank dispute.
+    // Only display and evidence reconciliation can inspect a final bank dispute.
     const dispute = released && customer && p.externalDisputeId && ['lost','won'].includes(p.externalDisputeStatus)
         ? {id:String(p.externalDisputeId),status:String(p.externalDisputeStatus)} : null;
+    const internalReview = adminDisplay && customer && c.job.status === 'DISPUTED' &&
+        !p.externalDisputeId && !p.externalDisputeStatus;
     if (!e || e.paymentIntentId !== b.paymentIntentId || e.checkoutSessionId !== b.checkoutSessionId ||
         e.grossPence !== b.grossPence || provider.deletedAt || provider.user.deletedAt ||
         provider.user.id !== c.acceptance.actorUserId || provider.user.stripeConnectAccountId !== destination ||
-        !destination.startsWith('acct_') || p.status !== (released?'RELEASED':'PAID') || c.job.status !== (dispute?'DISPUTED':released?'RELEASED':'COMPLETED') ||
+        !destination.startsWith('acct_') || p.status !== (released?'RELEASED':'PAID') || c.job.status !== (dispute || internalReview?'DISPUTED':released?'RELEASED':'COMPLETED') ||
         !c.job.startedAt || !c.job.completedAt || (!dispute && (p.externalDisputeId || p.externalDisputeStatus)) ||
         p.stripeRefundId || p.stripeRefundStatus || p.refundAmountPence !== 0 || p.refundedAt ||
         p.originalTransferId || (p.stripeReversalId != null && dispute?.status !== 'lost') || !!p.releasedAt !== released ||
@@ -386,7 +388,7 @@ async function settlementSnapshot(db: Db, config: SandboxConfig, paymentId: stri
     const claim = 'claim:qa-net:' + fingerprint({paymentId,destination,amount,charge:e.chargeId});
     if (released ? (!p.settlementTransferId || p.stripeTransferId !== p.settlementTransferId)
         : (p.stripeTransferId && p.stripeTransferId !== claim)) throw conflict();
-    return { dispute,reversalId:p.stripeReversalId ?? null,price,b,e,amount,claim,destination,held:p.stripeTransferId,stored:p.settlementTransferId as string|null };
+    return { internalReview,dispute,reversalId:p.stripeReversalId ?? null,price,b,e,amount,claim,destination,held:p.stripeTransferId,stored:p.settlementTransferId as string|null };
 }
 
 export function sandboxReleasePlan(db: Db, config: SandboxConfig, paymentId: string, destination: string) {
@@ -394,8 +396,8 @@ export function sandboxReleasePlan(db: Db, config: SandboxConfig, paymentId: str
 }
 
 type Plan = Awaited<ReturnType<typeof sandboxReleasePlan>>;
-async function inspectSandboxShare(stripe: import('stripe').default, plan: Plan, statement=false) {
-    if ((plan.dispute || plan.reversalId != null) && !statement) throw conflict();
+async function inspectSandboxShare(stripe: import('stripe').default, plan: Plan, mode: 'release' | 'statement' | 'record' = 'release') {
+    if ((plan.dispute || plan.reversalId != null) && mode === 'release') throw conflict();
     const {b,e,amount,destination,stored} = plan;
     if ((await stripe.balance.retrieve()).livemode !== false) throw conflict();
     const fee = await readServiceProcessingFeeEvidence(stripe,b);
@@ -411,15 +413,20 @@ async function inspectSandboxShare(stripe: import('stripe').default, plan: Plan,
         charge.id !== e.chargeId || charge.livemode !== false || charge.amount_refunded !== 0 ||
         charge.refunded !== false || charge.disputed !== !!plan.dispute || transfers.object !== 'list' ||
         transfers.has_more !== false || transfers.data.length > 1) throw conflict();
+    // Only the event handler may discover a candidate. Statement reads always
+    // require the recorded ID, and release never accepts a reversal.
+    const reversalId = mode === 'record'
+        ? transfers.data[0]?.reversals?.data?.[0]?.id ?? null
+        : plan.reversalId;
     const verify = (t: import('stripe').default.Transfer) => {
         if (t.metadata?.releaseClaim !== plan.claim) throw conflict();
         const position = reviewTransferPosition({jobId:b.jobId,paymentId:b.paymentId,chargeId:e.chargeId,
-            grossPence:b.grossPence,testMode:true,destination,released:true,transferIds:[stored ?? t.id],reversalId:plan.reversalId},
+            grossPence:b.grossPence,testMode:true,destination,released:true,transferIds:[stored ?? t.id],reversalId},
             {object:'list',has_more:false,data:[t]},amount);
         if (position.status !== 'ALLOCATION_ONLY' || position.transferredPence !== amount) throw conflict();
-        if (plan.reversalId == null) {
+        if (reversalId == null) {
             if (position.reversedPence !== 0) throw conflict();
-        } else if (!plan.reversalId || !position.reversedPence || t.reversals?.data.length !== 1) {
+        } else if (!reversalId || !position.reversedPence || t.reversals?.data.length !== 1) {
             throw conflict();
         }
         return t;
@@ -434,12 +441,12 @@ async function inspectSandboxShare(stripe: import('stripe').default, plan: Plan,
     // A partial loss needs a verified service/charge breakdown. Never infer one.
     if (bank.status!=='VERIFIED' || bank.lost!==(d.status==='lost'?b.grossPence:0)) throw conflict();
     let reversed = 0;
-    if (plan.reversalId != null) {
-        // Only credit one locally recorded reversal of a fully lost payment.
+    if (reversalId != null) {
+        // Only credit one verified reversal of a fully lost payment.
         // The transfer list binds the reversal to this payment and checks its total.
         const reversal = existing?.reversals?.data[0];
         const txn = reversal?.balance_transaction;
-        if (!bank.lost || !existing || !reversal || reversal.id !== plan.reversalId || reversal.source_refund !== null ||
+        if (!bank.lost || !existing || !reversal || reversal.id !== reversalId || reversal.source_refund !== null ||
             typeof txn !== 'string' || !txn.startsWith('txn_') || txn === e.balanceTransactionId ||
             d.balance_transactions.some(row => row.id === txn)) throw conflict();
         const credit = await stripe.balanceTransactions.retrieve(txn, {}, {timeout:5000,maxNetworkRetries:0});
@@ -450,7 +457,46 @@ async function inspectSandboxShare(stripe: import('stripe').default, plan: Plan,
             !Array.isArray(credit.fee_details) || credit.fee_details.length) throw conflict();
         reversed = reversal.amount;
     }
-    return {existing,verify,group,bank:{...bank,reversed}};
+    return {existing,verify,group,bank:{...bank,reversed,reversalId}};
+}
+
+/** Record evidence only. Either event can arrive first, and a replay may supply
+ * a credit that was still pending on the first delivery. Never move money here. */
+export async function recordSandboxLossReversal(
+    db: PrismaService, config: SandboxConfig, paymentId: string, stripe: import('stripe').default,
+    event: {transferId:string} | {disputeId:string},
+) {
+    if (!customerCheckoutTest(config) || config.get('TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST') !== 'true') return;
+    try {
+        const before = await context(db,paymentId);
+        const p = before.payment;
+        if (!hasCustomerCharge(before.quotation?.details) || p.externalDisputeStatus !== 'lost' ||
+            !p.externalDisputeId || !p.settlementTransferId || p.stripeReversalId != null ||
+            ('transferId' in event ? event.transferId !== p.settlementTransferId : event.disputeId !== p.externalDisputeId)) return;
+        const provider = await db.user.findUniqueOrThrow({where:{id:before.acceptance.actorUserId},
+            select:{stripeConnectAccountId:true}});
+        const snapshot = (tx: Db) => settlementSnapshot(tx,config,paymentId,provider.stripeConnectAccountId ?? '',true);
+        const plan = await snapshot(db);
+        if (plan.dispute?.status !== 'lost' || plan.dispute.id !== p.externalDisputeId ||
+            plan.stored !== p.settlementTransferId || plan.reversalId != null) return;
+        // Do all external reads before taking row locks. The same verifier used by
+        // the statement checks the complete transfer, dispute and available credit.
+        const {bank} = await inspectSandboxShare(stripe,plan,'record');
+        if (!bank?.reversed || !bank.reversalId) return;
+        await db.$transaction(async tx => {
+            await lockPayment(tx,before);
+            if (fingerprint(await snapshot(tx)) !== fingerprint(plan)) return;
+            await tx.servicePayment.updateMany({
+                where:{id:paymentId,jobId:before.job.id,stripeReversalId:null,
+                    settlementTransferId:plan.stored,externalDisputeId:p.externalDisputeId,externalDisputeStatus:'lost'},
+                data:{stripeReversalId:bank.reversalId},
+            });
+        });
+    } catch (error) {
+        // Incomplete or conflicting evidence stays in the existing review flow.
+        // Let transport and database failures propagate for webhook retry.
+        if (!(error instanceof ConflictException)) throw error;
+    }
 }
 
 export async function assertUntransferred(stripe: import('stripe').default, plan:Plan) {
@@ -458,21 +504,54 @@ export async function assertUntransferred(stripe: import('stripe').default, plan
 }
 
 export async function customerSettlementRows(db:Db,config:SandboxConfig,paymentId:string,stripe:import('stripe').default) {
+    return (await customerSettlementReview(db,config,paymentId,stripe))?.supplierRows ?? null;
+}
+
+export async function customerSettlementReview(db:Db,config:SandboxConfig,paymentId:string,stripe:import('stripe').default,serviceRefundPence?:number,adminDisplay=false) {
     const c=await context(db,paymentId);
     if (!hasCustomerCharge(c.quotation?.details)) return null;
     const provider=await db.user.findUniqueOrThrow({where:{id:c.acceptance.actorUserId},select:{stripeConnectAccountId:true}});
     const released=c.payment.status==='RELEASED';
-    const snapshot=()=>settlementSnapshot(db,config,paymentId,provider.stripeConnectAccountId ?? '',released);
+    const snapshot=()=>settlementSnapshot(db,config,paymentId,provider.stripeConnectAccountId ?? '',released,adminDisplay);
     const plan=await snapshot();
-    const {existing,bank}=await inspectSandboxShare(stripe,plan,true);
+    const {existing,bank}=await inspectSandboxShare(stripe,plan,'statement');
     if (!plan.price || !!existing!==released || (!released && plan.held) ||
         fingerprint(await snapshot())!==fingerprint(plan)) throw conflict();
     const paid=existing?.amount ?? 0;
+    const price=plan.price;
+    const lost=!!bank?.lost;
+    const commission=lost?0:price.platformFeePence;
+    const charge=lost?0:price.customerServiceChargePence;
+    const processing=plan.e.processingFeePence;
+    // No earlier refunds can pass the statement checks. Refuse to project a
+    // refund against a dispute or infer retained processing credits.
+    if (serviceRefundPence !== undefined && bank) throw conflict();
+    const refund = serviceRefundPence === undefined ? null :
+        customerChargeRefund({...price,currency:'GBP'},0,serviceRefundPence);
+    const project=(rows:[string,number][])=>({
+        status:'CUSTOMER_CHARGE_REVIEW' as const, currency:'gbp' as const, sandbox:true as const,
+        checkedAt:new Date().toISOString(),
+        refundableServicePence:bank ? 0 : price.supplierPricePence,
+        refundRows:refund ? [
+            {label:'Service refund',pence:refund.serviceRefundPence},
+            {label:'Customer service charge returned',pence:refund.chargeRefundPence},
+            {label:'Total returned to customer',pence:refund.customerRefundPence},
+            {label:'Commission credit',pence:refund.commissionCreditPence},
+            {label:'Reduction in supplier share',pence:refund.supplierReductionPence},
+            {label:'Supplier share after refund',pence:refund.remainingSupplierPence},
+            {label:'Already transferred above the revised share',pence:Math.max(0,paid-refund.remainingSupplierPence)},
+        ] : null,
+        supplierRows:rows.map(([label,pence])=>({label,pence:pence || 0})),
+        platformRows:[
+            {label:'Customer service charge retained',pence:charge},
+            {label:'Commission retained',pence:commission},
+            {label:'Processing cost',pence:processing ? -processing : 0},
+            {label:'Platform share before other costs and unrecovered balances',pence:charge+commission-processing},
+        ],
+    });
     if (bank) {
         // The customer charge belongs to the platform. Reverse the entire commission
         // on a full loss. Never collect a shortfall or deduct ordinary processing here.
-        const lost=bank.lost>0;
-        const commission=lost?0:plan.price.platformFeePence;
         const net=(lost?0:plan.amount)-bank.disputeFees;
         const rows:[string,number][]=[
             ['Original service price',plan.price.supplierPricePence],
@@ -486,7 +565,7 @@ export async function customerSettlementRows(db:Db,config:SandboxConfig,paymentI
         if (bank.reversed) rows.push(['Verified transfer reversal',bank.reversed]);
         const remaining = net - paid + bank.reversed;
         rows.push([remaining < 0 ? 'Supplier shortfall for review' : 'Remaining balance',remaining]);
-        return rows.map(([label,pence])=>({label,pence:pence || 0}));
+        return project(rows);
     }
     // No adjustments remain in the ordinary statement path.
     const position=reviewCustomerChargePosition({...plan.price,currency:'GBP'},{
@@ -502,7 +581,7 @@ export async function customerSettlementRows(db:Db,config:SandboxConfig,paymentI
         ['Transferred to Stripe balance',-paid],
         ['Remaining balance',position.supplierDifferenceBeforeCostsPence],
     ];
-    return rows.map(([label,pence])=>({label,pence:pence || 0}));
+    return project(rows);
 }
 
 export async function transferSandboxShare(stripe: import('stripe').default, plan: Plan, authorize: () => Promise<void>) {

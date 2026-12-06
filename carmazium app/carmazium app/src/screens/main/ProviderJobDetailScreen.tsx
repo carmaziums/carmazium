@@ -528,11 +528,11 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Sandbox supplier statement</Text>
             {job.supplierStatement.status === 'VERIFIED' ? <>
-              <Text style={styles.bodyText}>Checked {new Date(job.supplierStatement.checkedAt).toLocaleString('en-GB')}. Transfers reduce the remaining balance. Bank delivery is unverified.</Text>
+              <Text style={styles.bodyText}>Checked {new Date(job.supplierStatement.checkedAt).toLocaleString('en-GB')}. Transfers reduce the balance. Verified reversals add back money already returned. Any shortfall is for review only. This statement does not collect payment. Bank delivery is unverified.</Text>
               {job.supplierStatement.rows.map(({ label, pence }) => (
                 <Info key={label} label={label} value={(pence < 0 ? '−' : '') + formatPence(Math.abs(pence))} />
               ))}
-            </> : <Text style={styles.bodyText}>The balance needs verification. Refresh later or contact support.</Text>}
+            </> : <Text style={styles.bodyText}>The balance needs verification. Pending or conflicting payment records can delay this statement. Refresh later or contact support before making any payment.</Text>}
           </View>
         ) : null}
 

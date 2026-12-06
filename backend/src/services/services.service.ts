@@ -1,5 +1,5 @@
 import { commissionPreviews, prepareCommissionPreviews, supplierReceipts, recordSupplierReceipt, reviewPaymentAdjustments, reconcileServicePaymentFeeEvidence } from '../payments/service-payment-fee-accounting';
-import { assertUntransferred, customerSettlementRows, assertSandboxPayment, sandboxReleasePlan, transferSandboxShare } from '../payments/service-payment-fee-accounting';
+import { customerSettlementReview, recordSandboxLossReversal, assertUntransferred, customerSettlementRows, assertSandboxPayment, sandboxReleasePlan, transferSandboxShare } from '../payments/service-payment-fee-accounting';
 import { assertQuotationFeeSettlementReady, hasQuotationProviderFeePolicy, providerFeeSandbox } from './marketplace-fee-policy-snapshot';
 import { CustomerAction, ServiceCustomerActor, ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertMarketplaceJobPurchase } from './marketplace-purchase';
@@ -11,7 +11,7 @@ import { assertServiceCheckoutBinding } from '../payments/service-checkout-recei
 import { lockLegacyServiceCapacity } from './marketplace-legacy-capacity';
 import { customerCheckoutPrice } from '../payments/service-payment-fee-accounting';
 import { customerCheckoutTest, assertSandboxDatabase } from './marketplace-fee-policy-snapshot';
-import { customerChargeCheckoutItems, hasCustomerCharge } from './marketplace-customer-charge';
+import { CUSTOMER_CHARGE_POLICY, customerChargeCheckoutItems, hasCustomerCharge } from './marketplace-customer-charge';
 import { splitMarketplaceGross } from './marketplace-money';
 import { marketplacePendingBookingStatus } from './marketplace-booking-status';
 import { ServiceJobAlertsService } from './service-job-alerts.service';
@@ -2680,6 +2680,8 @@ export class ServicesService {
             }, { timeout: 10000 });
             if (changed) await this.notifyAdmins('SERVICE_BANK_DISPUTE', 'Bank payment dispute requires review',
                 `Service job ${payment.jobId}: ${changed}. Check Stripe evidence deadlines and provider transfers.`, '/dashboard/admin/services?tab=disputes');
+            if (this.config?.get('TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST') === 'true' && this.payments.isStripeInTestMode())
+                await recordSandboxLossReversal(this.prisma,this.config,payment.id,stripe,{disputeId:object.id});
             return;
         }
         const paymentId = object.metadata?.servicePaymentId;
@@ -2723,6 +2725,8 @@ export class ServicesService {
                 await this.notifyAdmins('SERVICE_TRANSFER_REVERSED', 'Provider transfer reversed',
                     `Review Stripe reconciliation for service job ${payment.jobId}.`, '/dashboard/admin/services?tab=disputes');
             }
+            if (outcome === 'review' && this.config?.get('TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST') === 'true' && this.payments.isStripeInTestMode())
+                await recordSandboxLossReversal(this.prisma,this.config,payment.id,stripe,{transferId:object.id});
             if (outcome !== 'reconcile') return;
         }
         await this.reconcileHeldSettlement(payment.id);
@@ -2954,6 +2958,25 @@ export class ServicesService {
         }
     }
 
+    // Display only. Keep the existing settlement and receipt authorisation paths separate.
+    async adminPaymentDisplay(jobId: string, amount?: string) {
+        if (amount !== undefined && (typeof amount !== 'string' || !/^[1-9][0-9]{0,9}$/.test(amount)))
+            throw new BadRequestException('Enter a positive whole number of pence.');
+        if (customerCheckoutTest(this.config) && this.payments.isStripeInTestMode()) {
+            const payment = await this.prisma.servicePayment.findUnique({where:{jobId},
+                select:{id:true,feePolicy:{select:{allocationVersion:true}}}});
+            if (payment?.feePolicy?.allocationVersion === CUSTOMER_CHARGE_POLICY) {
+                const pending = {status:'REVIEW_REQUIRED' as const,reason:'CUSTOMER_CHARGE_REVIEW_REQUIRED'};
+                try {
+                    return await customerSettlementReview(this.prisma,this.config,payment.id,
+                        await this.payments.getStripeClient(),amount === undefined ? undefined : Number(amount),true) ?? pending;
+                } catch { return pending; }
+            }
+        }
+        if (amount !== undefined) throw new BadRequestException('Refund calculation is unavailable for this payment.');
+        return this.adminPaymentAllocation(jobId);
+    }
+
     async adminPaymentAllocation(jobId: string) {
         return reviewPaymentAdjustments(this.prisma, jobId, this.payments.isStripeInTestMode(), () => this.payments.getStripeClient());
     }
@@ -3016,6 +3039,42 @@ export class ServicesService {
             }
             return result;
         } finally { this.feeReconciliationRunning = false; }
+    }
+
+    private reversalCursor: string | null = null;
+    private reversalScanRunning = false;
+
+    // A balance credit may become available after the last webhook. Poll a bounded
+    // page and wrap so permanently unresolved entries cannot starve later ones.
+    async reconcileSandboxLossReversals() {
+        if (this.reversalScanRunning || !customerCheckoutTest(this.config) ||
+            this.config.get('TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST') !== 'true' ||
+            !this.payments.isStripeInTestMode()) return;
+        this.reversalScanRunning = true;
+        try {
+            await assertSandboxDatabase(this.prisma,this.config);
+            const rows = await this.prisma.servicePayment.findMany({
+                where: {
+                    ...(this.reversalCursor ? {id:{gt:this.reversalCursor}} : {}),
+                    status:'RELEASED', externalDisputeStatus:'lost', externalDisputeId:{not:null},
+                    settlementTransferId:{not:null}, stripeReversalId:null, refundAmountPence:0,
+                    feePolicy:{is:{testMode:true,allocationVersion:CUSTOMER_CHARGE_POLICY}},
+                },
+                select:{id:true,externalDisputeId:true},orderBy:{id:'asc'},take:10,
+            });
+            if (!rows.length) { this.reversalCursor = null; return; }
+            const stripe = await this.payments.getStripeClient();
+            for (const row of rows) {
+                this.reversalCursor = row.id;
+                if (!row.externalDisputeId) continue;
+                try {
+                    await recordSandboxLossReversal(this.prisma,this.config,row.id,stripe,{disputeId:row.externalDisputeId});
+                } catch {
+                    this.logger.warn('Sandbox reversal evidence remains unresolved. The next scan will retry.');
+                }
+            }
+            if (rows.length < 10) this.reversalCursor = null;
+        } finally { this.reversalScanRunning = false; }
     }
 
     async reconcileHeldSettlements() {

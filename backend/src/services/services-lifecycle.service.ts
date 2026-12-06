@@ -39,6 +39,12 @@ export class ServicesLifecycleService {
         catch { this.logger.error('Provider processing-fee reconciliation failed; existing money was not moved.'); }
     }
 
+    @Cron('31 * * * *')
+    async reconcileSandboxReversals() {
+        try { await this.services.reconcileSandboxLossReversals(); }
+        catch { this.logger.error('Sandbox reversal reconciliation failed. No transfer was requested.'); }
+    }
+
     @Cron('7 * * * *')
     async tick(): Promise<void> {
         try {

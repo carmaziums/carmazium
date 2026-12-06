@@ -1,3 +1,4 @@
+import { CUSTOMER_CHARGE_POLICY } from './marketplace-customer-charge';
 import {
     BadRequestException,
     ConflictException,
@@ -1019,7 +1020,7 @@ export class ServiceOperationsService {
                         },
                     },
                 },
-                payment: true,
+                payment: {include:{feePolicy:{select:{allocationVersion:true}}}},
             },
         });
         if (!job) throw new NotFoundException('Service job not found.');
@@ -1049,7 +1050,10 @@ export class ServiceOperationsService {
                 ORDER BY a."createdAt" ASC, a."id" ASC
             `),
         ]);
-        return { ...job, caseEntries, settlementOperations, paymentAuditEvents };
+        const {feePolicy,...payment} = job.payment ?? {};
+        return { ...job, payment:job.payment ? payment : null,
+            customerChargeReviewOnly:feePolicy?.allocationVersion === CUSTOMER_CHARGE_POLICY,
+            caseEntries, settlementOperations, paymentAuditEvents };
     }
 
     async adminLeadDetail(leadId: string) {
@@ -1229,8 +1233,8 @@ export class ServiceOperationsService {
         return this.services.recordSupplierReceipt(jobId, actorId, body);
     }
 
-    adminPaymentAllocation(jobId: string) {
-        return this.services.adminPaymentAllocation(jobId);
+    adminPaymentAllocation(jobId: string, amount?: string) {
+        return this.services.adminPaymentDisplay(jobId,amount);
     }
 
     async adminResolveDispute(
@@ -1245,10 +1249,12 @@ export class ServiceOperationsService {
         const note = this.cleanText(input.note, 4000);
         const job = await this.prisma.serviceJob.findUnique({
             where: { id: jobId },
-            include: { payment: true },
+            include: { payment: {include:{feePolicy:{select:{allocationVersion:true}}}} },
         });
         if (!job) throw new NotFoundException('Service job not found.');
         if (!job.payment) throw new BadRequestException('This job has no payment to settle.');
+        if (job.payment.feePolicy?.allocationVersion === CUSTOMER_CHARGE_POLICY)
+            throw new BadRequestException('This customer charge requires separate reconciliation. No settlement was started.');
         if (job.payment.refundedAt && ['failed', 'canceled'].includes(job.payment.stripeRefundStatus || ''))
             throw new BadRequestException('The recorded refund failed and requires manual Stripe reconciliation before any resolution.');
 

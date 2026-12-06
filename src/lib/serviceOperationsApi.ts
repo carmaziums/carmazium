@@ -164,6 +164,7 @@ export interface ServicePaymentAuditEvent {
 }
 
 export interface AdminJobDetail extends ServiceJob {
+  customerChargeReviewOnly?: boolean;
   caseEntries: ServiceCaseEntry[];
   settlementOperations: ServiceSettlementOperation[];
   paymentAuditEvents: ServicePaymentAuditEvent[];

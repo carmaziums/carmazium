@@ -24,12 +24,32 @@ const labels = {
     recoveredPence: "Net external receipts",
     remainingPence: "Remaining supplier balance",
 }
+type MoneyRow = { label: string; pence: number }
+type ChargeReview = { refundableServicePence: number; refundRows: MoneyRow[] | null; checkedAt: string; supplierRows: MoneyRow[]; platformRows: MoneyRow[] }
+function validRows(value: unknown): value is MoneyRow[] {
+    return Array.isArray(value) && value.length > 0 && value.every(row =>
+        typeof row?.label === "string" && row.label.trim() && Number.isSafeInteger(row.pence))
+}
+function BalanceRows({ title, rows }: { title: string; rows: MoneyRow[] }) {
+    return <section className="mt-4">
+        <h4 className="font-bold">{title}</h4>
+        <dl className="mt-2 space-y-2">{rows.map(({label,pence}) =>
+            <div key={label} className="flex flex-wrap justify-between gap-2 last:border-t last:pt-2 last:font-bold">
+                <dt>{label}</dt><dd className="tabular-nums">{pence < 0 ? "-" : ""}{formatPence(Math.abs(pence))}</dd>
+            </div>)}</dl>
+    </section>
+}
 type Field = keyof typeof labels
 type Receipt = { id: string; reference: string | null; amountPence: number; cancelsId: string | null; recordedAt: string; actorId: string }
 type Figures = Record<Field, number> & { sandbox?: boolean; reviewId: string; receipts: Receipt[] }
 const fields = Object.keys(labels) as Field[]
 
 export function PaymentAllocation({ id }: { id: string }) {
+    const [refundAmount,setRefundAmount] = React.useState("")
+    const [refundWhole,refundFraction = ""] = refundAmount.split(".")
+    const refundPence = /^\d{1,8}(?:\.\d{1,2})?$/.test(refundAmount)
+        ? Number(refundWhole)*100 + Number(refundFraction.padEnd(2,"0")) : 0
+    const [review, setReview] = React.useState<ChargeReview | null>(null)
     const [result, setResult] = React.useState<Figures | string | null>(null)
     const [busy, setBusy] = React.useState(false)
     const [history, setHistory] = React.useState<Receipt[] | null>(null)
@@ -53,14 +73,27 @@ export function PaymentAllocation({ id }: { id: string }) {
         }
         await check()
     }
-    async function check() {
+    async function check(refund?: number) {
+        if (refund === undefined) setRefundAmount("")
         setHistory(null)
         setBusy(true)
+        setReview(null)
         setResult(null)
         try {
-            const { data } = await apiClient<{ data: Figures & { status: string; currency?: string; reason?: string } }>(
-                "/admin/services/operations/jobs/" + encodeURIComponent(id) + "/payment-allocation", { cache: "no-store" })
-            if (data.status === "NO_POLICY_PAYMENT") setResult("This payment has no new supplier fee agreement.")
+            const { data } = await apiClient<{ data: Figures & Partial<ChargeReview> & { status: string; currency?: string; reason?: string } }>(
+                "/admin/services/operations/jobs/" + encodeURIComponent(id) + "/payment-allocation" + (refund === undefined ? "" : "?serviceRefundPence=" + refund), { cache: "no-store" })
+            if (data.status === "CUSTOMER_CHARGE_REVIEW") {
+                if (data.sandbox !== true || data.currency !== "gbp" || !data.checkedAt ||
+                    !Number.isFinite(Date.parse(data.checkedAt)) || !validRows(data.supplierRows) || !validRows(data.platformRows))
+                    throw Error()
+                if (!Number.isSafeInteger(data.refundableServicePence) || (data.refundableServicePence ?? -1) < 0 ||
+                    (refund !== undefined && !validRows(data.refundRows))) throw Error()
+                setReview({refundableServicePence:data.refundableServicePence!,refundRows:data.refundRows ?? null,checkedAt:data.checkedAt,supplierRows:data.supplierRows,platformRows:data.platformRows})
+                return
+            }
+            if (data.reason === "CUSTOMER_CHARGE_REVIEW_REQUIRED")
+                setResult("The customer service charge and supplier balance need reconciliation. Check the payment, dispute and transfer records before acting.")
+            else if (data.status === "NO_POLICY_PAYMENT") setResult("This payment has no new supplier fee agreement.")
             else if (data.status === "ALLOCATION_ONLY" && data.currency === "gbp" && fields.every(k => Number.isSafeInteger(data[k])) && Array.isArray(data.receipts) && data.reviewId) { setResult(data); setHistory(data.receipts); return }
             else if (data.reason === "MOVEMENT_PENDING") setResult("Stripe is still settling a refund or dispute. Check again when the balance transaction becomes available.")
             else if (data.reason === "WON_FEE_REVIEW") setResult("The dispute was won but Stripe retained a fee. Review who bears that cost before recording any recovery.")
@@ -74,6 +107,7 @@ export function PaymentAllocation({ id }: { id: string }) {
         setBusy(true)
         setNotice("")
         setHistory(null)
+        setReview(null)
         setResult(null)
         try {
             const { data } = await apiClient<{ data: Receipt[] }>(endpoint, { cache: "no-store" })
@@ -83,12 +117,35 @@ export function PaymentAllocation({ id }: { id: string }) {
         finally { setBusy(false) }
     }
     return <div className="mt-4 border-t border-[var(--border-default)] pt-4 text-sm">
-        <button type="button" disabled={busy} onClick={check} className="min-h-11 rounded-lg border px-3 font-bold">
+        <button type="button" disabled={busy} onClick={() => check()} className="min-h-11 rounded-lg border px-3 font-bold">
             {busy ? "Checking payment records…" : "Check supplier balance"}
         </button>
         <button type="button" disabled={busy} onClick={loadHistory} className="min-h-11 rounded-lg border px-3">View receipts only</button>
         <div aria-live="polite">
             {notice && <p className="mt-3">{notice}</p>}
+            {review && <div className="mt-4 rounded-xl border p-4">
+                <h3 className="font-bold">Sandbox payment breakdown</h3>
+                <p>Checked {new Date(review.checkedAt).toLocaleString("en-GB")}. These figures are for review only.</p>
+                <BalanceRows title="Supplier statement" rows={review.supplierRows} />
+                <BalanceRows title="CarMazium" rows={review.platformRows} />
+                {review.refundableServicePence > 0 && <fieldset disabled={busy} className="mt-5 grid gap-3 border-t pt-4">
+                    <legend className="font-bold">Calculate a full or partial refund</legend>
+                    <label>Service amount in GBP, excluding the customer charge (up to {formatPence(review.refundableServicePence)})
+                        <input className="mt-1 block min-h-11 w-full rounded border bg-transparent px-3" inputMode="decimal"
+                            value={refundAmount} onChange={e=>{setRefundAmount(e.target.value);setReview({...review,refundRows:null})}} />
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button" className="min-h-11 rounded border px-3 disabled:opacity-50"
+                            disabled={!refundPence || refundPence > review.refundableServicePence}
+                            onClick={()=>check(refundPence)}>Calculate refund</button>
+                        <button type="button" className="min-h-11 rounded border px-3"
+                            onClick={()=>{setRefundAmount((review.refundableServicePence/100).toFixed(2));void check(review.refundableServicePence)}}>Calculate full refund</button>
+                    </div>
+                    {review.refundRows && <BalanceRows title="Proposed refund" rows={review.refundRows} />}
+                    <p>The customer receives the proportional service charge back. Any retained processing costs need separate review. Calculating a refund does not send money or reverse a transfer.</p>
+                </fieldset>}
+                <p className="mt-4">Verified reversals are already included. Check any external receipts before acting on a shortfall. This view cannot collect money, confirm a bank payout or issue an invoice.</p>
+            </div>}
             {typeof result === "string" ? <p className="mt-3">{result}</p> : result && <>
                 <dl className="mt-3 space-y-2">{fields.map(k => <div key={k} className="flex flex-wrap justify-between gap-2">
                     <dt>{labels[k]}</dt><dd className="font-semibold tabular-nums">{formatPence(result[k])}</dd>
