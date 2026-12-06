@@ -101,7 +101,7 @@ function ContractorJobDetail({ id }: { id: string }) {
                 <DashboardSidebar role="provider" userName={userName} userType="Service Provider" />
                 <div className="flex-1 max-w-4xl">
             {job && isMine && !job.directBooking && <ServiceJobChanges job={job} role="provider" onChange={load} />}
-                    {job?.requiresCompletionProof && isMine && <CompletionEvidencePanel key={job.id} jobId={job.id} status={job.status} role="provider" onInput={setCompletionInput} />}
+                    {job?.requiresCompletionProof && !(job.directBooking && ['ACCEPTED', 'EXPIRED', 'CANCELLED'].includes(job.status) && !job.startedAt && (!job.payment || (!job.payment.paidAt && ['PENDING', 'FAILED'].includes(job.payment.status)))) && isMine && <CompletionEvidencePanel key={job.id} jobId={job.id} status={job.status} role="provider" onInput={setCompletionInput} />}
                     {job?.directBooking && <DirectBookingPanel key={job.status + `:` + (job.payment?.status ?? `none`)} jobId={job.id} onChange={load} />}
                     <Link href="/dashboard/service/jobs" className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-muted)] hover:text-primary mb-6"><ArrowLeft size={14} /> Jobs</Link>
 

@@ -84,8 +84,8 @@ async function render(t, native, role, job, checkoutReturn = null) {
     '@/components/tradexchange/marketplace/DirectBookingPanel': { DirectBookingPanel: empty },
     '../../components/ServiceJobChanges': { ServiceJobChanges: empty },
     '@/components/services/ServiceJobChanges': { ServiceJobChanges: empty },
-    '../../components/CompletionEvidencePanel': { CompletionEvidencePanel: empty },
-    '@/components/tradexchange/marketplace/CompletionEvidencePanel': { CompletionEvidencePanel: empty },
+    '../../components/CompletionEvidencePanel': { CompletionEvidencePanel: () => "Completion record visible" },
+    '@/components/tradexchange/marketplace/CompletionEvidencePanel': { CompletionEvidencePanel: () => "Completion record visible" },
     '@/components/dashboard/DashboardSidebar': { DashboardSidebar: empty },
     '@/components/services/JobBits': { JobStatusBadge: host, RecoveryBadge: host, JobRoute: host, JobTiming: host, JobVehicles: host },
   };
@@ -156,3 +156,15 @@ for (const mode of modes.slice(0, 2)) test('web customer: saved paid return cann
   assert.doesNotMatch(text, /This service payment has been refunded|Payment confirmed\./);
   assert.equal(text.match(/Refund failed\./g)?.length, 2, 'Both return notice and payment detail require review');
 });
+
+for (const native of [false,true]) for (const role of ['customer','provider']) {
+  test((native?'native ':'web ')+role+' hides unused completion controls and preserves funded history',async t=>{
+    const job={...fixture(role,modes[0]),requiresCompletionProof:true};
+    for(const status of ['ACCEPTED','CANCELLED','EXPIRED']){
+      const unpaid=await render(t,native,role,{...job,status,payment:null});
+      assert.doesNotMatch(unpaid.text,/Completion record visible/);
+    }
+    const historical=await render(t,native,role,job);
+    assert.match(historical.text,/Completion record visible/);
+  });
+}

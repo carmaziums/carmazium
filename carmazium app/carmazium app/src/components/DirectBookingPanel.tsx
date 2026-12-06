@@ -126,10 +126,10 @@ export function DirectBookingPanel({ jobId, onChange }: { jobId: string; onChang
       <Text accessibilityRole="header" style={styles.title}>{labels[booking.status] || booking.status.replaceAll('_', ' ')}</Text>
       <Text style={styles.body}>{booking.message}</Text>
       {booking.testMode && <Text style={styles.notice}>Sandbox testing only. No real payment or service is authorised.</Text>}
-      <Text style={styles.total}>{formatPence(booking.grossPence)}</Text>
+      <Text style={styles.total}>{['CANCELLED', 'EXPIRED'].includes(booking.status) ? 'Original price ' : ''}{formatPence(booking.grossPence)}</Text>
       {booking.customerServiceChargePence != null && booking.supplierPricePence != null &&
         <Text style={styles.body}>Includes {formatPence(booking.supplierPricePence)} for the service and {formatPence(booking.customerServiceChargePence)} for the 3% customer service charge. Refunds include the same proportion of the charge.</Text>}
-      {booking.viewer === 'provider' && <Text style={styles.body}>Provider allocation: {formatPence(booking.providerPence)} · CarMazium commission: {formatPence(booking.platformFeePence)}. Bank settlement is separate.</Text>}
+      {booking.viewer === 'provider' && <Text style={styles.body}>{['CANCELLED', 'EXPIRED'].includes(booking.status) ? 'Original allocation (for reference only)' : 'Provider allocation'}: {formatPence(booking.providerPence)} · CarMazium commission: {formatPence(booking.platformFeePence)}. Bank settlement is separate.</Text>}
       {['AWAITING_PROVIDER', 'AWAITING_PAYMENT'].includes(booking.status) && <Text style={styles.body}>{expired ? 'The response/payment deadline has passed. Refresh for the current status.' : 'Response/payment deadline: ' + new Date(booking.deadline).toLocaleString('en-GB', { timeZone: 'Europe/London' }) + ' (UK time).'}</Text>}
       {booking.viewer === 'customer' && awaitingPayment && booking.paymentAvailable === true && booking.testMode === true &&
         <Button label="Continue to sandbox checkout" onPress={() => void checkout()} disabled={!actionable || expired} style={styles.action} textStyle={styles.buttonText} />}
@@ -138,7 +138,7 @@ export function DirectBookingPanel({ jobId, onChange }: { jobId: string; onChang
       {booking.canCancel === true && (awaitingProvider || awaitingPayment) && <Button label={booking.viewer === 'provider' ? 'Decline booking' : 'Cancel booking'} variant="outline"
         onPress={() => confirmAction(booking.viewer === 'provider' ? 'DECLINE' : 'CANCEL')} disabled={!actionable} style={styles.outline} textStyle={styles.buttonText} />}
     </> : <Text style={styles.body}>{busy ? 'Loading direct booking…' : 'Booking actions are unavailable until the current status is verified.'}</Text>}
-    <Button label={busy ? 'Checking booking…' : 'Refresh booking status'} variant="outline" onPress={() => void load()} disabled={busy} style={styles.outline} textStyle={styles.buttonText} />
+    <Button label={busy ? 'Checking booking…' : 'Refresh booking status'} variant="outline" onPress={() => { void load(); changed.current(); }} disabled={busy} style={styles.outline} textStyle={styles.buttonText} />
     {!!notice && <Text accessibilityLiveRegion="polite" style={styles.body}>{notice}</Text>}
     {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
   </View>;

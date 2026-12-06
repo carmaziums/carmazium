@@ -250,7 +250,7 @@ function JobDetail({ id }: { id: string }) {
                     <JobRoute job={job} className="mb-1" />
                     <div className="mb-6"><JobTiming job={job} /></div>
 
-            {job.requiresCompletionProof && <CompletionEvidencePanel key={job.id} jobId={job.id} status={job.status} role="customer" />}
+            {job.requiresCompletionProof && !(job.directBooking && ['ACCEPTED', 'EXPIRED', 'CANCELLED'].includes(job.status) && !job.startedAt && (!job.payment || (!job.payment.paidAt && ['PENDING', 'FAILED'].includes(job.payment.status)))) && <CompletionEvidencePanel key={job.id} jobId={job.id} status={job.status} role="customer" />}
             {job.directBooking && <DirectBookingPanel key={job.status + `:` + (job.payment?.status ?? `none`)} jobId={job.id} onChange={load} />}
             {(!job.directBooking || isPaidState || job.status === "DISPUTED") && <section aria-label="Next step" className="mb-6 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4 sm:p-5">
                 <p className="text-xs font-bold uppercase tracking-wide text-[var(--text-muted)]">Next step</p>

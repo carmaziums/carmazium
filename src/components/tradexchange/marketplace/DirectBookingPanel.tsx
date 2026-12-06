@@ -51,16 +51,16 @@ export function DirectBookingPanel({ jobId, onChange }: { jobId: string; onChang
             <h2 className="mt-2 text-xl font-bold">{labels[booking.status] ?? booking.status.replaceAll('_', ' ')}</h2>
             <p className="mt-2 text-sm">{booking.message}</p>
             {booking.testMode && <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-950">Sandbox testing only. No real payment or service is authorised.</p>}
-            <p className="my-3 text-2xl font-bold">{money(booking.grossPence)}</p>
+            <p className="my-3 text-2xl font-bold">{['CANCELLED', 'EXPIRED'].includes(booking.status) ? 'Original price ' : ''}{money(booking.grossPence)}</p>
             {booking.customerServiceChargePence != null && booking.supplierPricePence != null &&
                 <p>Includes {money(booking.supplierPricePence)} for the service and {money(booking.customerServiceChargePence)} for the 3% customer service charge. Refunds include the same proportion of the charge.</p>}
-            {booking.viewer === 'provider' && <p className="mb-3 text-sm">Provider allocation: {money(booking.providerPence)} · CarMazium commission: {money(booking.platformFeePence)}. Subject to approved tax and payment arrangements.</p>}
+            {booking.viewer === 'provider' && <p className="mb-3 text-sm">{['CANCELLED', 'EXPIRED'].includes(booking.status) ? 'Original allocation (for reference only)' : 'Provider allocation'}: {money(booking.providerPence)} · CarMazium commission: {money(booking.platformFeePence)}. Subject to approved tax and payment arrangements.</p>}
             {['AWAITING_PROVIDER', 'AWAITING_PAYMENT'].includes(booking.status) && <p className="mb-3 text-sm">Response/payment deadline: {new Date(booking.deadline).toLocaleString('en-GB', { timeZone: 'Europe/London' })} (UK time).</p>}
             <div className="flex flex-wrap gap-3">
                 {booking.paymentAvailable && booking.testMode && <Button disabled={busy} onClick={() => void checkout()}>Continue to sandbox checkout</Button>}
                 {booking.canConfirm && <Button disabled={busy} onClick={() => void act('CONFIRM')}>Confirm booking</Button>}
                 {booking.canCancel && <Button variant="outline" disabled={busy} onClick={() => void act(booking.viewer === 'provider' ? 'DECLINE' : 'CANCEL')}>{booking.viewer === 'provider' ? 'Decline booking' : 'Cancel booking'}</Button>}
-                <Button variant="outline" disabled={busy} onClick={() => void load()}>Refresh status</Button>
+                <Button variant="outline" disabled={busy} onClick={() => { void load(); onChange() }}>Refresh status</Button>
             </div>
         </> : <p className="mt-2 text-sm">Loading direct booking…</p>}
         {error && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">{error}</p>}

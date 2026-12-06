@@ -728,7 +728,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
         ) : null}
 
         <View style={{ height: 36 }} />
-        {isMine && <>{job.requiresCompletionProof && <CompletionEvidencePanel key={job.id} jobId={job.id} status={job.status} role="provider" onInput={setCompletionInput} />}
+        {isMine && <>{job.requiresCompletionProof && !(job.directBooking && ['ACCEPTED', 'EXPIRED', 'CANCELLED'].includes(job.status) && !job.startedAt && (!job.payment || (!job.payment.paidAt && ['PENDING', 'FAILED'].includes(job.payment.status)))) && <CompletionEvidencePanel key={job.id} jobId={job.id} status={job.status} role="provider" onInput={setCompletionInput} />}
         {!job.directBooking && <ServiceJobChanges job={job} role="provider" onChange={load} />}</>}
       </ScrollView>
     </View>

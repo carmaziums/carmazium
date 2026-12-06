@@ -711,7 +711,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
             </>}
           </View>
         ) : null}
-        <>{job.requiresCompletionProof && <CompletionEvidencePanel key={job.id} jobId={job.id} status={job.status} role="customer" />}</>
+        <>{job.requiresCompletionProof && !(job.directBooking && ['ACCEPTED', 'EXPIRED', 'CANCELLED'].includes(job.status) && !job.startedAt && (!job.payment || (!job.payment.paidAt && ['PENDING', 'FAILED'].includes(job.payment.status)))) && <CompletionEvidencePanel key={job.id} jobId={job.id} status={job.status} role="customer" />}</>
         {!job.directBooking && <ServiceJobChanges job={job} role="customer" onChange={load} disabled={busy !== null}
           onBusyChange={value => { actionPending.current = value; setBusy(value ? 'support' : null); }} />}
       </ScrollView>

@@ -108,7 +108,9 @@ export const ProviderJobsScreen: React.FC<Props> = ({ navigation, route }) => {
     const myQuote = job.quotes?.[0];
     const assigned = tab === 'assigned';
     const trailing = assigned && job.contractorAmountPence != null
-      ? `${formatPence(job.contractorAmountPence)} before further deductions`
+      ? ['CANCELLED', 'EXPIRED'].includes(job.status)
+        ? 'Original allocation ' + formatPence(job.contractorAmountPence)
+        : formatPence(job.contractorAmountPence) + ' before adjustments'
       : marketplaceExperienceEnabled ? 'Booking details'
       : myQuote?.status === 'ACTIVE'
         ? `Your quote ${formatPence(myQuote.amountPence)}`

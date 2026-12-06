@@ -226,3 +226,12 @@ test('customer charge booking itemises the total and refuses an inconsistent spl
     assert.equal(invalid.opened.length,0);
   }
 });
+
+for(const status of ['CANCELLED','EXPIRED'])test('closed '+status+' booking shows historical amounts and refreshes its parent',async t=>{
+ const h=await harness(t,async()=>reply({status,viewer:'provider',canConfirm:false,canCancel:false,paymentAvailable:false}));
+ assert.match(h.text(),/Original price/);
+ assert.match(h.text(),/Original allocation/);
+ assert.equal(h.button('Decline booking'),undefined);
+ await act(async()=>h.press('Refresh booking status'));
+ assert.equal(h.changed,1);
+});
