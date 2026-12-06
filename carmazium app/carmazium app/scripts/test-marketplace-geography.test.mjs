@@ -27,12 +27,25 @@ async function harness(t,platform,locate,retail) {
  function Wrapper(){const[value,setValue]=React.useState({nearPostcode:'SW1A 1AA',radiusMiles:'25'});current=value;return React.createElement(ProviderLocationFilters,{value,onChange:setValue})}
  await act(async()=>{renderer=create(React.createElement(Wrapper))});t.after(async()=>act(async()=>renderer.unmount()));
  const button=label=>renderer.root.findAllByType(native?'Button':'button').find(n=>(native?n.props.label:n.props.children)===label);
- return{value:()=>current,text:()=>JSON.stringify(renderer.toJSON()),
+ const order=()=>renderer.root.findAllByType(native?'Choice':'select').at(-1).props;
+ return{order:()=>order().value,choose:async v=>act(async()=>order().onChange(native?v:{target:{value:v}})),value:()=>current,text:()=>JSON.stringify(renderer.toJSON()),
  press:async label=>act(async()=>{const b=button(label);assert.ok(b,label);(native?b.props.onPress:b.props.onClick)()}),
  postcode:async v=>act(async()=>{if(native)renderer.root.findAllByType('Field')[0].props.onChange(v);else renderer.root.findAllByType('input')[0].props.onChange({target:{value:v}})}),
  unmount:async()=>act(async()=>renderer.unmount())};
 }
 for(const platform of ['web','native']) {
+ test(platform+' shows the submitted provider order and keeps an explicit alphabetical choice',async t=>{
+  const h=await harness(t,platform,{});
+  assert.equal(h.order(),'nearest');
+  await h.postcode('');
+  assert.equal(h.order(),'name');
+  await h.postcode('B19 1ES');
+  assert.equal(h.order(),'nearest');
+  await h.choose('name');
+  await h.postcode('M1 1AE');
+  assert.equal(h.order(),'name');
+  assert.equal(library.discoveryParams(h.value()).sort,'name');
+ });
  test(platform+' reuses retail postcode and does not retain GPS coordinates after editing',async t=>{
   const h=await harness(t,platform,{});await h.press(platform==='web'?'Use saved retail location':'Use saved retail postcode');
   assert.equal(h.value().nearPostcode,'B19 1ES');assert.equal(h.value().latitude,'');
@@ -59,8 +72,8 @@ for(const platform of ['web','native']) {
   await h.postcode('SW1A 1AA');assert.equal(h.value().latitude,'');
  });
 }
-test('query helper omits defaults and display helper never exposes private coordinates',()=>{
- assert.deepEqual(JSON.parse(JSON.stringify(library.discoveryParams({sort:'name',radiusMiles:'unlimited',county:'  ',nearPostcode:' b191es '}))),{nearPostcode:'b191es'});
+test('query helper preserves explicit ordering and omits other defaults and display helper never exposes private coordinates',()=>{
+ assert.deepEqual(JSON.parse(JSON.stringify(library.discoveryParams({sort:'name',radiusMiles:'unlimited',county:'  ',nearPostcode:' b191es '}))),{nearPostcode:'b191es',sort:'name'});
  assert.match(library.discoveryLabel({discoveryDistanceMiles:2.34,discoveryDistrict:'Birmingham',discoveryRegion:'West Midlands',latitude:52.5,longitude:-1.9}),/About 2.3 miles.*Birmingham.*West Midlands/);
 });
 
@@ -75,4 +88,24 @@ test('invalid browser coordinates clear the old centre and allow postcode fallba
  await h.press('Use current location');
  assert.equal(h.value().latitude,'');
  assert.match(h.text(),/postcode instead/);
+});
+
+for (const platform of ['web','native']) test(platform+' defaults to nearest only with a search centre and respects explicit ordering',()=>{
+ const api=platform==='native'?library:evaluate(readFileSync(new URL('../../../src/lib/tradeMarketplace.ts',import.meta.url),'utf8'),{'./apiClient':{},'@/lib/apiClient':{}});
+ for(const centre of [{nearPostcode:'B19 1ES'},{latitude:'52.48',longitude:'0'}]){
+  assert.equal(api.discoveryParams(centre).sort,'nearest');
+  assert.equal(api.discoveryParams({...centre,sort:'name'}).sort,'name');
+ }
+ assert.equal(api.discoveryParams({region:'London'}).sort,undefined);
+ assert.equal(api.discoveryParams({nearPostcode:' '}).sort,undefined);
+});
+
+test('restoring a web directory keeps its order and clears automatic nearest when the centre is removed',()=>{
+ const api=evaluate(readFileSync(new URL('../../../src/lib/tradeMarketplace.ts',import.meta.url),'utf8'),{'./apiClient':{},'@/lib/apiClient':{}});
+ const query=new URLSearchParams({nearPostcode:'B19 1ES'});
+ assert.equal(api.discoveryOrder(api.restoredDiscoveryFilters(query)),'name');
+ query.set('sort','nearest');
+ const filters=api.restoredDiscoveryFilters(query);
+ assert.equal(api.discoveryOrder(filters),'nearest');
+ assert.equal(api.discoveryOrder({...filters,nearPostcode:''}),'name');
 });

@@ -136,8 +136,30 @@ export const discoveryKeys = ['nearPostcode', 'latitude', 'longitude', 'radiusMi
 export type DiscoveryFilters = Partial<Record<typeof discoveryKeys[number], string>>
 export const discoveryRegions = ['North East', 'North West', 'Yorkshire and The Humber', 'East Midlands', 'West Midlands', 'East of England', 'London', 'South East', 'South West', 'Scotland', 'Wales']
 export const discoveryRadii = ['5', '10', '25', '50', '100', 'unlimited']
+export function restoredDiscoveryFilters(query: URLSearchParams): DiscoveryFilters {
+    const filters: DiscoveryFilters = Object.fromEntries(discoveryKeys.filter(key => query.has(key)).map(key => [key, query.get(key)!]))
+    if (filters.nearPostcode || (filters.latitude && filters.longitude)) {
+        // Older saved searches omitted alphabetical order. Keep their visible order.
+        // Nearest is now automatic and should clear when the centre is removed.
+        if (filters.sort === 'nearest') delete filters.sort
+        else if (!filters.sort) filters.sort = 'name'
+    }
+    return filters
+}
+export function discoveryOrder(value: DiscoveryFilters) {
+    const centre = value.nearPostcode?.trim() || (value.latitude?.trim() && value.longitude?.trim())
+    return value.sort?.trim() || (centre ? 'nearest' : 'name')
+}
 export function discoveryParams(value: DiscoveryFilters): DiscoveryFilters {
-    return Object.fromEntries(discoveryKeys.filter(key => value[key]?.trim() && !(key === 'sort' && value[key] === 'name') && !(key === 'radiusMiles' && value[key] === 'unlimited')).map(key => [key, value[key]!.trim()]))
+    const params: DiscoveryFilters = {}
+    for (const key of discoveryKeys) {
+        const text = value[key]?.trim()
+        if (text && !(key === 'radiusMiles' && text === 'unlimited')) params[key] = text
+    }
+    // Keep an explicit alphabetical choice when restoring a location search.
+    if (discoveryOrder(value) === 'nearest') params.sort = 'nearest'
+    else if (params.sort === 'name' && !params.nearPostcode && !params.latitude && !params.longitude) delete params.sort
+    return params
 }
 export function discoveryLabel(provider: ProviderOffering): string {
     const distance = typeof provider.discoveryDistanceMiles === 'number' && Number.isFinite(provider.discoveryDistanceMiles)

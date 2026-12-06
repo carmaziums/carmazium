@@ -48,6 +48,8 @@ test('normal configuration is cloned, isolated and uses only fixed public enviro
     assert.equal(build.usesCleartextTraffic, false); assert.equal(build.enableProguardInReleaseBuilds, false); assert.equal(build.enableShrinkResourcesInReleaseBuilds, false);
     const stripe = expo.plugins.find(p => p[0] === '@stripe/stripe-react-native')[1];
     assert.equal(stripe.enableGooglePay, false); assert.equal(stripe.merchantIdentifier, 'merchant.uk.carmazium.qa');
+    assert.equal(result.environment.EXPO_PUBLIC_TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED, 'true');
+    assert.equal(result.evidence.providerLocationFilters, true);
     assert.equal(result.environment.EXPO_PUBLIC_API_URL, NORMAL_QA_API); assert.equal(result.environment.EXPO_PUBLIC_QA_READ_ONLY, '0');
     assert.equal(result.environment.EXPO_PUBLIC_NORMAL_APP_QA_DISABLE_PUSH, '1'); assert.equal(result.environment.EXPO_NO_DOTENV, '1');
     assert.equal(result.environment.EXPO_PUBLIC_QA_COMMIT_SHA, sourceSha); assert.equal(result.environment.IGNORED_SECRET, undefined);

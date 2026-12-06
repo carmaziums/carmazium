@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import { useLocation } from '../../context/LocationContext';
-import { discoveryRegions, discoveryRadii, type DiscoveryFilters } from '../../lib/tradeMarketplace';
+import { discoveryOrder, discoveryRegions, discoveryRadii, type DiscoveryFilters } from '../../lib/tradeMarketplace';
 import { MarketButton, MarketChoice, MarketField, MarketError, marketStyles as s } from './MarketplaceFields';
 
 export function ProviderLocationFilters({ value, onChange }: { value: DiscoveryFilters; onChange: (value: DiscoveryFilters) => void }) {
@@ -39,7 +39,7 @@ export function ProviderLocationFilters({ value, onChange }: { value: DiscoveryF
         <MarketChoice label="Provider radius" value={value.radiusMiles || 'unlimited'} options={discoveryRadii.map(v => ({ value: v, label: v === 'unlimited' ? 'Any distance' : v + ' miles' }))} onChange={v => change({ ...value, radiusMiles: v })} />
         <MarketChoice label="Provider region" value={value.region || ''} options={[{ value: '', label: 'Any region' }, ...discoveryRegions.map(v => ({ value: v, label: v }))]} onChange={v => change({ ...value, region: v })} />
         <MarketField label="County or council area (full name, optional)" value={value.county || ''} onChange={v => change({ ...value, county: v })} />
-        <MarketChoice label="Provider order" value={value.sort || 'name'} options={[{ value: 'name', label: 'Business name A–Z' }, { value: 'nearest', label: 'Nearest first' }]} onChange={v => change({ ...value, sort: v })} />
+        <MarketChoice label="Provider order" value={discoveryOrder(value)} options={[{ value: 'name', label: 'Business name A–Z' }, { value: 'nearest', label: 'Nearest first' }]} onChange={v => change({ ...value, sort: v })} />
         <Text style={s.body}>Radius uses straight-line distance from the business postcode centre, not road mileage. Region and county/council area match the provider's base. England, Scotland and Wales only. Service coverage is checked separately.</Text>
         <MarketButton label="Clear location filters" outline onPress={() => change({})} />
     </View>;

@@ -90,6 +90,8 @@ export function buildNormalAppQa({ app, eas, ...dispatch }) {
         EXPO_PUBLIC_NORMAL_APP_QA_DISABLE_PUSH: '1',
         EXPO_PUBLIC_TRADEXCHANGE_MARKETPLACE_ENABLED: 'true',
         EXPO_PUBLIC_TRADEXCHANGE_PROVIDER_DRAFTS_ENABLED: 'true',
+        // The loopback host still requires its separate GB lookup opt-in.
+        EXPO_PUBLIC_TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED: 'true',
         EXPO_PUBLIC_QA_COMMIT_SHA: dispatch.sourceSha,
         SENTRY_DISABLE_AUTO_UPLOAD: 'true',
     };
@@ -97,7 +99,7 @@ export function buildNormalAppQa({ app, eas, ...dispatch }) {
         sourceSha: dispatch.sourceSha, ref: dispatch.ref, package: NORMAL_QA_PACKAGE, scheme: expo.scheme,
         apiOrigin: NORMAL_QA_API, supabaseProject: new URL(NORMAL_QA_SUPABASE).hostname,
         signing: 'Android debug certificate; no production signing credentials', bundledJavaScriptRequired: true,
-        otaEnabled: false, productionAppLinks: false, cleartext: ['127.0.0.1'], readOnlyGuard: false,
+        providerLocationFilters: true, otaEnabled: false, productionAppLinks: false, cleartext: ['127.0.0.1'], readOnlyGuard: false,
         pushRegistration: false, nativeStripePaymentsEnabled: false, hostedCheckoutAuthority: 'Controlled separately by the isolated server; not enabled by this build.', realUserCredentialsEmbedded: false,
         serverIdentityAllowlist: 'Enforced by the existing isolated API3110 host; no user IDs bundled.',
     }};

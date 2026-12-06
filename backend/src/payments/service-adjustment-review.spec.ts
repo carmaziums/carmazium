@@ -78,3 +78,12 @@ it('recognises the observed du dispute identifier while requiring matching charg
     expect(read({balance_transactions:[{...d.balance_transactions[0],status:'pending'}]}))
         .toEqual({status:'REVIEW_REQUIRED',reason:'MOVEMENT_PENDING'});
 });
+
+it.each(['won','lost'])('withholds an oversized %s dispute even after principal is returned', status=>{
+    const rows=[movement('dp_a',-11000,0),movement('dp_a',status==='won'?11000:1000,0,'b')];
+    expect(run({...loss,status,amount:11000,balance_transactions:rows}).status).toBe('REVIEW_REQUIRED');
+});
+it('withholds a recorded loss when the entire principal has returned',()=>{
+    const rows=[...loss.balance_transactions,movement('dp_a',10000,-1500,'b')];
+    expect(run({...loss,balance_transactions:rows}).status).toBe('REVIEW_REQUIRED');
+});

@@ -71,8 +71,8 @@ export function verifiedMovements(original: Original, charge: any, refunds: any,
                 if (row.amount < 0) withdrawn -= row.amount;
                 moneyPence(Math.abs(principal)); moneyPence(Math.abs(fees));
             }
-            if (withdrawn !== dispute.amount || principal < 0 || principal > dispute.amount || fees < 0 ||
-                (dispute.status === 'won' && principal !== 0)) return review('DISPUTE_TOTAL');
+            if (dispute.amount > grossPence || withdrawn !== dispute.amount || principal < 0 || principal > dispute.amount || fees < 0 ||
+                (dispute.status === 'won' ? principal !== 0 : principal === 0)) return review('DISPUTE_TOTAL');
             if (dispute.status === 'won' && fees > 0) return review('WON_FEE_REVIEW');
             lost += principal; disputeFees += fees;
         }
