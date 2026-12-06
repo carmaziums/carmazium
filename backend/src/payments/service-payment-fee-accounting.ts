@@ -1,6 +1,6 @@
 import { RefundReview, reconcileSandboxRefund } from './sandbox-customer-refund';
 import { PROVIDER_FEE_POLICY_V2_VERSION, PROVIDER_FEE_POLICY_V2_SHA256, PROVIDER_FEE_POLICY_V2_TEXT } from '../services/provider-fee-policy.document';
-import { reviewCustomerChargePosition } from './customer-charge-review';
+import { reviewedRecovery, reviewCustomerChargePosition } from './customer-charge-review';
 import { verifiedMovements, reviewAdjustments, reviewTransferPosition } from './service-adjustment-review';
 import { appendCommissionPreviews } from './service-commission-preview';
 import { createHash } from 'node:crypto';
@@ -316,9 +316,14 @@ export async function recordSupplierReceipt(db: PrismaService, jobId: string, te
                 if (!config || !recovery || recovery.reviewId!==body.reviewId || typeof amount!=='number' ||
                     amount > -recovery.remainingPence) throw stale();
                 const c=await context(tx,paymentId);
-                const owner=await tx.user.findUniqueOrThrow({where:{id:c.acceptance.actorUserId},select:{stripeConnectAccountId:true}});
-                const fresh=await settlementSnapshot(tx,config,paymentId,owner.stripeConnectAccountId ?? '',true,true);
-                if (fingerprint(fresh)!==recovery.snapshotId) throw stale();
+                if (c.payment.refundedAt) {
+                    const fresh=await completedRefundSnapshot(tx,config,paymentId);
+                    if (fresh.refund.remainingCustomerPence || fingerprint(fresh)!==recovery.snapshotId) throw stale();
+                } else {
+                    const owner=await tx.user.findUniqueOrThrow({where:{id:c.acceptance.actorUserId},select:{stripeConnectAccountId:true}});
+                    const fresh=await settlementSnapshot(tx,config,paymentId,owner.stripeConnectAccountId ?? '',true,true);
+                    if (fingerprint(fresh)!==recovery.snapshotId) throw stale();
+                }
             } else if (!review || !('reviewId' in review) || review.reviewId !== body.reviewId ||
                 typeof amount !== 'number' || amount > -review.remainingPence ||
                 fingerprint(await inspectPayment(jobId, testMode)(tx)) !== review.snapshotId) throw stale();
@@ -546,7 +551,7 @@ export async function customerSettlementReview(db:Db,config:SandboxConfig,paymen
     const provider=await db.user.findUniqueOrThrow({where:{id:c.acceptance.actorUserId},select:{stripeConnectAccountId:true}});
     if (c.payment.refundedAt) {
         if (serviceRefundPence !== undefined) throw conflict();
-        return {...await completedRefundReview(db,config,paymentId,stripe),recovery:undefined};
+        return completedRefundReview(db,config,paymentId,stripe,adminDisplay);
     }
     const released=c.payment.status==='RELEASED';
     const snapshot=()=>settlementSnapshot(db,config,paymentId,provider.stripeConnectAccountId ?? '',released,adminDisplay);
@@ -842,10 +847,11 @@ async function completedRefundSnapshot(db:Db,config:SandboxConfig,paymentId:stri
         p.stripeTransferId!==p.settlementTransferId ||
         !destination || provider.deletedAt || provider.user.deletedAt || provider.user.id!==c.acceptance.actorUserId ||
         e.grossPence!==b.grossPence || e.paymentIntentId!==b.paymentIntentId || e.checkoutSessionId!==b.checkoutSessionId ||
-        await db.supplierRecovery.count({where:{paymentId}})) throw conflict();
+        (!full && await db.supplierRecovery.count({where:{paymentId}}))) throw conflict();
+    const receipts=full ? await supplierReceipts(db,c.job.id,true) : [];
     const amount=price.contractorPence;
     const releaseClaim='claim:qa-net:'+fingerprint({paymentId,destination,amount,charge:e.chargeId});
-    return {price,refund,transferId:p.stripeTransferId,refundId:p.stripeRefundId,reversalId:p.stripeReversalId,scope:{
+    return {price,refund,receipts,transferId:p.stripeTransferId,refundId:p.stripeRefundId,reversalId:p.stripeReversalId,scope:{
         binding:b,operationId:op.id,createdAt:op.createdAt,chargeId:e.chargeId,feeId:e.balanceTransactionId,
         processing:e.processingFeePence,transferId:p.originalTransferId,destination,releaseClaim,transferred:p.originalTransferId ? amount : 0,
         revisedTransfer:p.originalTransferId ? 0 : refund.remainingSupplierPence,
@@ -853,15 +859,23 @@ async function completedRefundSnapshot(db:Db,config:SandboxConfig,paymentId:stri
     }};
 }
 
-async function completedRefundReview(db:Db,config:SandboxConfig,paymentId:string,stripe:import('stripe').default) {
+async function completedRefundReview(db:Db,config:SandboxConfig,paymentId:string,stripe:import('stripe').default,adminDisplay=false) {
     const snapshot=await completedRefundSnapshot(db,config,paymentId);
     const {price,refund,scope}=snapshot;
     // Without write authority the adapter can only inspect existing Stripe movements.
     const result=await reconcileSandboxRefund(stripe,scope);
     if (result.transferId!==snapshot.transferId || result.refundId!==snapshot.refundId || result.reversalId!==snapshot.reversalId ||
         fingerprint(await completedRefundSnapshot(db,config,paymentId))!==fingerprint(snapshot)) throw conflict();
-    const retained=scope.processing-result.processingCredit;
+    // Only a complete refund removes the entire service and customer charge.
+    // Do not assume which part of an original fee relates to a partial refund.
+    const full=!refund.remainingCustomerPence;
+    const receipts=snapshot.receipts;
+    const {retained,recovered,remainingPence}=reviewedRecovery(scope.processing,result.processingCredit,receipts);
+    const snapshotId=fingerprint(snapshot);
+    const reviewId=fingerprint({snapshotId,result,remainingPence});
     return {
+        refundCostReview:full ? 'FULL' as const : 'PARTIAL' as const,
+        recovery:adminDisplay && full ? {snapshotId,reviewId,remainingPence,receipts} : undefined,
         status:'CUSTOMER_CHARGE_REVIEW' as const,currency:'gbp' as const,sandbox:true as const,
         checkedAt:new Date().toISOString(),executionReference:null,revisedTransferPence:0,heldPayment:false,refundableServicePence:0,refundRows:null,
         customerRows:[
@@ -882,15 +896,25 @@ async function completedRefundReview(db:Db,config:SandboxConfig,paymentId:string
             {label:scope.revisedTransfer ? 'Revised share transferred to Stripe balance' : 'Transferred to Stripe balance',
                 pence:-(scope.transferred+scope.revisedTransfer)},
             ...(scope.recoverFromTransfer ? [{label:'Verified transfer reversal',pence:scope.recoverFromTransfer}] : []),
-            {label:'Remaining balance before retained cost review',pence:0},
+            ...(full ? [
+                {label:'Processing cost retained after credits, for review',pence:-retained || 0},
+                {label:'Net external receipts',pence:recovered},
+                {label:remainingPence>0 ? 'Excess recovery for review' : 'Remaining processing cost for review',pence:remainingPence},
+            ] : [{label:'Remaining balance before retained cost review',pence:0}]),
         ],
         platformRows:[
             {label:'Customer refund including service charge',pence:refund.customerRefundPence},
             {label:'Service charge returned within refund',pence:refund.chargeRefundPence},
             {label:'Customer service charge retained',pence:refund.remainingChargePence},
             {label:'Commission retained',pence:refund.remainingCommissionPence},
-            {label:'Processing cost pending allocation review',pence:-retained},
+            {label:'Original processing cost',pence:-scope.processing || 0},
+            {label:'Verified processing credit',pence:result.processingCredit},
+            {label:'Net processing cost for review',pence:-retained || 0},
             {label:'Platform share before recovery and other costs',pence:refund.remainingChargePence+refund.remainingCommissionPence-retained},
+            ...(full ? [
+                {label:'Net external receipts',pence:recovered},
+                {label:'Booking total including external receipts before other costs',pence:remainingPence},
+            ] : []),
         ],
     };
 }

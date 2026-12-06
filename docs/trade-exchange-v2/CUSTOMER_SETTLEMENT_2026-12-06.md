@@ -28,6 +28,12 @@ The server reads current Stripe evidence and checks the reviewed payment and rec
 
 Only administrators see individual references and recording identities. The supplier sees the net amount and revised balance. If later credits create excess recovery, review the difference before any further action. These entries cannot collect money, return money or confirm bank settlement.
 
+## Retained costs on completed refunds
+
+On a verified full sandbox refund, the administrator sees the original processing cost, any verified processor credit and the amount left for review. The same receipt controls apply. For example, a GBP 2.78 cost less a GBP 0.58 credit leaves GBP 2.20. A GBP 1.20 external receipt reduces the remaining figure to GBP 1.00. If a later credit exceeds that amount the excess recovery needs review.
+
+The supplier sees net figures only. The customer refund is unchanged. A recorded receipt cannot authorise collection. For partial refunds the original fee and credits cover the entire payment. Keep the supplier allocation under review until the partial allocation rule is confirmed. Repeated refunds and mixed disputes remain outside this workflow.
+
 ## Recorded reversals after a full dispute loss, 6 December
 
 The private sandbox statement now credits a single recorded transfer reversal after a verified full loss. The original transfer stays visible. A separate positive row reduces the shortfall for review. This changes no payment, recovery, collection, release or payout instruction.

@@ -1,4 +1,4 @@
-import {reviewCustomerChargePosition as review} from './customer-charge-review';
+import {reviewedRecovery,reviewCustomerChargePosition as review} from './customer-charge-review';
 import {customerChargeSplit} from '../services/marketplace-customer-charge';
 const price={...customerChargeSplit(10000),currency:'GBP'};
 const first={id:'r1',status:'succeeded',movementStatus:'available',servicePence:4000,customerPence:4120,processingCreditPence:0};
@@ -26,5 +26,22 @@ describe('Customer charge reconciliation',()=>{
             {refunds:[first,{...last,movementStatus:'pending'}]},{refunds:[first,{...last,processingCreditPence:279}]},
             {refunds:[first,{...last,customerPence:6000}]}])
             expect(review(price,{...full,...change})).toEqual({status:'REVIEW_REQUIRED'});
+    });
+});
+
+describe('Retained processing cost review',()=>{
+    const receipt={amountPence:120};
+    it('counts a receipt once against the cost after processor credits',()=>{
+        expect(reviewedRecovery(278,58,[receipt])).toEqual({retained:220,recovered:120,remainingPence:-100});
+        expect(reviewedRecovery(278,158,[receipt]).remainingPence).toBe(0);
+    });
+    it('shows excess recovery after a later credit and preserves signed corrections',()=>{
+        expect(reviewedRecovery(278,278,[receipt]).remainingPence).toBe(120);
+        expect(reviewedRecovery(278,278,[receipt,{amountPence:-120}]).remainingPence).toBe(0);
+    });
+    it('rejects impossible credits, fractional pennies and negative net receipts',()=>{
+        expect(()=>reviewedRecovery(278,279,[])).toThrow();
+        expect(()=>reviewedRecovery(278,0,[{amountPence:0.5}])).toThrow();
+        expect(()=>reviewedRecovery(278,0,[{amountPence:-1}])).toThrow();
     });
 });

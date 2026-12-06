@@ -48,3 +48,16 @@ export function reviewCustomerChargePosition(price: Price, evidence: {
             retainedRefundCostNeedsReview:customer>0 && retainedProcessingPence>0};
     } catch { return review; }
 }
+
+// Rows come from the immutable receipt ledger, including signed corrections.
+// Positive remaining amounts are excess recoveries and require manual review.
+export function reviewedRecovery(cost:number, credit:number, receipts:ReadonlyArray<{amountPence:number}>) {
+    const retained=moneyPence(moneyPence(cost)-moneyPence(credit));
+    const recovered=moneyPence(receipts.reduce((total,row)=>{
+        moneyPence(Math.abs(row.amountPence));
+        const next=total+row.amountPence;
+        if (!Number.isSafeInteger(next)) throw Error('Invalid receipt total');
+        return next;
+    },0));
+    return {retained,recovered,remainingPence:recovered-retained};
+}
