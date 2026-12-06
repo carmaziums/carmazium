@@ -286,6 +286,7 @@ export interface ServiceJobChange {
 
 export interface ServiceJob {
   supplierStatement?: { status: 'REVIEW' } | { status: 'VERIFIED'; checkedAt: string; rows: { label: string; pence: number }[] };
+  requiresCustomerConfirmation?: boolean;
   directBooking?: boolean;
   directBookingStatus?: 'AWAITING_PROVIDER' | 'AWAITING_PAYMENT';
   requiresCompletionProof?: boolean;
@@ -414,7 +415,7 @@ export function servicePaymentStatusText(
   switch (status) {
     case 'PENDING': return 'Payment is not yet confirmed. If you just paid, allow Stripe confirmation to arrive before trying another payment.';
     case 'PAID': return 'Customer payment is confirmed by CarMazium. Provider payout remains pending completion confirmation or the applicable release process.';
-    case 'RELEASED': return 'CarMazium has recorded the provider payout as released. Bank settlement may take additional time.';
+    case 'RELEASED': return 'CarMazium recorded payment release. Bank delivery is unconfirmed.';
     case 'REFUNDED': return 'This service payment has been recorded as refunded. Check your original payment method for receipt.';
     case 'FAILED': return 'Payment could not be confirmed. Check the latest job status or contact CarMazium before retrying.';
     default: return 'Payment status is unavailable. Refresh the job or contact CarMazium before relying on payment confirmation.';

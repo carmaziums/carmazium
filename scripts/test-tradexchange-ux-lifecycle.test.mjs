@@ -28,7 +28,8 @@ test('customer next actions agree across web and native and distinguish unpaid, 
   ];
   for (const [status, payment, title] of expected) assert.equal(next({ status, payment: payment ? { status: payment } : null }).title, title);
   assert.match(next({ status: 'DISPUTED', payment: { status: 'RELEASED' } }).description, /does not automatically reverse/);
-  assert.match(next({ status: 'DISPUTED', payment: { status: 'PAID' } }).description, /payout is paused/);
+  assert.match(next({ status: 'DISPUTED', payment: { status: 'PAID' } }).description, /release is paused/);
+  assert.match(next({ status: 'RELEASED', payment: { status: 'RELEASED' } }).description, /Bank delivery is unconfirmed/);
   assert.equal(next({ status: 'RELEASED', payment: { status: 'REFUNDED' } }).title, 'Refund recorded');
   assert.doesNotMatch(next({ status: 'ACCEPTED', payment: { status: 'PENDING' } }).description, /provider is reserved|payment is confirmed/i);
 });

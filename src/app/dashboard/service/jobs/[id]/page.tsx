@@ -91,6 +91,11 @@ function ContractorJobDetail({ id }: { id: string }) {
     const canWithdrawQuote = job?.status === "OPEN" && job.canWithdrawQuote === true && hasOpenQuote
     const platformFeePence = settings ? Math.round(amountPence * settings.platformFeeRate) : null
     const providerPence = platformFeePence == null ? null : amountPence - platformFeePence
+    const releaseGuidance = job?.requiresCustomerConfirmation || job?.payment?.customerPricing !== undefined
+      ? "The customer must confirm completion. Automatic release is disabled for this booking."
+      : job?.directBooking && job.requiresCustomerConfirmation === undefined
+        ? "Ask the customer to confirm completion. Automatic release has not been verified."
+        : "The customer can confirm completion. Payment may be released after 48 hours if there is no dispute and payment checks pass.";
     const paymentEvidence = servicePaymentEvidence(job?.payment, job?.agreedAmountPence)
     const refundFailed = job?.payment?.stripeRefundStatus === 'failed'
     const canMessageCustomer = isMine && ["PAID", "IN_PROGRESS", "COMPLETED", "RELEASED", "DISPUTED"].includes(job?.status || "")
@@ -313,14 +318,14 @@ function ContractorJobDetail({ id }: { id: string }) {
                                                         || (job.serviceType === "INSPECTION" && inspectionOutcome === "FAULTS_FOUND" && !inspectionSummary.trim())
                                                     }
                                                     onClick={() => {
-                                                        if (!confirm("Mark this job complete? The customer will be asked to confirm, and your payout releases on confirmation or after 48 hours.")) return
+                                                        if (!confirm("Mark this job complete? " + releaseGuidance)) return
                                                         run(
                                                             "complete",
                                                             () => completeJob(job.id, { ...(job.requiresCompletionProof ? completionInput : {}), ...(job.serviceType === "INSPECTION" ? {
                                                                 inspectionOutcome: inspectionOutcome || undefined,
                                                                 inspectionSummary: inspectionSummary.trim() || undefined,
                                                             } : {}) }),
-                                                            "Marked complete. Payout releases when the customer confirms, or in 48 hours.",
+                                                            "Marked complete. " + releaseGuidance,
                                                         )
                                                     }}
                                                 >
@@ -332,7 +337,7 @@ function ContractorJobDetail({ id }: { id: string }) {
                                 )}
 
                                 {isMine && !job.directBooking && job.status === "ACCEPTED" && <p className="text-sm text-[var(--text-muted)] text-center">Your quote was accepted. Waiting for the customer to pay{settings ? ` within ${settings.acceptedPaymentTimeoutMinutes} minutes` : ""}. If payment is not completed, the job reopens safely.</p>}
-                                {isMine && job.status === "COMPLETED" && <p className="text-sm text-[var(--text-muted)] text-center">Waiting for the customer to confirm. Auto-releases 48h after completion.</p>}
+                                {isMine && job.status === "COMPLETED" && <p className="text-sm text-[var(--text-muted)] text-center">{releaseGuidance}</p>}
                                 {job.status !== "OPEN" && !isMine && <p className="text-sm text-[var(--text-muted)] text-center">This job is no longer open for quotes.</p>}
                             </aside>
                         </div>

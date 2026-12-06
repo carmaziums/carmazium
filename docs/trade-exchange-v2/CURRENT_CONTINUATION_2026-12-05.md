@@ -4,6 +4,10 @@ Existing draft PR [#1061](https://github.com/carmaziums/carmazium/pull/1061), br
 
 ## 6 December update
 
+Job details, completion emails, notifications and assistant guidance now distinguish customer confirmation from the conditional 48-hour legacy release. The API uses the settlement policy and withholds the private payment binding. Web and native clients avoid a deadline when an older direct-booking response lacks the rule. A recorded release does not establish delivery to a bank.
+
+Local checks passed across 160 web and contract tests, 359 mobile and shared rendering tests, and 156 isolated PostgreSQL tests. The database run skipped 16 optional cases and removed its newly created database. These checks do not establish signed-app behaviour, external delivery, live pricing or release readiness. Keep the existing score and production restrictions. Recheck both completion notices and the provider and customer screens on the next signed candidate.
+
 [Customer settlement and retry evidence](CUSTOMER_SETTLEMENT_2026-12-06.md) supersedes the earlier checkout-only limit for isolated customer-confirmed tests. Live restrictions remain unchanged.
 
 ## Latest refund decision and evidence

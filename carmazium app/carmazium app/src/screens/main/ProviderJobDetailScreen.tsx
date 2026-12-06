@@ -127,6 +127,11 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
   }, [load, job?.directBooking, job?.status]);
 
   const myQuote = job?.quotes?.[0];
+  const releaseGuidance = job?.requiresCustomerConfirmation || job?.payment?.customerPricing !== undefined
+    ? "The customer must confirm completion. Automatic release is disabled for this booking."
+    : job?.directBooking && job.requiresCustomerConfirmation === undefined
+      ? "Ask the customer to confirm completion. Automatic release has not been verified."
+      : "The customer can confirm completion. Payment may be released after 48 hours if there is no dispute and payment checks pass.";
   const paymentEvidence = servicePaymentEvidence(job?.payment, job?.agreedAmountPence);
   const refundFailed = job?.payment?.stripeRefundStatus === 'failed';
   const isMine = job?.viewerRole === 'contractor';
@@ -144,11 +149,11 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
         : job?.status === 'IN_PROGRESS'
           ? 'Record the inspection outcome or finish the transport, then mark the work complete for customer review.'
           : job?.status === 'COMPLETED'
-            ? 'The customer can now confirm the work. Payout follows confirmation or the configured auto-release period.'
+            ? 'Review the completion record below.'
             : job?.status === 'DISPUTED'
               ? 'A dispute is open. Wait for CarMazium to review before taking further payout actions.'
               : job?.status === 'RELEASED'
-                ? 'The service payout has been released.'
+                ? 'Check the recorded payment and any refund below.'
                 : 'Check the service details and current status below.';
   const canMessageCustomer = Boolean(
     isMine && job && ACTIVE_JOB_STATUSES.includes(job.status),
@@ -260,7 +265,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
 
     Alert.alert(
       'Mark job complete?',
-      'The customer will be asked to confirm. Provider payout releases after confirmation or the backend auto-release period.',
+      releaseGuidance,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -716,7 +721,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
         {isMine && job.status === 'COMPLETED' ? (
           <View style={styles.noticeCard}>
             <Text style={styles.bodyText}>
-              Waiting for the customer to confirm completion. The backend auto-releases payout after the configured confirmation period.
+              {releaseGuidance}
             </Text>
           </View>
         ) : null}

@@ -316,7 +316,7 @@ for (const canPay of [false, true]) test('native completion respects explicit cu
     assert.match(h.text(), /owner must grant payment access/);
     assert.equal(h.alerts.length, 0); assert.equal(h.requests.filter(r => r.options.method).length, 0);
   } else {
-    const approve = h.alerts[0][2].find(a => a.text === 'Confirm and release payout');
+    const approve = h.alerts[0][2].find(a => a.text === 'Confirm and release payment');
     await act(async () => approve.onPress());
     assert.equal(h.requests.filter(r => r.path.endsWith('/confirm')).length, 1);
   }

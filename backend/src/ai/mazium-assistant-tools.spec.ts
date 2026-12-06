@@ -34,7 +34,7 @@ describe('MaziuM authenticated tools', () => {
   expect(Object.keys(query.select).sort()).toEqual(['id','serviceType','isRecovery','status','requestedFor','acceptedAt','startedAt','completedAt','confirmedAt','cancelledAt','updatedAt','payment'].sort());
   expect(query.select.payment.select).toEqual({status:true,grossPence:true,paidAt:true,releasedAt:true,refundedAt:true});
   expect(r.jobs[0]).toMatchObject({status:'COMPLETED',confirmedAt:null,payment:{status:'PAID',releasedAt:null}});
-  expect(r.scope).toContain('Not assigned provider');expect(r.limitation).toContain('does not verify bank settlement');expect(r.limitation).toContain('48 hours');expect(r.limitation).toContain('does not freeze release');
+  expect(r.scope).toContain('Not assigned provider');expect(r.limitation).toContain('does not verify bank settlement');expect(r.limitation).toContain('require customer confirmation');expect(r.limitation).toContain('Only eligible legacy jobs may auto-release after 48 hours');expect(r.limitation).toContain('does not freeze release');
  });
  it('uses selected verified employer permissions for a private buyer employee', async () => {
   const db=setup();

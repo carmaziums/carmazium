@@ -324,17 +324,17 @@ function JobDetail({ id }: { id: string }) {
                                     onClick={() => {
                                         if (job.customerPermissions?.canPay === false) return
                                         if (!window.confirm(`Confirm this ${completionLabel} is complete and release the recorded provider payment? Only confirm after reviewing the work. If something is wrong, raise a dispute instead.`)) return
-                                        void run("confirm", () => confirmCompletion(job.id), `Completion confirmed. Provider payout recorded.`)
+                                        void run("confirm", () => confirmCompletion(job.id), `Completion confirmed. Payment release recorded. Bank delivery is unconfirmed.`)
                                     }}>
                                     {busy === "confirm" ? <Loader2 className="animate-spin" size={16} /> : <><CheckCircle size={16} className="mr-2" /> Confirm {completionLabel}</>}
                                 </Button>
-                                {job.customerPermissions?.canPay === false && <p role="status" className="text-sm text-center">The owner must grant payment access before you can release the provider payout.</p>}
+                                {job.customerPermissions?.canPay === false && <p role="status" className="text-sm text-center">The owner must grant payment access before you can release payment to the provider.</p>}
                                 <p className="text-[11px] text-[var(--text-muted)] text-center">
-                                    {job.payment?.customerPricing !== undefined ? "Confirm only after checking the completed service. Automatic release is disabled for this booking." : completionReview
+                                    {job.requiresCustomerConfirmation || job.payment?.customerPricing !== undefined ? "Confirm only after checking the completed service. Automatic release is disabled for this booking." : job.directBooking && job.requiresCustomerConfirmation === undefined ? "Check the payment record. Automatic release has not been verified." : completionReview
                                         ? completionReview.elapsed
                                             ? "The 48-hour review period has elapsed. Automatic confirmation may still be processing; check the recorded payment status."
                                             : `Automatic confirmation becomes eligible after ${formatUkServiceDateTime(completionReview.dueAt)} if no dispute blocks release.`
-                                        : "Completion is awaiting verification. Do not rely on an automatic payout deadline until the payment state is confirmed."}
+                                        : "Completion is awaiting verification. Do not rely on an automatic release deadline until the payment state is confirmed."}
                                 </p>
                             </>
                         )}
@@ -342,8 +342,8 @@ function JobDetail({ id }: { id: string }) {
                             <button type="button" disabled={busy !== null}
                                 onClick={() => {
                                     const warning = job.status === "RELEASED"
-                                        ? "What went wrong? This opens a post-payout review. It does not automatically reverse the provider's transfer."
-                                        : "What went wrong? A dispute pauses the normal provider payout while CarMazium reviews."
+                                        ? "What went wrong? This opens a post-release review. It does not automatically reverse the provider's transfer."
+                                        : "What went wrong? A dispute pauses the normal payment release while CarMazium reviews."
                                     const reason = window.prompt(warning)
                                     if (reason !== null) void run("dispute", () => disputeJob(job.id, reason.trim() || undefined), "Dispute raised. CarMazium will review the job.")
                                 }}

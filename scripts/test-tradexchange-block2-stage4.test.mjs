@@ -115,7 +115,7 @@ test('bidder privacy is enforced on server before clients receive the job', () =
   const getJob = server.slice(server.indexOf('async getJob('), server.indexOf('async createServiceReview('));
   assert.match(getJob, /const canSeeCustomerContact = isCustomer \|\| isAdmin \|\| \(isAccepted && contactsUnlocked\)/);
   assert.match(getJob, /job\.quotes\.filter\(\(q\) => q\.contractorId === viewer\.contractorProfileId\)/);
-  assert.match(getJob, /this\.redact\(\{ \.\.\.job, quotes \}, canSeeCustomerContact\)/);
+  assert.match(getJob, /this\.redact\(\{ \.\.\.job, payment: job.payment \? publicPayment : null, quotes \}, canSeeCustomerContact\)/);
   assert.match(webJob, /isMine && job\.customer/);
   assert.match(nativeJob, /isMine && job\.customer && ACTIVE_JOB_STATUSES\.includes\(job\.status\)/);
 });

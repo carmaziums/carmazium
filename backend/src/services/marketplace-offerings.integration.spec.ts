@@ -40,7 +40,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     beforeAll(async () => {
         const database = new URL(process.env.DATABASE_URL || '');
         if (database.hostname !== '127.0.0.1' || database.port !== '5432'
-            || !['/carmazium_damage_qa_fee_accounting_20261205', '/carmazium_damage_qa', '/carmazium_damage_qa_payment_recovery_20261205', '/carmazium_damage_qa_radius_regression_20261205', '/carmazium_damage_qa_full_refund_20261205'].includes(database.pathname))
+            || !['/carmazium_damage_qa_release_notice_20261206', '/carmazium_damage_qa_fee_accounting_20261205', '/carmazium_damage_qa', '/carmazium_damage_qa_payment_recovery_20261205', '/carmazium_damage_qa_radius_regression_20261205', '/carmazium_damage_qa_full_refund_20261205'].includes(database.pathname))
             throw new Error('Exact disposable CI/payment-recovery Postgres only.');
         db = new PrismaService();
         // Owned disposable test reset: remove dependent fee tables before recreating immutable quotations.
@@ -2122,7 +2122,10 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(await services.supplierStatement(owner,payment.contractorId,jobId)).toMatchObject({
             status:'VERIFIED',rows:[5150,-150,-450,4550,-4550,0].map(pence=>({pence}))});
         const detail=()=>services.getJob({userId:outsider,role:'DEALER' as any},jobId);
-        expect((await detail()).payment.customerPricing).toEqual({supplierPricePence:5000,customerServiceChargePence:150});
+        const releasedDetail = await detail();
+        expect(releasedDetail.requiresCustomerConfirmation).toBe(true);
+        expect(releasedDetail.payment).not.toHaveProperty('feePolicy');
+        expect(releasedDetail.payment.customerPricing).toEqual({supplierPricePence:5000,customerServiceChargePence:150});
         expect(JSON.stringify(await detail())).not.toContain('customerChargeConsent');
         const statement=()=>services.supplierStatement(owner,payment.contractorId,jobId);
         charge.amount_refunded=103;

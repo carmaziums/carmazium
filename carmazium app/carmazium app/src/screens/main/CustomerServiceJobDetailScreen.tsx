@@ -248,15 +248,15 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
     if (!job || job.customerPermissions?.canPay === false || !serviceCompletionReview(job) || actionPending.current || checkoutPending.current || busy !== null) return;
     Alert.alert(
       'Confirm service completion?',
-      'Only confirm after checking the completed work. This releases the provider payout through the existing payment process. If something is wrong, raise a dispute instead.',
+      'Only confirm after checking the completed work. This authorises payment release to the provider. If something is wrong, raise a dispute instead.',
       [
         { text: 'Review again', style: 'cancel' },
         {
-          text: 'Confirm and release payout',
+          text: 'Confirm and release payment',
           onPress: () => void run(
             'confirm',
             () => confirmCustomerServiceJob(job.id),
-            'Service completion confirmed. Provider payout recorded.',
+            'Service completion confirmed. Payment release recorded. Bank delivery is unconfirmed.',
           ),
         },
       ],
@@ -288,8 +288,8 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
     Alert.alert(
       'Raise a dispute?',
       job.status === 'RELEASED'
-        ? 'This opens a post-payout review. The provider transfer is not automatically reversed.'
-        : 'This pauses the usual provider payout while CarMazium reviews the service.',
+        ? 'This opens a post-release review. The provider transfer is not automatically reversed.'
+        : 'This pauses the usual payment release while CarMazium reviews the service.',
       [
         { text: 'Not now', style: 'cancel' },
         {
@@ -535,14 +535,14 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
             <Text style={styles.sectionLabel}>CONFIRM SERVICE</Text>
             <Text style={styles.bodyText}>
               The provider marked this {isInspection ? 'inspection' : 'delivery'} complete.
-              Confirm only when you are satisfied. Confirming authorises provider payout; raise a dispute if the work is incomplete or incorrect.
+              Confirm only when you are satisfied. Confirming authorises payment release. Raise a dispute if the work is incomplete or incorrect.
             </Text>
             <Text style={styles.muted}>
-              {job.payment?.customerPricing !== undefined ? "Confirm only after checking the completed service. Automatic release is disabled for this booking." : completionReview
+              {job.requiresCustomerConfirmation || job.payment?.customerPricing !== undefined ? "Confirm only after checking the completed service. Automatic release is disabled for this booking." : job.directBooking && job.requiresCustomerConfirmation === undefined ? "Check the payment record. Automatic release has not been verified." : completionReview
                 ? completionReview.elapsed
                   ? 'The 48-hour review period has elapsed. Automatic confirmation may still be processing; check payment status.'
                   : `Automatic confirmation becomes eligible after ${formatUkServiceDateTime(completionReview.dueAt)}, unless a dispute blocks release.`
-                : 'Completion is awaiting verification. Do not rely on an automatic payout date yet.'}
+                : 'Completion is awaiting verification. Do not rely on an automatic release date yet.'}
             </Text>
             <TouchableOpacity
               style={[styles.primaryButton, busy === 'confirm' && styles.disabled]}
@@ -553,7 +553,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
                 ? <ActivityIndicator size="small" color={Colors.onAccent} />
                 : <Text style={styles.primaryText}>CONFIRM COMPLETION</Text>}
             </TouchableOpacity>
-            {job.customerPermissions?.canPay === false && <Text style={styles.bodyText}>The owner must grant payment access before you can release the provider payout.</Text>}
+            {job.customerPermissions?.canPay === false && <Text style={styles.bodyText}>The owner must grant payment access before you can release payment to the provider.</Text>}
           </View>
         ) : null}
 

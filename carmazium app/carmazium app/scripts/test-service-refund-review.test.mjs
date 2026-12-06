@@ -168,3 +168,22 @@ for (const native of [false,true]) for (const role of ['customer','provider']) {
     assert.match(historical.text,/Completion record visible/);
   });
 }
+
+for (const native of [false, true]) for (const role of ['customer', 'provider']) {
+  test((native ? 'native ' : 'web ') + role + ' uses the booking release rule even without a price breakdown', async t => {
+    const job = {
+      ...fixture(role, modes[0]), status: 'COMPLETED',
+      startedAt: '2026-12-01T10:00:00Z', completedAt: '2026-12-02T10:00:00Z',
+      payment: { status: 'PAID', grossPence: 5000, platformFeePence: 450, contractorPence: 4550 },
+    };
+    for (const patch of [{ requiresCustomerConfirmation: true }, { payment: { ...job.payment, customerPricing: null } }]) {
+      const shown = await render(t, native, role, { ...job, ...patch });
+      assert.match(shown.text, /Automatic release is disabled/);
+      assert.doesNotMatch(shown.text, /48.hours?|Auto-releases|auto-releases/);
+    }
+    const unknown = await render(t, native, role, job);
+    assert.match(unknown.text, /Automatic release has not been verified/);
+    const legacy = await render(t, native, role, { ...job, requiresCustomerConfirmation: false });
+    assert.match(legacy.text, /48.hour|Automatic confirmation becomes eligible/);
+  });
+}

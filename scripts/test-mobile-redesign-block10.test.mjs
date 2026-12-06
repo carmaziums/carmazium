@@ -115,7 +115,7 @@ test('buyer/seller/contractor screens keep auction and service safety requiremen
   assert.match(seller, /submitHandoverProof/);
   assert.match(seller, /handoverRejectedAt/);
   assert.match(buyerService, /confirmCustomerServiceJob/);
-  assert.match(buyerService, /Confirm and release payout/);
+  assert.match(buyerService, /Confirm and release payment/);
   assert.match(buyerService, /refuseAuctionAfterInspection/);
   assert.match(buyerService, /AuctionDeepLink/);
   assert.match(provider, /completeProviderJob/);

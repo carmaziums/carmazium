@@ -53,7 +53,7 @@ test('payment wording depends on backend payment state, not redirect parameters'
     const text = paymentRules(source).servicePaymentStatusText;
     assert.match(text('PENDING'), /not yet confirmed/i);
     assert.match(text('PAID'), /is confirmed/i);
-    assert.match(text('RELEASED'), /recorded.*released/i);
+    assert.match(text('RELEASED'), /recorded payment release.*Bank delivery is unconfirmed/i);
     assert.match(text('REFUNDED'), /refunded/i);
     assert.match(text('FAILED'), /could not be confirmed/i);
     assert.match(text(null), /unavailable/i);

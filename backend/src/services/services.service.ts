@@ -70,6 +70,11 @@ const LEAD_SERVICE_AREAS: ServiceType[] = [ServiceType.FINANCE, ServiceType.WARR
 const JOB_OPEN_DAYS = 7;
 /** Hours after a contractor marks COMPLETED before the customer is assumed to agree. */
 const AUTO_CONFIRM_HOURS = 48;
+
+// Use the same policy for settlement, job details and completion notices.
+function needsCustomerConfirmation(details: unknown, hasPaymentPolicy: boolean): boolean {
+    return hasCustomerCharge(details) || hasPaymentPolicy || hasQuotationProviderFeePolicy(details);
+}
 export const MAX_ACTIVE_SERVICE_JOBS_PER_CUSTOMER = 10;
 const ACTIVE_CUSTOMER_JOB_STATUSES: ServiceJobStatus[] = [
     ServiceJobStatus.OPEN,
@@ -1959,17 +1964,21 @@ export class ServicesService {
             throw new ConflictException('The job state changed before it could be marked complete.');
         }
 
+        const manual = needsCustomerConfirmation(job.marketplaceBooking?.hold?.quotation?.details, !!job.payment?.feePolicy);
+        const timing = manual
+            ? 'Customer confirmation is required. Automatic release is disabled for this booking.'
+            : `Payment may be released after ${AUTO_CONFIRM_HOURS} hours if there is no dispute and payment checks pass.`;
         const completionMessage = job.serviceType === ServiceType.INSPECTION
             ? dto.inspectionOutcome === InspectionOutcome.FAULTS_FOUND
                 ? `Your inspector completed "${job.title}" and recorded faults. Review the inspection before handover; an eligible auction purchase can now be refused.`
-                : `Your inspector completed "${job.title}" and recorded no refusal-triggering faults. Confirm completion to release their payment.`
-            : `Your provider marked "${job.title}" complete. Confirm to release their payment — or it releases automatically in ${AUTO_CONFIRM_HOURS} hours.`;
+                : `Your inspector completed "${job.title}" and recorded no refusal-triggering faults. Review the inspection before confirming.`
+            : `Your provider marked "${job.title}" complete. Review the work before confirming.`;
 
         await this.notify(job.customerId, 'SERVICE_JOB_COMPLETED', 'Please confirm completion',
-            completionMessage,
+            completionMessage + ' ' + timing,
             `/services/jobs/${jobId}`);
         this.sendEmail(job.customer.email, job.customer.firstName, `Is "${job.title}" done?`,
-            `<p>Your provider has marked the job complete. If everything is in order, confirm it and their payment is released.</p><p>If you do nothing it releases automatically in ${AUTO_CONFIRM_HOURS} hours. If something is wrong, raise a dispute before then.</p>`,
+            `<p>Your provider has marked the job complete. Check the work before confirming payment release. If something is wrong, raise a dispute promptly.</p><p>${timing}</p>`,
             'Confirm completion', `/services/jobs/${jobId}`);
         return { success: true };
     }
@@ -1990,7 +1999,7 @@ export class ServicesService {
                     orderBy: { amountPence: 'asc' },
                     include: { contractor: { select: CONTRACTOR_PUBLIC } },
                 },
-                payment: true,
+                payment: { include: { feePolicy: { select: { paymentId: true } } } },
             },
         });
         if (!job) throw new NotFoundException('Job not found');
@@ -2020,7 +2029,8 @@ export class ServicesService {
             ? job.quotes
             : job.quotes.filter((q) => q.contractorId === viewer.contractorProfileId);
 
-        let shaped = this.redact({ ...job, quotes }, canSeeCustomerContact) as any;
+        const { feePolicy, ...publicPayment } = job.payment ?? {};
+        let shaped = this.redact({ ...job, payment: job.payment ? publicPayment : null, quotes }, canSeeCustomerContact) as any;
         if (!canSeeContractorContact && shaped.contractor) {
             shaped = { ...shaped, contractor: this.contractorPublicView(shaped.contractor) };
         }
@@ -2088,6 +2098,7 @@ export class ServicesService {
             ...(viewer.includeSupplierStatement && isAccepted && !isCustomer && !isAdmin && job.contractorId && directBooking
                 ? { supplierStatement: await this.supplierStatement(viewer.userId, job.contractorId, jobId) } : {}),
             directBooking,
+            requiresCustomerConfirmation: needsCustomerConfirmation(bookingPolicy?.hold?.quotation?.details, !!feePolicy),
             requiresCompletionProof: bookingPolicy?.completionPolicyVersion === 1,
             customerPermissions: { canBook: isCustomer, canPay },
             canQuote,
@@ -2466,7 +2477,7 @@ export class ServicesService {
         });
         if (!job?.payment || !job.contractor) throw new BadRequestException('Nothing to release.');
         const details = job.marketplaceBooking?.hold?.quotation?.details;
-        const marked = hasCustomerCharge(details) || !!job.payment.feePolicy || hasQuotationProviderFeePolicy(details);
+        const marked = needsCustomerConfirmation(details, !!job.payment.feePolicy);
         if (marked && (!customer || adminResolution || !providerFeeSandbox(this.config) || !this.payments.isStripeInTestMode()))
             assertQuotationFeeSettlementReady(details,true);
         if (job.payment.externalDisputeId && !['won', 'warning_closed'].includes(job.payment.externalDisputeStatus || '')) throw new ConflictException('Bank dispute requires reconciliation.');
@@ -2621,12 +2632,12 @@ export class ServicesService {
         if (plan) return { success:true, transferId, transferredPence:plan.amount, testMode:true };
         const c = job.contractor.user;
         await this.notify(c.id, 'SERVICE_PAYOUT_RELEASED', 'Payment released',
-            `${gbp(job.payment.contractorPence)} for "${job.title}" is on its way to your account.`, `/dashboard/service/jobs/${jobId}`);
+            `${gbp(job.payment.contractorPence)} for "${job.title}" was transferred to your Stripe balance. Bank delivery is unconfirmed.`, `/dashboard/service/jobs/${jobId}`);
         this.sendEmail(c.email, c.firstName, `${gbp(job.payment.contractorPence)} released for ${job.title}`,
             `<p>The job is confirmed complete and <strong>${gbp(job.payment.contractorPence)}</strong> has been transferred to your Stripe account.</p>`,
             'View the job', `/dashboard/service/jobs/${jobId}`);
         await this.notify(job.customerId, 'SERVICE_JOB_RELEASED', 'Job complete',
-            `"${job.title}" is done and your provider has been paid. Thanks for using TradeXchange.`, `/services/jobs/${jobId}`);
+            `"${job.title}" is complete. Payment was released to the provider's Stripe balance. Thanks for using TradeXchange.`, `/services/jobs/${jobId}`);
         return { success: true, transferId };
     }
 
@@ -3040,7 +3051,11 @@ export class ServicesService {
     }
 
     private async assignedJob(contractorProfileId: string, jobId: string) {
-        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: { customer: true, marketplaceBooking: true } });
+        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: {
+            customer: true,
+            payment: { select: { feePolicy: { select: { paymentId: true } } } },
+            marketplaceBooking: { select: { completionPolicyVersion: true, hold: { select: { quotation: { select: { details: true } } } } } },
+        } });
         if (!job) throw new NotFoundException('Job not found');
         if (job.contractorId !== contractorProfileId) throw new ForbiddenException('This job is not assigned to you.');
         return job;
