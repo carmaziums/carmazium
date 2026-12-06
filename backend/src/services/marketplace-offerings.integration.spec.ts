@@ -832,6 +832,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const input={name,category:'delivery',collectionPostcode:'B19 1ES',destinationPostcode:'SW1A 1AA',
             vehicleType:'CAR',vehicleCondition:'RUNNING',preferredDate:f.date,comparisonOrder:'earliest'};
         const before=await f.market.compare(input);
+        expect(before).toMatchObject({availability:'PROVISIONAL_WINDOWS',bookingAvailable:false,reservationAvailable:false});
         const selected=before.items.find(item=>item.provider.id===f.revision.id);
         expect(selected?.window?.date).toBe(f.date);
         expect(selected?.window).not.toHaveProperty('remaining');

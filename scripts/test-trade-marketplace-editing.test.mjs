@@ -113,3 +113,10 @@ test('the rendered earnings preview shows the customer total separately from the
         assert.ok(html.includes(text),text)
     assert.ok(!html.includes('provider pays payment processing fees'))
 })
+
+test('a provisional window suggests the UK date without carrying a reservation or price', () => {
+    const result = { details: { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', preferredDate: null } }
+    const item = { window: { date: '2099-07-02', startsAt: '2099-07-01T23:30:00Z' }, price: { grossPence: 5000 } }
+    const params = new URLSearchParams(marketplace.comparisonJourney(result, item))
+    assert.deepEqual(Object.fromEntries(params), { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', preferredDate: '2099-07-02' })
+})

@@ -501,7 +501,7 @@ export class MarketplaceCatalogueService {
             calculatedAt: calculatedAt.toISOString(), expiresAt: new Date(expires).toISOString(),
             routeMiles: route ? route.distanceMillimetres / MILLIMETRES_PER_MILE : null, attribution: route?.attribution ?? null,
             precision: 'POSTCODE_ESTIMATE', bookingAvailable: false, reservationAvailable: false,
-            availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
+            availability: order === 'earliest' ? 'PROVISIONAL_WINDOWS' : body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
             message: (order==='earliest' ? 'Earliest provisional start first '+(body.preferredDate?'on the selected date.':'over the next 30 days including today.')+' Only options with a matching window are shown. No time is reserved.'
                 : order==='nearest' ? 'Nearest provider base first by straight-line distance from your search location.'
                 : 'Published prices for the same service details, lowest total first.') +
