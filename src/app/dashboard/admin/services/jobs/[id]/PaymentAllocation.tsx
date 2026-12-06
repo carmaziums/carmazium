@@ -46,13 +46,20 @@ const fields = Object.keys(labels) as Field[]
 
 export function PaymentAllocation({ id, pending, reload }: {
     id: string
-    pending?: { reference: string; note: string }
+    pending?: { reference: string; note: string; writeUntil?: string | null }
     reload?: () => Promise<void>
 }) {
     const [refundAmount,setRefundAmount] = React.useState("")
     const [refundWhole,refundFraction = ""] = refundAmount.split(".")
     const refundPence = /^\d{1,8}(?:\.\d{1,2})?$/.test(refundAmount)
         ? Number(refundWhole)*100 + Number(refundFraction.padEnd(2,"0")) : 0
+    const deadline = Date.parse(pending?.writeUntil ?? "")
+    const [now, setNow] = React.useState(Date.now)
+    React.useEffect(() => {
+        if (!Number.isFinite(deadline)) return
+        const timer = setTimeout(() => setNow(Date.now()), Math.max(0,deadline-Date.now())+20)
+        return () => clearTimeout(timer)
+    }, [deadline])
     const [review, setReview] = React.useState<ChargeReview | null>(null)
     const [result, setResult] = React.useState<Figures | string | null>(null)
     const [busy, setBusy] = React.useState(false)
@@ -63,8 +70,11 @@ export function PaymentAllocation({ id, pending, reload }: {
     const endpoint = "/admin/services/operations/jobs/" + encodeURIComponent(id) + "/supplier-receipts"
     const [whole, fraction = ""] = amount.split(".")
     const pence = /^\d{1,8}(?:\.\d{1,2})?$/.test(amount) ? Number(whole) * 100 + Number(fraction.padEnd(2, "0")) : 0
-    async function execute(reference: string, description: string, approveTransferPence?: number) {
-        if (busy || !confirm(description + "\nConfirm this sandbox resolution. It can refund the customer and release or reverse the supplier payment shown above.")) return
+    async function execute(reference: string, description: string, approveTransferPence?: number, reconcileOnly = false) {
+        if (busy) return
+        if (reconcileOnly) {
+            if (!confirm("Check existing Stripe records and close the case if all amounts match? This cannot send money.")) return
+        } else if (!confirm(description + "\nConfirm this sandbox resolution. It can refund the customer and release or reverse the supplier payment shown above.")) return
         setBusy(true)
         setReview(null)
         setResult(null)
@@ -73,11 +83,13 @@ export function PaymentAllocation({ id, pending, reload }: {
         try {
             const {data}=await apiClient<{data:{status:string;customerRefundPence:number;releasedPence:number}}>(
                 "/admin/services/operations/jobs/"+encodeURIComponent(id)+"/sandbox-customer-refund",
-                {method:"POST",body:JSON.stringify({reference,approveTransferPence,confirm:"SANDBOX_REFUND"})})
+                {method:"POST",body:JSON.stringify({reference,approveTransferPence,confirm:reconcileOnly ? "RECONCILE_EXISTING" : "SANDBOX_REFUND"})})
             if (data.status !== "SUCCEEDED" || !Number.isSafeInteger(data.customerRefundPence)) throw Error()
-            setNotice("Sandbox refund confirmed for "+formatPence(data.customerRefundPence)+"."+(data.releasedPence>0 ? " Released "+formatPence(data.releasedPence)+" to the supplier test Stripe balance." : ""))
+            setNotice("Sandbox refund confirmed for "+formatPence(data.customerRefundPence)+"."+
+                (data.releasedPence>0 ? " Verified "+formatPence(data.releasedPence)+" in supplier transfers." : "")+
+                (reconcileOnly ? " No new payment was requested." : ""))
         } catch {
-            setNotice("Refund completion is unconfirmed. Refresh this case and check Stripe. If an operation exists, resume that same operation.")
+            setNotice(reconcileOnly ? "The records could not be reconciled. No payment request was sent. Check the case history." : "Refund completion is unconfirmed. Refresh this case and check Stripe. If an operation exists, resume that same operation.")
         } finally {
             await reload?.()
             setBusy(false)
@@ -151,9 +163,14 @@ export function PaymentAllocation({ id, pending, reload }: {
             {pending && <section className="mt-4 rounded-lg border p-4">
                 <h3 className="font-bold">Unfinished sandbox refund</h3>
                 <p>{pending.note}</p>
-                <p>Check Stripe first. Resuming checks the original operation and can complete any missing step. Do not create a separate refund.</p>
+                <p className="mt-3">Check existing Stripe records first. If every movement matches, CarMazium closes the case without sending money.</p>
                 <button type="button" className="mt-2 min-h-11 rounded border px-3 font-bold" disabled={busy}
-                    onClick={()=>execute(pending.reference,pending.note)}>Resume sandbox resolution</button>
+                    onClick={()=>execute(pending.reference,pending.note,undefined,true)}>Reconcile existing payments</button>
+                {deadline > now ? <>
+                    <p className="mt-4">Resume only if a payment step is missing. This can send money using the original approval until {new Date(deadline).toLocaleString("en-GB")}.</p>
+                    <button type="button" className="mt-2 min-h-11 rounded border px-3 font-bold" disabled={busy}
+                        onClick={()=>execute(pending.reference,pending.note)}>Resume sandbox resolution</button>
+                </> : <p className="mt-3">New payment requests are unavailable. Keep this case open if the records disagree.</p>}
             </section>}
             {notice && <p className="mt-3">{notice}</p>}
             {review && <div className="mt-4 rounded-xl border p-4">

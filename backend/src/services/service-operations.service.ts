@@ -1,3 +1,5 @@
+import { refundWriteDeadline } from '../payments/sandbox-customer-refund';
+import { refundExecutionEnabled } from '../payments/service-payment-fee-accounting';
 import { CUSTOMER_CHARGE_POLICY } from './marketplace-customer-charge';
 import {
     BadRequestException,
@@ -1051,7 +1053,12 @@ export class ServiceOperationsService {
             `),
         ]);
         const {feePolicy,...payment} = job.payment ?? {};
-        return { ...job, payment:job.payment ? payment : null,
+        const pendingRefund=settlementOperations.find(op =>
+            ['STARTED','REQUIRES_RECONCILIATION'].includes(op.status) &&
+            op.externalReference?.startsWith('qa-refund-v1:'));
+        const refundWriteUntil=pendingRefund && refundExecutionEnabled(this.config)
+            ? refundWriteDeadline(new Date(pendingRefund.createdAt)).toISOString() : null;
+        return { ...job, payment:job.payment ? payment : null,refundWriteUntil,
             customerChargeReviewOnly:feePolicy?.allocationVersion === CUSTOMER_CHARGE_POLICY,
             caseEntries, settlementOperations, paymentAuditEvents };
     }
@@ -1231,6 +1238,10 @@ export class ServiceOperationsService {
 
     recordSupplierReceipt(jobId: string, actorId: string, body: unknown) {
         return this.services.recordSupplierReceipt(jobId, actorId, body);
+    }
+
+    pendingRefundCases(after?:string) {
+        return this.services.pendingRefundCases(after);
     }
 
     refundCustomerChargeSandbox(jobId:string,adminId:string,body:unknown) {

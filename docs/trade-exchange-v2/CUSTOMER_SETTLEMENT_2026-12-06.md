@@ -58,7 +58,11 @@ The server binds the calculation to the original payment, destination, transfer 
 
 During an open refund, the web and native job views show a reconciliation message instead of a final balance. Customer-charge job details expose the client payment fields without private Stripe or operation references. The administrator sees the requested amounts in GBP and guidance for pending credits, pending refunds and expired write windows.
 
-After an interruption, inspect the case and Stripe history. Resume the existing operation from the payment panel. A verified existing movement is reused. Missing writes stop after 23 hours from the original operation, even when only one step remains. Pending credits, conflicting evidence, further adjustments and expired write windows require reconciliation. Do not create a new operation to bypass these checks.
+After an interruption, open Disputes and inspect the unfinished refunds list. It covers all service types, oldest first, in pages of 20. Each case shows the requested amounts, last available guidance, attempts and deadline.
+
+Use **Reconcile existing payments** first. This action can complete an existing case from matching Stripe records. It cannot start a refund, reverse a transfer or send a new transfer. It remains available after the 23-hour deadline and with the separate refund write flag off, provided the underlying isolated checkout and release configuration still permits evidence checks. Successful closure writes a resolution note in the same transaction. The original operation identifies the approving administrator. The case note identifies the administrator who completed it.
+
+Only if a step is missing and the write window remains open, inspect the case and Stripe history. Resume the existing operation from the payment panel. A verified existing movement is reused. Missing writes stop after 23 hours from the original operation, even when only one step remains. Pending credits, conflicting evidence, further adjustments and expired write windows require reconciliation. Do not create a new operation to bypass these checks.
 
 Finalisation requires the matching available transfer credit where applicable and a successful refund with its available balance transaction. The customer sees the service and charge portions separately. The supplier sees the commission credit, return of funds and remaining balance before retained cost review. Only the administrator sees processing costs. Historical reads cannot issue money.
 

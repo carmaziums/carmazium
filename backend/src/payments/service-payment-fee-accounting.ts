@@ -610,7 +610,7 @@ export async function transferSandboxShare(stripe: import('stripe').default, pla
 
 const refundMoney=(pence:number)=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(pence/100);
 
-function refundExecutionEnabled(config:SandboxConfig) {
+export function refundExecutionEnabled(config:SandboxConfig) {
     return customerCheckoutTest(config) && config.get('TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST')==='true' &&
         config.get('TRADEXCHANGE_CUSTOMER_CHARGE_REFUND_TEST')==='true';
 }
@@ -629,7 +629,12 @@ type RefundOperation={id:string;status:string;externalReference:string|null;crea
 export async function executeSandboxCustomerRefund(db:PrismaService,config:SandboxConfig,stripe:import('stripe').default,
     jobId:string,adminId:string,input:unknown,ready:(destination:string)=>Promise<boolean>) {
     const body=input as {reference?:unknown;confirm?:unknown;approveTransferPence?:unknown};
-    if (!refundExecutionEnabled(config) || body?.confirm!=='SANDBOX_REFUND' ||
+    const reconcileOnly=body?.confirm==='RECONCILE_EXISTING';
+    // Disabling new refund writes must not strand an already completed Stripe operation.
+    const permitted=()=>reconcileOnly
+        ? customerCheckoutTest(config) && config.get('TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST')==='true'
+        : refundExecutionEnabled(config);
+    if (!permitted() || (!reconcileOnly && body?.confirm!=='SANDBOX_REFUND') ||
         typeof body.reference!=='string' || !/^qa-refund-v1:[1-9][0-9]{0,9}:[a-f0-9]{64}$/.test(body.reference))
         throw new BadRequestException('A confirmed sandbox refund calculation is required.');
     const reference=body.reference, service=Number(reference.split(':')[1]);
@@ -641,7 +646,7 @@ export async function executeSandboxCustomerRefund(db:PrismaService,config:Sandb
     const refundClaim='claim:qa-return:'+fingerprint({paymentId,reference});
     const scoped=async(tx:Db)=>{
         await lockPayment(tx,before);
-        if (!refundExecutionEnabled(config)) throw conflict();
+        if (!permitted()) throw conflict();
         const released=before.payment.status==='RELEASED';
         const plan=await settlementSnapshot(tx,config,paymentId,destination,released,true,refundClaim);
         if (!plan.internalReview || !plan.price || (!released && (plan.held || plan.stored)) || plan.dispute || plan.b.jobId!==jobId ||
@@ -667,6 +672,8 @@ export async function executeSandboxCustomerRefund(db:PrismaService,config:Sandb
                 "attemptCount"="attemptCount"+1,"updatedAt"=CURRENT_TIMESTAMP WHERE id=${state.op.id}`);
             return state;
         }
+        // Reconciliation may finish an existing operation but must never open one.
+        if (reconcileOnly) throw conflict();
         const revised=state.plan.stored ? 0 : state.refund.remainingSupplierPence;
         // A fresh administrator decision must explicitly approve the exact revised
         // share. A retry can only resume the original immutable amount and destination.
@@ -696,7 +703,7 @@ export async function executeSandboxCustomerRefund(db:PrismaService,config:Sandb
             destination,releaseClaim:plan.claim,transferred:plan.stored ? plan.amount : 0,
             revisedTransfer:plan.stored ? 0 : refund.remainingSupplierPence,
             returnToCustomer:refund.customerRefundPence,recoverFromTransfer:plan.stored ? refund.supplierReductionPence : 0,
-        },()=>db.$transaction(recheck),ready);
+        },reconcileOnly ? undefined : ()=>db.$transaction(recheck),reconcileOnly ? undefined : ready);
         await db.$transaction(async tx=>{
             await recheck(tx);
             const full=refund.remainingCustomerPence===0;
@@ -714,6 +721,16 @@ export async function executeSandboxCustomerRefund(db:PrismaService,config:Sandb
             if (full) await tx.marketplaceBookingEvent.create({data:{jobId,actorUserId:adminId,action:'CANCELLED'}});
             const release=!plan.stored && settled.transferId
                 ? ' Released '+refundMoney(refund.remainingSupplierPence)+' to the supplier Stripe balance.' : '';
+            const resolution='Sandbox refund confirmed for '+refundMoney(refund.customerRefundPence)+
+                ', including '+refundMoney(refund.chargeRefundPence)+' of the customer service charge.'+
+                (plan.stored ? ' Verified transfer reversal '+refundMoney(refund.supplierReductionPence)+'.' : release)+
+                (reconcileOnly ? ' Closed from existing Stripe records without requesting a payment.' : '');
+            // The operation retains the original approver. The case records who
+            // completed reconciliation, even when a different administrator did it.
+            await tx.$executeRaw(Prisma.sql`
+                INSERT INTO service_case_entries (id,scope,"entityId","submittedById",kind,label,note)
+                VALUES (${'sandbox-refund-'+op.id},'DISPUTE',${jobId},${adminId},'RESOLUTION',
+                    'Sandbox refund confirmed',${resolution})`);
             const detail=' Confirmed.'+release+' Commission credit '+refundMoney(refund.commissionCreditPence)+
                 '. Processing credit '+refundMoney(settled.processingCredit)+'. Review retained costs separately.';
             await tx.$executeRaw(Prisma.sql`UPDATE service_settlement_operations SET status='SUCCEEDED',

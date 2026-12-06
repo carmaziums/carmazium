@@ -3,6 +3,8 @@ import { ConflictException } from '@nestjs/common';
 import { reviewTransferPosition, verifiedMovements } from './service-adjustment-review';
 import { readServiceProcessingFeeEvidence, ServiceProcessingFeeBinding } from './service-processing-fee-evidence';
 
+export const refundWriteDeadline=(createdAt:Date)=>new Date(createdAt.getTime()+23*3600000);
+
 // Only these fixed messages may be written to the administrator history.
 export class RefundReview extends ConflictException {
     constructor(readonly guidance:string) { super(guidance); }
@@ -23,7 +25,7 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
         if (!recheck) throw stop();
         await recheck();
         const age=Date.now()-scope.createdAt.getTime();
-        if (!Number.isFinite(age) || age<0 || age>=23*3600000)
+        if (!Number.isFinite(age) || age<0 || Date.now()>=refundWriteDeadline(scope.createdAt).getTime())
             throw new RefundReview('The write window has closed. Check Stripe and reconcile existing movements. No new request can be sent from this operation.');
         return {...options,idempotencyKey:'qa-customer-'+scope.operationId+'-'+kind};
     };
@@ -71,7 +73,8 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
         } else if (!revised && (t || scope.returnToCustomer!==b.grossPence || scope.recoverFromTransfer || scope.transferred)) throw stop();
         const reversal=t?.reversals?.data[0];
         if (!reversal && scope.recoverFromTransfer>0) {
-            if (!recheck || refund) throw stop();
+            if (refund) throw stop();
+            if (!recheck) throw new RefundReview('No matching transfer reversal was found. Check Stripe before resuming the approved reversal.');
             await stripe.transfers.createReversal(t.id,{amount:scope.recoverFromTransfer,metadata},await write('reversal'));
             continue;
         }
@@ -90,14 +93,14 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
                 credit.amount!==scope.recoverFromTransfer || credit.net!==credit.amount) throw stop();
         }
         if (!refund) {
-            if (!recheck) throw stop();
+            if (!recheck) throw new RefundReview('No matching customer refund was found. Check Stripe before resuming the approved refund.');
             if (revised) await requireDestination();
             await stripe.refunds.create({charge:scope.chargeId,amount:scope.returnToCustomer,metadata},await write('refund'));
             continue;
         }
         if (!matches(refund.metadata) || movements.refunded!==scope.returnToCustomer) throw stop();
         if (revised && !t) {
-            if (!recheck) throw stop();
+            if (!recheck) throw new RefundReview('The customer refund is verified. The revised supplier transfer is still missing. Check Stripe before resuming it.');
             await requireDestination();
             await stripe.transfers.create({
                 amount:revised,currency:'gbp',destination:scope.destination,

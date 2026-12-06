@@ -1,3 +1,5 @@
+import { refundWriteDeadline } from '../payments/sandbox-customer-refund';
+import { refundExecutionEnabled } from '../payments/service-payment-fee-accounting';
 import { commissionPreviews, prepareCommissionPreviews, supplierReceipts, recordSupplierReceipt, reviewPaymentAdjustments, reconcileServicePaymentFeeEvidence } from '../payments/service-payment-fee-accounting';
 import { verifiedCustomerRefundRows, confirmedSandboxRefundReplay, executeSandboxCustomerRefund, customerSettlementReview, recordSandboxLossReversal, assertUntransferred, customerSettlementRows, assertSandboxPayment, sandboxReleasePlan, transferSandboxShare } from '../payments/service-payment-fee-accounting';
 import { assertQuotationFeeSettlementReady, hasQuotationProviderFeePolicy, providerFeeSandbox } from './marketplace-fee-policy-snapshot';
@@ -2081,9 +2083,11 @@ export class ServicesService {
             shaped.payment = {id,grossPence,platformFeePence,contractorPence,platformFeeRate,status,
                 paidAt,releasedAt,refundedAt,refundAmountPence,stripeRefundStatus,externalDisputeStatus,customerPricing:null};
             if ((isCustomer || isAccepted || isAdmin) && job.status==='DISPUTED' &&
-                customerCheckoutTest(this.config) && this.config.get('TRADEXCHANGE_CUSTOMER_CHARGE_REFUND_TEST')==='true') {
+                customerCheckoutTest(this.config)) {
                 // Expose only the state. The claim, administrator and Stripe references stay private.
-                const pending=await this.prisma.$queryRaw<{id:string}[]>(Prisma.sql`
+                const [schema]=await this.prisma.$queryRaw<{available:boolean}[]>(Prisma.sql`
+                    SELECT to_regclass('service_settlement_operations') IS NOT NULL AS available`);
+                const pending=!schema.available ? [] : await this.prisma.$queryRaw<{id:string}[]>(Prisma.sql`
                     SELECT id FROM service_settlement_operations WHERE "jobId"=${jobId}
                     AND "paymentId"=${job.payment.id} AND status IN ('STARTED','REQUIRES_RECONCILIATION')
                     AND "externalReference" LIKE 'qa-refund-v1:%' LIMIT 1`);
@@ -2978,6 +2982,32 @@ export class ServicesService {
             // Missing or conflicting financial evidence must never become a zero balance.
             return pending;
         }
+    }
+
+    async pendingRefundCases(after?:string) {
+        const empty={items:[],next:null};
+        if (!customerCheckoutTest(this.config) || !this.payments.isStripeInTestMode()) return empty;
+        await assertSandboxDatabase(this.prisma,this.config);
+        if (after!==undefined && !/^[a-zA-Z0-9_-]{1,128}$/.test(after))
+            throw new BadRequestException('Invalid case cursor.');
+        const cursor=after ? Prisma.sql`AND (s."createdAt",s.id) > (
+            SELECT "createdAt",id FROM service_settlement_operations WHERE id=${after})` : Prisma.empty;
+        const rows=await this.prisma.$queryRaw<Array<{
+            id:string;jobId:string;title:string;status:string;createdAt:Date;updatedAt:Date;
+            attemptCount:number;note:string|null;error:string|null;
+        }>>(Prisma.sql`
+            SELECT s.id,s."jobId",j.title,s.status,s."createdAt",s."updatedAt",s."attemptCount",s.note,s.error
+            FROM service_settlement_operations s
+            JOIN service_payments p ON p.id=s."paymentId" AND p."jobId"=s."jobId"
+            JOIN service_jobs j ON j.id=s."jobId"
+            JOIN service_payment_fee_policies f ON f."paymentId"=p.id
+            WHERE f."testMode"=true AND f."allocationVersion"=${CUSTOMER_CHARGE_POLICY}
+              AND s.status IN ('STARTED','REQUIRES_RECONCILIATION')
+              AND s."externalReference" LIKE 'qa-refund-v1:%' ${cursor}
+            ORDER BY s."createdAt",s.id LIMIT 21`);
+        const items=rows.slice(0,20).map(row=>({...row,
+            writeDeadline:refundExecutionEnabled(this.config) ? refundWriteDeadline(row.createdAt).toISOString() : null}));
+        return {items,next:rows.length>20 ? items[19].id : null};
     }
 
     async refundCustomerChargeSandbox(jobId:string,adminId:string,body:unknown) {

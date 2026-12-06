@@ -319,6 +319,14 @@ export class AdminServiceOperationsController {
         return new StandardResponse(await this.operations.recordSupplierReceipt(id, user.id, body));
     }
 
+    @Get('pending-refunds')
+    @Throttle({ default: { limit: 20, ttl: 60000 } })
+    @Header('Cache-Control', 'private, no-store')
+    @ApiOperation({ summary: 'List unfinished sandbox refunds, oldest first' })
+    async pendingRefundCases(@Query('after') after?:string) {
+        return new StandardResponse(await this.operations.pendingRefundCases(after));
+    }
+
     @Post('jobs/:id/sandbox-customer-refund')
     @Throttle({ default: { limit: 3, ttl: 60000 } })
     @Header('Cache-Control', 'private, no-store')
