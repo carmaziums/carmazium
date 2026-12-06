@@ -533,7 +533,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
 
         {isMine && job.agreedAmountPence != null && (!job.directBooking || job.payment) ? (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>{refundFailed ? "Recorded provider allocation" : "Your share before any processing fees or adjustments"}</Text>
+            <Text style={styles.cardTitle}>{refundFailed ? "Recorded provider allocation" : "Your share before adjustments under the agreed terms"}</Text>
             {paymentEvidence ? (
               <>
                 <Text style={styles.payoutAmount}>{formatPence(paymentEvidence.contractorPence)}</Text>

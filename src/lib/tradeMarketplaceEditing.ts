@@ -40,6 +40,16 @@ export function previewSimplePrice(rule: PriceRule, miles: number) {
     return { grossPence: Number(gross), platformFeePence: Number(fee), contractorPence: Number(gross - fee) }
 }
 
+/** Illustration for future bookings only. The server owns the accepted quotation. */
+export function previewCustomerPricing(rule: PriceRule, miles: number) {
+    const service = previewSimplePrice(rule, miles)
+    if (!service || service.grossPence < 0) return null
+    const charge = Number((BigInt(service.grossPence) * BigInt(3) + BigInt(50)) / BigInt(100))
+    const total = service.grossPence + charge
+    if (total > 2147483647) return null
+    return { ...service, customerServiceChargePence: charge, customerTotalPence: total }
+}
+
 /** Adopt legacy per-service settings without silently replacing existing differences. */
 export function transportSettingsFromRows(rows: { category: ServiceCategory; configuration: OfferingConfiguration }[], fallback: OfferingConfiguration): import('./tradeMarketplace').TransportSettings {
     const anchor = rows.find(r => r.category === 'delivery')?.configuration

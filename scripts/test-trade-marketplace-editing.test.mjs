@@ -80,3 +80,36 @@ test('transport comparison handoff preserves condition and both route endpoints'
     assert.equal(params.get('destinationPostcode'),'SW1A 1AA'); assert.equal(params.get('vehicleCondition'),'RUNNING');
     assert.equal(params.has('packageId'),false);
 });
+
+test('future customer pricing separates commission, refundable charge and supplier share', () => {
+    const preview = exports.previewCustomerPricing
+    assert.deepEqual(preview(rule(),2), {grossPence:5000,platformFeePence:450,contractorPence:4550,customerServiceChargePence:150,customerTotalPence:5150})
+    assert.equal(preview(rule(),50).customerTotalPence,6438)
+    assert.equal(preview({...rule(),tax:{mode:'EXCLUSIVE',basisPoints:2000}},100).customerTotalPence,15450)
+    assert.equal(preview({...rule(),minimumPence:1},0).customerServiceChargePence,0)
+    assert.equal(preview({...rule(),minimumPence:2147483647},0),null)
+    assert.equal(preview({...rule(),discounts:[{}]},2),null)
+})
+
+test('the rendered earnings preview shows the customer total separately from the supplier share', async () => {
+    const { createRequire } = await import('node:module')
+    const require = createRequire(import.meta.url)
+    const React = require('react')
+    const { renderToStaticMarkup } = require('react-dom/server')
+    function load(path, resolve) {
+        const source = readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
+        const compiled = ts.transpileModule(source, {fileName:path, compilerOptions:{
+            module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022, jsx:ts.JsxEmit.ReactJSX
+        }})
+        const result = {}
+        new Function('exports','require',compiled.outputText)(result,resolve)
+        return result
+    }
+    const marketplace = load('lib/tradeMarketplace.ts', name => name === './apiClient' ? {} : require(name))
+    const { ServiceEarningsPreview } = load('components/tradexchange/marketplace/ServiceEarningsPreview.tsx', name =>
+        name === '@/lib/tradeMarketplaceEditing' ? exports : name === '@/lib/tradeMarketplace' ? marketplace : require(name))
+    const html = renderToStaticMarkup(React.createElement(ServiceEarningsPreview,{rule:rule()}))
+    for (const text of ['Customer service charge (3%)','£1.50','Customer pays','£51.50','£4.50','Your share','£45.50'])
+        assert.ok(html.includes(text),text)
+    assert.ok(!html.includes('provider pays payment processing fees'))
+})

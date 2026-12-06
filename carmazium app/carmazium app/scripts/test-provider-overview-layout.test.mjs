@@ -81,6 +81,9 @@ test('fixed-price overview never fetches or advertises competitive jobs and reta
       assert.match(text, /My services/); assert.match(text, /Awaiting confirmation/);
       assert.doesNotMatch(text, /submit quotes|manage jobs you win|Get ready to quote|receives 91% after release/);
       assert.match(text, /processing fees retained after refunds/);
+      assert.match(text, /£103 including the 3% service charge/);
+      assert.match(text, /£91 after 9% commission/);
+      assert.doesNotMatch(text, /plus payment processing fees from the provider share/);
       assert.match(text, /Existing accepted inspection/);
       const pending = h.tree.root.findAllByType('View').find(node => Array.isArray(node.props.style)
         && node.findAllByType('Text').some(t => t.props.children === 'Awaiting confirmation'));
