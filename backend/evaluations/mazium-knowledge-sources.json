@@ -47,7 +47,7 @@
     "backend/src/services/service-customer-permissions.controller.ts": "2aa903a1f32739fdc20ecfaa065181d82ce981a8b1403b24994b4e7ab22c862e",
     "backend/src/services/service-customer-permissions.service.ts": "1a75c83f0dbec38e636e507240032b51868fc5024a087c6259fb35c9cd904df1",
     "backend/src/services/service-job-vehicles.ts": "e84bf046a8a6b846312e4531506a9c1667ff55dac231b80c25e0a0b2a248bcc9",
-    "backend/src/services/services.service.ts": "579bc71b0728f68266896a9feec892d80753a4094a5af6a0f3d75b7e3d71239d",
+    "backend/src/services/services.service.ts": "90ee0515e235d51bae0e7ad95cc27d08d9c0dde41e412782b81d9ceb39f26850",
     "backend/src/services/warranty-retail-tariff.ts": "f61a609b1a5fdaea532e92b4b9f0da0b17fd91f0d5ae1f4153ed39765aedbf10",
     "backend/src/tasks/unverified-account-cleanup.service.ts": "d56627c60be6ed21159fbdf6180f4417d2e67fd3b0d0f0a19646940b6d0f9318",
     "carmazium app/carmazium app/src/components/BusinessDashboardCards.tsx": "b838f3704fa3610793568d67ed911b38931b969bab98a4bfcc65ecb37da5c111",

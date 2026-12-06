@@ -2744,7 +2744,7 @@ export class ServicesService {
             });
             if (recorded.count !== 1) return; // A concurrent settlement already finalized this claim.
         } else if (type === 'transfer.reversed') {
-            if (payment.refundedAt && this.config?.get && customerCheckoutTest(this.config) &&
+            if (payment.refundedAt && this.config?.get?.('NODE_ENV')==='test' && customerCheckoutTest(this.config) &&
                 this.payments.isStripeInTestMode() && await confirmedSandboxRefundReplay(this.prisma,this.config,payment.id,object.id,stripe)) return;
             const outcome = await this.reconcileTransferReversal(stripe, payment.id, object.id, payment.stripeRefundId);
             if (outcome === 'review') {
@@ -2899,7 +2899,7 @@ export class ServicesService {
             // An approved reversal can arrive before the matching refund. The
             // operation owns reconciliation and verifies every movement before
             // closure. Reopening the job here would strand that approval.
-            if (this.config?.get && customerCheckoutTest(this.config) && this.payments.isStripeInTestMode() &&
+            if (this.config?.get?.('NODE_ENV')==='test' && customerCheckoutTest(this.config) && this.payments.isStripeInTestMode() &&
                 current.settlementTransferId===transferId) {
                 const policy=await tx.servicePaymentFeePolicy.findUnique({where:{paymentId}});
                 if (policy?.testMode && policy.allocationVersion===CUSTOMER_CHARGE_POLICY) {
