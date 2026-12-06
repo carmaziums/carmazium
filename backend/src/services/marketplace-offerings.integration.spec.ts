@@ -2162,6 +2162,9 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect((await detail()).payment.customerPricing).toBeNull();
         expect(await statement()).toMatchObject({status:'VERIFIED',
             rows:[5000,-5000,-450,450,-1500,-1500,-4550,-6050].map(pence=>({pence}))});
+        expect(await services.adminPaymentDisplay(jobId)).toMatchObject({
+            platformRows:[0,0,-100,-100,-6050,-6150].map(pence=>({pence})),
+        });
         // A reversal reduces the shortfall only once, after local and Stripe evidence agree.
         const reversalId='trr_'+randomUUID(), creditId='txn_'+randomUUID();
         const reversal={object:'transfer_reversal',id:reversalId,transfer:sent[0].id,currency:'gbp',
@@ -2248,6 +2251,9 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         dispute.balance_transactions[1]=movement(5150,-600);
         expect(await statement()).toMatchObject({status:'VERIFIED',
             rows:[5000,0,-450,0,-900,3650,-4550,-900].map(pence=>({pence}))});
+        expect(await services.adminPaymentDisplay(jobId)).toMatchObject({
+            platformRows:[150,450,-100,500,-900,-400].map(pence=>({pence})),
+        });
         // An existing transfer credit can cover a retained fee. Never collect it twice.
         stripe.balanceTransactions.retrieve=async (key:string)=>key===creditId?credit:null;
         Object.assign(sent[0],{amount_reversed:900,reversals:{...empty,data:[reversal]}});
@@ -2261,6 +2267,9 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(await recordedReversal()).toBe(reversalId);
         expect(await statement()).toMatchObject({status:'VERIFIED',
             rows:[5000,0,-450,0,-900,3650,-4550,900,0].map(pence=>({pence}))});
+        expect(await services.adminPaymentDisplay(jobId)).toMatchObject({
+            platformRows:[150,450,-100,500,0,500].map(pence=>({pence})),
+        });
         dispute.balance_transactions[1]=movement(5150,-1500);
         expect(await statement()).toEqual({status:'REVIEW'});
         await record(null);

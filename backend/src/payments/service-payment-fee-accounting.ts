@@ -582,7 +582,16 @@ export async function customerSettlementReview(db:Db,config:SandboxConfig,paymen
         if (bank.reversed) rows.push(['Verified transfer reversal',bank.reversed]);
         const remaining = net - paid + bank.reversed;
         rows.push([remaining < 0 ? 'Supplier shortfall for review' : 'Remaining balance',remaining]);
-        return project(rows);
+        // Reconcile the economic share against actual movements for this booking.
+        // Unrecovered supplier amounts are not cash. Never count the fee twice.
+        const result=project(rows);
+        const movementNet=plan.b.grossPence-bank.lost-processing-bank.disputeFees-paid+bank.reversed;
+        if (movementNet!==charge+commission-processing+remaining) throw conflict();
+        result.platformRows.push(
+            {label:'Unrecovered supplier balance after verified reversals',pence:remaining},
+            {label:'Net Stripe movements for this booking before other costs and external receipts',pence:movementNet},
+        );
+        return result;
     }
     // No adjustments remain in the ordinary statement path.
     const position=reviewCustomerChargePosition({...plan.price,currency:'GBP'},{
