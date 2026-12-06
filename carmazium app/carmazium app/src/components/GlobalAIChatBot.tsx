@@ -848,7 +848,7 @@ export const GlobalAIChatBot: React.FC = () => {
             greetingState?.userId === authUserId && showGreeting && (
             <Animated.View
               style={[styles.greetingBubble, {
-                width: Math.min(260, windowWidth - 32),
+                width: Math.min(Platform.OS === "android" ? 324 : 260, windowWidth - 32),
                 opacity: greetingOpacity,
                 transform: [{ translateY: greetingOffsetY }],
               }]}
@@ -858,9 +858,9 @@ export const GlobalAIChatBot: React.FC = () => {
                 <Image source={MAZIUM_MASCOT} style={styles.greetingAvatarImage} contentFit="contain" accessible={false} />
                 <View style={styles.greetingOnlineDot} />
               </View>
-              <View style={styles.greetingCopy}>
-                <Text style={styles.greetingTitle}>Hi, I'm Mazium! 👋</Text>
-                <Text style={styles.greetingSubtitle}>How can I help you today?</Text>
+              <View key={fontScale} style={styles.greetingCopy}>
+                <Text style={[styles.greetingTitle, Platform.OS === "android" && { minHeight: 30 }]}>Hi, I'm Mazium! 👋</Text>
+                <Text style={[styles.greetingSubtitle, Platform.OS === "android" && { minHeight: 46 }]}>How can I help you today?</Text>
               </View>
               <TouchableOpacity
                 style={styles.greetingClose}

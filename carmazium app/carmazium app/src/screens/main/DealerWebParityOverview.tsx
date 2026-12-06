@@ -91,14 +91,14 @@ export const DealerWebParityOverview: React.FC<Props> = ({
         </View>
       </View>
     </View>
-    <View style={{ marginHorizontal: 20 }}><Button label="Provider Dashboard" variant="outline" onPress={() => onNavigate('provider-dashboard')} /></View>
+    <View style={{ marginHorizontal: 20 }}><Button textStyle={styles.wideLabel} label="Provider Dashboard" variant="outline" onPress={() => onNavigate('provider-dashboard')} /></View>
     <View style={styles.actionSection}>
       <Text style={styles.actionsTitle}>Needs your attention</Text>
       <Text style={styles.sectionHint}>Your to-do list, most urgent first.</Text>
       {!checks ? <ActivityIndicator accessibilityLabel="Checking your account" color={Colors.accent} /> : <>
         {checks.failed && <View accessibilityRole="alert" style={styles.warning}>
-          <Text style={styles.sectionHint}>Some checks failed. The list below may be incomplete; your offers, auctions and messages remain available from the dashboard cards.</Text>
-          <Button label="Retry checks" variant="outline" size="sm" onPress={() => void load()} />
+          <Text style={[styles.sectionHint, styles.checkWarning]}>Some checks failed. Open dashboard cards for updates.</Text>
+          <Button textStyle={styles.wideLabel} label="Retry checks" variant="outline" size="sm" onPress={() => void load()} />
         </View>}
         {items.map(item => <TouchableOpacity key={item.key} accessibilityRole="button" accessibilityLabel={item.title}
           onPress={() => open(item)} style={[styles.actionCard, item.urgent && styles.urgent]}>
@@ -138,6 +138,9 @@ const styles = StyleSheet.create({
   actionCard: { flexDirection: 'row', alignItems: 'center', gap: 13,
     minHeight: 82, padding: 16, borderWidth: 1, borderColor: Colors.borderSubtle,
     borderRadius: 16, backgroundColor: Colors.bgCard },
+  // Android can retain the previous text bounds after a system font change.
+  wideLabel: { width: "100%", minHeight: 28, textAlignVertical: "center" },
+  checkWarning: { minHeight: 46 },
   warning: { padding: 12, borderWidth: 1, borderColor: Colors.warningAlpha30, borderRadius: 12, gap: 10 },
   urgent: { backgroundColor: Colors.warningAlpha10, borderColor: Colors.warningAlpha30 },
   actionIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center',

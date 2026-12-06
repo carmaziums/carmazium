@@ -15,7 +15,7 @@ test('native greeting uses the real website mascot, copy, green status and speec
   assert.match(native, /<Image source=\{MAZIUM_MASCOT\} style=\{styles\.greetingAvatarImage\}/);
   assert.match(native, /greetingOnlineDot:[\s\S]*?backgroundColor: Colors\.success/);
   assert.match(native, /greetingArrow:[\s\S]*?rotate: '45deg'/);
-  assert.match(native, /width: Math\.min\(260, windowWidth - 32\)/);
+  assert.match(native, /width: Math\.min\(Platform\.OS === "android" \? 324 : 260, windowWidth - 32\)/);
   // Android ignores touches outside an ancestor's measured bounds: the greeting must participate in layout.
   const bubble = native.slice(native.indexOf('  greetingBubble: {'), native.indexOf('  greetingAvatar:'));
   assert.match(bubble, /position: 'relative', marginBottom: 16/);
