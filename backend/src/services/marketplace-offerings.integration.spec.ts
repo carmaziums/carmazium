@@ -2198,7 +2198,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await reversed();
         expect(await recordedReversal()).toBeNull();
         credit.status='available';
-        await services.reconcileSandboxLossReversals();
+        await services.reconcileSandboxDisputeReversals();
         expect(await recordedReversal()).toBe(reversalId);
         await record(null);
         await Promise.all([reversed(),reversed()]);
@@ -2248,7 +2248,25 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         dispute.balance_transactions[1]=movement(5150,-600);
         expect(await statement()).toMatchObject({status:'VERIFIED',
             rows:[5000,0,-450,0,-900,3650,-4550,-900].map(pence=>({pence}))});
+        // An existing transfer credit can cover a retained fee. Never collect it twice.
+        stripe.balanceTransactions.retrieve=async (key:string)=>key===creditId?credit:null;
+        Object.assign(sent[0],{amount_reversed:900,reversals:{...empty,data:[reversal]}});
+        reversal.amount=credit.amount=credit.net=900;
+        credit.status='pending';
+        await reversed();
+        expect(await recordedReversal()).toBeNull();
+        credit.status='available';
+        await services.reconcileSandboxDisputeReversals();
+        await reversed();
+        expect(await recordedReversal()).toBe(reversalId);
+        expect(await statement()).toMatchObject({status:'VERIFIED',
+            rows:[5000,0,-450,0,-900,3650,-4550,900,0].map(pence=>({pence}))});
         dispute.balance_transactions[1]=movement(5150,-1500);
+        expect(await statement()).toEqual({status:'REVIEW'});
+        await record(null);
+        await reversed();
+        expect(await recordedReversal()).toBeNull();
+        Object.assign(sent[0],{amount_reversed:0,reversals:empty});
         expect(await statement()).toMatchObject({status:'VERIFIED',
             rows:[5000,0,-450,0,0,4550,-4550,0].map(pence=>({pence}))});
         dispute.status='under_review';

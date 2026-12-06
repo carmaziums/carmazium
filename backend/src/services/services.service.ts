@@ -1,7 +1,7 @@
 import { refundWriteDeadline } from '../payments/sandbox-customer-refund';
 import { refundExecutionEnabled } from '../payments/service-payment-fee-accounting';
 import { commissionPreviews, prepareCommissionPreviews, supplierReceipts, recordSupplierReceipt, reviewPaymentAdjustments, reconcileServicePaymentFeeEvidence } from '../payments/service-payment-fee-accounting';
-import { verifiedCustomerRefundRows, confirmedSandboxRefundReplay, executeSandboxCustomerRefund, customerSettlementReview, recordSandboxLossReversal, assertUntransferred, customerSettlementRows, assertSandboxPayment, sandboxReleasePlan, transferSandboxShare } from '../payments/service-payment-fee-accounting';
+import { verifiedCustomerRefundRows, confirmedSandboxRefundReplay, executeSandboxCustomerRefund, customerSettlementReview, recordSandboxDisputeReversal, assertUntransferred, customerSettlementRows, assertSandboxPayment, sandboxReleasePlan, transferSandboxShare } from '../payments/service-payment-fee-accounting';
 import { assertQuotationFeeSettlementReady, hasQuotationProviderFeePolicy, providerFeeSandbox } from './marketplace-fee-policy-snapshot';
 import { CustomerAction, ServiceCustomerActor, ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertMarketplaceJobPurchase } from './marketplace-purchase';
@@ -2705,7 +2705,7 @@ export class ServicesService {
             if (changed) await this.notifyAdmins('SERVICE_BANK_DISPUTE', 'Bank payment dispute requires review',
                 `Service job ${payment.jobId}: ${changed}. Check Stripe evidence deadlines and provider transfers.`, '/dashboard/admin/services?tab=disputes');
             if (this.config?.get?.('TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST') === 'true' && this.payments.isStripeInTestMode())
-                await recordSandboxLossReversal(this.prisma,this.config,payment.id,stripe,{disputeId:object.id});
+                await recordSandboxDisputeReversal(this.prisma,this.config,payment.id,stripe,{disputeId:object.id});
             return;
         }
         const paymentId = object.metadata?.servicePaymentId;
@@ -2752,7 +2752,7 @@ export class ServicesService {
                     `Review Stripe reconciliation for service job ${payment.jobId}.`, '/dashboard/admin/services?tab=disputes');
             }
             if (outcome === 'review' && this.config?.get?.('TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST') === 'true' && this.payments.isStripeInTestMode())
-                await recordSandboxLossReversal(this.prisma,this.config,payment.id,stripe,{transferId:object.id});
+                await recordSandboxDisputeReversal(this.prisma,this.config,payment.id,stripe,{transferId:object.id});
             if (outcome !== 'reconcile') return;
         }
         await this.reconcileHeldSettlement(payment.id);
@@ -3108,7 +3108,7 @@ export class ServicesService {
 
     // A balance credit may become available after the last webhook. Poll a bounded
     // page and wrap so permanently unresolved entries cannot starve later ones.
-    async reconcileSandboxLossReversals() {
+    async reconcileSandboxDisputeReversals() {
         if (this.reversalScanRunning || !customerCheckoutTest(this.config) ||
             this.config.get('TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST') !== 'true' ||
             !this.payments.isStripeInTestMode()) return;
@@ -3118,7 +3118,7 @@ export class ServicesService {
             const rows = await this.prisma.servicePayment.findMany({
                 where: {
                     ...(this.reversalCursor ? {id:{gt:this.reversalCursor}} : {}),
-                    status:'RELEASED', externalDisputeStatus:'lost', externalDisputeId:{not:null},
+                    status:'RELEASED', externalDisputeStatus:{in:['lost','won']}, externalDisputeId:{not:null},
                     settlementTransferId:{not:null}, stripeReversalId:null, refundAmountPence:0,
                     feePolicy:{is:{testMode:true,allocationVersion:CUSTOMER_CHARGE_POLICY}},
                 },
@@ -3130,7 +3130,7 @@ export class ServicesService {
                 this.reversalCursor = row.id;
                 if (!row.externalDisputeId) continue;
                 try {
-                    await recordSandboxLossReversal(this.prisma,this.config,row.id,stripe,{disputeId:row.externalDisputeId});
+                    await recordSandboxDisputeReversal(this.prisma,this.config,row.id,stripe,{disputeId:row.externalDisputeId});
                 } catch {
                     this.logger.warn('Sandbox reversal evidence remains unresolved. The next scan will retry.');
                 }

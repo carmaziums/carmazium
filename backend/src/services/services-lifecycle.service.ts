@@ -41,7 +41,7 @@ export class ServicesLifecycleService {
 
     @Cron('31 * * * *')
     async reconcileSandboxReversals() {
-        try { await this.services.reconcileSandboxLossReversals(); }
+        try { await this.services.reconcileSandboxDisputeReversals(); }
         catch { this.logger.error('Sandbox reversal reconciliation failed. No transfer was requested.'); }
     }
 
