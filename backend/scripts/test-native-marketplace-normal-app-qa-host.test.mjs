@@ -462,3 +462,17 @@ test('customer charge preview needs an explicit local opt-in and never enables c
     }
     assert.equal(qaFlags({ customerChargePreview: 'true' }).get(preview), undefined);
 });
+
+test('GB discovery requires its own network opt-in and grants no road or payment flags', () => {
+    const discovery = 'TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED';
+    const ambient = { ...valid, [discovery]: 'true' };
+    assert.throws(() => configuration({ ...ambient, TRADE_NATIVE_NORMAL_APP_GB_POSTCODE_LOOKUPS: 'yes' }), /explicitly/);
+    for (const value of [undefined, '0', '1']) {
+        const flags = qaFlags(configuration({ ...ambient, TRADE_NATIVE_NORMAL_APP_GB_POSTCODE_LOOKUPS: value }));
+        assert.equal(flags.get(discovery), value === '1' ? 'true' : undefined);
+        assert.equal(flags.get('TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'), undefined);
+        assert.equal(flags.get('TRADEXCHANGE_CUSTOMER_CHARGE_BOOKING_TEST'), undefined);
+        assert.equal(flags.get('TRADEXCHANGE_CUSTOMER_CHARGE_PREVIEW_ENABLED'), undefined);
+    }
+    assert.equal(qaFlags({ gbPostcodeLookups: 'true' }).get(discovery), undefined);
+});

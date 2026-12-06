@@ -33,7 +33,7 @@ function configuration(env = process.env) {
     if (!emails.length || emails.length > 10 || emails.some(v => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))
         || new Set(emails).size !== emails.length)
         throw Error('Distinct existing-account email allowlist required');
-    for (const key of ['TRADE_NATIVE_NORMAL_APP_CHARGE_PREVIEW', 'TRADE_NATIVE_NORMAL_APP_STAFF', 'TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES', 'TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS', 'TRADE_NATIVE_NORMAL_APP_PUBLICATION', 'TRADE_NATIVE_NORMAL_APP_SAVED_PROVIDERS', 'TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_READS']) {
+    for (const key of ['TRADE_NATIVE_NORMAL_APP_GB_POSTCODE_LOOKUPS', 'TRADE_NATIVE_NORMAL_APP_CHARGE_PREVIEW', 'TRADE_NATIVE_NORMAL_APP_STAFF', 'TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES', 'TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS', 'TRADE_NATIVE_NORMAL_APP_PUBLICATION', 'TRADE_NATIVE_NORMAL_APP_SAVED_PROVIDERS', 'TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_READS']) {
         if (env[key] !== undefined && !['0', '1'].includes(env[key])) throw Error('QA option must be explicitly 0 or 1');
     }
     if (env.TRADE_NATIVE_NORMAL_APP_PUBLICATION === '1' &&
@@ -47,6 +47,7 @@ function configuration(env = process.env) {
         publicProfileReads, publicProfileIds: Object.freeze(publicProfileIds),
         databaseUrl: url.toString(), emails: Object.freeze(emails), project: PROJECT,
         anon: env.SUPABASE_ANON_KEY, staff: env.TRADE_NATIVE_NORMAL_APP_STAFF === '1',
+        gbPostcodeLookups: env.TRADE_NATIVE_NORMAL_APP_GB_POSTCODE_LOOKUPS === '1',
         customerChargePreview: env.TRADE_NATIVE_NORMAL_APP_CHARGE_PREVIEW === '1',
         fixtureRoutes: env.TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES === '1',
         providerDrafts: env.TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS === '1',
@@ -193,6 +194,8 @@ function qaFlags(settings) {
     if (settings.staff) enabled.add('TRADEXCHANGE_STAFF_PURCHASES_ENABLED');
     if (settings.fixtureRoutes) enabled.add('TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED');
     if (settings.providerDrafts === true) enabled.add('TRADEXCHANGE_PROVIDER_DRAFTS_ENABLED');
+    // Explicit network opt-in for public GB postcode lookups. Road routing stays separate.
+    if (settings.gbPostcodeLookups === true) enabled.add('TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED');
     if (settings.customerChargePreview === true) enabled.add('TRADEXCHANGE_CUSTOMER_CHARGE_PREVIEW_ENABLED');
     // Deliberately does not pass through ambient production keys or unrelated feature flags.
     return { get: key => enabled.has(key) ? 'true' : key === 'FRONTEND_URL' ? ORIGINS[0] : undefined };
@@ -329,6 +332,7 @@ async function main() {
             ready: true, port: PORT, database: DATABASE, allowlistedAccounts: identities.size,
             authentication: 'Normal app Supabase login and real session/profile/workspace controllers',
             paymentsEnabled: false, staffExecutionEnabled: settings.staff,
+            gbPostcodeLookups: settings.gbPostcodeLookups,
             customerChargePreview: settings.customerChargePreview,
             routing: settings.fixtureRoutes ? 'synthetic fixture only' : 'disabled',
             eligibility: 'Separately prepared local fixtures; no production eligibility claim',

@@ -4,6 +4,8 @@ Existing draft PR [#1061](https://github.com/carmaziums/carmazium/pull/1061), br
 
 ## 6 December update
 
+See [retail location and signed quote verification](RETAIL_LOCATION_AND_SIGNED_QUOTES_2026-12-06.md) for the latest isolated checks, the greeting fix and the remaining release limits.
+
 ### Location search and routing review
 
 A full postcode cache could evict a search origin or provider while resolving another batch. Each request now keeps its own validated results. The failing full-cache case passed after the change. A concurrent refresh test also verifies that a later negative lookup remains effective for the next search. The targeted local discovery, radius, comparison and budget run passed 207 tests and skipped 63 optional cases.
