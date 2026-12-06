@@ -2147,6 +2147,43 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect((await detail()).payment.customerPricing).toBeNull();
         expect(await statement()).toMatchObject({status:'VERIFIED',
             rows:[5000,-5000,-450,450,-1500,-1500,-4550,-6050].map(pence=>({pence}))});
+        // A reversal reduces the shortfall only once, after local and Stripe evidence agree.
+        const reversalId='trr_'+randomUUID(), creditId='txn_'+randomUUID();
+        const reversal={object:'transfer_reversal',id:reversalId,transfer:sent[0].id,currency:'gbp',
+            amount:2000,balance_transaction:creditId,source_refund:null};
+        const credit={object:'balance_transaction',id:creditId,source:sent[0].id,type:'transfer_refund',reporting_category:'transfer_reversal',
+            status:'available',currency:'gbp',amount:2000,net:2000,fee:0,fee_details:[]};
+        stripe.balanceTransactions={retrieve:async (key:string)=>key===creditId?credit:null};
+        Object.assign(sent[0],{amount_reversed:2000,reversals:{...empty,data:[reversal]}});
+        expect(await statement()).toEqual({status:'REVIEW'});
+        const record=(stripeReversalId:string|null)=>db.servicePayment.update({where:{id:payment.id},data:{stripeReversalId}});
+        await record('trr_'+randomUUID());
+        expect(await statement()).toEqual({status:'REVIEW'});
+        await record(reversalId);
+        expect(await statement()).toMatchObject({status:'VERIFIED',rows:[
+            ...[5000,-5000,-450,450,-1500,-1500,-4550].map(pence=>({pence})),
+            {label:'Verified transfer reversal',pence:2000},{label:'Supplier shortfall for review',pence:-4050}]});
+        for(const change of [{status:'pending'},{source:reversalId},{source:'tr_other'},{reporting_category:'transfer'},{currency:'usd'},{amount:2001},
+            {net:1999},{fee:1},{type:'charge'},{id:txn}]) {
+            const original={...credit};
+            Object.assign(credit,change);
+            expect(await statement()).toEqual({status:'REVIEW'});
+            Object.assign(credit,original);
+        }
+        sent[0].reversals.has_more=true;
+        expect(await statement()).toEqual({status:'REVIEW'});
+        sent[0].reversals.has_more=false;
+        sent[0].reversals.data.push({...reversal,id:'trr_'+randomUUID(),amount:100});
+        sent[0].amount_reversed=2100;
+        expect(await statement()).toEqual({status:'REVIEW'});
+        sent[0].reversals.data.pop();
+        Object.assign(sent[0],{amount_reversed:4550,reversed:true});
+        reversal.amount=credit.amount=credit.net=4550;
+        expect(await statement()).toMatchObject({status:'VERIFIED',
+            rows:[5000,-5000,-450,450,-1500,-1500,-4550,4550,-1500].map(pence=>({pence}))});
+        stripe.balanceTransactions.retrieve=async()=>{await record(null);return credit;};
+        expect(await statement()).toEqual({status:'REVIEW'});
+        Object.assign(sent[0],{amount_reversed:0,reversed:false,reversals:empty});
         dispute.balance_transactions.push(movement(1000,0));
         expect(await statement()).toEqual({status:'REVIEW'});
         dispute.balance_transactions.pop();

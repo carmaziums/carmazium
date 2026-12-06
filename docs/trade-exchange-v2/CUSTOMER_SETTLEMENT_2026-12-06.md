@@ -12,9 +12,27 @@ The exercise used application services with synthetic identities and completion 
 
 ## Final disputes after transfer
 
-The private test statement now checks one final dispute against both the stored bank status and complete Stripe movements. Full loss removes the supplier service share, credits all commission and includes the retained dispute fee once. The platform bears the lost customer charge. A fully restored win preserves supplier earnings. A retained fee on a win, partial or open loss, refund overlap, reversal, prior recovery or inconsistent evidence withholds the figure for review.
+The private test statement now checks one final dispute against both the stored bank status and complete Stripe movements. Full loss removes the supplier service share, credits all commission and includes the retained dispute fee once. The platform bears the lost customer charge. A fully restored win preserves supplier earnings. A retained fee on a win, partial or open loss, refund overlap, unverified reversal, prior recovery or inconsistent evidence withholds the figure for review.
 
 For a £50 service already transferred at £45.50, a complete loss with a £15 retained dispute fee shows £4.50 commission credited and a £60.50 supplier shortfall for review. No automatic debit, invoice, collection or release follows. PostgreSQL tests used synthetic dispute responses. Actual Stripe dispute delivery, adjustments and bank reconciliation remain open.
+
+## Recorded reversals after a full dispute loss, 6 December
+
+The private sandbox statement now credits a single recorded transfer reversal after a verified full loss. The original transfer stays visible. A separate positive row reduces the shortfall for review. This changes no payment, recovery, collection, release or payout instruction.
+
+| Synthetic GBP example | Shortfall for review |
+|---|---:|
+| 45.50 already transferred, full loss, 15 retained dispute fee | 60.50 |
+| Same loss with 20 returned | 40.50 |
+| Same loss with all 45.50 returned | 15.00 |
+
+The platform credits the original 4.50 commission on the 50 service and bears the lost 1.50 customer charge. The retained dispute fee appears once. No ordinary processing deduction is added.
+
+The recorded reversal ID must match the only entry in the complete reversal list on the bound transfer. Its balance transaction must be available in GBP, reference that transfer, match the reversal amount and have no fees. Pending, mismatched, multiple or unrecorded credits stay under review. So do refunds, prior recoveries, partial losses and a changed local record during the Stripe read. The original restrictions on release and wins with retained fees remain.
+
+The PostgreSQL regression failed before the change. After the fix 156 integration tests passed and 16 were skipped. All 25 focused unit tests and the backend type check passed. The isolated suite used synthetic Stripe responses and a fresh local database with the test database name guard adapted to that copy. A separate read-only check used the earlier sandbox reversal. Stripe linked its balance transaction to the transfer and classified it as transfer_refund / transfer_reversal. The credit check matched 4550 pence using the real reversal and balance record with a simulated dispute context. That earlier booking was refunded. It does not establish a real disputed booking or bank payout.
+
+No automatic reversal recording was added. End-to-end webhook delivery, recovery recording, overlapping adjustments, payout reconciliation and live fee evidence remain open. No change to the weighted acceptance score.
 
 ## Remaining evidence
 

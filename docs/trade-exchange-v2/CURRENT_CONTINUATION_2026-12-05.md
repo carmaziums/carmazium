@@ -4,6 +4,8 @@ Existing draft PR [#1061](https://github.com/carmaziums/carmazium/pull/1061), br
 
 ## 6 December update
 
+See [recorded transfer reversals](CUSTOMER_SETTLEMENT_2026-12-06.md#recorded-reversals-after-a-full-dispute-loss-6-december) for the private sandbox statement check. Live settlement remains disabled.
+
 See [nearby provider and staff checks](NEARBY_AND_STAFF_2026-12-06.md) for Android build 100181, responsive search, business permissions and dispute review.
 
 See [retail location and signed quote verification](RETAIL_LOCATION_AND_SIGNED_QUOTES_2026-12-06.md) for the latest isolated checks, the greeting fix and the remaining release limits.

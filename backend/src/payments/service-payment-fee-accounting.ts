@@ -376,7 +376,7 @@ async function settlementSnapshot(db: Db, config: SandboxConfig, paymentId: stri
         !destination.startsWith('acct_') || p.status !== (released?'RELEASED':'PAID') || c.job.status !== (dispute?'DISPUTED':released?'RELEASED':'COMPLETED') ||
         !c.job.startedAt || !c.job.completedAt || (!dispute && (p.externalDisputeId || p.externalDisputeStatus)) ||
         p.stripeRefundId || p.stripeRefundStatus || p.refundAmountPence !== 0 || p.refundedAt ||
-        p.originalTransferId || p.stripeReversalId || !!p.releasedAt !== released ||
+        p.originalTransferId || (p.stripeReversalId != null && dispute?.status !== 'lost') || !!p.releasedAt !== released ||
         await db.supplierRecovery.count({where:{paymentId}})) throw conflict();
     const price = customer ? storedCustomerCharge(c.quotation.snapshot) : null;
     const split = price ?? splitMarketplaceGross(b.grossPence);
@@ -386,7 +386,7 @@ async function settlementSnapshot(db: Db, config: SandboxConfig, paymentId: stri
     const claim = 'claim:qa-net:' + fingerprint({paymentId,destination,amount,charge:e.chargeId});
     if (released ? (!p.settlementTransferId || p.stripeTransferId !== p.settlementTransferId)
         : (p.stripeTransferId && p.stripeTransferId !== claim)) throw conflict();
-    return { dispute,price,b,e,amount,claim,destination,held:p.stripeTransferId,stored:p.settlementTransferId as string|null };
+    return { dispute,reversalId:p.stripeReversalId ?? null,price,b,e,amount,claim,destination,held:p.stripeTransferId,stored:p.settlementTransferId as string|null };
 }
 
 export function sandboxReleasePlan(db: Db, config: SandboxConfig, paymentId: string, destination: string) {
@@ -395,7 +395,7 @@ export function sandboxReleasePlan(db: Db, config: SandboxConfig, paymentId: str
 
 type Plan = Awaited<ReturnType<typeof sandboxReleasePlan>>;
 async function inspectSandboxShare(stripe: import('stripe').default, plan: Plan, statement=false) {
-    if (plan.dispute && !statement) throw conflict();
+    if ((plan.dispute || plan.reversalId != null) && !statement) throw conflict();
     const {b,e,amount,destination,stored} = plan;
     if ((await stripe.balance.retrieve()).livemode !== false) throw conflict();
     const fee = await readServiceProcessingFeeEvidence(stripe,b);
@@ -414,9 +414,14 @@ async function inspectSandboxShare(stripe: import('stripe').default, plan: Plan,
     const verify = (t: import('stripe').default.Transfer) => {
         if (t.metadata?.releaseClaim !== plan.claim) throw conflict();
         const position = reviewTransferPosition({jobId:b.jobId,paymentId:b.paymentId,chargeId:e.chargeId,
-            grossPence:b.grossPence,testMode:true,destination,released:true,transferIds:[stored ?? t.id],reversalId:null},
+            grossPence:b.grossPence,testMode:true,destination,released:true,transferIds:[stored ?? t.id],reversalId:plan.reversalId},
             {object:'list',has_more:false,data:[t]},amount);
-        if (position.status !== 'ALLOCATION_ONLY' || position.transferredPence !== amount || position.reversedPence) throw conflict();
+        if (position.status !== 'ALLOCATION_ONLY' || position.transferredPence !== amount) throw conflict();
+        if (plan.reversalId == null) {
+            if (position.reversedPence !== 0) throw conflict();
+        } else if (!plan.reversalId || !position.reversedPence || t.reversals?.data.length !== 1) {
+            throw conflict();
+        }
         return t;
     };
     const existing = transfers.data.length ? verify(transfers.data[0]) : null;
@@ -428,7 +433,24 @@ async function inspectSandboxShare(stripe: import('stripe').default, plan: Plan,
     const bank=verifiedMovements({...e,testMode:true},charge,refunds,disputes);
     // A partial loss needs a verified service/charge breakdown. Never infer one.
     if (bank.status!=='VERIFIED' || bank.lost!==(d.status==='lost'?b.grossPence:0)) throw conflict();
-    return {existing,verify,group,bank};
+    let reversed = 0;
+    if (plan.reversalId != null) {
+        // Only credit one locally recorded reversal of a fully lost payment.
+        // The transfer list binds the reversal to this payment and checks its total.
+        const reversal = existing?.reversals?.data[0];
+        const txn = reversal?.balance_transaction;
+        if (!bank.lost || !existing || !reversal || reversal.id !== plan.reversalId || reversal.source_refund !== null ||
+            typeof txn !== 'string' || !txn.startsWith('txn_') || txn === e.balanceTransactionId ||
+            d.balance_transactions.some(row => row.id === txn)) throw conflict();
+        const credit = await stripe.balanceTransactions.retrieve(txn, {}, {timeout:5000,maxNetworkRetries:0});
+        if (credit.object !== 'balance_transaction' || credit.id !== txn || credit.source !== existing.id ||
+            credit.reporting_category !== 'transfer_reversal' ||
+            credit.type !== 'transfer_refund' || credit.currency !== 'gbp' || credit.status !== 'available' ||
+            credit.amount !== reversal.amount || credit.net !== reversal.amount || credit.fee !== 0 ||
+            !Array.isArray(credit.fee_details) || credit.fee_details.length) throw conflict();
+        reversed = reversal.amount;
+    }
+    return {existing,verify,group,bank:{...bank,reversed}};
 }
 
 export async function assertUntransferred(stripe: import('stripe').default, plan:Plan) {
@@ -460,8 +482,10 @@ export async function customerSettlementRows(db:Db,config:SandboxConfig,paymentI
             ['Retained dispute fee',-bank.disputeFees],
             ['Net supplier share',net],
             ['Transferred to Stripe balance',-paid],
-            [net<paid?'Supplier shortfall for review':'Remaining balance',net-paid],
         ];
+        if (bank.reversed) rows.push(['Verified transfer reversal',bank.reversed]);
+        const remaining = net - paid + bank.reversed;
+        rows.push([remaining < 0 ? 'Supplier shortfall for review' : 'Remaining balance',remaining]);
         return rows.map(([label,pence])=>({label,pence:pence || 0}));
     }
     // No adjustments remain in the ordinary statement path.
