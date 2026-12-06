@@ -537,6 +537,10 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
             {paymentEvidence ? (
               <>
                 <Text style={styles.payoutAmount}>{formatPence(paymentEvidence.contractorPence)}</Text>
+                {paymentEvidence.customerServiceChargePence !== undefined && <>
+                    <Info label="Service price" value={formatPence(paymentEvidence.netServicePence)} />
+                    <Info label="Customer service charge (3%)" value={formatPence(paymentEvidence.customerServiceChargePence)} />
+                </>}
                 <Info label="Customer total" value={formatPence(paymentEvidence.grossPence)} />
                 {paymentEvidence.refundPence > 0 ? <>
                   <Info label={refundFailed ? "Refund amount requiring review" : "Recorded customer refund"} value={formatPence(paymentEvidence.refundPence)} />

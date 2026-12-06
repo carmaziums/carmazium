@@ -538,7 +538,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
               Confirm only when you are satisfied. Confirming authorises provider payout; raise a dispute if the work is incomplete or incorrect.
             </Text>
             <Text style={styles.muted}>
-              {completionReview
+              {job.payment?.customerPricing !== undefined ? "Confirm only after checking the completed service. Automatic release is disabled for this booking." : completionReview
                 ? completionReview.elapsed
                   ? 'The 48-hour review period has elapsed. Automatic confirmation may still be processing; check payment status.'
                   : `Automatic confirmation becomes eligible after ${formatUkServiceDateTime(completionReview.dueAt)}, unless a dispute blocks release.`
@@ -646,6 +646,10 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
             </Text>
             {paymentEvidence ? (
               <View style={{ gap: 8, marginTop: 12 }}>
+                {paymentEvidence.customerServiceChargePence !== undefined && <>
+                    <Info icon="cash-outline" label="Service price" value={formatPence(paymentEvidence.netServicePence)} />
+                    <Info icon="cash-outline" label="Customer service charge (3%)" value={formatPence(paymentEvidence.customerServiceChargePence)} />
+                </>}
                 <Info icon="cash-outline" label="Recorded customer amount" value={formatPence(paymentEvidence.grossPence)} />
                 {paymentEvidence.refundPence > 0 ? <>
                   <Info icon="cash-outline" label={refundFailed ? "Refund amount requiring review" : "Recorded customer refund"} value={formatPence(paymentEvidence.refundPence)} />

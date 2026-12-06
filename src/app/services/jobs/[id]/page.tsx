@@ -330,7 +330,7 @@ function JobDetail({ id }: { id: string }) {
                                 </Button>
                                 {job.customerPermissions?.canPay === false && <p role="status" className="text-sm text-center">The owner must grant payment access before you can release the provider payout.</p>}
                                 <p className="text-[11px] text-[var(--text-muted)] text-center">
-                                    {completionReview
+                                    {job.payment?.customerPricing !== undefined ? "Confirm only after checking the completed service. Automatic release is disabled for this booking." : completionReview
                                         ? completionReview.elapsed
                                             ? "The 48-hour review period has elapsed. Automatic confirmation may still be processing; check the recorded payment status."
                                             : `Automatic confirmation becomes eligible after ${formatUkServiceDateTime(completionReview.dueAt)} if no dispute blocks release.`
@@ -491,6 +491,10 @@ function JobDetail({ id }: { id: string }) {
                             </p>
                             {paymentEvidence ? (
                                 <dl className="mt-4 border-t border-[var(--border-default)] pt-3 space-y-2 text-xs">
+                                    {paymentEvidence.customerServiceChargePence !== undefined && <>
+                                        <div className="flex justify-between gap-3"><dt>Service price</dt><dd className="font-semibold">{formatPence(paymentEvidence.netServicePence)}</dd></div>
+                                        <div className="flex justify-between gap-3"><dt>Customer service charge (3%)</dt><dd className="font-semibold">{formatPence(paymentEvidence.customerServiceChargePence)}</dd></div>
+                                    </>}
                                     <div className="flex justify-between gap-3"><dt>Recorded customer amount</dt><dd className="font-semibold">{formatPence(paymentEvidence.grossPence)}</dd></div>
                                     {paymentEvidence.refundPence > 0 && <>
                                         <div className="flex justify-between gap-3"><dt>{refundFailed ? 'Refund amount requiring review' : 'Recorded customer refund'}</dt><dd className="font-semibold">{formatPence(paymentEvidence.refundPence)}</dd></div>

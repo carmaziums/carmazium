@@ -2121,6 +2121,9 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(await services.supplierStatement(outsider,payment.contractorId,jobId)).toBeUndefined();
         expect(await services.supplierStatement(owner,payment.contractorId,jobId)).toMatchObject({
             status:'VERIFIED',rows:[5150,-150,-450,4550,-4550,0].map(pence=>({pence}))});
+        const detail=()=>services.getJob({userId:outsider,role:'DEALER' as any},jobId);
+        expect((await detail()).payment.customerPricing).toEqual({supplierPricePence:5000,customerServiceChargePence:150});
+        expect(JSON.stringify(await detail())).not.toContain('customerChargeConsent');
         const statement=()=>services.supplierStatement(owner,payment.contractorId,jobId);
         charge.amount_refunded=103;
         expect(await statement()).toEqual({status:'REVIEW'});
@@ -2138,6 +2141,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const setStatus=(status:string)=>db.servicePayment.update({where:{id:payment.id},
             data:{externalDisputeId:id,externalDisputeStatus:status}});
         await setStatus('lost');
+        expect((await detail()).payment.customerPricing).toBeNull();
         expect(await statement()).toMatchObject({status:'VERIFIED',
             rows:[5000,-5000,-450,450,-1500,-1500,-4550,-6050].map(pence=>({pence}))});
         dispute.balance_transactions.push(movement(1000,0));

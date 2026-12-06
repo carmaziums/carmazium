@@ -261,6 +261,7 @@ export interface ServiceReview {
 }
 
 export interface ServicePayment {
+  customerPricing?: { supplierPricePence: number; customerServiceChargePence: number } | null;
   refundAmountPence?: number;
   stripeRefundStatus?: string | null;
   externalDisputeStatus?: string | null;
@@ -424,14 +425,22 @@ export function servicePaymentStatusText(
  * Never derive a fresh price or display an inconsistent payment breakdown.
  */
 export function servicePaymentEvidence(
-  payment: Pick<ServicePayment, 'grossPence' | 'platformFeePence' | 'contractorPence' | 'refundAmountPence'> | null | undefined,
+  payment: Pick<ServicePayment, 'grossPence' | 'platformFeePence' | 'contractorPence' | 'refundAmountPence' | 'customerPricing'> | null | undefined,
   agreedAmountPence: number | null | undefined,
-): { grossPence: number; refundPence: number; netServicePence: number; platformFeePence: number; contractorPence: number } | null {
+): { grossPence: number; refundPence: number; customerServiceChargePence?: number; netServicePence: number; platformFeePence: number; contractorPence: number } | null {
   if (!payment || typeof agreedAmountPence !== 'number' || !Number.isSafeInteger(agreedAmountPence)) return null;
   const { grossPence, platformFeePence, contractorPence } = payment;
   const refundPence = payment.refundAmountPence ?? 0;
   if (![grossPence, platformFeePence, contractorPence, refundPence].every(Number.isSafeInteger)) return null;
   if (grossPence < 0 || grossPence !== agreedAmountPence || refundPence < 0 || refundPence > grossPence) return null;
+  if (payment.customerPricing !== undefined) {
+    if (!payment.customerPricing || refundPence !== 0 || grossPence > 2147483647) return null;
+    const { supplierPricePence: service, customerServiceChargePence: charge } = payment.customerPricing;
+    if (!Number.isSafeInteger(service) || service < 1 || service > grossPence || !Number.isSafeInteger(charge) ||
+        charge !== Math.floor((service * 3 + 50) / 100) || service + charge !== grossPence ||
+        platformFeePence !== Math.floor((service * 9 + 50) / 100) || contractorPence !== service - platformFeePence) return null;
+    return { grossPence, refundPence, customerServiceChargePence: charge, netServicePence: service, platformFeePence, contractorPence };
+  }
   // Admin-confirmed partial refunds recompute the 9%/91% split on the
   // remaining service amount, while grossPence stays the original card charge.
   const netServicePence = grossPence - refundPence;

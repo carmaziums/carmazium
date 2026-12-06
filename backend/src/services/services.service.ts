@@ -2060,7 +2060,26 @@ export class ServicesService {
             && job.quotes.some(q => q.contractorId === viewer.contractorProfileId
                 && q.status === ServiceQuoteStatus.ACTIVE);
 
-        const bookingPolicy = await this.prisma.marketplaceBooking.findUnique({ where: { jobId }, select: { jobId: true, completionPolicyVersion: true } });
+        const bookingPolicy = await this.prisma.marketplaceBooking.findUnique({ where: { jobId }, select: {
+            jobId: true, completionPolicyVersion: true, hold:{select:{quotation:{select:{details:true}}}},
+        } });
+        if (job.payment && hasCustomerCharge(bookingPolicy?.hold?.quotation?.details)) {
+            // A null marker prevents legacy arithmetic on uncertain or adjusted payments.
+            // Never return quotation details, private consent or processor evidence.
+            shaped.payment = {...shaped.payment, customerPricing:null};
+            if ((isCustomer || isAccepted || isAdmin) && !job.payment.externalDisputeId &&
+                !job.payment.externalDisputeStatus && !job.payment.stripeRefundId &&
+                !job.payment.stripeRefundStatus && !job.payment.refundAmountPence && !job.payment.refundedAt &&
+                !job.payment.stripeReversalId && ['PENDING','PAID','RELEASED'].includes(job.payment.status)) {
+                try {
+                    const price = await customerCheckoutPrice(this.prisma,job.payment.id);
+                    shaped.payment.customerPricing = {supplierPricePence:price.supplierPricePence,
+                        customerServiceChargePence:price.customerServiceChargePence};
+                } catch {
+                    // Keep job access available while withholding an unverified breakdown.
+                }
+            }
+        }
         const directBooking = !!bookingPolicy;
         const canPay = isCustomer && !!await this.customerActorForJob(viewer.userId, job.customerId, job.id, 'PAY');
         if (isCustomer) await this.customerPermissions().job(viewer.userId, 'BOOK', job.id, undefined, job.customerId);

@@ -217,6 +217,10 @@ function ContractorJobDetail({ id }: { id: string }) {
                                             <div className="space-y-2">
                                                 <p className="text-3xl font-black font-heading">{formatPence(paymentEvidence.contractorPence)}</p>
                                                 <dl className="text-xs border-t border-[var(--border-default)] pt-3 space-y-2">
+                                                    {paymentEvidence.customerServiceChargePence !== undefined && <>
+                                                        <div className="flex justify-between gap-2"><dt>Service price</dt><dd>{formatPence(paymentEvidence.netServicePence)}</dd></div>
+                                                        <div className="flex justify-between gap-2"><dt>Customer service charge (3%)</dt><dd>{formatPence(paymentEvidence.customerServiceChargePence)}</dd></div>
+                                                    </>}
                                                     <div className="flex justify-between gap-2"><dt>Customer total</dt><dd>{formatPence(paymentEvidence.grossPence)}</dd></div>
                                                     {paymentEvidence.refundPence > 0 && <>
                                                         <div className="flex justify-between gap-2"><dt>{refundFailed ? 'Refund amount requiring review' : 'Recorded customer refund'}</dt><dd>{formatPence(paymentEvidence.refundPence)}</dd></div>
