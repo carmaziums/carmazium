@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { marketplaceExperienceEnabled } from "@/lib/tradeMarketplace"
+import { PurchaseServiceButton } from "@/components/tradexchange/marketplace/PurchaseServiceButton"
 import { buttonVariants } from "@/components/ui/buttonVariants"
 import { useRouter } from "next/navigation"
 import { Truck, Loader2, ArrowRight } from "lucide-react"
@@ -42,6 +44,7 @@ export function ArrangeDelivery({ compact = false, ...source }: PurchaseDelivery
     // Nothing to offer while the service is off. Placed after the hooks so the
     // hook order stays stable regardless of the flag.
     if (!deliveryServiceEnabled) return null
+    if (marketplaceExperienceEnabled) return <PurchaseServiceButton category="delivery" source={source.auctionId ? { sourceAuctionId: source.auctionId } : { sourceOfferId: source.offerId }} />
 
     if (!open) {
         return (

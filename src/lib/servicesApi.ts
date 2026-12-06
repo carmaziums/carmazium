@@ -68,6 +68,7 @@ export interface ServiceReview {
 }
 
 export interface ServicePayment {
+  customerPricing?: { supplierPricePence: number; customerServiceChargePence: number } | null;
   refundAmountPence?: number;
   stripeRefundStatus?: string | null;
   externalDisputeStatus?: string | null;
@@ -91,6 +92,11 @@ export interface ServiceJobChange {
 }
 
 export interface ServiceJob {
+  supplierStatement?: { status: 'REVIEW' } | { status: 'VERIFIED'; checkedAt: string; rows: { label: string; pence: number }[] };
+  requiresCompletionProof?: boolean;
+  customerPermissions?: { canBook: boolean; canPay: boolean };
+    directBookingStatus?: "AWAITING_PROVIDER" | "AWAITING_PAYMENT"
+    directBooking?: boolean
   changeRequest?: ServiceJobChange | null;
   id: string;
   customerId?: string | null;
@@ -302,7 +308,11 @@ export function classifyServiceCheckoutTarget(
 /** Human-readable server payment state. A browser return URL is not evidence. */
 export function servicePaymentStatusText(
   status: ServicePayment['status'] | null | undefined,
+  refundStatus?: ServicePayment['stripeRefundStatus'],
 ): string {
+  if (refundStatus === 'failed') {
+    return 'Refund failed. CarMazium must review the payment. Recorded amounts do not confirm receipt of the refund.';
+  }
   switch (status) {
     case 'PENDING': return 'Payment is not yet confirmed. If you just paid, allow Stripe confirmation to arrive before trying another payment.';
     case 'PAID': return 'Customer payment is confirmed by CarMazium. Provider payout remains pending completion confirmation or the applicable release process.';
@@ -317,14 +327,22 @@ export function servicePaymentStatusText(
  * Never derive a fresh price or display an inconsistent payment breakdown.
  */
 export function servicePaymentEvidence(
-  payment: Pick<ServicePayment, 'grossPence' | 'platformFeePence' | 'contractorPence' | 'refundAmountPence'> | null | undefined,
+  payment: Pick<ServicePayment, 'grossPence' | 'platformFeePence' | 'contractorPence' | 'refundAmountPence' | 'customerPricing'> | null | undefined,
   agreedAmountPence: number | null | undefined,
-): { grossPence: number; refundPence: number; netServicePence: number; platformFeePence: number; contractorPence: number } | null {
+): { grossPence: number; refundPence: number; customerServiceChargePence?: number; netServicePence: number; platformFeePence: number; contractorPence: number } | null {
   if (!payment || typeof agreedAmountPence !== 'number' || !Number.isSafeInteger(agreedAmountPence)) return null;
   const { grossPence, platformFeePence, contractorPence } = payment;
   const refundPence = payment.refundAmountPence ?? 0;
   if (![grossPence, platformFeePence, contractorPence, refundPence].every(Number.isSafeInteger)) return null;
   if (grossPence < 0 || grossPence !== agreedAmountPence || refundPence < 0 || refundPence > grossPence) return null;
+  if (payment.customerPricing !== undefined) {
+    if (!payment.customerPricing || refundPence !== 0 || grossPence > 2147483647) return null;
+    const { supplierPricePence: service, customerServiceChargePence: charge } = payment.customerPricing;
+    if (!Number.isSafeInteger(service) || service < 1 || service > grossPence || !Number.isSafeInteger(charge) ||
+        charge !== Math.floor((service * 3 + 50) / 100) || service + charge !== grossPence ||
+        platformFeePence !== Math.floor((service * 9 + 50) / 100) || contractorPence !== service - platformFeePence) return null;
+    return { grossPence, refundPence, customerServiceChargePence: charge, netServicePence: service, platformFeePence, contractorPence };
+  }
   // Admin-confirmed partial refunds recompute the 9%/91% split on the
   // remaining service amount, while grossPence stays the original card charge.
   const netServicePence = grossPence - refundPence;
@@ -507,7 +525,7 @@ export async function withdrawQuote(jobId: string): Promise<void> { await apiCli
 export async function startJob(id: string): Promise<void> { await apiClient(`/services/jobs/${id}/start`, { method: 'POST' }); }
 export async function completeJob(
   id: string,
-  input?: { inspectionOutcome?: 'PASS' | 'FAULTS_FOUND'; inspectionSummary?: string },
+  input?: { inspectionOutcome?: 'PASS' | 'FAULTS_FOUND'; inspectionSummary?: string; completionCode?: string; completionSummary?: string; completionEvidenceIds?: string[] },
 ): Promise<void> {
   await apiClient(`/services/jobs/${id}/complete`, {
     method: 'POST',

@@ -1,0 +1,139 @@
+{
+  "recordedAt": "2026-12-05T04:52:56.193Z",
+  "scope": "Local canonical late refund failure recovery; no external Stripe requests or objects",
+  "realStripeWrites": 0,
+  "red": {
+    "runner": 5692,
+    "failed": 2,
+    "passed": 0,
+    "expected": "failed",
+    "observed": "succeeded"
+  },
+  "backend": {
+    "runner": 36952,
+    "exitCode": 0,
+    "passed": 230,
+    "failed": 0,
+    "suites": [
+      {
+        "file": "backend/src/services/services.audit.integration.spec.ts",
+        "status": "passed",
+        "tests": 121
+      },
+      {
+        "file": "backend/src/services/marketplace-payment-failure.spec.ts",
+        "status": "passed",
+        "tests": 52
+      },
+      {
+        "file": "backend/src/services/services.payment-hardening.spec.ts",
+        "status": "passed",
+        "tests": 17
+      },
+      {
+        "file": "backend/src/services/service-operations.service.spec.ts",
+        "status": "passed",
+        "tests": 32
+      },
+      {
+        "file": "backend/src/services/services.lifecycle-hardening.spec.ts",
+        "status": "passed",
+        "tests": 8
+      }
+    ],
+    "jestSeconds": 27.862,
+    "typecheck": {
+      "runner": 7512,
+      "exitCode": 0
+    },
+    "postTestChange": "Only a test-only cast for an asynchronous Prisma spy; no emitted runtime change"
+  },
+  "ui": {
+    "focusedTests": 24,
+    "existingPresentationTests": 5,
+    "webTypecheck": {
+      "runner": 29488,
+      "exitCode": 0
+    },
+    "nativeTypecheck": {
+      "runner": 23252,
+      "exitCode": 0
+    },
+    "installedBundleReloaded": false
+  },
+  "review": {
+    "independentReview": "Complete; stale operation success and later-status notification retry findings corrected with deterministic PG tests",
+    "schemaChanges": false
+  },
+  "isolation": {
+    "database": "carmazium_damage_qa_refund_failure_20261205",
+    "cloneInitiallyEmpty": true,
+    "cloneDropped": true,
+    "sourceBefore": {
+      "users": 5443,
+      "jobs": 1805
+    },
+    "sourceBeforeCleanup": {
+      "users": 5443,
+      "jobs": 1805
+    },
+    "sourceAfterCleanup": {
+      "users": 5443,
+      "jobs": 1805
+    },
+    "ownedTemporaryFilesRemoved": 15
+  },
+  "limitations": [
+    "No real Stripe delayed refund failure event in this slice",
+    "No external transport delivery or physical-device end-to-end claim",
+    "Sticky financial review requires manual reconciliation; no automated re-refund",
+    "Unexpected reversal repeats may still alert",
+    "No fee, payout, cancellation-policy, full-matrix or compound acceptance closure"
+  ],
+  "files": [
+    {
+      "path": "backend/src/services/services.service.ts",
+      "sha256": "f35385c2f60daa73bce77612d44c787fba09e5b42b00008b040b377d59435873"
+    },
+    {
+      "path": "backend/src/services/service-operations.service.ts",
+      "sha256": "5fe85d34dda242439f1022cec6b3939bea5636e3c85dab188742ea2c87c68d6f"
+    },
+    {
+      "path": "backend/src/services/services.audit.integration.spec.ts",
+      "sha256": "10ee545d792840bffb0143dd3487821b82cbe3f385a566e0ddabd12e7c2704e2"
+    },
+    {
+      "path": "backend/src/services/service-operations.service.spec.ts",
+      "sha256": "10b3e50f2960544a2d8ee2642a8ed7bb8e54bca721a9d91ffec8828685854a17"
+    },
+    {
+      "path": "src/lib/servicesApi.ts",
+      "sha256": "800bbf2478c4eded817a14e5a8079f5ad171ce9ae611ba6c487c00ded3c37281"
+    },
+    {
+      "path": "src/app/services/jobs/[id]/page.tsx",
+      "sha256": "a1a146d1c3275010a4db5a1dddbff41e328d8464a72bfaaad62116293b230c00"
+    },
+    {
+      "path": "src/app/dashboard/service/jobs/[id]/page.tsx",
+      "sha256": "620c8b9f4bcd749e0058301f181cc2c283f7740ddb38b4013564f0a891a4e27a"
+    },
+    {
+      "path": "carmazium app/carmazium app/src/lib/servicesApi.ts",
+      "sha256": "ec9bf7dc3f08a5a9cab94709185f0b7f73b011b89711e17efab3f60388fb4f65"
+    },
+    {
+      "path": "carmazium app/carmazium app/src/screens/main/CustomerServiceJobDetailScreen.tsx",
+      "sha256": "e2bd5775c18366a7a0166ccad5ebe0a02bd533e840e1007a88ccc67858db15a8"
+    },
+    {
+      "path": "carmazium app/carmazium app/src/screens/main/ProviderJobDetailScreen.tsx",
+      "sha256": "801e688fcbea2b0c9ffff8c4b78983800bc79599ff74d69290987c6a2d178a95"
+    },
+    {
+      "path": "carmazium app/carmazium app/scripts/test-service-refund-review.test.mjs",
+      "sha256": "75fa339e339f1b14e587e657af4f1daee4ec3ddab02cf11e413f466df94fc1fe"
+    }
+  ]
+}

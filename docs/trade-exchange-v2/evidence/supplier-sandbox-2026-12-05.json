@@ -1,0 +1,175 @@
+{
+  "checkedAt": "2026-12-05T20:11:09.537Z",
+  "mode": "sandbox",
+  "currency": "gbp",
+  "unit": "pence",
+  "cases": [
+    {
+      "id": "ch_3UjPCq2ffgrHICc50Tp3JmU2",
+      "original": {
+        "amount": 10000,
+        "fee": 335,
+        "net": 9665,
+        "status": "pending",
+        "availableOn": "2026-12-12T00:00:00.000Z",
+        "type": "charge",
+        "category": "charge"
+      },
+      "review": {
+        "status": "REVIEW_REQUIRED",
+        "reason": "MOVEMENT_PENDING"
+      },
+      "refunds": [
+        {
+          "status": "succeeded",
+          "movement": {
+            "amount": -6000,
+            "fee": 0,
+            "net": -6000,
+            "status": "pending",
+            "availableOn": "2026-12-12T00:00:00.000Z",
+            "type": "refund",
+            "category": "refund"
+          }
+        },
+        {
+          "status": "succeeded",
+          "movement": {
+            "amount": -4000,
+            "fee": 0,
+            "net": -4000,
+            "status": "pending",
+            "availableOn": "2026-12-12T00:00:00.000Z",
+            "type": "refund",
+            "category": "refund"
+          }
+        }
+      ],
+      "disputes": [],
+      "checkoutFeeEvidence": "VERIFIED",
+      "transferred": 8765,
+      "reversed": 8765
+    },
+    {
+      "id": "pi_3UjPEB2ffgrHICc50ELZ5ALr",
+      "original": {
+        "amount": 10000,
+        "fee": 335,
+        "net": 9665,
+        "status": "pending",
+        "availableOn": "2026-12-12T00:00:00.000Z",
+        "type": "charge",
+        "category": "charge"
+      },
+      "review": {
+        "status": "ALLOCATION_ONLY",
+        "originalCommissionPence": 900,
+        "remainingServicePence": 0,
+        "reversedCommissionPence": 900,
+        "currency": "gbp",
+        "grossPence": 10000,
+        "refundedPence": 0,
+        "processingFeePence": 335,
+        "processingFeeReturnedPence": 0,
+        "retainedProcessingFeePence": 335,
+        "lostPrincipalPence": 10000,
+        "disputeFeePence": 2000,
+        "commissionPence": 0,
+        "commissionVatPence": 0,
+        "supplierNetBeforeTransfersPence": -2335
+      },
+      "refunds": [],
+      "disputes": [
+        {
+          "status": "lost",
+          "movements": [
+            {
+              "amount": -10000,
+              "fee": 2000,
+              "net": -12000,
+              "status": "available",
+              "availableOn": "2026-12-05T20:06:39.000Z",
+              "type": "adjustment",
+              "category": "dispute"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pi_3UjPED2ffgrHICc50OKH57mC",
+      "original": {
+        "amount": 10000,
+        "fee": 335,
+        "net": 9665,
+        "status": "pending",
+        "availableOn": "2026-12-12T00:00:00.000Z",
+        "type": "charge",
+        "category": "charge"
+      },
+      "review": {
+        "status": "REVIEW_REQUIRED",
+        "reason": "WON_FEE_REVIEW"
+      },
+      "refunds": [],
+      "disputes": [
+        {
+          "status": "won",
+          "movements": [
+            {
+              "amount": -10000,
+              "fee": 2000,
+              "net": -12000,
+              "status": "available",
+              "availableOn": "2026-12-05T20:06:42.000Z",
+              "type": "adjustment",
+              "category": "dispute"
+            },
+            {
+              "amount": 10000,
+              "fee": 0,
+              "net": 10000,
+              "status": "available",
+              "availableOn": "2026-12-05T20:06:44.000Z",
+              "type": "adjustment",
+              "category": "dispute_reversal"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "standardPayout": {
+    "id": "po_1UjPHZGUkXaDdHT06CJxoogq",
+    "status": "paid",
+    "amount": 8830,
+    "method": "standard",
+    "original": {
+      "amount": 10000,
+      "fee": 270,
+      "net": 9730,
+      "status": "available",
+      "availableOn": "2026-12-05T20:09:03.000Z",
+      "type": "charge",
+      "category": "charge"
+    },
+    "supplierReceipt": {
+      "amount": 8830,
+      "fee": 0,
+      "net": 8830,
+      "status": "available",
+      "availableOn": "2026-12-05T20:09:52.000Z",
+      "type": "payment",
+      "category": "charge"
+    },
+    "payoutMovement": {
+      "amount": -8830,
+      "fee": 0,
+      "net": -8830,
+      "status": "available",
+      "availableOn": "2026-12-05T20:10:09.000Z",
+      "type": "payout",
+      "category": "payout"
+    }
+  }
+}

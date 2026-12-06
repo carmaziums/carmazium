@@ -1,0 +1,500 @@
+{
+  "scope": "Two real authorised test logins; existing shared business identity; isolated database with explicitly synthetic eligibility, insurance, prices and non-billable mocked routes. No production writes or payments.",
+  "category": "collection",
+  "estimate": "Estimated total £50.00",
+  "confirmed": "Address-specific total £62.50",
+  "customerRequested": true,
+  "providerConfirmed": true,
+  "customerConfirmedStatus": true,
+  "cancelledWithoutBidding": true,
+  "widths": [
+    {
+      "role": "customer-request",
+      "width": 1440,
+      "overflow": false
+    },
+    {
+      "role": "customer-request",
+      "width": 390,
+      "overflow": false
+    },
+    {
+      "role": "provider-confirmed",
+      "width": 1440,
+      "overflow": false
+    },
+    {
+      "role": "provider-confirmed",
+      "width": 390,
+      "overflow": false
+    },
+    {
+      "role": "customer-confirmed",
+      "width": 1440,
+      "overflow": false
+    },
+    {
+      "role": "customer-confirmed",
+      "width": 390,
+      "overflow": false
+    }
+  ],
+  "apiResponses": [
+    {
+      "path": "/analytics/heartbeat",
+      "status": 429
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 429
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 200
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/services/marketplace/providers",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 429
+    },
+    {
+      "path": "/services/marketplace/providers",
+      "status": 200
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 429
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/revisions/[id]/quotations",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 200
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 200
+    },
+    {
+      "path": "/chat/unread",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/revisions/[id]/quotations",
+      "status": 201
+    },
+    {
+      "path": "/services/marketplace/revisions/[id]/quotations",
+      "status": 201
+    },
+    {
+      "path": "/services/marketplace/quotations/[id]/availability",
+      "status": 204
+    },
+    {
+      "path": "/services/marketplace/quotations/[id]/availability",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/quotations/[id]/holds",
+      "status": 204
+    },
+    {
+      "path": "/services/marketplace/quotations/[id]/holds",
+      "status": 201
+    },
+    {
+      "path": "/services/marketplace/holds/[id]/booking",
+      "status": 204
+    },
+    {
+      "path": "/services/marketplace/holds/[id]/booking",
+      "status": 201
+    },
+    {
+      "path": "/services/jobs/[id]",
+      "status": 204
+    },
+    {
+      "path": "/services/jobs/[id]",
+      "status": 204
+    },
+    {
+      "path": "/services/jobs/[id]",
+      "status": 200
+    },
+    {
+      "path": "/services/jobs/[id]",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/bookings/[id]",
+      "status": 204
+    },
+    {
+      "path": "/services/marketplace/bookings/[id]",
+      "status": 204
+    },
+    {
+      "path": "/services/marketplace/bookings/[id]",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/bookings/[id]",
+      "status": 200
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 429
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 429
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 200
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 429
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 429
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/services/settings",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/services/settings",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 200
+    },
+    {
+      "path": "/services/settings",
+      "status": 200
+    },
+    {
+      "path": "/services/jobs/[id]",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 200
+    },
+    {
+      "path": "/chat/unread",
+      "status": 200
+    },
+    {
+      "path": "/services/jobs/[id]",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/bookings/[id]",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/bookings/[id]",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/bookings/[id]/action",
+      "status": 204
+    },
+    {
+      "path": "/services/marketplace/bookings/[id]/action",
+      "status": 201
+    },
+    {
+      "path": "/services/jobs/[id]",
+      "status": 200
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 429
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 429
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/services/jobs/[id]",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/services/jobs/[id]",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 200
+    },
+    {
+      "path": "/chat/unread",
+      "status": 200
+    },
+    {
+      "path": "/services/jobs/[id]",
+      "status": 200
+    },
+    {
+      "path": "/services/jobs/[id]",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/bookings/[id]",
+      "status": 204
+    },
+    {
+      "path": "/services/marketplace/bookings/[id]",
+      "status": 204
+    },
+    {
+      "path": "/services/marketplace/bookings/[id]",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/bookings/[id]",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/bookings/[id]/action",
+      "status": 204
+    },
+    {
+      "path": "/services/marketplace/bookings/[id]/action",
+      "status": 201
+    },
+    {
+      "path": "/services/jobs/[id]",
+      "status": 200
+    }
+  ]
+}

@@ -48,7 +48,7 @@ describe('TradeTeamService', () => {
             dealerStaff: { findMany: jest.fn(), findFirst: jest.fn() },
             dealerProfile: { findUnique: jest.fn() },
             contractorProfile: { findUnique: jest.fn(), upsert: jest.fn(), update: jest.fn() },
-            contractorCapability: { findUnique: jest.fn(), upsert: jest.fn() },
+            contractorCapability: { findUnique: jest.fn(), create: jest.fn(), updateMany: jest.fn() },
             serviceJob: { findUnique: jest.fn() },
             $queryRaw: jest.fn(),
             $executeRaw: jest.fn().mockResolvedValue(1),
@@ -71,7 +71,7 @@ describe('TradeTeamService', () => {
 
     it.each([ServiceType.FINANCE, ServiceType.WARRANTY])('blocks %s provider self-registration before changing the business', async (type) => {
         await expect(service.applyBusinessCapability('owner', type)).rejects.toThrow(/contact/i);
-        expect(prisma.contractorCapability.upsert).not.toHaveBeenCalled();
+        expect(prisma.contractorCapability.create).not.toHaveBeenCalled();
         expect(prisma.contractorProfile.upsert).not.toHaveBeenCalled();
     });
 
@@ -283,7 +283,7 @@ describe('TradeTeamService', () => {
                 businessName: 'Example Motors',
             });
             prisma.contractorCapability.findUnique.mockResolvedValue(null);
-            prisma.contractorCapability.upsert.mockResolvedValue({
+            prisma.contractorCapability.create.mockResolvedValue({
                 id: `cap-${serviceType.toLowerCase()}`,
                 contractorId: 'business-provider',
                 serviceType,
@@ -296,13 +296,8 @@ describe('TradeTeamService', () => {
             expect(prisma.contractorProfile.upsert).toHaveBeenCalledWith(expect.objectContaining({
                 where: { userId: 'business-owner' },
             }));
-            expect(prisma.contractorCapability.upsert).toHaveBeenCalledWith(expect.objectContaining({
-                where: {
-                    contractorId_serviceType: {
-                        contractorId: 'business-provider',
-                        serviceType,
-                    },
-                },
+            expect(prisma.contractorCapability.create).toHaveBeenCalledWith(expect.objectContaining({
+                data: { contractorId: 'business-provider', serviceType },
             }));
         },
     );
@@ -574,7 +569,7 @@ describe('Partner "Add service" application notices (GDN-style onboarding)', () 
             contractorProfile: { upsert: jest.fn().mockResolvedValue({ id: 'provider-1' }) },
             contractorCapability: {
                 findUnique: jest.fn().mockResolvedValue(existing),
-                upsert: jest.fn().mockResolvedValue({ id: 'cap-1', status: 'PENDING', serviceType: ServiceType.INSPECTION }),
+                create: jest.fn().mockResolvedValue({ id: 'cap-1', status: 'PENDING', serviceType: ServiceType.INSPECTION }),
             },
         };
         const service = new TradeTeamService(prisma, notifications as any);
@@ -605,6 +600,6 @@ describe('Partner "Add service" application notices (GDN-style onboarding)', () 
         const { service, notifications, prisma } = setup();
         notifications.create.mockRejectedValue(new Error('down'));
         await expect(service.applyBusinessCapability('owner-1', ServiceType.INSPECTION)).resolves.toEqual(expect.objectContaining({ id: 'cap-1' }));
-        expect(prisma.contractorCapability.upsert).toHaveBeenCalled();
+        expect(prisma.contractorCapability.create).toHaveBeenCalled();
     });
 });

@@ -104,7 +104,7 @@ export function ProviderDocumentsSection({ capabilities }: { capabilities: Capab
         } finally { setBusy(false) }
     }
 
-    return <section id="provider-documents" className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 md:p-7">
+    return <section style={{ "--color-primary": "#c91620" } as React.CSSProperties} id="provider-documents" className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 md:p-7">
         <button type="button" className="flex w-full items-center justify-between gap-3 text-left" aria-expanded={expanded} aria-controls="provider-document-options" onClick={() => setExpanded(value => !value)}>
             <span>
                 <span className="block text-xl font-black font-heading">Documents & Insurance</span>
@@ -122,10 +122,10 @@ export function ProviderDocumentsSection({ capabilities }: { capabilities: Capab
             </div>
             {!cap ? <p className={captionCls}>No {service === "DELIVERY" ? "collection/delivery/recovery" : "inspection"} application yet. Apply for this service in My Services above; existing other services remain unchanged.</p>
             : loading ? <p role="status" className={captionCls}>Loading current document status…</p>
-            : !detail ? <div><p role="alert" className="text-sm text-red-600 dark:text-red-300">{error || "Verification documents are unavailable."}</p><Button variant="outline" onClick={() => void reload(cap.id)}>Retry</Button></div>
+            : !detail ? <div><p role="alert" className="text-sm text-red-700 dark:text-red-300">{error || "Verification documents are unavailable."}</p><Button variant="outline" onClick={() => void reload(cap.id)}>Retry</Button></div>
             : <>
-                {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
-                {notice && <p role="status" className="text-sm text-emerald-600 dark:text-emerald-300">{notice}</p>}
+                {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
+                {notice && <p role="status" className="text-sm text-emerald-800 dark:text-emerald-300">{notice}</p>}
                 {requirements.length > 0 ? requirements.map(req => <div key={req.type} className="rounded-xl border border-[var(--border-default)] p-4 space-y-3">
                     <div className="flex flex-wrap justify-between gap-2">
                         <div><h3 className="font-semibold">{req.title}</h3><p className={captionCls}>{req.description}</p></div>
@@ -146,7 +146,7 @@ export function ProviderDocumentsSection({ capabilities }: { capabilities: Capab
                     </div>}
                 </div>) : <p role="status" className={captionCls}>No insurance requirement was returned for this service. Refresh or contact support before accepting new work.</p>}
                 <div className="border-t border-[var(--border-default)] pt-4">
-                    <button type="button" className="text-sm font-semibold text-primary underline" aria-expanded={historyOpen} onClick={() => setHistoryOpen(open => !open)}>
+                    <button type="button" className="inline-flex min-h-12 items-center text-sm font-semibold text-red-700 dark:text-red-300 underline" aria-expanded={historyOpen} onClick={() => setHistoryOpen(open => !open)}>
                         {historyOpen ? "Hide document history" : "Show document history"} ({detail.attachments.length})
                     </button>
                     {historyOpen && <div className="space-y-2 mt-3">
@@ -157,8 +157,8 @@ export function ProviderDocumentsSection({ capabilities }: { capabilities: Capab
                             <p className={captionCls}>Uploaded {dateText(entry.createdAt)}{entry.evidenceExpiresAt ? " · Expires " + dateText(entry.evidenceExpiresAt) : ""}</p>
                             {entry.evidenceReviewNote && <p className={captionCls}>{entry.evidenceReviewNote}</p>}
                             <div className="flex flex-wrap gap-3 mt-2">
-                                {entry.url && <a className="text-sm font-semibold text-primary underline" href={entry.url} target="_blank" rel="noopener noreferrer">Open evidence</a>}
-                                {entry.evidenceStatus === "PENDING" && <button className="text-sm text-red-600 underline" disabled={busy} onClick={() => void removePending(entry)}>Delete pending file</button>}
+                                {entry.url && <a className="inline-flex min-h-12 items-center text-sm font-semibold text-red-700 dark:text-red-300 underline" href={entry.url} target="_blank" rel="noopener noreferrer">Open evidence</a>}
+                                {entry.evidenceStatus === "PENDING" && <button className="min-h-12 text-sm text-red-700 dark:text-red-300 underline" disabled={busy} onClick={() => void removePending(entry)}>Delete pending file</button>}
                             </div>
                         </div>)}
                     </div>}

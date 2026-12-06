@@ -60,6 +60,9 @@ export function checkReleaseCandidate({app,eas,env,commitSha,requestedSha}){
     errors.push('Existing production API config missing');
   if(env.EXPO_PUBLIC_QA_READ_ONLY==='1')
     errors.push('QA-mode binary must not masquerade as production release');
+  if(env.EXPO_PUBLIC_NORMAL_APP_QA_DISABLE_PUSH==='1' ||
+      eas?.build?.production?.env?.EXPO_PUBLIC_NORMAL_APP_QA_DISABLE_PUSH==='1')
+    errors.push('Local normal-app QA push suppression must not enter a customer release');
   for(const key of [
     'CARMAZIUM_ANDROID_RELEASE_KEYSTORE_BASE64',
     'CARMAZIUM_ANDROID_RELEASE_KEY_ALIAS',

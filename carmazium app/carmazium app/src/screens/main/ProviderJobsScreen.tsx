@@ -28,6 +28,8 @@ import {
 import { WebsiteTopBar } from '../../components/WebsiteTopBar';
 import { loadProviderJobLists, type ProviderJobLists } from '../../lib/tradeXchangeProviderJobLoad';
 import { Button } from '../../components/Button';
+import { requestStatusLabel } from '../../lib/serviceRequestViews';
+import { marketplaceExperienceEnabled } from '../../lib/tradeMarketplace';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'ProviderJobs'>;
 type Tab = 'open' | 'assigned';
@@ -35,7 +37,6 @@ type Filter = 'ALL' | 'DELIVERY' | 'INSPECTION';
 
 const FILTERS: Filter[] = ['ALL', 'DELIVERY', 'INSPECTION'];
 
-const statusLabel = (status: ServiceJob['status']) => ({ OPEN: 'Open for quotes', ACCEPTED: 'Awaiting payment', PAID: 'Paid — ready', IN_PROGRESS: 'In progress', COMPLETED: 'Awaiting confirmation', RELEASED: 'Complete', CANCELLED: 'Cancelled', EXPIRED: 'Expired', DISPUTED: 'Disputed' }[status] ?? status);
 
 const routeText = (job: ServiceJob) => {
   if (job.serviceType === 'INSPECTION') {
@@ -57,9 +58,9 @@ const timingText = (job: ServiceJob) => {
 };
 
 export const ProviderJobsScreen: React.FC<Props> = ({ navigation, route }) => {
-  const [tab, setTab] = useState<Tab>(route?.params?.initialTab ?? 'open');
+  const [tab, setTab] = useState<Tab>(marketplaceExperienceEnabled ? 'assigned' : route?.params?.initialTab ?? 'open');
   const [filter, setFilter] = useState<Filter>('ALL');
-  useEffect(() => { if (route?.params?.initialTab) setTab(route.params.initialTab); }, [route?.params?.initialTab]);
+  useEffect(() => { if (marketplaceExperienceEnabled) setTab('assigned'); else if (route?.params?.initialTab) setTab(route.params.initialTab); }, [route?.params?.initialTab]);
   const [lists, setLists] = useState<ProviderJobLists<ServiceJob> | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -76,7 +77,7 @@ export const ProviderJobsScreen: React.FC<Props> = ({ navigation, route }) => {
     const request = ++generation.current;
     morePending.current = false; setLoadingMore(false); setLoading(true); setLists(null);
     const result = await loadProviderJobLists(
-      () => getJobFeedPage(serviceType),
+      () => marketplaceExperienceEnabled ? Promise.resolve({ items: [], nextCursor: null }) : getJobFeedPage(serviceType),
       () => getAssignedJobsPage(undefined, 20, serviceType),
     );
     if (request !== generation.current) return;
@@ -107,7 +108,8 @@ export const ProviderJobsScreen: React.FC<Props> = ({ navigation, route }) => {
     const myQuote = job.quotes?.[0];
     const assigned = tab === 'assigned';
     const trailing = assigned && job.contractorAmountPence != null
-      ? `${formatPence(job.contractorAmountPence)} payout`
+      ? `${formatPence(job.contractorAmountPence)} before further deductions`
+      : marketplaceExperienceEnabled ? 'Booking details'
       : myQuote?.status === 'ACTIVE'
         ? `Your quote ${formatPence(myQuote.amountPence)}`
         : `${job._count?.quotes ?? 0} quote${(job._count?.quotes ?? 0) === 1 ? '' : 's'}`;
@@ -137,7 +139,7 @@ export const ProviderJobsScreen: React.FC<Props> = ({ navigation, route }) => {
             </View>
           </View>
           <View style={styles.statusPill}>
-            <Text style={styles.statusText}>{statusLabel(job.status)}</Text>
+            <Text style={styles.statusText}>{requestStatusLabel(job)}</Text>
           </View>
         </View>
 
@@ -178,12 +180,14 @@ export const ProviderJobsScreen: React.FC<Props> = ({ navigation, route }) => {
     <View>
       <Text style={styles.headerSub}>TradeXchange Provider Marketplace</Text>
       <Text accessibilityRole="header" style={styles.pageTitle}>{tab === 'assigned' ? 'My Work' : 'Available Jobs'}</Text>
-      <Text style={styles.pageDescription}>These are customer-posted Delivery, Recovery and Inspection jobs your approved Partner business can compete for. Send a quote on suitable work; jobs you win stay under My Work.</Text>
+      <Text style={styles.pageDescription}>{marketplaceExperienceEnabled
+        ? 'View your service bookings and existing work. Open a booking to see the customer’s request and the next action.'
+        : 'These are customer-posted Delivery, Recovery and Inspection jobs your approved Partner business can compete for. Send a quote on suitable work; jobs you win stay under My Work.'}</Text>
       <View style={styles.pageActions}>
         <Button label="Refresh jobs" variant="outline" disabled={loading} onPress={refresh} />
         <Button label="Provider overview" variant="outline" onPress={() => navigation.navigate('ProviderOverview')} />
       </View>
-      <View style={styles.postJobCard}>
+      {!marketplaceExperienceEnabled && <View style={styles.postJobCard}>
         <Text style={styles.pageDescription}>Looking for the customer side instead? Any signed-in CarMazium user can{' '}
           <Text accessibilityRole="link" style={styles.postJobLink}
             onPress={() => Alert.alert('Post a job', 'Choose the service you need.', [
@@ -193,9 +197,9 @@ export const ProviderJobsScreen: React.FC<Props> = ({ navigation, route }) => {
             ])}>post a job here</Text>{' '}
           and approved providers will see matching work in this marketplace.
         </Text>
-      </View>
+      </View>}
 
-      <View style={styles.tabs}>
+      {!marketplaceExperienceEnabled && <View style={styles.tabs}>
         <TouchableOpacity
           style={[styles.tab, tab === 'open' && styles.tabActive]}
           onPress={() => setTab('open')}
@@ -214,7 +218,7 @@ export const ProviderJobsScreen: React.FC<Props> = ({ navigation, route }) => {
         >
           <Text style={[styles.tabText, tab === 'assigned' && styles.tabTextActive]}>{`My Work${lists?.assigned ? ` (${lists.assigned.items.length}${lists.assigned.nextCursor ? '+' : ''})` : ''}`}</Text>
         </TouchableOpacity>
-      </View>
+      </View>}
 
       {!!error && jobs.length > 0 && <View style={styles.postJobCard}><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text><Button label="Retry loading more" variant="outline" onPress={() => void loadMore()} /></View>}
       {selected?.items.length ? <View style={styles.filters}>
@@ -295,7 +299,7 @@ export const ProviderJobsScreen: React.FC<Props> = ({ navigation, route }) => {
             <View style={styles.centerCard}>
               <Ionicons name="briefcase-outline" size={34} color={Colors.textMuted} />
               <Text style={styles.emptyTitle}>
-                {tab === 'open' ? 'No matching jobs right now' : 'No won jobs yet'}
+                {marketplaceExperienceEnabled ? 'No bookings yet' : tab === 'open' ? 'No matching jobs right now' : 'No won jobs yet'}
               </Text>
               <Text style={styles.emptyText}>
                 {tab === 'open'
@@ -362,17 +366,17 @@ const styles = StyleSheet.create({
   // Header and cards share one mobile gutter.
   listHeaderBleed: { marginBottom: 12 },
   card: { borderRadius: Radius.card, borderWidth: 1, padding: 16, gap: 12, backgroundColor: Colors.bgCard, borderColor: Colors.border },
-  cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  typeRow: { flex: 1, flexDirection: 'row', gap: 10 },
+  cardTop: { gap: 10 },
+  typeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   iconBox: { width: 38, height: 38, borderRadius: 11, backgroundColor: Colors.whiteAlpha06, alignItems: 'center', justifyContent: 'center' },
   typeText: { fontFamily: FontFamily.bold, fontSize: FontSize.size10, color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.8 },
   title: { fontFamily: FontFamily.bold, fontSize: FontSize.md, color: Colors.textPrimary, marginTop: 3 },
-  statusPill: { borderRadius: 999, backgroundColor: Colors.whiteAlpha06, borderWidth: 1, borderColor: Colors.whiteAlpha08, paddingHorizontal: 9, paddingVertical: 5 },
+  statusPill: { alignSelf: 'flex-start', maxWidth: '100%', borderRadius: 999, backgroundColor: Colors.whiteAlpha06, borderWidth: 1, borderColor: Colors.whiteAlpha08, paddingHorizontal: 9, paddingVertical: 5 },
   statusText: { fontFamily: FontFamily.bold, fontSize: FontSize.size10, color: Colors.textSecondary },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   metaText: { flex: 1, fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.textSecondary, lineHeight: 20 },
-  cardFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: Colors.whiteAlpha08, paddingTop: 11, marginTop: 2 },
-  trailing: { fontFamily: FontFamily.bold, fontSize: FontSize.xs, color: Colors.accent },
+  cardFooter: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: Colors.whiteAlpha08, paddingTop: 11, marginTop: 2 },
+  trailing: { flexShrink: 1, fontFamily: FontFamily.bold, fontSize: FontSize.xs, color: Colors.accent },
   openRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   openText: { fontFamily: FontFamily.bold, fontSize: FontSize.size10, color: Colors.accent, letterSpacing: 0.6 },
   center: { flexGrow: 1, minHeight: 160, alignItems: 'center', justifyContent: 'center' },

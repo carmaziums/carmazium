@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Inject, Param, Patch, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
@@ -20,6 +20,7 @@ import { TradeTeamService } from './trade-team.service';
 import { ServicesService } from './services.service';
 import { ForbiddenException } from '@nestjs/common';
 import { ResolveDisputeDto } from './dto';
+import { BusinessOperatingBaseService } from './business-operating-base.service';
 
 @ApiTags('Trade Exchange provider verification')
 @ApiCookieAuth()
@@ -28,24 +29,79 @@ import { ResolveDisputeDto } from './dto';
 export class ServiceOperationsController {
     constructor(private readonly operations: ServiceOperationsService, private readonly services: ServicesService, private readonly tradeTeam: TradeTeamService) { }
 
+
+    // Private phase-1 shared-business evidence; these routes do not enable radius coverage.
+    @Inject(BusinessOperatingBaseService)
+    private readonly operatingBases!: BusinessOperatingBaseService;
+
+    @Get('capabilities/:id/operating-base')
+    @Header('Cache-Control', 'private, no-store')
+    async operatingBase(@CurrentUser() user: any, @Param('id') id: string) {
+        return new StandardResponse(await this.operatingBases.get(user.id, id));
+    }
+
+    @Post('capabilities/:id/operating-base')
+    @UseGuards(ThrottlerGuard)
+    @Throttle({ default: { limit: 10, ttl: 60_000 } })
+    @Header('Cache-Control', 'private, no-store')
+    async submitOperatingBase(@CurrentUser() user: any, @Param('id') id: string, @Body() body: unknown) {
+        return new StandardResponse(await this.operatingBases.submit(user.id, id, body));
+    }
+
+    @Get('capabilities/:id/operating-base/submissions/:submissionId/proof')
+    @UseGuards(ThrottlerGuard)
+    @Throttle({ default: { limit: 20, ttl: 60_000 } })
+    @Header('Cache-Control', 'private, no-store')
+    async operatingBaseProof(@CurrentUser() user: any, @Param('id') id: string, @Param('submissionId') submissionId: string) {
+        return new StandardResponse(await this.operatingBases.proofPreview(user.id, id, submissionId));
+    }
+
     private async assertParticipant(user: any, id: string) {
         const actor = await this.tradeTeam.tryResolveActor(user.id);
         const job = await this.services.getJob({ userId: user.id, role: user.role, contractorProfileId: actor?.contractorProfileId }, id);
-        if (job.customerId === user.id) return;
+        if (job.viewerRole === 'customer') return 'customer';
         if (!actor || job.contractorId !== actor.contractorProfileId) throw new ForbiddenException('Only the customer or assigned provider can add case evidence.');
         await this.tradeTeam.assertJobPermission(actor, id, 'manage');
+        return 'provider';
+    }
+
+    @Get('jobs/:id/completion-evidence')
+    @Header('Cache-Control', 'private, no-store')
+    async completionEvidence(@CurrentUser() user: any, @Param('id') id: string) {
+        const actor = await this.tradeTeam.tryResolveActor(user.id);
+        const job = await this.services.getJob({ userId: user.id, role: user.role, contractorProfileId: actor?.contractorProfileId }, id);
+        if (job.viewerRole === 'customer') return new StandardResponse(await this.operations.customerCompletionEvidence(user.id, id));
+        if (user.role !== 'ADMIN') {
+            if (!actor || job.contractorId !== actor.contractorProfileId) throw new ForbiddenException('Not a booking participant.');
+            await this.tradeTeam.assertJobPermission(actor, id, 'view');
+        }
+        return new StandardResponse(await this.operations.completionEvidence(id));
+    }
+
+    @Post('jobs/:id/completion-evidence')
+    @Header('Cache-Control', 'private, no-store')
+    @UseGuards(ThrottlerGuard)
+    @Throttle({ default: { limit: 10, ttl: 60_000 } })
+    @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
+    async uploadCompletionEvidence(@CurrentUser() user: any, @Param('id') id: string, @UploadedFile() file: any, @Body() body: { label?: string }) {
+        const actor = await this.tradeTeam.tryResolveActor(user.id);
+        if (!actor) throw new ForbiddenException('Only the assigned provider can upload completion evidence.');
+        await this.tradeTeam.assertJobPermission(actor, id, 'complete');
+        return new StandardResponse(await this.operations.uploadCompletionEvidence(user.id, actor.contractorProfileId, id, file, body?.label));
     }
 
     @Post('jobs/:id/case-note')
     async addCaseNote(@CurrentUser() user: any, @Param('id') id: string, @Body() body: { note: string }) {
-        await this.assertParticipant(user, id);
+        const participant = await this.assertParticipant(user, id);
+        if (participant === 'customer') return new StandardResponse(await this.operations.customerAddDisputeEntry(user.id, id, { kind: 'NOTE', note: body.note }));
         return new StandardResponse(await this.operations.adminAddDisputeEntry(user.id, id, { kind: 'NOTE', note: body.note }));
     }
 
     @Post('jobs/:id/evidence')
     @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
     async addCaseEvidence(@CurrentUser() user: any, @Param('id') id: string, @UploadedFile() file: any, @Body() body: { label?: string }) {
-        await this.assertParticipant(user, id);
+        const participant = await this.assertParticipant(user, id);
+        if (participant === 'customer') return new StandardResponse(await this.operations.customerUploadDisputeDocument(user.id, id, file, body?.label));
         return new StandardResponse(await this.operations.adminUploadDisputeDocument(user.id, id, file, body?.label));
     }
 
@@ -100,6 +156,39 @@ export class ServiceOperationsController {
 @Roles(UserRole.ADMIN)
 export class AdminServiceOperationsController {
     constructor(private readonly operations: ServiceOperationsService) { }
+
+    @Inject(BusinessOperatingBaseService)
+    private readonly operatingBases!: BusinessOperatingBaseService;
+
+    @Get('capabilities/:id/operating-base')
+    @Header('Cache-Control', 'private, no-store')
+    async operatingBase(@CurrentUser() admin: any, @Param('id') id: string) {
+        return new StandardResponse(await this.operatingBases.get(admin.id, id, true));
+    }
+
+    @Post('capabilities/:id/operating-base/submissions/:submissionId/review')
+    @Header('Cache-Control', 'private, no-store')
+    async reviewOperatingBase(@CurrentUser() admin: any, @Param('id') id: string,
+        @Param('submissionId') submissionId: string, @Body() body: unknown) {
+        return new StandardResponse(await this.operatingBases.review(admin.id, id, submissionId, body));
+    }
+
+    @Post('capabilities/:id/operating-base/submissions/:submissionId/withdraw')
+    @Throttle({ default: { limit: 10, ttl: 60_000 } })
+    @Header('Cache-Control', 'private, no-store')
+    async withdrawOperatingBase(@CurrentUser() admin: any, @Param('id') id: string,
+        @Param('submissionId') submissionId: string, @Body() body: unknown) {
+        return new StandardResponse(await this.operatingBases.withdraw(admin.id, id, submissionId, body));
+    }
+
+    @Get('capabilities/:id/operating-base/submissions/:submissionId/proof')
+    @UseGuards(ThrottlerGuard)
+    @Throttle({ default: { limit: 20, ttl: 60_000 } })
+    @Header('Cache-Control', 'private, no-store')
+    async operatingBaseProof(@CurrentUser() admin: any, @Param('id') id: string, @Param('submissionId') submissionId: string) {
+        return new StandardResponse(await this.operatingBases.proofPreview(admin.id, id, submissionId, true));
+    }
+
 
     @Get('capabilities/:id')
     @ApiOperation({ summary: 'Provider application detail including uploaded verification documents' })
@@ -202,6 +291,40 @@ export class AdminServiceOperationsController {
         @Param('entryId') entryId: string,
     ) {
         return new StandardResponse(await this.operations.adminDeleteDisputeDocument(id, entryId));
+    }
+
+    @Get('jobs/:id/commission-previews')
+    @Header('Cache-Control', 'private, no-store')
+    async commissionPreviews(@Param('id') id: string) {
+        return new StandardResponse(await this.operations.commissionPreviews(id));
+    }
+
+    @Post('jobs/:id/commission-previews')
+    @Throttle({ default: { limit: 10, ttl: 60000 } })
+    @Header('Cache-Control', 'private, no-store')
+    async prepareCommissionPreviews(@Param('id') id: string, @CurrentUser() user: any, @Body() body: unknown) {
+        return new StandardResponse(await this.operations.prepareCommissionPreviews(id, user.id, body));
+    }
+
+    @Get('jobs/:id/supplier-receipts')
+    @Header('Cache-Control', 'private, no-store')
+    async supplierReceipts(@Param('id') id: string) {
+        return new StandardResponse(await this.operations.adminSupplierReceipts(id));
+    }
+
+    @Post('jobs/:id/supplier-receipts')
+    @Throttle({ default: { limit: 10, ttl: 60000 } })
+    @Header('Cache-Control', 'private, no-store')
+    async recordSupplierReceipt(@Param('id') id: string, @CurrentUser() user: any, @Body() body: unknown) {
+        return new StandardResponse(await this.operations.recordSupplierReceipt(id, user.id, body));
+    }
+
+    @Get('jobs/:id/payment-allocation')
+    @Header('Cache-Control', 'private, no-store')
+    @Throttle({ default: { limit: 10, ttl: 60000 } })
+    @ApiOperation({ summary: 'Review supplier allocation before transfers and recoveries' })
+    async paymentAllocation(@Param('id') id: string) {
+        return new StandardResponse(await this.operations.adminPaymentAllocation(id));
     }
 
     @Post('jobs/:id/resolve')

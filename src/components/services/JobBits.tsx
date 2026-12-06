@@ -5,6 +5,7 @@ import Link from "next/link"
 import { buttonVariants } from "@/components/ui/buttonVariants"
 import { MapPin, ArrowRight, Car, Calendar, AlertTriangle, Clock } from "lucide-react"
 import type { ServiceJob, ServiceJobStatus, JobVehicle } from "@/lib/servicesApi"
+import { requestStatusLabel } from "@/lib/serviceRequestViews"
 
 /**
  * Small presentational pieces shared by the customer, contractor and admin
@@ -23,11 +24,11 @@ const STATUS: Record<ServiceJobStatus, { label: string; cls: string }> = {
     DISPUTED:    { label: "Disputed",          cls: "bg-red-500/10 border-red-500/25 text-red-500" },
 }
 
-export function JobStatusBadge({ status }: { status: ServiceJobStatus }) {
-    const s = STATUS[status]
+export function JobStatusBadge({ status, directBooking, directBookingStatus }: { status: ServiceJobStatus; directBooking?: boolean; directBookingStatus?: ServiceJob["directBookingStatus"] }) {
+    const s = Object.prototype.hasOwnProperty.call(STATUS, status) ? STATUS[status] : STATUS.CANCELLED
     return (
         <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap border ${s.cls}`}>
-            {s.label}
+            {requestStatusLabel({ status, directBooking, directBookingStatus })}
         </span>
     )
 }
@@ -123,7 +124,7 @@ export function JobListCard({ job, href, trailing }: { job: ServiceJob; href: st
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {job.isRecovery && <RecoveryBadge />}
-                    <JobStatusBadge status={job.status} />
+                    <JobStatusBadge status={job.status} directBooking={job.directBooking} directBookingStatus={job.directBookingStatus} />
                 </div>
             </div>
             <JobRoute job={job} className="mb-2" />

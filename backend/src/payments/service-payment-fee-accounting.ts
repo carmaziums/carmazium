@@ -1,0 +1,492 @@
+import { PROVIDER_FEE_POLICY_V2_VERSION, PROVIDER_FEE_POLICY_V2_SHA256, PROVIDER_FEE_POLICY_V2_TEXT } from '../services/provider-fee-policy.document';
+import { reviewCustomerChargePosition } from './customer-charge-review';
+import { verifiedMovements, reviewAdjustments, reviewTransferPosition } from './service-adjustment-review';
+import { appendCommissionPreviews } from './service-commission-preview';
+import { createHash } from 'node:crypto';
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { PROVIDER_PROCESSING_POLICY } from '../services/marketplace-provider-fees';
+import { PROVIDER_FEE_POLICY_VERSION, PROVIDER_FEE_POLICY_SHA256, PROVIDER_FEE_POLICY_TEXT } from '../services/provider-fee-policy.document';
+import { CUSTOMER_CHARGE_POLICY, hasCustomerCharge, storedCustomerCharge } from '../services/marketplace-customer-charge';
+import { customerChargeTerms } from '../services/provider-fee-policy.document';
+import { splitMarketplaceGross } from '../services/marketplace-money';
+import { assertSandboxDatabase, customerCheckoutTest, quotationProviderFeePolicy, assertSandboxQuotation, hasQuotationProviderFeePolicy } from '../services/marketplace-fee-policy-snapshot';
+import { readServiceProcessingFeeEvidence, ServiceProcessingFeeBinding, ServiceProcessingFeeEvidence } from './service-processing-fee-evidence';
+
+type Db = Prisma.TransactionClient;
+type Context = { payment: any; job: any; quotation: any; acceptance: any; policy: any; capabilityContractorId: string | null };
+type Source = ServiceProcessingFeeBinding['approvedFeeSource'];
+export type FeePolicyOptions = { testMode: boolean; approvedFeeSource: Source };
+const conflict = () => new ConflictException('Payment fee accounting requires reconciliation.');
+const equal = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+    Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => Object.prototype.hasOwnProperty.call(b, k) && a[k] === b[k]);
+const iso = (value: unknown) => {
+    // PostgreSQL timestamp(3) JSON has no zone; these stored timestamps are UTC.
+    const text = typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?$/.test(value) ? value + 'Z' : value;
+    const date = text instanceof Date ? text : new Date(typeof text === 'string' ? text : NaN);
+    return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+};
+async function context(tx: Db, paymentId: string): Promise<Context> {
+    const rows = await tx.$queryRaw<Context[]>(Prisma.sql`SELECT to_jsonb(p) AS payment, to_jsonb(j) AS job,
+        to_jsonb(q) AS quotation, to_jsonb(a) AS acceptance, to_jsonb(f) AS policy,
+        c."contractorId" AS "capabilityContractorId"
+        FROM service_payments p JOIN service_jobs j ON j.id=p."jobId"
+        LEFT JOIN marketplace_bookings b ON b."jobId"=j.id
+        LEFT JOIN marketplace_capacity_holds h ON h.id=b."holdId"
+        LEFT JOIN marketplace_quotation_snapshots q ON q.id=h."quotationId"
+        LEFT JOIN service_offering_revisions r ON r.id=q."revisionId"
+        LEFT JOIN contractor_capabilities c ON c.id=r."capabilityId"
+        LEFT JOIN provider_fee_acceptances a ON a.id=COALESCE(q.details->'customerChargeConsent'->>'acceptanceId',q.details->'providerFeePolicy'->>'acceptanceId')
+        LEFT JOIN service_payment_fee_policies f ON f."paymentId"=p.id WHERE p.id=${paymentId}`);
+    if (rows.length !== 1) throw conflict();
+    return rows[0];
+}
+function assertConsent(c: Context, historical = false) {
+    const { payment: p, job: j, quotation: q, acceptance: a } = c;
+    const proof = q?.details?.providerFeePolicy, acceptedAt = iso(a?.acceptedAt), quotedAt = iso(q?.createdAt);
+    const previous = historical && a?.policyVersion === PROVIDER_FEE_POLICY_V2_VERSION;
+    const version = previous ? PROVIDER_FEE_POLICY_V2_VERSION : PROVIDER_FEE_POLICY_VERSION;
+    const hash = previous ? PROVIDER_FEE_POLICY_V2_SHA256 : PROVIDER_FEE_POLICY_SHA256;
+    const terms = previous ? PROVIDER_FEE_POLICY_V2_TEXT : PROVIDER_FEE_POLICY_TEXT;
+    if (!proof || typeof proof !== 'object' || Array.isArray(proof) || !a || !acceptedAt || !quotedAt ||
+        acceptedAt > quotedAt || a.policyVersion !== version || a.documentSha256 !== hash ||
+        a.documentText !== terms || !['WEB','NATIVE'].includes(a.channel) ||
+        p.customerId !== j.customerId || p.customerId !== q.customerId || p.contractorId !== j.contractorId ||
+        p.contractorId !== a.contractorId || p.contractorId !== c.capabilityContractorId ||
+        p.grossPence !== j.agreedAmountPence || p.grossPence !== q.snapshot?.price?.grossPence ||
+        q.snapshot?.businessUserId !== a.actorUserId || !equal(proof, {
+            acceptanceId: a.id, contractorId: a.contractorId, actorUserId: a.actorUserId,
+            termsVersion: a.policyVersion, documentSha256: a.documentSha256, acceptedAt, allocationVersion: PROVIDER_PROCESSING_POLICY,
+        })) throw conflict();
+}
+function assertPolicy(c: Context) {
+    assertConsent(c, true);
+    const f = c.policy;
+    if (!f || f.paymentId !== c.payment.id || f.quotationId !== c.quotation.id || f.acceptanceId !== c.acceptance.id ||
+        f.allocationVersion !== PROVIDER_PROCESSING_POLICY || typeof f.testMode !== 'boolean' ||
+        ![null, 'STANDARD_CARD_BALANCE_TRANSACTION', 'PAYMENT_FEES_REPORT'].includes(f.approvedFeeSource)) throw conflict();
+}
+function assertCustomerPolicy(c: Context, requireBinding=true) {
+    const {payment:p,job:j,quotation:q,acceptance:a,policy:f}=c;
+    const terms=customerChargeTerms(),proof=q?.details?.customerChargeConsent;
+    const price=storedCustomerCharge(q?.snapshot);
+    if (!a || !proof || q.details.customerChargePolicy!==CUSTOMER_CHARGE_POLICY || hasQuotationProviderFeePolicy(q.details) ||
+        a.policyVersion!==terms.version || a.documentSha256!==terms.sha256 || a.documentText!==terms.text ||
+        a.contractorId!==p.contractorId || a.actorUserId!==q.snapshot.businessUserId ||
+        p.contractorId!==j.contractorId || p.contractorId!==c.capabilityContractorId ||
+        p.customerId!==j.customerId || p.customerId!==q.customerId ||
+        price.grossPence!==p.grossPence || price.grossPence!==j.agreedAmountPence ||
+        price.platformFeePence!==p.platformFeePence || price.platformFeePence!==j.platformFeePence ||
+        price.contractorPence!==p.contractorPence || price.contractorPence!==j.contractorAmountPence ||
+        !equal(proof,{acceptanceId:a.id,contractorId:a.contractorId,actorUserId:a.actorUserId,
+            termsVersion:terms.version,documentSha256:terms.sha256,acceptedAt:iso(a.acceptedAt),allocationVersion:CUSTOMER_CHARGE_POLICY}))
+        throw conflict();
+    if (requireBinding && (!f || f.paymentId!==p.id || f.quotationId!==q.id || f.acceptanceId!==a.id ||
+        f.allocationVersion!==CUSTOMER_CHARGE_POLICY || f.testMode!==true ||
+        f.approvedFeeSource!=='STANDARD_CARD_BALANCE_TRANSACTION')) throw conflict();
+    return {...price,currency:'GBP'};
+}
+
+export async function customerCheckoutPrice(db:Db,paymentId:string) {
+    return assertCustomerPolicy(await context(db,paymentId));
+}
+
+async function lockPayment(tx: Db, c: Context) {
+    // Same job-then-payment order as settlement, refunds and dispute reconciliation.
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM service_jobs WHERE id=${c.job.id} FOR UPDATE`);
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM service_payments WHERE id=${c.payment.id} FOR UPDATE`);
+}
+/** Only inside payment creation's transaction, before Stripe receives anything.
+ * No historical backfill: a marked payment without its policy cannot be adopted after charging.
+ */
+export async function bindServicePaymentFeePolicy(tx: Db, paymentId: string, options: FeePolicyOptions) {
+    const before = await context(tx, paymentId);
+    if (hasCustomerCharge(before.quotation?.details)) {
+        if (options.testMode!==true || options.approvedFeeSource!=='STANDARD_CARD_BALANCE_TRANSACTION') throw conflict();
+        await lockPayment(tx,before);
+        const c=await context(tx,paymentId);
+        assertCustomerPolicy(c,false);
+        if (!c.policy) await tx.$executeRaw(Prisma.sql`INSERT INTO service_payment_fee_policies
+            ("paymentId","quotationId","acceptanceId","allocationVersion","testMode","approvedFeeSource")
+            VALUES (${paymentId},${c.quotation.id},${c.acceptance.id},${CUSTOMER_CHARGE_POLICY},true,'STANDARD_CARD_BALANCE_TRANSACTION')`);
+        assertCustomerPolicy(await context(tx,paymentId));
+        return {status:'BOUND' as const};
+    }
+    if (!hasQuotationProviderFeePolicy(before.quotation?.details)) {
+        if (before.policy) throw conflict();
+        return { status: 'LEGACY_UNCHANGED' as const };
+    }
+    if (typeof options.testMode !== 'boolean' || ![null,'STANDARD_CARD_BALANCE_TRANSACTION','PAYMENT_FEES_REPORT'].includes(options.approvedFeeSource)) throw conflict();
+    await lockPayment(tx, before);
+    const c = await context(tx, paymentId);
+    assertConsent(c);
+    if (c.policy) {
+        assertPolicy(c);
+        if (c.policy.testMode !== options.testMode || c.policy.approvedFeeSource !== options.approvedFeeSource) throw conflict();
+        return { status: 'BOUND' as const };
+    }
+    const p = c.payment;
+    if (p.status !== 'PENDING' || p.stripeCheckoutSessionId || p.stripePaymentIntentId || p.stripeTransferId ||
+        p.stripeRefundId || p.settlementStartedAt || p.refundAmountPence !== 0) throw conflict();
+    await tx.$executeRaw(Prisma.sql`INSERT INTO service_payment_fee_policies
+        ("paymentId","quotationId","acceptanceId","allocationVersion","testMode","approvedFeeSource")
+        VALUES (${paymentId},${c.quotation.id},${c.acceptance.id},${PROVIDER_PROCESSING_POLICY},${options.testMode},${options.approvedFeeSource})`);
+    assertPolicy(await context(tx, paymentId));
+    return { status: 'BOUND' as const };
+}
+type Reader = Parameters<typeof readServiceProcessingFeeEvidence>[0];
+export type DurableFeeResult = ServiceProcessingFeeEvidence | { status: 'PENDING'; reason: 'PAYMENT_PENDING' }
+    | { status: 'REVIEW_REQUIRED'; reason: 'ACCOUNTING_BINDING' };
+function binding(c: Context, allowCustomerEvidence=false): ServiceProcessingFeeBinding {
+    if (allowCustomerEvidence && hasCustomerCharge(c.quotation?.details)) assertCustomerPolicy(c);
+    else assertPolicy(c);
+    const p = c.payment, f = c.policy;
+    return { policyVersion: f.allocationVersion, paymentId: p.id, jobId: p.jobId, customerId: p.customerId,
+        checkoutSessionId: p.stripeCheckoutSessionId, paymentIntentId: p.stripePaymentIntentId,
+        grossPence: p.grossPence, testMode: f.testMode, approvedFeeSource: f.approvedFeeSource };
+}
+/** Read-only Stripe calls followed by one private immutable evidence write.
+ * This never authorises a transfer/refund, assumes a fee credit, or changes gross/net amounts.
+ * It remains callable for existing records independently of new-booking feature flags.
+ */
+export async function reconcileServicePaymentFeeEvidence(db: PrismaService, stripe: Reader, paymentId: string, testMode: boolean): Promise<DurableFeeResult> {
+    const before = await context(db, paymentId);
+    if (!hasCustomerCharge(before.quotation?.details) && !hasQuotationProviderFeePolicy(before.quotation?.details) && !before.policy) return { status: 'LEGACY_UNCHANGED' };
+    let original: ServiceProcessingFeeBinding;
+    try { original = binding(before,true); } catch { return { status: 'REVIEW_REQUIRED', reason: 'ACCOUNTING_BINDING' }; }
+    if (original.testMode !== testMode) return { status: 'REVIEW_REQUIRED', reason: 'BINDING' };
+    if (before.payment.status === 'PENDING') return { status: 'PENDING', reason: 'PAYMENT_PENDING' };
+    if (!['PAID','RELEASED','REFUNDED'].includes(before.payment.status)) return { status: 'REVIEW_REQUIRED', reason: 'PAYMENT' };
+    const evidence = await readServiceProcessingFeeEvidence(stripe, original);
+    if (evidence.status !== 'VERIFIED') return evidence;
+    return db.$transaction(async tx => {
+        await lockPayment(tx, before);
+        const current = await context(tx, paymentId);
+        let checked: ServiceProcessingFeeBinding;
+        try { checked = binding(current,true); } catch { return { status: 'REVIEW_REQUIRED' as const, reason: 'ACCOUNTING_BINDING' as const }; }
+        if (!equal(original, checked) || !['PAID','RELEASED','REFUNDED'].includes(current.payment.status))
+            return { status: 'REVIEW_REQUIRED' as const, reason: 'BINDING' as const };
+        const expected = { paymentId, checkoutSessionId: checked.checkoutSessionId, paymentIntentId: evidence.paymentIntentId,
+            chargeId: evidence.chargeId, balanceTransactionId: evidence.balanceTransactionId, grossPence: evidence.grossPence,
+            processingFeePence: evidence.processingFeePence };
+        const read = () => tx.$queryRaw<any[]>(Prisma.sql`SELECT "paymentId","checkoutSessionId","paymentIntentId","chargeId",
+            "balanceTransactionId","grossPence","processingFeePence" FROM service_payment_fee_evidence WHERE "paymentId"=${paymentId}`);
+        let saved = await read();
+        if (!saved.length) {
+            await tx.$executeRaw(Prisma.sql`INSERT INTO service_payment_fee_evidence
+                ("paymentId","checkoutSessionId","paymentIntentId","chargeId","balanceTransactionId","grossPence","processingFeePence")
+                VALUES (${paymentId},${checked.checkoutSessionId},${evidence.paymentIntentId},${evidence.chargeId},
+                    ${evidence.balanceTransactionId},${evidence.grossPence},${evidence.processingFeePence})`);
+            saved = await read();
+        }
+        if (saved.length !== 1 || !equal(saved[0], expected))
+            throw new ConflictException('Stored processor fee evidence differs; manual reconciliation is required.');
+        return evidence;
+    });
+}
+
+function inspectPayment(jobId: string, testMode: boolean) {
+    return async (tx: Db) => {
+        const payment = await tx.servicePayment.findUnique({ where: { jobId }, select: { id: true, contractor: { select: { user: { select: { stripeConnectAccountId: true } } } }, feePolicy: { include: { evidence: true } } } });
+        if (!payment) return null;
+        const c = await context(tx, payment.id);
+        if (!payment.feePolicy && !hasQuotationProviderFeePolicy(c.quotation?.details)) return null;
+        assertConsent(c);
+        const b = binding(c), e = payment.feePolicy?.evidence;
+        if (!e || b.testMode !== testMode || b.approvedFeeSource !== 'STANDARD_CARD_BALANCE_TRANSACTION' ||
+            !['PAID','RELEASED','REFUNDED'].includes(c.payment.status) ||
+            e.paymentIntentId !== b.paymentIntentId || e.checkoutSessionId !== b.checkoutSessionId ||
+            e.grossPence !== b.grossPence) throw conflict();
+        const receipts = await tx.supplierRecovery.findMany({ where: { paymentId: payment.id }, orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }] });
+        return { e, receipts, scope: { jobId, paymentId: payment.id, chargeId: e.chargeId, grossPence: e.grossPence, testMode,
+            destination: payment.contractor.user.stripeConnectAccountId, released: !!c.payment.releasedAt || c.payment.status === 'RELEASED',
+            transferIds: [c.payment.originalTransferId, c.payment.stripeTransferId, c.payment.settlementTransferId].filter(Boolean),
+            reversalId: c.payment.stripeReversalId }, updatedAt: c.payment.updatedAt, refund: c.payment.refundAmountPence,
+            dispute: c.payment.externalDisputeId, disputeStatus: c.payment.externalDisputeStatus,
+            refundStatus: c.payment.stripeRefundStatus, refundId: c.payment.stripeRefundId };
+    };
+}
+
+const fingerprint = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+/** Administrator diagnostic only. Stripe is read outside database locks. */
+export async function reviewPaymentAdjustments(db: PrismaService, jobId: string, testMode: boolean,
+    client: () => Promise<import('stripe').default>) {
+    const inspect = inspectPayment(jobId, testMode);
+    const snapshot = () => db.$transaction(inspect, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    const before = await snapshot();
+    if (!before) return { status: 'NO_POLICY_PAYMENT' as const };
+    const options = { timeout: 5000, maxNetworkRetries: 0 };
+    const charge = before.e.chargeId;
+    try {
+        const stripe = await client();
+        const [transfers, refunds, disputes] = await Promise.all([
+            stripe.transfers.list({ transfer_group: 'service-job-' + jobId, limit: 100 }, options),
+            stripe.refunds.list({ charge, limit: 100, expand: ['data.balance_transaction'] }, options),
+            stripe.disputes.list({ charge, limit: 100 }, options),
+        ]);
+        const current = await stripe.charges.retrieve(charge, {}, options);
+        if (JSON.stringify(await snapshot()) !== JSON.stringify(before))
+            return { status: 'REVIEW_REQUIRED' as const, reason: 'PAYMENT_CHANGED' };
+        if (current.balance_transaction !== before.e.balanceTransactionId ||
+            current.amount_refunded !== before.refund ||
+            (before.refundId && !refunds.data.some(r => r.id === before.refundId && r.status === before.refundStatus)) ||
+            (before.dispute && !disputes.data.some(d => d.id === before.dispute && d.status === before.disputeStatus)))
+            return { status: 'REVIEW_REQUIRED' as const, reason: 'LOCAL_HISTORY' };
+        const allocation = reviewAdjustments({ ...before.e, testMode }, current, refunds, disputes);
+        if (allocation.status !== 'ALLOCATION_ONLY') return allocation;
+        const position = reviewTransferPosition(before.scope, transfers, allocation.supplierNetBeforeTransfersPence);
+        if (position.status !== 'ALLOCATION_ONLY') return position;
+        const recoveredPence = before.receipts.reduce((sum, r) => sum + r.amountPence, 0);
+        const remainingPence = position.differenceBeforeOtherRecoveriesPence + recoveredPence;
+        if (!Number.isSafeInteger(remainingPence) || recoveredPence < 0) throw conflict();
+        const snapshotId = fingerprint(before);
+        return { ...allocation, ...position, sandbox: testMode, recoveredPence, remainingPence, receipts: before.receipts, snapshotId,
+            reviewId: fingerprint({ snapshotId, allocation, position }) };
+    } catch { throw new ConflictException('Payment adjustment evidence could not be verified. Retry the review.'); }
+}
+
+export async function supplierReceipts(db: PrismaService, jobId: string, testMode: boolean) {
+    return db.supplierRecovery.findMany({
+        where: { evidence: { policy: { testMode, payment: { jobId } } } },
+        orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
+        select: { id: true, reference: true, amountPence: true, recordedAt: true, cancelsId: true, actorId: true },
+    });
+}
+
+export async function recordSupplierReceipt(db: PrismaService, jobId: string, testMode: boolean,
+    client: () => Promise<import('stripe').default>, actorId: string, input: unknown) {
+    const invalid = () => new BadRequestException('Enter a cleared external bank receipt or select one receipt to correct.');
+    if (!actorId || !input || typeof input !== 'object' || Array.isArray(input)) throw invalid();
+    const body = input as Record<string, unknown>;
+    const keys = Object.keys(body).sort().join(',');
+    const cancel = keys === 'cancelsId' && typeof body.cancelsId === 'string' && /^[a-f0-9-]{36}$/.test(body.cancelsId)
+        ? body.cancelsId : null;
+    const reference = typeof body.reference === 'string' ? body.reference.trim().toUpperCase() : '';
+    const amount = body.amountPence;
+    if (!cancel && (keys !== 'amountPence,reference,reviewId' || typeof amount !== 'number' ||
+        !Number.isInteger(amount) || amount <= 0 || amount > 2147483647 ||
+        !/^[A-Z0-9][A-Z0-9-]{5,63}$/.test(reference) || /^(TRR?|TXN|CH|RE|DP|PO)-/.test(reference) ||
+        typeof body.reviewId !== 'string' || !/^[a-f0-9]{64}$/.test(body.reviewId))) throw invalid();
+    const stale = () => new ConflictException('Refresh the supplier balance and receipt history before recording this amount.');
+    // Corrections undo bookkeeping only, even when Stripe is temporarily unavailable.
+    const review = cancel ? null : await reviewPaymentAdjustments(db, jobId, testMode, client);
+    try {
+        return await db.$transaction(async tx => {
+            const p = await tx.servicePayment.findUnique({ where: { jobId }, select: { id: true } });
+            if (!p) throw stale();
+            await lockPayment(tx, await context(tx, p.id));
+            const policy = await tx.servicePaymentFeePolicy.findUnique({ where: { paymentId: p.id } });
+            if (policy?.testMode !== testMode) throw stale();
+            const paymentId = p.id;
+            if (cancel) {
+                const original = await tx.supplierRecovery.findUnique({ where: { id: cancel } });
+                if (!original || original.paymentId !== paymentId || original.cancelsId) throw stale();
+                const prior = await tx.supplierRecovery.findUnique({ where: { cancelsId: cancel } });
+                if (prior) return { id: prior.id };
+                return tx.supplierRecovery.create({ data: { paymentId, actorId, cancelsId: cancel,
+                    amountPence: -original.amountPence }, select: { id: true } });
+            }
+            const prior = await tx.supplierRecovery.findUnique({ where: { reference } });
+            if (prior) {
+                if (prior.paymentId !== paymentId || prior.amountPence !== amount ||
+                    await tx.supplierRecovery.findUnique({ where: { cancelsId: prior.id } })) throw stale();
+                return { id: prior.id };
+            }
+            if (!review || !('reviewId' in review) || review.reviewId !== body.reviewId ||
+                typeof amount !== 'number' || amount > -review.remainingPence ||
+                fingerprint(await inspectPayment(jobId, testMode)(tx)) !== review.snapshotId) throw stale();
+            return tx.supplierRecovery.create({ data: { paymentId, actorId, reference, amountPence: amount }, select: { id: true } });
+        }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+    } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw stale();
+        throw error;
+    }
+}
+
+export async function commissionPreviews(db: PrismaService, jobId: string, testMode: boolean) {
+    if (!testMode) throw new ConflictException('Commission previews are sandbox only.');
+    return db.serviceCommissionPreview.findMany({
+        where:{ evidence:{ policy:{ testMode:true, payment:{ jobId } } } }, orderBy:{ revision:'asc' },
+    });
+}
+
+export async function prepareCommissionPreviews(db: PrismaService, jobId: string, testMode: boolean,
+    client: () => Promise<import('stripe').default>, actorId: string, body: unknown) {
+    if (!testMode) throw new ConflictException('Commission previews are sandbox only.');
+    const id = (body as {reviewId?:unknown} | null)?.reviewId;
+    if (!actorId || !body || Object.keys(body).length !== 1 || typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id))
+        throw new BadRequestException('A current supplier balance review is required.');
+    const review = await reviewPaymentAdjustments(db, jobId, true, client);
+    if (review.status !== 'ALLOCATION_ONLY' || review.reviewId !== id) throw conflict();
+    return db.$transaction(async tx => {
+        const payment = await tx.servicePayment.findUniqueOrThrow({ where:{ jobId }, select:{ id:true } });
+        await lockPayment(tx, await context(tx,payment.id));
+        if (fingerprint(await inspectPayment(jobId,true)(tx)) !== review.snapshotId) throw conflict();
+        return appendCommissionPreviews(tx,payment.id,actorId,review);
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+}
+
+// The QA path never adopts an unmarked payment or falls back to the historical split.
+type SandboxConfig = { get(key:string): unknown };
+export async function assertSandboxPayment(db: Db, config: SandboxConfig, paymentId: string) {
+    const c = await context(db,paymentId);
+    return checkProviderSandbox(db,config,c);
+}
+
+async function checkProviderSandbox(db:Db,config:SandboxConfig,c:Context) {
+    assertConsent(c);
+    const b = binding(c);
+    if (!b.testMode || b.approvedFeeSource !== 'STANDARD_CARD_BALANCE_TRANSACTION') throw conflict();
+    await assertSandboxQuotation(db,config,c.quotation.details,{
+        capabilityId:(await db.marketplaceQuotationSnapshot.findUniqueOrThrow({
+            where:{id:c.quotation.id},select:{revision:{select:{capabilityId:true}}},
+        })).revision.capabilityId, businessUserId:c.acceptance.actorUserId,
+    },true);
+    return { c,b };
+}
+
+async function settlementSnapshot(db: Db, config: SandboxConfig, paymentId: string, destination: string, released=false) {
+    const c = await context(db,paymentId);
+    const customer = hasCustomerCharge(c.quotation?.details);
+    const b = binding(c,true);
+    if (customer) {
+        if (!customerCheckoutTest(config) || config.get('TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST') !== 'true') throw conflict();
+        await assertSandboxDatabase(db,config);
+        const {revision} = await db.marketplaceQuotationSnapshot.findUniqueOrThrow({
+            where:{id:c.quotation.id},select:{revision:{select:{capabilityId:true}}},
+        });
+        const consent = await quotationProviderFeePolicy(db,{capabilityId:revision.capabilityId,
+            businessUserId:c.acceptance.actorUserId},new Date(c.quotation.createdAt),true);
+        if (!equal(consent,c.quotation.details.customerChargeConsent)) throw conflict();
+    } else {
+        await checkProviderSandbox(db,config,c);
+    }
+    const p = c.payment;
+    const provider = await db.contractorProfile.findUniqueOrThrow({where:{id:p.contractorId},
+        select:{deletedAt:true,user:{select:{id:true,deletedAt:true,stripeConnectAccountId:true}}}});
+    const e = await db.servicePaymentFeeEvidence.findUnique({where:{paymentId}});
+    // Only the read-only post-transfer statement may inspect a final bank dispute.
+    const dispute = released && customer && p.externalDisputeId && ['lost','won'].includes(p.externalDisputeStatus)
+        ? {id:String(p.externalDisputeId),status:String(p.externalDisputeStatus)} : null;
+    if (!e || e.paymentIntentId !== b.paymentIntentId || e.checkoutSessionId !== b.checkoutSessionId ||
+        e.grossPence !== b.grossPence || provider.deletedAt || provider.user.deletedAt ||
+        provider.user.id !== c.acceptance.actorUserId || provider.user.stripeConnectAccountId !== destination ||
+        !destination.startsWith('acct_') || p.status !== (released?'RELEASED':'PAID') || c.job.status !== (dispute?'DISPUTED':released?'RELEASED':'COMPLETED') ||
+        !c.job.startedAt || !c.job.completedAt || (!dispute && (p.externalDisputeId || p.externalDisputeStatus)) ||
+        p.stripeRefundId || p.stripeRefundStatus || p.refundAmountPence !== 0 || p.refundedAt ||
+        p.originalTransferId || p.stripeReversalId || !!p.releasedAt !== released ||
+        await db.supplierRecovery.count({where:{paymentId}})) throw conflict();
+    const price = customer ? storedCustomerCharge(c.quotation.snapshot) : null;
+    const split = price ?? splitMarketplaceGross(b.grossPence);
+    const amount = split.contractorPence - (customer ? 0 : e.processingFeePence);
+    if (amount <= 0 || split.contractorPence !== p.contractorPence || split.platformFeePence !== p.platformFeePence ||
+        c.job.contractorAmountPence !== p.contractorPence || c.job.platformFeePence !== p.platformFeePence) throw conflict();
+    const claim = 'claim:qa-net:' + fingerprint({paymentId,destination,amount,charge:e.chargeId});
+    if (released ? (!p.settlementTransferId || p.stripeTransferId !== p.settlementTransferId)
+        : (p.stripeTransferId && p.stripeTransferId !== claim)) throw conflict();
+    return { dispute,price,b,e,amount,claim,destination,held:p.stripeTransferId,stored:p.settlementTransferId as string|null };
+}
+
+export function sandboxReleasePlan(db: Db, config: SandboxConfig, paymentId: string, destination: string) {
+    return settlementSnapshot(db,config,paymentId,destination);
+}
+
+type Plan = Awaited<ReturnType<typeof sandboxReleasePlan>>;
+async function inspectSandboxShare(stripe: import('stripe').default, plan: Plan, statement=false) {
+    if (plan.dispute && !statement) throw conflict();
+    const {b,e,amount,destination,stored} = plan;
+    if ((await stripe.balance.retrieve()).livemode !== false) throw conflict();
+    const fee = await readServiceProcessingFeeEvidence(stripe,b);
+    if (fee.status !== 'VERIFIED' || fee.chargeId !== e.chargeId || fee.balanceTransactionId !== e.balanceTransactionId ||
+        fee.processingFeePence !== e.processingFeePence) throw conflict();
+    const group = 'service-job-' + b.jobId;
+    const [refunds, disputes, transfers, charge] = await Promise.all([
+        stripe.refunds.list({charge:e.chargeId,limit:1}),stripe.disputes.list({charge:e.chargeId,limit:1}),
+        stripe.transfers.list({transfer_group:group,limit:2}),stripe.charges.retrieve(e.chargeId),
+    ]);
+    if (refunds.object !== 'list' || refunds.has_more !== false || refunds.data.length ||
+        disputes.object !== 'list' || disputes.has_more !== false || disputes.data.length !== (plan.dispute ? 1 : 0) ||
+        charge.id !== e.chargeId || charge.livemode !== false || charge.amount_refunded !== 0 ||
+        charge.refunded !== false || charge.disputed !== !!plan.dispute || transfers.object !== 'list' ||
+        transfers.has_more !== false || transfers.data.length > 1) throw conflict();
+    const verify = (t: import('stripe').default.Transfer) => {
+        if (t.metadata?.releaseClaim !== plan.claim) throw conflict();
+        const position = reviewTransferPosition({jobId:b.jobId,paymentId:b.paymentId,chargeId:e.chargeId,
+            grossPence:b.grossPence,testMode:true,destination,released:true,transferIds:[stored ?? t.id],reversalId:null},
+            {object:'list',has_more:false,data:[t]},amount);
+        if (position.status !== 'ALLOCATION_ONLY' || position.transferredPence !== amount || position.reversedPence) throw conflict();
+        return t;
+    };
+    const existing = transfers.data.length ? verify(transfers.data[0]) : null;
+    if (stored && !existing) throw conflict();
+    if (!plan.dispute) return {existing,verify,group,bank:null};
+    const d=disputes.data[0];
+    if (d.id!==plan.dispute.id || d.status!==plan.dispute.status || charge.balance_transaction!==e.balanceTransactionId)
+        throw conflict();
+    const bank=verifiedMovements({...e,testMode:true},charge,refunds,disputes);
+    // A partial loss needs a verified service/charge breakdown. Never infer one.
+    if (bank.status!=='VERIFIED' || bank.lost!==(d.status==='lost'?b.grossPence:0)) throw conflict();
+    return {existing,verify,group,bank};
+}
+
+export async function assertUntransferred(stripe: import('stripe').default, plan:Plan) {
+    if ((await inspectSandboxShare(stripe,plan)).existing) throw conflict();
+}
+
+export async function customerSettlementRows(db:Db,config:SandboxConfig,paymentId:string,stripe:import('stripe').default) {
+    const c=await context(db,paymentId);
+    if (!hasCustomerCharge(c.quotation?.details)) return null;
+    const provider=await db.user.findUniqueOrThrow({where:{id:c.acceptance.actorUserId},select:{stripeConnectAccountId:true}});
+    const released=c.payment.status==='RELEASED';
+    const snapshot=()=>settlementSnapshot(db,config,paymentId,provider.stripeConnectAccountId ?? '',released);
+    const plan=await snapshot();
+    const {existing,bank}=await inspectSandboxShare(stripe,plan,true);
+    if (!plan.price || !!existing!==released || (!released && plan.held) ||
+        fingerprint(await snapshot())!==fingerprint(plan)) throw conflict();
+    const paid=existing?.amount ?? 0;
+    if (bank) {
+        // The customer charge belongs to the platform. Reverse the entire commission
+        // on a full loss. Never collect a shortfall or deduct ordinary processing here.
+        const lost=bank.lost>0;
+        const commission=lost?0:plan.price.platformFeePence;
+        const net=(lost?0:plan.amount)-bank.disputeFees;
+        const rows:[string,number][]=[
+            ['Original service price',plan.price.supplierPricePence],
+            ['Lost service amount',lost?-plan.price.supplierPricePence:0],
+            ['Original commission',-plan.price.platformFeePence],
+            ['Commission credit',plan.price.platformFeePence-commission],
+            ['Retained dispute fee',-bank.disputeFees],
+            ['Net supplier share',net],
+            ['Transferred to Stripe balance',-paid],
+            [net<paid?'Supplier shortfall for review':'Remaining balance',net-paid],
+        ];
+        return rows.map(([label,pence])=>({label,pence:pence || 0}));
+    }
+    // No adjustments remain in the ordinary statement path.
+    const position=reviewCustomerChargePosition({...plan.price,currency:'GBP'},{
+        processingPence:plan.e.processingFeePence,transferredPence:paid,reversedPence:0,
+        chargedPence:plan.b.grossPence,refundedPence:0,disputed:false,refunds:[],
+    });
+    if (position.status!=='RECONCILED') throw conflict();
+    const rows:[string,number][]=[
+        ['Customer payment',plan.b.grossPence],
+        ['Customer service charge',-plan.price.customerServiceChargePence],
+        ['Commission',-plan.price.platformFeePence],
+        ['Net supplier share',plan.amount],
+        ['Transferred to Stripe balance',-paid],
+        ['Remaining balance',position.supplierDifferenceBeforeCostsPence],
+    ];
+    return rows.map(([label,pence])=>({label,pence:pence || 0}));
+}
+
+export async function transferSandboxShare(stripe: import('stripe').default, plan: Plan, authorize: () => Promise<void>) {
+    const {b,e,amount,destination}=plan;
+    const {existing,verify,group}=await inspectSandboxShare(stripe,plan);
+    if (existing) return existing;
+    await authorize();
+    return verify(await stripe.transfers.create({amount,currency:'gbp',destination,source_transaction:e.chargeId,
+        transfer_group:group,metadata:{serviceJobId:b.jobId,servicePaymentId:b.paymentId,releaseClaim:plan.claim}},
+        {idempotencyKey:'service-job-qa-net-'+b.paymentId}));
+}

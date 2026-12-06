@@ -28,6 +28,7 @@ async function mount(which,{dealer=null,stripeComplete=false,caps=capabilities,f
    StyleSheet:{create:x=>x},Linking:{openURL:async url=>open.push(url)},
   },
   '../Button':{Button:'Button'},
+  './NativeOperatingBasePanel':{NativeOperatingBasePanel:'OperatingBase'},
   '../../constants/colors':{Colors:{}},
   '../../constants/typography':{FontFamily:{}},
   '../../lib/servicesApi':{

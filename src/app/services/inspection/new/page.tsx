@@ -1,4 +1,6 @@
 "use client"
+import { MarketplaceEntry } from "@/components/tradexchange/marketplace/MarketplaceEntry"
+import { marketplaceExperienceEnabled } from "@/lib/tradeMarketplace"
 
 import * as React from "react"
 import { jobVehicleIdentified, jobPostcodeValid, jobYearValid, focusJobFormIssue } from "@/lib/serviceJobFormValidation"
@@ -37,6 +39,7 @@ function decodeVehicles(raw: string, fallback: Vehicle, listingId: string): Vehi
 }
 
 export default function NewInspectionPage() {
+    if (marketplaceExperienceEnabled) return inspectionServiceEnabled ? <MarketplaceEntry service="inspection" /> : <ServiceTemporarilyUnavailable serviceName="Vehicle Inspections" />
     return <React.Suspense fallback={<p role="status" className="p-8">Loading inspection request…</p>}><InspectionForm /></React.Suspense>
 }
 

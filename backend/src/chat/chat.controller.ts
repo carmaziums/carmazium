@@ -1,5 +1,8 @@
+import { chatWorkspace } from './chat-socket-workspace';
+import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
 import {
     Controller,
+    Header,
     Get,
     Post,
     Patch,
@@ -44,6 +47,13 @@ export class ChatController {
         private readonly chatRateLimit: ChatRateLimitService,
         private readonly chatAttachmentService: ChatAttachmentService,
     ) { }
+
+    @Get('workspace-context')
+    @Header('Cache-Control', 'private, no-store')
+    async workspaceContext(@CurrentUser() user: any) {
+        return new StandardResponse({ version: 1, userId: user.id,
+            workspace: chatWorkspace(requestedDealerWorkspace(user.id)) ?? null });
+    }
 
     /**
      * Get all chat rooms for the current user.
@@ -164,11 +174,7 @@ export class ChatController {
         await this.chatRateLimit.consumeRoomCreate(user.id);
         const room: any = await this.chatService.findOrCreateServiceJobRoom(jobId, user.id);
 
-        // The customer and provider owner are the canonical room pair. A team
-        // member opening the room joins explicitly as the authorised actor.
-        this.chatGateway.joinRoomForUser(room.initiatorId, room.id);
-        this.chatGateway.joinRoomForUser(room.participantId, room.id);
-        this.chatGateway.joinRoomForUser(user.id, room.id);
+        await this.chatGateway.subscribeServiceRoom(room.id);
 
         return new StandardResponse({
             room,
@@ -402,6 +408,7 @@ export class ChatController {
             dto.mime,
             dto.size,
         );
+        await this.chatService.assertCanMessageRoom(roomId, user.id);
         return new StandardResponse(ticket);
     }
 
@@ -440,8 +447,8 @@ export class ChatController {
         @CurrentUser() user: any,
         @Param('id') roomId: string,
     ) {
-        const count = await this.chatService.markMessagesAsRead(roomId, user.id);
-        this.chatGateway.broadcastReadReceipt(roomId, user.id, count);
+        const { count, serviceReaderSide } = await this.chatService.markRoomRead(roomId, user.id);
+        this.chatGateway.broadcastReadReceipt(roomId, user.id, count, serviceReaderSide);
         return new StandardResponse({ markedCount: count });
     }
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -12,6 +12,9 @@ import { IconButton } from '../../components/IconButton';
 import { HamburgerButton } from '../../components/HamburgerButton';
 import { Button } from '../../components/Button';
 import { getServiceSettings, type ServiceMarketplaceSettings } from '../../lib/servicesApi';
+import { NativeMarketplace, type NativeMarketplaceEntry } from '../../components/marketplace/NativeMarketplace';
+import { marketplaceExperienceEnabled } from '../../lib/tradeMarketplace';
+import { openSignIn } from '../../components/SignInRequired';
 import { useAuthStore } from '../../store/authStore';
 
 type NavProp = NativeStackNavigationProp<MainStackParamList>;
@@ -33,7 +36,7 @@ const STEPS = [
   ['Pay and track', 'Pay for the service through CarMazium, track progress and review completion under the service payment terms.'],
 ];
 
-export const ServicesScreen: React.FC = () => {
+export const ServicesScreen: React.FC<{ route?: { params?: { marketplace?: NativeMarketplaceEntry } } }> = ({ route }) => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NavProp>();
   const { width, fontScale } = useWindowDimensions();
@@ -43,6 +46,8 @@ export const ServicesScreen: React.FC = () => {
   const hasDealerProfile = useAuthStore(s => s.user?.hasDealerProfile);
   const authenticated = useAuthStore(s => s.isAuthenticated);
   const current = authenticated && !!userId;
+  const [marketplace,setMarketplace]=useState<NativeMarketplaceEntry|null>(route?.params?.marketplace||null);
+  useEffect(()=>{if(route?.params?.marketplace)setMarketplace(route.params.marketplace);},[route?.params?.marketplace]);
   const [snapshot, setSnapshot] = useState<{ userId: string; availability: Availability } | null>(null);
   const availability = snapshot?.userId === userId ? snapshot?.availability ?? null : null;
   const [failed, setFailed] = useState(false);
@@ -59,10 +64,11 @@ export const ServicesScreen: React.FC = () => {
     return () => { active = false; };
   }, [current, userId, refresh]));
   // Guest access to public information remains available; the existing guest gate protects paid-job forms.
-  const enabled = (flag?: keyof Availability) => !flag || !current || (availability !== null && availability[flag] !== false);
+  const enabled = (flag?: keyof Availability) => marketplaceExperienceEnabled && (flag === 'DELIVERY' || flag === 'INSPECTION') || !flag || !current || (availability !== null && availability[flag] !== false);
   const openService = (path: string) => {
     const service = SERVICES.find(item => item.path === path);
     if (!service || !enabled(service.flag)) return;
+    if (marketplaceExperienceEnabled && (path === '/services/delivery/new' || path === '/services/inspection/new')) { setMarketplace({category:path === '/services/inspection/new'?'inspection':'delivery'}); return; }
     if (path === '/services/delivery/new') navigation.navigate('CreateServiceJob', { serviceType: 'DELIVERY' });
     else if (path === '/services/inspection/new') navigation.navigate('CreateServiceJob', { serviceType: 'INSPECTION' });
     else if (path === '/auctions/how-it-works') navigation.navigate('AuctionGuide');
@@ -78,6 +84,10 @@ export const ServicesScreen: React.FC = () => {
     else if (current && !specialist) navigation.navigate('PartnerDashboard');
     else navigation.navigate('PartnerGuide');
   };
+  if (marketplaceExperienceEnabled && marketplace) return <View style={[styles.container,{paddingTop:insets.top,paddingBottom:insets.bottom}]}><StatusBar barStyle={themeStatusBarStyle} translucent backgroundColor="transparent"/><NativeMarketplace key={JSON.stringify([userId,marketplace])} initial={marketplace} signedIn={current}
+    onClose={()=>{setMarketplace(null);navigation.setParams({marketplace:undefined});}}
+    onSignIn={entry=>openSignIn(navigation,'Login',{name:'Services',params:{marketplace:entry}})}
+    onBooked={jobId=>navigation.navigate('CustomerServiceJobDetail',{jobId})}/></View>;
   const columns = fontScale > 1.25 ? 1 : width >= 1000 ? 3 : width >= 700 ? 2 : 1;
   return <View style={[styles.container, { paddingTop: insets.top }]}>
     <StatusBar barStyle={themeStatusBarStyle} translucent backgroundColor="transparent" />

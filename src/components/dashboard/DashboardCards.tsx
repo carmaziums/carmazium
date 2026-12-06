@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/Button'
 import catalog from '@/data/dashboardCards.json'
 import { dashboardThemes, dashboardSizes, defaultPreferences, parseDashboardPreferences, orderDashboardItems, moveDashboardItem, type DashboardPreferences, type DashboardTheme, type DashboardSize } from '@/lib/dashboardPreferences'
 
-const sectionThemes: Record<string, DashboardTheme> = { Sell: 'rose', Selling: 'rose', Buy: 'ocean', Buying: 'ocean', Business: 'violet', Services: 'teal', Account: 'amber' }
+const sectionThemes: Record<string, DashboardTheme> = { Sell: 'rose', Selling: 'rose', Buy: 'ocean', Buying: 'ocean', Business: 'violet', Services: 'teal', Account: 'violet' }
 const icons: Record<string, typeof Car> = { 'car-outline': Car, 'add-circle-outline': PlusCircle, 'search-outline': Search, 'mail-outline': Mail, 'heart-outline': Heart, 'receipt-outline': Receipt, 'bag-outline': Receipt, 'settings-outline': Settings, 'people-outline': Users, gavel: Gavel, 'hammer-outline': Gavel, 'bar-chart-outline': BarChart3, 'wallet-outline': Wallet, 'cash-outline': Wallet, 'briefcase-outline': Briefcase, 'shield-checkmark-outline': ShieldCheck, 'pricetag-outline': Tag, 'grid-outline': LayoutGrid, 'chatbubbles-outline': MessageSquare, 'chatbubble-outline': MessageSquare }
 type Card = { id: string; label: string; section: string; icon: string; href: string; requiredPermission?: string }
 const field = 'mt-1 min-h-11 w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2 text-sm'
@@ -83,7 +83,7 @@ function AccountCards({ userId, mode }: { userId: string; mode: 'dealer' | 'pers
         const appearance = prefs.appearance?.[item.id] || {}
         const theme = appearance.theme || sectionThemes[item.section] || 'ocean', size = appearance.size || 'compact'
         const change = (values: { theme?: DashboardTheme; size?: DashboardSize }) => setDraft(current => ({ ...current, appearance: { ...current.appearance, [item.id]: { ...current.appearance?.[item.id], ...values } } }))
-        return <article key={item.id} data-card-id={item.id} className={'min-w-0 ' + (size === 'wide' && !editing ? styles.wide : '') + (hidden ? ' opacity-60' : '')}>
+        return <article key={item.id} data-card-id={item.id} className={'min-w-0 ' + (size === 'wide' && !editing ? styles.wide : '')}>
           <div className={editing ? '' : 'h-full'}><DashboardMetricCard href={item.href} ariaLabel={item.label} label={item.label} value={null} detail={item.section} compactDetail={item.section} icon={Icon} compact={size === 'compact'} {...businessCardThemes[theme]} /></div>
           {editing && <fieldset aria-label={item.label + ' settings'} className="mt-2 space-y-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-3">
             <div className="flex flex-wrap gap-2"><Button variant="outline" role="switch" aria-label={'Show ' + item.label} aria-checked={!hidden} onClick={() => setDraft(current => ({ ...current, hidden: hidden ? current.hidden.filter(id => id !== item.id) : [...current.hidden,item.id] }))}>{hidden ? 'Show card' : 'Hide card'}</Button><Button variant="ghost" onClick={() => setDraft(current => ({ ...current, removed: [...(current.removed || []),item.id] }))}>Remove card</Button></div>

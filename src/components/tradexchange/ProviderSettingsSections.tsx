@@ -3,6 +3,8 @@
 import * as React from "react"
 import { apiClient } from "@/lib/apiClient"
 import { Button } from "@/components/ui/Button"
+import { ProviderOperatingBasePanel } from "./ProviderOperatingBasePanel"
+import { marketplacePreparationEnabled } from "@/lib/tradeMarketplace"
 import { getMyCapabilities, updateJobMatching, type ContractorCapability } from "@/lib/servicesApi"
 import { getCapabilityVerification, submitProviderDeclaration, type CapabilityVerificationDetail } from "@/lib/serviceOperationsApi"
 
@@ -30,6 +32,7 @@ export function ProviderBusinessPaymentsSection({
  const [expanded,setExpanded]=React.useState(false)
  const [service,setService]=React.useState<Service>("DELIVERY")
  const cap=capabilities.find(c=>c.serviceType===service)
+ const operatingCapability=capabilities.find(c=>c.serviceType==="DELIVERY"||c.serviceType==="INSPECTION")
  const [detail,setDetail]=React.useState<CapabilityVerificationDetail|null>(null)
  const [busy,setBusy]=React.useState(false)
  const [error,setError]=React.useState("")
@@ -113,6 +116,7 @@ export function ProviderBusinessPaymentsSection({
     <p className={quiet}>{dealer.isVerified?"Dealer verification approved.":"Dealer verification is not complete. Existing verification records remain on your account."}</p>
     {!dealer.isVerified && <a href="/profile?section=verification" className="inline-block text-sm font-semibold text-primary underline">Continue mandatory dealer verification</a>}
    </div>}
+   {marketplacePreparationEnabled && operatingCapability && <ProviderOperatingBasePanel capabilityId={operatingCapability.id} sourceVersion={dealer?.businessAddress || ""} />}
    <div className="rounded-xl border border-[var(--border-default)] p-4 space-y-3">
     <h3 className="font-semibold">Service declaration</h3>
     <p className={quiet}>Confirm the business responsible for each service once. Previously submitted declarations will be shown here.</p>

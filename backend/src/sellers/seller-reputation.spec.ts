@@ -34,9 +34,11 @@ describe('computeResponseStats', () => {
 });
 
 describe('computeReliabilityScore', () => {
-    it('keeps the documented weights', () => {
+    it('uses only genuine reviews for the single overall account rating', () => {
         expect(computeReliabilityScore({ ratings: [5, 5], responseRate: 100, totalSales: 10, totalListings: 10 })).toBe(5);
-        expect(computeReliabilityScore({ ratings: [4], responseRate: 50, totalSales: 1, totalListings: 4 })).toBe(3);
+        expect(computeReliabilityScore({ ratings: [4], responseRate: 50, totalSales: 1, totalListings: 4 })).toBe(4);
+        expect(computeReliabilityScore({ ratings: [], responseRate: 100, totalSales: 10, totalListings: 10 })).toBe(0);
+        expect(computeReliabilityScore({ ratings: [5, 4, 1], responseRate: null, totalSales: 0, totalListings: 0 })).toBe(3.3);
         expect(computeReliabilityScore({ ratings: [], responseRate: null, totalSales: 0, totalListings: 0 })).toBe(0);
     });
 });

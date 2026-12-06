@@ -1,0 +1,41 @@
+{
+  "checkedAt": "2026-12-05T07:10:40.162Z",
+  "baseSourceCommit": "d338c8b7b92e0edcaa6e3abe9de665d08b72a3bf",
+  "mode": "Actual isolated Expo Android prebuild with exact source inputs and existing dependencies; second run changes only reviewed QA preparer",
+  "templateSha256": "08676098b1bc9c6ca1c424714ef7663e1abe573f6eb116c5fd37cad8c8e745a1",
+  "sourceNativeLockSha256": "5fbeedd6138fe7249674fddd99edbaaff6e7d96aefc7b98dc1ace66b93865306",
+  "expoVersion": "54.0.38",
+  "expoDevClientVersion": "6.0.21",
+  "before": {
+    "manifestSha256": "0de91c7c7b31ad925dbd10794c286a6bb305ccef1fc6ac6719635d0fa76279e1",
+    "preparerSha256": "117a586a415faa8c94d5aa93492c0da12d1438371b7d3f494d14149487f212bf",
+    "incomingMainActivitySchemes": [
+      "carmazium-qa",
+      "exp+carmazium-normal-qa"
+    ],
+    "outboundQuerySchemes": [
+      "https"
+    ],
+    "otaEnabled": "false"
+  },
+  "after": {
+    "manifestSha256": "a9275e351d5874cf2adfb1f5af4809d094f3447eedbd428dea1dfdbe3cc75dd4",
+    "preparerSha256": "10da5c36913ef11f16e384869dbd0d703471f279bda6029f57bbca7559334ea5",
+    "incomingMainActivitySchemes": [
+      "carmazium-qa"
+    ],
+    "outboundQuerySchemes": [
+      "https"
+    ],
+    "otaEnabled": "false"
+  },
+  "normalSourceConfigurationUnchanged": true,
+  "limitations": [
+    "No Android SDK/Gradle merge or signed APK inspected locally",
+    "Compiled signed artifact still requires CI verifier success",
+    "No application installation, normal API/Metro change or production settings"
+  ],
+  "cleanup": {
+    "ownedSnapshotsRemoved": true
+  }
+}
