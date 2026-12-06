@@ -14,10 +14,10 @@ function evaluate(source, modules, globals={}) {
  return exports;
 }
 const library=evaluate(readFileSync(new URL('../src/lib/tradeMarketplace.ts',import.meta.url),'utf8'),{'./apiClient':{apiClient(){throw Error('No network')}}});
-async function harness(t,platform,locate) {
+async function harness(t,platform,locate,retail) {
  let renderer,current;
- const native=platform==='native',saved={postcode:'B19 1ES',lat:52.5,lng:-1.9};
- const modules={react:React,'@/components/ui/Button':{Button:p=>React.createElement('button',p)},
+ const native=platform==='native',saved=retail??{postcode:'B19 1ES',lat:52.5,lng:-1.9};
+ const modules={'@/lib/retailLocation':evaluate(readFileSync(new URL('../../../src/lib/retailLocation.ts',import.meta.url),'utf8'),{},{navigator:{geolocation:locate}}),react:React,'@/components/ui/Button':{Button:p=>React.createElement('button',p)},
  '@/context/LocationContext':{useLocation:()=>({location:saved})},'@/lib/tradeMarketplace':library,
  'react-native':{Text:'Text',View:'View'},'expo-location':locate,
  '../../context/LocationContext':{useLocation:()=>saved},'../../lib/tradeMarketplace':library,
@@ -62,4 +62,17 @@ for(const platform of ['web','native']) {
 test('query helper omits defaults and display helper never exposes private coordinates',()=>{
  assert.deepEqual(JSON.parse(JSON.stringify(library.discoveryParams({sort:'name',radiusMiles:'unlimited',county:'  ',nearPostcode:' b191es '}))),{nearPostcode:'b191es'});
  assert.match(library.discoveryLabel({discoveryDistanceMiles:2.34,discoveryDistrict:'Birmingham',discoveryRegion:'West Midlands',latitude:52.5,longitude:-1.9}),/About 2.3 miles.*Birmingham.*West Midlands/);
+});
+
+test('saved retail coordinates use the same precision as an explicit location request',async t=>{
+ const h=await harness(t,'web',{}, {postcode:'',lat:52.512345678,lng:-1.912345678});
+ await h.press('Use saved retail location');
+ assert.equal(h.value().latitude,'52.5123');
+ assert.equal(h.value().longitude,'-1.9123');
+});
+test('invalid browser coordinates clear the old centre and allow postcode fallback',async t=>{
+ const h=await harness(t,'web',{getCurrentPosition:ok=>ok({coords:{latitude:NaN,longitude:0}})});
+ await h.press('Use current location');
+ assert.equal(h.value().latitude,'');
+ assert.match(h.text(),/postcode instead/);
 });

@@ -69,7 +69,7 @@ export function MarketplaceComparison({ query, selectedVehicle = {}, saved, save
     const expired = !!result && (!Number.isFinite(Date.parse(result.expiresAt)) || clock >= Date.parse(result.expiresAt))
     return <section aria-labelledby="compare-service-prices" className="space-y-5 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 text-[var(--text-primary)]">
         <div><h2 id="compare-service-prices" className="text-2xl font-bold">Compare prices for your journey</h2>
-            <p className="mt-2 text-base">Enter the details once to compare published prices from eligible businesses. Sign in to calculate. No booking or payment is made.</p>
+            <p className="mt-2 text-base">Enter the details once to compare published prices from eligible businesses.{!saved?.actorId && ' Sign in to calculate.'} No booking or payment is made.</p>
             {discoveryKeys.some(key => query.has(key)) && <p className="mt-2 font-semibold">Provider location filters apply. Comparison remains lowest total first.</p>}
             {savedOnly && <p className="mt-2 font-semibold">Comparing providers saved for your account. Current eligibility and filters still apply.</p>}
             {query.get('name') && <p className="mt-2 font-semibold">Business filter: {query.get('name')}</p>}

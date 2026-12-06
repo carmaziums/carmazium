@@ -87,6 +87,7 @@ on:
       - "carmazium app/carmazium app/src/components/profile/ProfileReviewForm.tsx"
       - "carmazium app/carmazium app/src/lib/tradeMarketplace.ts"
       - "src/lib/tradeMarketplace.ts"
+      - "src/lib/retailLocation.ts"
       - "src/components/tradexchange/marketplace/**"
       - "src/lib/marketplaceVehicle.ts"
       - "src/app/services/delivery/**"
