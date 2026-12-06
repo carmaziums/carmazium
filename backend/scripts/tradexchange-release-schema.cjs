@@ -15,7 +15,7 @@ const CANDIDATE = [
   '20261204215000_service_customer_action_events', '20261204223000_service_customer_lifecycle_actions',
   '20261205010000_service_customer_chat_actions', '20261205040000_business_operating_base_phase_one',
   '20261205050000_business_operating_base_withdrawal', '20261205060000_saved_marketplace_providers',
-  '20261205150000_provider_fee_acceptance', '20261205170000_service_payment_fee_accounting', '20261205200000_supplier_recoveries', '20261205213000_commission_previews', '20261205235000_customer_charge_test_binding', '20261206210000_customer_dispute_consent', '20261206220000_customer_refund_cost_consent',
+  '20261205150000_provider_fee_acceptance', '20261205170000_service_payment_fee_accounting', '20261205200000_supplier_recoveries', '20261205213000_commission_previews', '20261205235000_customer_charge_test_binding', '20261206210000_customer_dispute_consent', '20261206220000_customer_refund_cost_consent', '20261206230000_followup_refunds',
 ];
 const MANUAL = [
   '20260913_trade_exchange_admin_operations.sql', '20260913_trade_exchange_team_roles.sql',
@@ -32,7 +32,7 @@ const PRIVATE_TABLES = [
   'business_operating_base_withdrawals', 'service_case_entries', 'trade_service_team_permissions',
   'trade_service_team_action_log', 'service_settlement_operations', 'service_capability_status_history',
   'service_reviews', 'service_payment_audit_events', 'account_partner_notices', 'simpledms_observation_states',
-  'saved_marketplace_providers', 'provider_fee_acceptances', 'service_payment_fee_policies', 'service_payment_fee_evidence', 'supplier_recoveries', 'service_commission_previews',
+  'saved_marketplace_providers', 'provider_fee_acceptances', 'service_payment_fee_policies', 'service_payment_fee_evidence', 'supplier_recoveries', 'service_commission_previews', 'service_followup_refunds',
 ];
 const TABLES = [...PRIVATE_TABLES, 'users', 'dealer_profiles', 'dealer_kycs', 'dealer_staff',
   'contractor_profiles', 'contractor_capabilities', 'service_jobs', 'service_quotes',
@@ -43,6 +43,7 @@ const TRIGGERS = {
   service_payment_fee_policies_binding: ['service_payment_fee_policies', 'bind_service_payment_fee_policy'],
   commission_preview_validate: ['service_commission_previews', 'validate_service_commission_preview'],
   commission_preview_immutable: ['service_commission_previews', 'retain_service_payment_fee_history'],
+  service_followup_history: ['service_followup_refunds', 'guard_service_followup_refund'],
   supplier_recovery_validate: ['supplier_recoveries', 'validate_supplier_recovery'],
   supplier_recovery_immutable: ['supplier_recoveries', 'retain_service_payment_fee_history'],
   service_payment_fee_evidence_immutable: ['service_payment_fee_evidence', 'retain_service_payment_fee_history'],

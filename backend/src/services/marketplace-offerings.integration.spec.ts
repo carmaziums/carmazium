@@ -46,6 +46,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         // Owned disposable test reset: remove dependent fee tables before recreating immutable quotations.
         await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS service_payments_fee_binding_immutable ON service_payments');
         await db.$executeRawUnsafe('DROP TABLE IF EXISTS service_commission_previews');
+        await db.$executeRawUnsafe('DROP TABLE IF EXISTS service_followup_refunds');
         await db.$executeRawUnsafe('DROP TABLE IF EXISTS supplier_recoveries');
         await db.$executeRawUnsafe('DROP TABLE IF EXISTS service_payment_fee_evidence');
         await db.$executeRawUnsafe('DROP TABLE IF EXISTS service_payment_fee_policies');
@@ -86,6 +87,8 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261206210000_customer_dispute_consent/migration.sql'), 'utf8').split('-- statement-break'))
             if (sql.trim()) await db.$executeRawUnsafe(sql);
         for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261206220000_customer_refund_cost_consent/migration.sql'), 'utf8').split('-- statement-break'))
+            if (sql.trim()) await db.$executeRawUnsafe(sql);
+        for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261206230000_followup_refunds/migration.sql'), 'utf8').split('-- statement-break'))
             if (sql.trim()) await db.$executeRawUnsafe(sql);
         // Existing private document storage is prepared independently of Jest suite order.
         const caseSql = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260913_trade_exchange_admin_operations.sql'), 'utf8');

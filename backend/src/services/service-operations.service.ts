@@ -1,5 +1,5 @@
 import { refundWriteDeadline } from '../payments/sandbox-customer-refund';
-import { refundExecutionEnabled } from '../payments/service-payment-fee-accounting';
+import { refundExecutionEnabled, refundHistory } from '../payments/service-payment-fee-accounting';
 import { CUSTOMER_CHARGE_POLICY } from './marketplace-customer-charge';
 import {
     BadRequestException,
@@ -1036,7 +1036,7 @@ export class ServiceOperationsService {
                     u."firstName" AS "adminFirstName",
                     u."lastName" AS "adminLastName",
                     u."email" AS "adminEmail"
-                FROM "service_settlement_operations" s
+                FROM ${refundHistory(this.config)} s
                 LEFT JOIN "users" u ON u."id" = s."adminId"
                 WHERE s."jobId" = ${jobId}
                 ORDER BY s."createdAt" ASC, s."id" ASC

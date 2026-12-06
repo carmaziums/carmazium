@@ -26,7 +26,7 @@ const labels = {
 }
 type MoneyRow = { label: string; pence: number }
 type ReceiptBalance = { reviewId: string; remainingPence: number; receipts: Receipt[] }
-type ChargeReview = { wholeFeeOnRefund?: boolean; refundCostReview?: "WHOLE_FEE" | "EARLIER_TERMS"; recovery?: ReceiptBalance; revisedTransferPence: number; heldPayment: boolean; executionReference: string | null; refundableServicePence: number; refundRows: MoneyRow[] | null; checkedAt: string; supplierRows: MoneyRow[]; platformRows: MoneyRow[] }
+type ChargeReview = { additionalRefund?: boolean; wholeFeeOnRefund?: boolean; refundCostReview?: "WHOLE_FEE" | "EARLIER_TERMS"; recovery?: ReceiptBalance; revisedTransferPence: number; heldPayment: boolean; executionReference: string | null; refundableServicePence: number; refundRows: MoneyRow[] | null; checkedAt: string; supplierRows: MoneyRow[]; platformRows: MoneyRow[] }
 function validRows(value: unknown): value is MoneyRow[] {
     return Array.isArray(value) && value.length > 0 && value.every(row =>
         typeof row?.label === "string" && row.label.trim() && Number.isSafeInteger(row.pence))
@@ -133,7 +133,7 @@ export function PaymentAllocation({ id, pending, reload }: {
                         !/^[a-f0-9]{64}$/.test(data.recovery.reviewId)) throw Error()
                     setHistory(data.recovery.receipts)
                 }
-                setReview({wholeFeeOnRefund:data.wholeFeeOnRefund,refundCostReview:data.refundCostReview,recovery:data.recovery,revisedTransferPence:data.revisedTransferPence ?? 0,heldPayment:data.heldPayment===true,executionReference:typeof data.executionReference === "string" ? data.executionReference : null,refundableServicePence:data.refundableServicePence!,refundRows:data.refundRows ?? null,checkedAt:data.checkedAt,supplierRows:data.supplierRows,platformRows:data.platformRows})
+                setReview({additionalRefund:data.additionalRefund,wholeFeeOnRefund:data.wholeFeeOnRefund,refundCostReview:data.refundCostReview,recovery:data.recovery,revisedTransferPence:data.revisedTransferPence ?? 0,heldPayment:data.heldPayment===true,executionReference:typeof data.executionReference === "string" ? data.executionReference : null,refundableServicePence:data.refundableServicePence!,refundRows:data.refundRows ?? null,checkedAt:data.checkedAt,supplierRows:data.supplierRows,platformRows:data.platformRows})
                 return
             }
             if (data.reason === "CUSTOMER_CHARGE_REVIEW_REQUIRED")
@@ -190,7 +190,8 @@ export function PaymentAllocation({ id, pending, reload }: {
                 {review.refundCostReview === "EARLIER_TERMS" && <p className="mt-3">The processing figures cover the whole payment. The earlier agreement requires individual review of this partial refund. No supplier deduction has been calculated.</p>}
                 {review.recovery && review.recovery.remainingPence > 0 && <p role="alert" className="mt-3 font-bold">Receipts exceed the current shortfall by {formatPence(review.recovery.remainingPence)}. Review the credits and receipt history before taking further action.</p>}
                 {!pending && review.refundableServicePence > 0 && <fieldset disabled={busy} className="mt-5 grid gap-3 border-t pt-4">
-                    <legend className="font-bold">Calculate a full or partial refund</legend>
+                    <legend className="font-bold">{review.additionalRefund ? "Calculate another refund" : "Calculate a full or partial refund"}</legend>
+                    {review.additionalRefund && <p>Enter only the additional service amount. Earlier refunds and commission credits are already included in the calculation. No new supplier transfer will be made.</p>}
                     {review.heldPayment && <p>The supplier has not been paid. When you approve a partial refund, you also authorise the revised supplier payment. The transfer follows verification of the refund. A full refund leaves nothing to transfer.</p>}
                     <label>Service amount in GBP, excluding the customer charge (up to {formatPence(review.refundableServicePence)})
                         <input className="mt-1 block min-h-11 w-full rounded border bg-transparent px-3" inputMode="decimal"
@@ -201,14 +202,14 @@ export function PaymentAllocation({ id, pending, reload }: {
                             disabled={!refundPence || refundPence > review.refundableServicePence}
                             onClick={()=>check(refundPence)}>Calculate refund</button>
                         <button type="button" className="min-h-11 rounded border px-3"
-                            onClick={()=>{setRefundAmount((review.refundableServicePence/100).toFixed(2));void check(review.refundableServicePence)}}>Calculate full refund</button>
+                            onClick={()=>{setRefundAmount((review.refundableServicePence/100).toFixed(2));void check(review.refundableServicePence)}}>{review.additionalRefund ? "Refund remaining amount (calculate)" : "Calculate full refund"}</button>
                     </div>
                     {review.refundRows && <BalanceRows title="Proposed refund" rows={review.refundRows} />}
                     {review.refundRows && review.wholeFeeOnRefund && <p>The supplier covers the whole processing fee Stripe retains, once per payment. The final cost is reviewed separately after credits. It does not change this refund or the transfer shown here.</p>}
                     {review.refundRows && review.executionReference &&
                         <button type="button" className="min-h-11 rounded border px-3 font-bold" disabled={busy}
                             onClick={()=>execute(review.executionReference!,review.refundRows!.map(row=>row.label+" "+formatPence(row.pence)).join("\n"),review.revisedTransferPence)}>
-                            {review.revisedTransferPence > 0 ? "Approve refund and release "+formatPence(review.revisedTransferPence)+" to supplier" : "Issue this sandbox refund"}
+                            {review.revisedTransferPence > 0 ? "Approve refund and release "+formatPence(review.revisedTransferPence)+" to supplier" : review.additionalRefund ? "Approve additional sandbox refund" : "Issue this sandbox refund"}
                         </button>}
                     <p>The customer receives the proportional service charge back. Any retained processing costs need separate review. Calculating a refund does not send money or reverse a transfer.</p>
                 </fieldset>}

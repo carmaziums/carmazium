@@ -1,7 +1,7 @@
 import { refundWriteDeadline } from '../payments/sandbox-customer-refund';
 import { refundExecutionEnabled } from '../payments/service-payment-fee-accounting';
 import { commissionPreviews, prepareCommissionPreviews, supplierReceipts, recordSupplierReceipt, reviewPaymentAdjustments, reconcileServicePaymentFeeEvidence } from '../payments/service-payment-fee-accounting';
-import { verifiedCustomerRefundRows, confirmedSandboxRefundReplay, executeSandboxCustomerRefund, customerSettlementReview, recordSandboxDisputeReversal, assertUntransferred, customerSettlementRows, assertSandboxPayment, sandboxReleasePlan, transferSandboxShare } from '../payments/service-payment-fee-accounting';
+import { refundHistory, verifiedCustomerRefundRows, confirmedSandboxRefundReplay, executeSandboxCustomerRefund, customerSettlementReview, recordSandboxDisputeReversal, assertUntransferred, customerSettlementRows, assertSandboxPayment, sandboxReleasePlan, transferSandboxShare } from '../payments/service-payment-fee-accounting';
 import { assertQuotationFeeSettlementReady, hasQuotationProviderFeePolicy, providerFeeSandbox } from './marketplace-fee-policy-snapshot';
 import { CustomerAction, ServiceCustomerActor, ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertMarketplaceJobPurchase } from './marketplace-purchase';
@@ -2082,18 +2082,18 @@ export class ServicesService {
                 paidAt,releasedAt,refundedAt,refundAmountPence,stripeRefundStatus,externalDisputeStatus}=job.payment;
             shaped.payment = {id,grossPence,platformFeePence,contractorPence,platformFeeRate,status,
                 paidAt,releasedAt,refundedAt,refundAmountPence,stripeRefundStatus,externalDisputeStatus,customerPricing:null};
-            if ((isCustomer || isAccepted || isAdmin) && job.status==='DISPUTED' &&
+            if ((isCustomer || isAccepted || isAdmin) && (job.status==='DISPUTED' || !!job.payment.refundedAt) &&
                 customerCheckoutTest(this.config)) {
                 // Expose only the state. The claim, administrator and Stripe references stay private.
                 const [schema]=await this.prisma.$queryRaw<{available:boolean}[]>(Prisma.sql`
                     SELECT to_regclass('service_settlement_operations') IS NOT NULL AS available`);
                 const pending=!schema.available ? [] : await this.prisma.$queryRaw<{id:string}[]>(Prisma.sql`
-                    SELECT id FROM service_settlement_operations WHERE "jobId"=${jobId}
+                    SELECT id FROM ${refundHistory(this.config)} s WHERE "jobId"=${jobId}
                     AND "paymentId"=${job.payment.id} AND status IN ('STARTED','REQUIRES_RECONCILIATION')
                     AND "externalReference" LIKE 'qa-refund-v1:%' LIMIT 1`);
                 if (pending.length) shaped.refundReviewPending=true;
             }
-            if (isCustomer && job.payment.refundedAt && customerCheckoutTest(this.config) && this.payments.isStripeInTestMode()) {
+            if (!shaped.refundReviewPending && isCustomer && job.payment.refundedAt && customerCheckoutTest(this.config) && this.payments.isStripeInTestMode()) {
                 try {
                     shaped.customerRefundRows = await verifiedCustomerRefundRows(this.prisma,this.config,
                         job.payment.id,await this.payments.getStripeClient());
@@ -2771,16 +2771,39 @@ export class ServicesService {
             await tx.$queryRaw`SELECT id FROM service_payments WHERE id = ${paymentId} FOR UPDATE`;
             const payment = await tx.servicePayment.findUnique({ where: { id: paymentId } });
             if (!payment || payment.jobId !== jobId || !payment.refundedAt
-                || payment.stripeRefundId !== refundId || !payment.stripePaymentIntentId
+                || !payment.stripePaymentIntentId
                 || payment.stripeTransferId?.startsWith('claim:')
                 || !Number.isSafeInteger(payment.refundAmountPence) || payment.refundAmountPence <= 0
                 || payment.refundAmountPence > payment.grossPence) return null;
             const id = (value: any) => typeof value === 'string' ? value : value?.id;
+            // A later refund changes the latest Stripe ID and cumulative total.
+            // Match a historical event to its own approval and incremental amount.
+            let expected=payment.refundAmountPence;
+            let operation:string|undefined;
+            if (this.config?.get?.('TRADEXCHANGE_CUSTOMER_CHARGE_PREVIEW_ENABLED')==='true' &&
+                customerCheckoutTest(this.config) && this.payments.isStripeInTestMode()) {
+                const policy=await tx.servicePaymentFeePolicy.findUnique({where:{paymentId}});
+                if (policy?.allocationVersion===CUSTOMER_CHARGE_POLICY && policy.testMode) {
+                    await assertSandboxDatabase(tx,this.config);
+                    const rows=await tx.$queryRaw<Array<{id:string;ref:string;prior:number}>>(Prisma.sql`
+                        SELECT id,"externalReference" AS ref,0 AS prior FROM service_settlement_operations
+                        WHERE "paymentId"=${paymentId} AND "jobId"=${jobId} AND status='SUCCEEDED'
+                        UNION ALL SELECT id,"externalReference","priorPence" FROM service_followup_refunds
+                        WHERE "paymentId"=${paymentId} AND "jobId"=${jobId} AND status='SUCCEEDED'
+                        ORDER BY prior`);
+                    const index=rows.findIndex(row=>row.ref===refundId);
+                    if (index<0 || rows[rows.length-1].ref!==payment.stripeRefundId) return null;
+                    operation=rows[index].id;
+                    expected=(rows[index+1]?.prior ?? expected)-rows[index].prior;
+                    if (expected<=0) return null;
+                }
+            }
+            if (!operation && payment.stripeRefundId!==refundId) return null;
             // Every read uses the configured platform client, without a connected-account override.
             // Refund has no livemode field; its canonical intent and charge supply the receipt/mode binding.
             const refund = await stripe.refunds.retrieve(refundId, { timeout: 4000, maxNetworkRetries: 0 });
             if (refund.id !== refundId || refund.currency !== 'gbp'
-                || refund.amount !== payment.refundAmountPence || id(refund.payment_intent) !== payment.stripePaymentIntentId
+                || refund.amount !== expected || (operation && refund.metadata?.refundOperation!==operation) || id(refund.payment_intent) !== payment.stripePaymentIntentId
                 || refund.metadata?.serviceJobId !== jobId || refund.metadata?.servicePaymentId !== paymentId
                 || typeof id(refund.charge) !== 'string' || !id(refund.charge)) return null;
             const [intent, charge] = await Promise.all([
@@ -2808,7 +2831,7 @@ export class ServicesService {
             if (payment.stripeRefundStatus !== 'failed') await tx.servicePayment.update({
                 where: { id: paymentId }, data: { stripeRefundStatus: 'failed' },
             });
-            const note = gbp(payment.refundAmountPence) + ' recorded refund failed at Stripe. Historical settlement amounts are retained. Manual reconciliation is required; do not issue another refund blindly.';
+            const note = gbp(expected) + ' recorded refund failed at Stripe. Historical settlement amounts are retained. Manual reconciliation is required; do not issue another refund blindly.';
             await tx.$executeRaw`
                 INSERT INTO service_case_entries ("id", "scope", "entityId", "kind", "label", "note")
                 VALUES (${reviewId}, 'DISPUTE', ${jobId}, 'NOTE', 'Refund failed — review required', ${note})
@@ -2991,13 +3014,13 @@ export class ServicesService {
         if (after!==undefined && !/^[a-zA-Z0-9_-]{1,128}$/.test(after))
             throw new BadRequestException('Invalid case cursor.');
         const cursor=after ? Prisma.sql`AND (s."createdAt",s.id) > (
-            SELECT "createdAt",id FROM service_settlement_operations WHERE id=${after})` : Prisma.empty;
+            SELECT "createdAt",id FROM ${refundHistory(this.config)} cursor_row WHERE id=${after})` : Prisma.empty;
         const rows=await this.prisma.$queryRaw<Array<{
             id:string;jobId:string;title:string;status:string;createdAt:Date;updatedAt:Date;
             attemptCount:number;note:string|null;error:string|null;
         }>>(Prisma.sql`
             SELECT s.id,s."jobId",j.title,s.status,s."createdAt",s."updatedAt",s."attemptCount",s.note,s.error
-            FROM service_settlement_operations s
+            FROM ${refundHistory(this.config)} s
             JOIN service_payments p ON p.id=s."paymentId" AND p."jobId"=s."jobId"
             JOIN service_jobs j ON j.id=s."jobId"
             JOIN service_payment_fee_policies f ON f."paymentId"=p.id

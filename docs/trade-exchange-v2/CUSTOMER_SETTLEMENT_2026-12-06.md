@@ -32,7 +32,7 @@ Only administrators see individual references and recording identities. The supp
 
 On a verified full sandbox refund or a v3 partial refund, the administrator sees the original processing cost, any verified processor credit and the amount left for review. The same receipt controls apply. For example, a GBP 2.78 cost less a GBP 0.58 credit leaves GBP 2.20. A GBP 1.20 external receipt reduces the remaining figure to GBP 1.00. If a later credit exceeds that amount the excess recovery needs review.
 
-The supplier sees net figures only. The customer refund is unchanged. A recorded receipt cannot authorise collection. Under v3 the supplier covers the whole retained processing cost once per payment, even on a partial refund. For example, refunding 40% with GBP 2 retained leaves GBP 2 for supplier review. If the supplier has already returned GBP 2, the remaining amount is zero. Later processor credits can create excess recovery. Earlier partial refunds keep individual review under the accepted terms. Executing multiple refunds on one payment and mixed disputes remain outside this workflow.
+The supplier sees net figures only. The customer refund is unchanged. A recorded receipt cannot authorise collection. Under v3 the supplier covers the whole retained processing cost once per payment, even on a partial refund. For example, refunding 40% with GBP 2 retained leaves GBP 2 for supplier review. If the supplier has already returned GBP 2, the remaining amount is zero. Later processor credits can create excess recovery. Earlier partial refunds keep individual review under the accepted terms. Mixed disputes remain outside this workflow.
 
 ## Recorded reversals after a full dispute loss, 6 December
 
@@ -90,7 +90,15 @@ For a partial refund before transfer, the director authorised the administrator 
 
 For example, on a GBP 100 service, refunding GBP 40 of service returns GBP 41.20 to the customer, credits GBP 3.60 of commission and releases GBP 54.60 to the supplier if no transfer had been made. This is an arithmetic illustration. No payment was sent during development.
 
-This covers one full or partial refund before or after transfer in the isolated sandbox. Repeated partial refunds, mixed disputes and refunds, retained cost recovery, payout reconciliation and live release remain open. Use the connected laptop and Android emulator in the later device pass.
+The initial resolution covers one full or partial refund before or after transfer in the isolated sandbox. See the additional refund workflow below. Mixed disputes and refunds, payout reconciliation and live release remain open. Use the connected laptop and Android emulator in the later device pass.
+
+## Additional refunds after a partial resolution
+
+The isolated sandbox supports an additional administrator approval on a previously resolved partial refund. Enter the additional service amount only. The preview shows previous refunds, the new customer amount including the incremental charge refund, the new commission credit and the incremental reversal. The final refund returns any remaining pennies. No further supplier transfer is created.
+
+The new service_followup_refunds table preserves the first settlement and gives each later approval its own retry keys. Apply the follow-up migration in the isolated environment before using this workflow. The original approval, prior total and previous reversal reference are immutable. Only one unfinished approval can exist per payment. The administrator queue includes interrupted operations. Reconciliation can close a matching operation without a Stripe write. Resume uses the original write deadline and verifies earlier refunds, transfer ownership and available reversal credits before sending anything.
+
+Customer statements show individual amounts and cumulative totals. Supplier statements count the original transfer once, all confirmed reversals and a single net processing cost where agreed. A failed historical refund requires manual reconciliation. Open bank disputes, mismatches and incomplete histories prevent further execution. The verifier accepts at most 100 refunds per payment and requires complete Stripe lists. This is a development limit. The new migration, interruption paths and signed clients still need the scheduled verification pass.
 
 ## Remaining evidence
 
