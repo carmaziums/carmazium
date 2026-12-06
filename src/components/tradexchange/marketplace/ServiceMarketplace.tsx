@@ -40,7 +40,29 @@ export function ServiceMarketplace({ initialCategory = 'delivery', selectedVehic
         try { const saved = JSON.parse(sessionStorage.getItem(`trade-marketplace:${initialCategory}`) || 'null'); if (saved && typeof saved.query === 'string') { restoreTarget.current = saved; const p = new URLSearchParams(saved.query); if (serviceCategories.includes(p.get('category') as ServiceCategory)) { setCategory(p.get('category') as ServiceCategory); setName(p.get('name') || ''); setCollection(p.get('collectionPostcode') || ''); setDestination(p.get('destinationPostcode') || ''); setVehicle(p.get('vehicleType') || ''); const savedCondition = p.get('vehicleCondition'); setCondition(vehicleConditions.includes(savedCondition as typeof vehicleConditions[number]) ? savedCondition! : ''); if (p.get('category') === 'inspection' || !vehicleConditions.includes(savedCondition as typeof vehicleConditions[number])) p.delete('vehicleCondition'); if (geographyEnabled) setGeography(restoredDiscoveryFilters(p)); else for (const key of discoveryKeys) p.delete(key); setQuery(p); setView(saved.view === 'list' ? 'list' : 'grid') } } } catch { /* Storage can be unavailable in private browsing. */ }
         setRestored(true)
     }, [initialCategory])
-    useEffect(() => { if (!restored) return; const persist = () => { if (!scrollReady.current) return; try { sessionStorage.setItem(`trade-marketplace:${initialCategory}`, JSON.stringify({ query: query.toString(), view, scroll: window.scrollY })) } catch {} }; window.addEventListener('scroll', persist, { passive: true }); window.addEventListener('pagehide', persist); document.addEventListener('click', persist, true); return () => { window.removeEventListener('scroll', persist); window.removeEventListener('pagehide', persist); document.removeEventListener('click', persist, true) } }, [query, view, restored, initialCategory])
+    useEffect(() => {
+        if (!restored) return
+        const submitted = query.toString()
+        const persist = () => {
+            // Hidden tabs can defer animation frames indefinitely. Save the submitted
+            // filters now, keeping the previous scroll offset until layout is ready.
+            const previous = restoreTarget.current
+            const scroll = scrollReady.current ? window.scrollY
+                : previous?.query === submitted && Number.isFinite(previous.scroll) ? previous.scroll : 0
+            try {
+                sessionStorage.setItem(`trade-marketplace:${initialCategory}`, JSON.stringify({ query: submitted, view, scroll }))
+            } catch { /* Storage can be unavailable in private browsing. */ }
+        }
+        persist()
+        window.addEventListener('scroll', persist, { passive: true })
+        window.addEventListener('pagehide', persist)
+        document.addEventListener('click', persist, true)
+        return () => {
+            window.removeEventListener('scroll', persist)
+            window.removeEventListener('pagehide', persist)
+            document.removeEventListener('click', persist, true)
+        }
+    }, [query, view, restored, initialCategory])
     useEffect(() => {
         if (!restored || loading || !result || scrollReady.current) return
         const saved = restoreTarget.current

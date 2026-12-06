@@ -51,7 +51,7 @@ function harness(options={}){
    for(const ext of ['.ts','.tsx'])if(fs.existsSync(target+ext))return load(path.relative(root,target+ext));
    throw Error('Unexpected module '+name);
   }
-  new Function('exports','require','React','URLSearchParams','document','window','sessionStorage','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout',code)(exports,req,React,URLSearchParams,document,window,{getItem:()=>null,setItem:(...args)=>state.storage.push(args)},fn=>(fn(),1),()=>{},()=>1,()=>{});
+  new Function('exports','require','React','URLSearchParams','document','window','sessionStorage','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout',code)(exports,req,React,URLSearchParams,document,window,{getItem:()=>state.previousSearch??null,setItem:(...args)=>state.storage.push(args)},fn=>(state.hidden?1:(fn(),1)),()=>{},()=>1,()=>{});
   return exports;
  }
  const helper=()=>load('src/lib/tradeMarketplace.ts');
@@ -217,4 +217,19 @@ test('signing out of Saved view hides private entries and restores public discov
  const retained=button(view,'Saved providers').props.onClick;h.state.auth={user:null,profile:null,loading:false};await view.update();await act(async()=>retained());
  assert.equal(button(view,'Saved providers').props['aria-pressed'],false);assert.equal(view.tree.root.findAllByType('details').length,0);
  assert.ok(h.state.calls.at(-1).url.startsWith('/services/marketplace/providers?'));assert.equal(writes(h).length,0);await view.close();
+});
+
+test('a hidden directory saves submitted filters before layout and keeps scroll only for the restored query',async()=>{
+ const prior={query:'category=delivery&page=1&name=Earlier',view:'list',scroll:420};
+ const h=harness({hidden:true,previousSearch:JSON.stringify(prior)}),view=await h.mount('directory');
+ try {
+  const latest=()=>JSON.parse(h.state.storage.at(-1)[1]);
+  assert.deepEqual(latest(),prior);
+  const input=view.tree.root.findAllByType('input').find(e=>e.props.value==='Earlier');
+  await act(async()=>input.props.onChange({target:{value:'New provider'}}));
+  assert.deepEqual(latest(),prior);
+  await act(async()=>input.parent.parent.props.onSubmit({preventDefault(){}}));
+  assert.equal(new URLSearchParams(latest().query).get('name'),'New provider');
+  assert.equal(latest().scroll,0);
+ } finally {await view.close()}
 });

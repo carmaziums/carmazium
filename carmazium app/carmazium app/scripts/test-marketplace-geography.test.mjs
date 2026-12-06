@@ -109,3 +109,18 @@ test('restoring a web directory keeps its order and clears automatic nearest whe
  assert.equal(api.discoveryOrder(filters),'nearest');
  assert.equal(api.discoveryOrder({...filters,nearPostcode:''}),'name');
 });
+
+test('a deferred desktop resize cannot keep the sidebar over the mobile filter sheet',async t=>{
+ let matches=true,tree;
+ const media={get matches(){return matches},addEventListener(){},removeEventListener(){}};
+ const source=readFileSync(new URL('../../../src/components/ui/ResponsiveFilterPanel.tsx',import.meta.url),'utf8');
+ const {ResponsiveFilterPanel}=evaluate(source,{react:React,'./AccessibleModal':{AccessibleModal:'dialog'}},{window:{matchMedia:()=>media}});
+ const panel=open=>React.createElement(ResponsiveFilterPanel,{open,onClose(){}},'Filters');
+ await act(async()=>{tree=create(panel(false))});
+ t.after(async()=>act(async()=>tree.unmount()));
+ assert.match(tree.root.findByType('aside').props.className,/hidden lg:flex/);
+ matches=false;
+ await act(async()=>tree.update(panel(true)));
+ assert.equal(tree.root.findAllByType('aside').length,0);
+ assert.equal(tree.root.findAllByType('dialog').length,1);
+});

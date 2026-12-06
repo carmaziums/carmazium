@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { marketplaceExperienceEnabled } from "@/lib/tradeMarketplace"
 import { useSearchParams, useRouter } from "next/navigation"
 import { buttonVariants } from "@/components/ui/buttonVariants"
 import { Briefcase, AlertCircle, Inbox, ArrowLeft } from "lucide-react"
@@ -133,8 +134,12 @@ function ProviderJobs() {
                     <div className="flex items-start justify-between gap-4 flex-wrap">
                         <div>
                             <p className="text-primary text-xs font-black uppercase tracking-[0.18em] mb-2">TradeXchange Provider Marketplace</p>
-                            <h1 className="text-3xl font-bold font-heading mb-1">{tab === "mine" ? "My Work" : "Available Jobs"}</h1>
-                            <p className="text-sm text-[var(--text-muted)] max-w-2xl">These are customer-posted Delivery, Recovery and Inspection jobs your approved Partner business can compete for. Send a quote on suitable work; jobs you win stay under My Work.</p>
+                            <h1 className="text-3xl font-bold font-heading mb-1">{tab === "mine" ? "My Work" : marketplaceExperienceEnabled ? "Earlier job requests" : "Available Jobs"}</h1>
+                            <p className="text-sm text-[var(--text-muted)] max-w-2xl">{tab === "mine"
+                                ? "Open a service booking or assigned job to check its status, payment and next steps."
+                                : marketplaceExperienceEnabled
+                                    ? "Customers compare your published prices. Open My Work for bookings and assigned jobs. Earlier requests for quotes remain available here."
+                                    : "These are customer-posted Delivery, Recovery and Inspection jobs your approved Partner business can compete for. Send a quote on suitable work; jobs you win stay under My Work."}</p>
                         </div>
                         <button type="button" onClick={loadJobs} disabled={!feed || !mine} className="text-sm font-bold text-primary underline disabled:opacity-50">Refresh jobs</button>
                         <Link href="/dashboard" className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-default)] px-4 py-2.5 text-xs font-black uppercase tracking-widest hover:border-primary/40 transition-colors">
@@ -143,11 +148,11 @@ function ProviderJobs() {
                     </div>
 
                     <div className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-input)] p-5 text-sm leading-6 text-[var(--text-muted)]">
-                        Looking for the customer side instead? Any signed-in CarMazium user can <Link href="/auctions#request-services" className="font-bold text-primary hover:underline">post a job here</Link> and approved providers will see matching work in this marketplace.
+                        {marketplaceExperienceEnabled ? <>Need a service for a vehicle? <Link href="/auctions#request-services" className="font-bold text-primary hover:underline">Compare published service prices</Link>.</> : <>Looking for the customer side instead? Any signed-in CarMazium user can <Link href="/auctions#request-services" className="font-bold text-primary hover:underline">post a job here</Link> and approved providers will see matching work in this marketplace.</>}
                     </div>
 
                     <div className="flex items-center gap-1 bg-[var(--bg-input)] border border-[var(--border-default)] rounded-xl p-1 w-fit max-w-full">
-                        {([["open", `Available${feed ? ` (${feed.length}${feedCursor ? "+" : ""})` : ""}`], ["mine", `My Work${mine ? ` (${mine.length}${mineCursor ? "+" : ""})` : ""}`]] as const).map(([k, label]) => (
+                        {([["open", `${marketplaceExperienceEnabled ? "Requests" : "Available"}${feed ? ` (${feed.length}${feedCursor ? "+" : ""})` : ""}`], ["mine", `My Work${mine ? ` (${mine.length}${mineCursor ? "+" : ""})` : ""}`]] as const).map(([k, label]) => (
                             <button key={k} type="button" onClick={() => setTab(k)} aria-pressed={tab === k}
                                 className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-colors ${tab === k ? "bg-primary text-white" : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"}`}>
                                 {label}
@@ -191,9 +196,9 @@ function ProviderJobs() {
                     {list && list.length === 0 && !error && !(tab === "open" && notApproved) && (
                         <EmptyState
                             icon={tab === "open" ? Inbox : Briefcase}
-                            title={tab === "open" ? "No matching jobs right now" : "No won jobs yet"}
+                            title={tab === "open" ? (marketplaceExperienceEnabled ? "No earlier requests match" : "No matching jobs right now") : "No assigned work yet"}
                             description={tab === "open"
-                                ? "Refresh for jobs matching your approved services. Account alerts require an active verified service and postcode match; email delivery depends on your notification settings."
+                                ? marketplaceExperienceEnabled ? "Open My Work for service bookings and previously assigned jobs." : "Refresh for jobs matching your approved services. Account alerts require an active verified service and postcode match; email delivery depends on your notification settings."
                                 : "Accepted and completed jobs for this service appear here even when new-job verification needs renewal."}
                         />
                     )}
