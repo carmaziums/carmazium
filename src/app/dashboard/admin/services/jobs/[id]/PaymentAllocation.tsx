@@ -25,7 +25,7 @@ const labels = {
     remainingPence: "Remaining supplier balance",
 }
 type MoneyRow = { label: string; pence: number }
-type ChargeReview = { refundableServicePence: number; refundRows: MoneyRow[] | null; checkedAt: string; supplierRows: MoneyRow[]; platformRows: MoneyRow[] }
+type ChargeReview = { executionReference: string | null; refundableServicePence: number; refundRows: MoneyRow[] | null; checkedAt: string; supplierRows: MoneyRow[]; platformRows: MoneyRow[] }
 function validRows(value: unknown): value is MoneyRow[] {
     return Array.isArray(value) && value.length > 0 && value.every(row =>
         typeof row?.label === "string" && row.label.trim() && Number.isSafeInteger(row.pence))
@@ -44,7 +44,11 @@ type Receipt = { id: string; reference: string | null; amountPence: number; canc
 type Figures = Record<Field, number> & { sandbox?: boolean; reviewId: string; receipts: Receipt[] }
 const fields = Object.keys(labels) as Field[]
 
-export function PaymentAllocation({ id }: { id: string }) {
+export function PaymentAllocation({ id, pending, reload }: {
+    id: string
+    pending?: { reference: string; note: string }
+    reload?: () => Promise<void>
+}) {
     const [refundAmount,setRefundAmount] = React.useState("")
     const [refundWhole,refundFraction = ""] = refundAmount.split(".")
     const refundPence = /^\d{1,8}(?:\.\d{1,2})?$/.test(refundAmount)
@@ -59,6 +63,26 @@ export function PaymentAllocation({ id }: { id: string }) {
     const endpoint = "/admin/services/operations/jobs/" + encodeURIComponent(id) + "/supplier-receipts"
     const [whole, fraction = ""] = amount.split(".")
     const pence = /^\d{1,8}(?:\.\d{1,2})?$/.test(amount) ? Number(whole) * 100 + Number(fraction.padEnd(2, "0")) : 0
+    async function execute(reference: string, description: string) {
+        if (busy || !confirm(description + "\nThis can reverse a test transfer and issue a Stripe sandbox refund. Continue?")) return
+        setBusy(true)
+        setReview(null)
+        setResult(null)
+        setHistory(null)
+        setNotice("")
+        try {
+            const {data}=await apiClient<{data:{status:string;customerRefundPence:number}}>(
+                "/admin/services/operations/jobs/"+encodeURIComponent(id)+"/sandbox-customer-refund",
+                {method:"POST",body:JSON.stringify({reference,confirm:"SANDBOX_REFUND"})})
+            if (data.status !== "SUCCEEDED" || !Number.isSafeInteger(data.customerRefundPence)) throw Error()
+            setNotice("Sandbox refund confirmed for "+formatPence(data.customerRefundPence)+".")
+        } catch {
+            setNotice("Refund completion is unconfirmed. Refresh this case and check Stripe. If an operation exists, resume that same operation.")
+        } finally {
+            await reload?.()
+            setBusy(false)
+        }
+    }
     async function save(body: object, question: string) {
         if (busy || !confirm(question)) return
         setBusy(true)
@@ -75,6 +99,7 @@ export function PaymentAllocation({ id }: { id: string }) {
     }
     async function check(refund?: number) {
         if (refund === undefined) setRefundAmount("")
+        setNotice("")
         setHistory(null)
         setBusy(true)
         setReview(null)
@@ -88,7 +113,7 @@ export function PaymentAllocation({ id }: { id: string }) {
                     throw Error()
                 if (!Number.isSafeInteger(data.refundableServicePence) || (data.refundableServicePence ?? -1) < 0 ||
                     (refund !== undefined && !validRows(data.refundRows))) throw Error()
-                setReview({refundableServicePence:data.refundableServicePence!,refundRows:data.refundRows ?? null,checkedAt:data.checkedAt,supplierRows:data.supplierRows,platformRows:data.platformRows})
+                setReview({executionReference:typeof data.executionReference === "string" ? data.executionReference : null,refundableServicePence:data.refundableServicePence!,refundRows:data.refundRows ?? null,checkedAt:data.checkedAt,supplierRows:data.supplierRows,platformRows:data.platformRows})
                 return
             }
             if (data.reason === "CUSTOMER_CHARGE_REVIEW_REQUIRED")
@@ -122,17 +147,24 @@ export function PaymentAllocation({ id }: { id: string }) {
         </button>
         <button type="button" disabled={busy} onClick={loadHistory} className="min-h-11 rounded-lg border px-3">View receipts only</button>
         <div aria-live="polite">
+            {pending && <section className="mt-4 rounded-lg border p-4">
+                <h3 className="font-bold">Unfinished sandbox refund</h3>
+                <p>{pending.note}</p>
+                <p>Check Stripe first. Resuming checks the original operation and can complete any missing step. Do not create a separate refund.</p>
+                <button type="button" className="mt-2 min-h-11 rounded border px-3 font-bold" disabled={busy}
+                    onClick={()=>execute(pending.reference,pending.note)}>Resume sandbox refund</button>
+            </section>}
             {notice && <p className="mt-3">{notice}</p>}
             {review && <div className="mt-4 rounded-xl border p-4">
                 <h3 className="font-bold">Sandbox payment breakdown</h3>
                 <p>Checked {new Date(review.checkedAt).toLocaleString("en-GB")}. These figures are for review only.</p>
                 <BalanceRows title="Supplier statement" rows={review.supplierRows} />
                 <BalanceRows title="CarMazium" rows={review.platformRows} />
-                {review.refundableServicePence > 0 && <fieldset disabled={busy} className="mt-5 grid gap-3 border-t pt-4">
+                {!pending && review.refundableServicePence > 0 && <fieldset disabled={busy} className="mt-5 grid gap-3 border-t pt-4">
                     <legend className="font-bold">Calculate a full or partial refund</legend>
                     <label>Service amount in GBP, excluding the customer charge (up to {formatPence(review.refundableServicePence)})
                         <input className="mt-1 block min-h-11 w-full rounded border bg-transparent px-3" inputMode="decimal"
-                            value={refundAmount} onChange={e=>{setRefundAmount(e.target.value);setReview({...review,refundRows:null})}} />
+                            value={refundAmount} onChange={e=>{setRefundAmount(e.target.value);setReview({...review,refundRows:null,executionReference:null})}} />
                     </label>
                     <div className="flex flex-wrap gap-2">
                         <button type="button" className="min-h-11 rounded border px-3 disabled:opacity-50"
@@ -142,9 +174,14 @@ export function PaymentAllocation({ id }: { id: string }) {
                             onClick={()=>{setRefundAmount((review.refundableServicePence/100).toFixed(2));void check(review.refundableServicePence)}}>Calculate full refund</button>
                     </div>
                     {review.refundRows && <BalanceRows title="Proposed refund" rows={review.refundRows} />}
+                    {review.refundRows && review.executionReference &&
+                        <button type="button" className="min-h-11 rounded border px-3 font-bold" disabled={busy}
+                            onClick={()=>execute(review.executionReference!,review.refundRows!.map(row=>row.label+" "+formatPence(row.pence)).join("\n"))}>
+                            Issue this sandbox refund
+                        </button>}
                     <p>The customer receives the proportional service charge back. Any retained processing costs need separate review. Calculating a refund does not send money or reverse a transfer.</p>
                 </fieldset>}
-                <p className="mt-4">Verified reversals are already included. Check any external receipts before acting on a shortfall. This view cannot collect money, confirm a bank payout or issue an invoice.</p>
+                <p className="mt-4">Verified reversals are already included. Check any external receipts before acting on a shortfall. A balance check cannot collect money, confirm a bank payout or issue an invoice.</p>
             </div>}
             {typeof result === "string" ? <p className="mt-3">{result}</p> : result && <>
                 <dl className="mt-3 space-y-2">{fields.map(k => <div key={k} className="flex flex-wrap justify-between gap-2">

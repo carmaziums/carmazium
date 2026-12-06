@@ -489,7 +489,11 @@ function JobDetail({ id }: { id: string }) {
                             <p role={refundFailed ? "alert" : undefined} className={`text-xs mt-1 ${refundFailed ? "text-amber-700 dark:text-amber-300 font-semibold" : "text-[var(--text-muted)]"}`}>
                                 {servicePaymentStatusText(job.payment?.status, job.payment?.stripeRefundStatus)}
                             </p>
-                            {paymentEvidence ? (
+                            {!refundFailed && job.customerRefundRows?.length ? (
+                                <dl className="mt-3 space-y-2">{job.customerRefundRows.map(({label,pence})=>(
+                                    <div key={label} className="flex flex-wrap justify-between gap-3"><dt>{label}</dt><dd className="font-semibold">{formatPence(pence)}</dd></div>
+                                ))}</dl>
+                            ) : paymentEvidence ? (
                                 <dl className="mt-4 border-t border-[var(--border-default)] pt-3 space-y-2 text-xs">
                                     {paymentEvidence.customerServiceChargePence !== undefined && <>
                                         <div className="flex justify-between gap-3"><dt>Service price</dt><dd className="font-semibold">{formatPence(paymentEvidence.netServicePence)}</dd></div>

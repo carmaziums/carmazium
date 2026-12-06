@@ -1,3 +1,4 @@
+import { reconcileSandboxRefund } from './sandbox-customer-refund';
 import { PROVIDER_FEE_POLICY_V2_VERSION, PROVIDER_FEE_POLICY_V2_SHA256, PROVIDER_FEE_POLICY_V2_TEXT } from '../services/provider-fee-policy.document';
 import { reviewCustomerChargePosition } from './customer-charge-review';
 import { verifiedMovements, reviewAdjustments, reviewTransferPosition } from './service-adjustment-review';
@@ -511,6 +512,10 @@ export async function customerSettlementReview(db:Db,config:SandboxConfig,paymen
     const c=await context(db,paymentId);
     if (!hasCustomerCharge(c.quotation?.details)) return null;
     const provider=await db.user.findUniqueOrThrow({where:{id:c.acceptance.actorUserId},select:{stripeConnectAccountId:true}});
+    if (c.payment.refundedAt) {
+        if (serviceRefundPence !== undefined) throw conflict();
+        return completedRefundReview(db,config,paymentId,stripe);
+    }
     const released=c.payment.status==='RELEASED';
     const snapshot=()=>settlementSnapshot(db,config,paymentId,provider.stripeConnectAccountId ?? '',released,adminDisplay);
     const plan=await snapshot();
@@ -531,6 +536,8 @@ export async function customerSettlementReview(db:Db,config:SandboxConfig,paymen
     const project=(rows:[string,number][])=>({
         status:'CUSTOMER_CHARGE_REVIEW' as const, currency:'gbp' as const, sandbox:true as const,
         checkedAt:new Date().toISOString(),
+        executionReference:adminDisplay && refund && released && plan.internalReview && !bank && refundExecutionEnabled(config)
+            ? refundReference(plan,refund.serviceRefundPence) : null,
         refundableServicePence:bank ? 0 : price.supplierPricePence,
         refundRows:refund ? [
             {label:'Service refund',pence:refund.serviceRefundPence},
@@ -592,4 +599,194 @@ export async function transferSandboxShare(stripe: import('stripe').default, pla
     return verify(await stripe.transfers.create({amount,currency:'gbp',destination,source_transaction:e.chargeId,
         transfer_group:group,metadata:{serviceJobId:b.jobId,servicePaymentId:b.paymentId,releaseClaim:plan.claim}},
         {idempotencyKey:'service-job-qa-net-'+b.paymentId}));
+}
+
+function refundExecutionEnabled(config:SandboxConfig) {
+    return customerCheckoutTest(config) && config.get('TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST')==='true' &&
+        config.get('TRADEXCHANGE_CUSTOMER_CHARGE_REFUND_TEST')==='true';
+}
+const refundReference=(plan:Plan,service:number)=>'qa-refund-v1:'+service+':'+fingerprint({plan,service});
+
+type RefundOperation={id:string;status:string;externalReference:string|null;createdAt:Date;outcome:string};
+export async function executeSandboxCustomerRefund(db:PrismaService,config:SandboxConfig,stripe:import('stripe').default,
+    jobId:string,adminId:string,input:unknown) {
+    const body=input as {reference?:unknown;confirm?:unknown};
+    if (!refundExecutionEnabled(config) || body?.confirm!=='SANDBOX_REFUND' ||
+        typeof body.reference!=='string' || !/^qa-refund-v1:[1-9][0-9]{0,9}:[a-f0-9]{64}$/.test(body.reference))
+        throw new BadRequestException('A confirmed sandbox refund calculation is required.');
+    const reference=body.reference, service=Number(reference.split(':')[1]);
+    await assertSandboxDatabase(db,config);
+    const payment=await db.servicePayment.findUniqueOrThrow({where:{jobId},select:{id:true,
+        contractor:{select:{user:{select:{stripeConnectAccountId:true}}}}}});
+    const paymentId=payment.id,destination=payment.contractor.user.stripeConnectAccountId ?? '';
+    const before=await context(db,paymentId);
+    const scoped=async(tx:Db)=>{
+        await lockPayment(tx,before);
+        if (!refundExecutionEnabled(config)) throw conflict();
+        const plan=await settlementSnapshot(tx,config,paymentId,destination,true,true);
+        if (!plan.internalReview || !plan.price || !plan.stored || plan.dispute || plan.b.jobId!==jobId ||
+            refundReference(plan,service)!==reference) throw conflict();
+        const refund=customerChargeRefund({...plan.price,currency:'GBP'},0,service);
+        const outcome=refund.remainingCustomerPence===0?'REFUND':'PARTIAL_REFUND';
+        const rows=await tx.$queryRaw<RefundOperation[]>(Prisma.sql`
+            SELECT id,status,"externalReference","createdAt",outcome FROM service_settlement_operations
+            WHERE "paymentId"=${paymentId} AND "jobId"=${jobId} FOR UPDATE`);
+        const op=rows[0];
+        if (rows.length>1 || (op && (op.externalReference!==reference || op.outcome!==outcome ||
+            !['STARTED','REQUIRES_RECONCILIATION'].includes(op.status)))) throw conflict();
+        return {op,plan,refund,outcome};
+    };
+    const {op,plan,refund}=await db.$transaction(async tx=>{
+        const state=await scoped(tx);
+        if (state.op) {
+            await tx.$executeRaw(Prisma.sql`UPDATE service_settlement_operations SET
+                "attemptCount"="attemptCount"+1,"updatedAt"=CURRENT_TIMESTAMP WHERE id=${state.op.id}`);
+            return state;
+        }
+        const note='Sandbox customer refund '+state.refund.customerRefundPence+'p including '+
+            state.refund.chargeRefundPence+'p service charge. Transfer recovery '+state.refund.supplierReductionPence+'p.';
+        const [op]=await tx.$queryRaw<RefundOperation[]>(Prisma.sql`
+            INSERT INTO service_settlement_operations ("jobId","paymentId","adminId",outcome,status,note,"externalReference","updatedAt")
+            VALUES (${jobId},${paymentId},${adminId},${state.outcome},'STARTED',${note},${reference},CURRENT_TIMESTAMP)
+            RETURNING id,status,"externalReference","createdAt",outcome`);
+        return {...state,op};
+    });
+    const recheck=async(tx:Db)=>{
+        if ((await scoped(tx)).op?.id!==op.id) throw conflict();
+    };
+    try {
+        const settled=await reconcileSandboxRefund(stripe,{
+            binding:plan.b,operationId:op.id,createdAt:op.createdAt,chargeId:plan.e.chargeId,
+            feeId:plan.e.balanceTransactionId,processing:plan.e.processingFeePence,transferId:plan.stored!,
+            destination,releaseClaim:plan.claim,transferred:plan.amount,
+            returnToCustomer:refund.customerRefundPence,recoverFromTransfer:refund.supplierReductionPence,
+        },()=>db.$transaction(recheck));
+        await db.$transaction(async tx=>{
+            await recheck(tx);
+            const full=refund.remainingCustomerPence===0;
+            // Preserve the original policy-bound amounts. Refunds are separate movements.
+            await tx.servicePayment.update({where:{id:paymentId},data:{
+                status:full?'REFUNDED':'RELEASED',originalTransferId:plan.stored,
+                stripeReversalId:settled.reversalId,stripeRefundId:settled.refundId,stripeRefundStatus:'succeeded',
+                refundAmountPence:refund.customerRefundPence,refundedAt:new Date(),
+            }});
+            await tx.serviceJob.update({where:{id:jobId},data:{
+                status:full?'CANCELLED':'RELEASED',...(full?{cancelledAt:new Date()}:{}),
+            }});
+            const detail=' Commission credit '+refund.commissionCreditPence+'p. Processing credit '+
+                settled.processingCredit+'p. Review retained costs separately.';
+            await tx.$executeRaw(Prisma.sql`UPDATE service_settlement_operations SET status='SUCCEEDED',
+                "externalReference"=${settled.refundId},note=note || ${detail},error=NULL,
+                "completedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE id=${op.id}`);
+        });
+        return {status:'SUCCEEDED' as const,customerRefundPence:refund.customerRefundPence};
+    } catch {
+        await db.$executeRaw(Prisma.sql`UPDATE service_settlement_operations SET status='REQUIRES_RECONCILIATION',
+            error='Check Stripe and resume this same sandbox operation.',"updatedAt"=CURRENT_TIMESTAMP
+            WHERE id=${op.id} AND status<>'SUCCEEDED'`);
+        throw new ConflictException('Check the payment history and resume the same sandbox operation. Do not start a second refund.');
+    }
+}
+
+// Recover the service component from the recorded customer total. The total
+// increases strictly with each service penny, including at rounding boundaries.
+function refundFromTotal(price:ReturnType<typeof storedCustomerCharge>,total:number) {
+    let low=1,high=price.supplierPricePence;
+    while (low<=high) {
+        const service=low+Math.floor((high-low)/2);
+        const refund=customerChargeRefund({...price,currency:'GBP'},0,service);
+        if (refund.customerRefundPence===total) return refund;
+        if (refund.customerRefundPence<total) low=service+1;
+        else high=service-1;
+    }
+    throw conflict();
+}
+
+async function completedRefundSnapshot(db:Db,config:SandboxConfig,paymentId:string) {
+    if (!customerCheckoutTest(config)) throw conflict();
+    await assertSandboxDatabase(db,config);
+    const c=await context(db,paymentId),p=c.payment,b=binding(c,true);
+    const price=storedCustomerCharge(c.quotation.snapshot);
+    const refund=refundFromTotal(price,p.refundAmountPence);
+    const full=!refund.remainingCustomerPence;
+    const provider=await db.contractorProfile.findUniqueOrThrow({where:{id:p.contractorId},
+        select:{deletedAt:true,user:{select:{id:true,deletedAt:true,stripeConnectAccountId:true}}}});
+    const destination=provider.user.stripeConnectAccountId;
+    const e=await db.servicePaymentFeeEvidence.findUniqueOrThrow({where:{paymentId}});
+    const ops=await db.$queryRaw<RefundOperation[]>(Prisma.sql`
+        SELECT id,status,"externalReference","createdAt",outcome FROM service_settlement_operations
+        WHERE "paymentId"=${paymentId} AND "jobId"=${b.jobId}`);
+    const op=ops[0];
+    if (ops.length!==1 || op.status!=='SUCCEEDED' || op.externalReference!==p.stripeRefundId ||
+        op.outcome!==(full?'REFUND':'PARTIAL_REFUND') || !p.refundedAt || !p.releasedAt ||
+        !p.stripeRefundId || p.stripeRefundStatus!=='succeeded' || p.externalDisputeId || p.externalDisputeStatus ||
+        p.status!==(full?'REFUNDED':'RELEASED') || c.job.status!==(full?'CANCELLED':'RELEASED') ||
+        !p.originalTransferId || p.originalTransferId!==p.stripeTransferId || p.originalTransferId!==p.settlementTransferId ||
+        !destination || provider.deletedAt || provider.user.deletedAt || provider.user.id!==c.acceptance.actorUserId ||
+        e.grossPence!==b.grossPence || e.paymentIntentId!==b.paymentIntentId || e.checkoutSessionId!==b.checkoutSessionId ||
+        await db.supplierRecovery.count({where:{paymentId}})) throw conflict();
+    const amount=price.contractorPence;
+    const releaseClaim='claim:qa-net:'+fingerprint({paymentId,destination,amount,charge:e.chargeId});
+    return {price,refund,refundId:p.stripeRefundId,reversalId:p.stripeReversalId,scope:{
+        binding:b,operationId:op.id,createdAt:op.createdAt,chargeId:e.chargeId,feeId:e.balanceTransactionId,
+        processing:e.processingFeePence,transferId:p.originalTransferId,destination,releaseClaim,transferred:amount,
+        returnToCustomer:refund.customerRefundPence,recoverFromTransfer:refund.supplierReductionPence,
+    }};
+}
+
+async function completedRefundReview(db:Db,config:SandboxConfig,paymentId:string,stripe:import('stripe').default) {
+    const snapshot=await completedRefundSnapshot(db,config,paymentId);
+    const {price,refund,scope}=snapshot;
+    // Without write authority the adapter can only inspect existing Stripe movements.
+    const result=await reconcileSandboxRefund(stripe,scope);
+    if (result.refundId!==snapshot.refundId || result.reversalId!==snapshot.reversalId ||
+        fingerprint(await completedRefundSnapshot(db,config,paymentId))!==fingerprint(snapshot)) throw conflict();
+    const retained=scope.processing-result.processingCredit;
+    return {
+        status:'CUSTOMER_CHARGE_REVIEW' as const,currency:'gbp' as const,sandbox:true as const,
+        checkedAt:new Date().toISOString(),executionReference:null,refundableServicePence:0,refundRows:null,
+        customerRows:[
+            {label:'Original service price',pence:price.supplierPricePence},
+            {label:'Original customer service charge',pence:price.customerServiceChargePence},
+            {label:'Original payment',pence:price.grossPence},
+            {label:'Service amount refunded',pence:refund.serviceRefundPence},
+            {label:'Customer service charge refunded',pence:refund.chargeRefundPence},
+            {label:'Total refunded',pence:refund.customerRefundPence},
+            {label:'Remaining payment',pence:refund.remainingCustomerPence},
+        ],
+        supplierRows:[
+            {label:'Original service price',pence:price.supplierPricePence},
+            {label:'Service refunded',pence:-refund.serviceRefundPence},
+            {label:'Original commission',pence:-price.platformFeePence},
+            {label:'Commission credit',pence:refund.commissionCreditPence},
+            {label:'Revised supplier share',pence:refund.remainingSupplierPence},
+            {label:'Transferred to Stripe balance',pence:-price.contractorPence},
+            {label:'Verified transfer reversal',pence:refund.supplierReductionPence},
+            {label:'Remaining balance before retained cost review',pence:0},
+        ],
+        platformRows:[
+            {label:'Customer refund including service charge',pence:refund.customerRefundPence},
+            {label:'Service charge returned within refund',pence:refund.chargeRefundPence},
+            {label:'Customer service charge retained',pence:refund.remainingChargePence},
+            {label:'Commission retained',pence:refund.remainingCommissionPence},
+            {label:'Processing cost pending allocation review',pence:-retained},
+            {label:'Platform share before recovery and other costs',pence:refund.remainingChargePence+refund.remainingCommissionPence-retained},
+        ],
+    };
+}
+
+export async function verifiedCustomerRefundRows(db:Db,config:SandboxConfig,paymentId:string,stripe:import('stripe').default) {
+    return (await completedRefundReview(db,config,paymentId,stripe)).customerRows;
+}
+
+export async function confirmedSandboxRefundReplay(db:Db,config:SandboxConfig,paymentId:string,
+    transferId:string,stripe:import('stripe').default) {
+    if (!customerCheckoutTest(config)) return false;
+    try {
+        const c=await context(db,paymentId);
+        if (!hasCustomerCharge(c.quotation?.details) || !c.payment.refundedAt ||
+            c.payment.originalTransferId!==transferId || !c.payment.stripeReversalId) return false;
+        await completedRefundReview(db,config,paymentId,stripe);
+        return true;
+    } catch { return false; }
 }

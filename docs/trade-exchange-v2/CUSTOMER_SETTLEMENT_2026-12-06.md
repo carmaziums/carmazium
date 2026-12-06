@@ -46,7 +46,21 @@ The supplier statement on web and native explains that returned transfers are al
 
 Development status on 6 December 2026. The director requested implementation before the wider test pass. Signed webhook, replay, delayed credit and administrator calculation cases are in the integration suite for that pass. Use the connected laptop and its Android emulator for Android verification. Do not count the earlier manual reversal fixture as evidence for the new automatic recording path.
 
-Outstanding work includes durable execution and recovery of customer-charge refunds, overlapping adjustments, retained costs, payout reconciliation and release verification. Live bookings and payments remain disabled.
+The next section adds the first post-transfer refund path. Live bookings and payments remain disabled.
+
+## Confirmed sandbox refund after supplier transfer
+
+This implementation is disabled by default and has not completed the end-to-end test pass. No sandbox or production payment was initiated during implementation.
+
+The administrator can calculate a first refund for a verified customer-charge payment. Execution additionally requires an internally disputed job with a completed supplier transfer, no bank dispute or prior adjustment, all existing isolated checkout and release checks, and TRADEXCHANGE_CUSTOMER_CHARGE_REFUND_TEST=true. The administrator must explicitly confirm the displayed figures. This flag has not been enabled.
+
+The server binds the calculation to the original payment, destination, transfer and service refund amount. It records one operation under job and payment locks before Stripe writes. Each write uses its own stable key. The transfer reversal equals the reduction in supplier share. The customer receives the service refund plus the proportional customer charge. The commission credit applies only to the service refund. Original price and commission records remain intact.
+
+After an interruption, inspect the case and Stripe history. Resume the existing operation from the payment panel. A verified existing movement is reused. Missing writes stop after 23 hours from the original operation, even when only one step remains. Pending credits, conflicting evidence, further adjustments and expired write windows require reconciliation. Do not create a new operation to bypass these checks.
+
+Finalisation requires the matching available transfer credit where applicable and a successful refund with its available balance transaction. The customer sees the service and charge portions separately. The supplier sees the commission credit, return of funds and remaining balance before retained cost review. Only the administrator sees processing costs. Historical reads cannot issue money.
+
+This covers one refund after transfer in the isolated sandbox. Pre-transfer execution, repeated partial refunds, mixed disputes and refunds, retained cost recovery, payout reconciliation and live release remain open. Use the connected laptop and Android emulator in the later device pass.
 
 ## Remaining evidence
 

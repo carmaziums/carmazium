@@ -536,7 +536,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
 
-        {isMine && job.agreedAmountPence != null && (!job.directBooking || job.payment) ? (
+        {isMine && (refundFailed || paymentEvidence || job.supplierStatement?.status !== "VERIFIED") && job.agreedAmountPence != null && (!job.directBooking || job.payment) ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>{refundFailed ? "Recorded provider allocation" : "Your share before adjustments under the agreed terms"}</Text>
             {paymentEvidence ? (

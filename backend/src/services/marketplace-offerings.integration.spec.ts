@@ -2174,7 +2174,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         // Exercise the signed webhook entry point. Event amounts and reversal IDs are untrusted.
         const secret=randomUUID(), signer=new Stripe(flags.STRIPE_SECRET_KEY);
         const webhook=new PaymentsService(db,{get:(key:string)=>key==='STRIPE_WEBHOOK_SECRET'?secret:flags[key]} as any,
-            {} as any,{} as any,{} as any,{get:()=>services} as any);
+            {} as any,{} as any,{} as any,{get:(token:unknown)=>token===ServicesService?services:{handleStripeEvent:async()=>undefined}} as any);
         stripe.transfers.retrieve=async()=>sent[0];
         stripe.disputes.retrieve=async()=>dispute;
         const deliver=(type:string,object:any)=>{

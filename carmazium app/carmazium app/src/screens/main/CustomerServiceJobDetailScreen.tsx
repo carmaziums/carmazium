@@ -644,7 +644,11 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
             <Text accessibilityRole={refundFailed ? 'alert' : undefined} style={[styles.bodyText, refundFailed && { color: Colors.warning }]}>
               {servicePaymentStatusText(job.payment?.status, job.payment?.stripeRefundStatus)}
             </Text>
-            {paymentEvidence ? (
+            {!refundFailed && job.customerRefundRows?.length ? (
+              <View style={{ gap: 8, marginTop: 12 }}>
+                {job.customerRefundRows.map(({label,pence})=><Info key={label} icon="cash-outline" label={label} value={formatPence(pence)} />)}
+              </View>
+            ) : paymentEvidence ? (
               <View style={{ gap: 8, marginTop: 12 }}>
                 {paymentEvidence.customerServiceChargePence !== undefined && <>
                     <Info icon="cash-outline" label="Service price" value={formatPence(paymentEvidence.netServicePence)} />

@@ -1233,6 +1233,10 @@ export class ServiceOperationsService {
         return this.services.recordSupplierReceipt(jobId, actorId, body);
     }
 
+    refundCustomerChargeSandbox(jobId:string,adminId:string,body:unknown) {
+        return this.services.refundCustomerChargeSandbox(jobId,adminId,body);
+    }
+
     adminPaymentAllocation(jobId: string, amount?: string) {
         return this.services.adminPaymentDisplay(jobId,amount);
     }

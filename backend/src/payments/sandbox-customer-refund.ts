@@ -1,0 +1,76 @@
+import type Stripe from 'stripe';
+import { ConflictException } from '@nestjs/common';
+import { reviewTransferPosition, verifiedMovements } from './service-adjustment-review';
+import { readServiceProcessingFeeEvidence, ServiceProcessingFeeBinding } from './service-processing-fee-evidence';
+
+// One isolated post-transfer refund per payment. The caller owns the durable
+// operation, checks local authority before each write and finalises under lock.
+export async function reconcileSandboxRefund(stripe: Stripe, scope: {
+    binding: ServiceProcessingFeeBinding; operationId:string; createdAt:Date;
+    chargeId:string; feeId:string; processing:number; transferId:string; destination:string;
+    releaseClaim:string; transferred:number; returnToCustomer:number; recoverFromTransfer:number;
+}, recheck?:()=>Promise<void>) {
+    const stop=()=>new ConflictException('Refund requires reconciliation. Resume the same operation after checking its records.');
+    const b=scope.binding;
+    const metadata={serviceJobId:b.jobId,servicePaymentId:b.paymentId,refundOperation:scope.operationId};
+    const options={timeout:8000,maxNetworkRetries:0};
+    const write=async (kind:string)=>{
+        if (!recheck) throw stop();
+        await recheck();
+        const age=Date.now()-scope.createdAt.getTime();
+        if (!Number.isFinite(age) || age<0 || age>=23*3600000) throw stop();
+        return {...options,idempotencyKey:'qa-customer-'+scope.operationId+'-'+kind};
+    };
+    const matches=(m:Stripe.Metadata|null)=>m?.serviceJobId===b.jobId &&
+        m.servicePaymentId===b.paymentId && m.refundOperation===scope.operationId;
+    // Read again after each write. A lost response is recovered from canonical
+    // lists on the next attempt, with the same key if no object exists yet.
+    for (let step=0;step<3;step++) {
+        if (!b.testMode || (await stripe.balance.retrieve({},options)).livemode!==false) throw stop();
+        const fee=await readServiceProcessingFeeEvidence(stripe,b);
+        if (fee.status!=='VERIFIED' || fee.chargeId!==scope.chargeId ||
+            fee.balanceTransactionId!==scope.feeId || fee.processingFeePence!==scope.processing) throw stop();
+        const [charge,refunds,disputes,transfers]=await Promise.all([
+            stripe.charges.retrieve(scope.chargeId,{},options),
+            stripe.refunds.list({charge:scope.chargeId,limit:2,expand:['data.balance_transaction']},options),
+            stripe.disputes.list({charge:scope.chargeId,limit:1},options),
+            stripe.transfers.list({transfer_group:'service-job-'+b.jobId,limit:2},options),
+        ]);
+        if (charge.balance_transaction!==scope.feeId || disputes.data.length || refunds.data.length>1) throw stop();
+        const movements=verifiedMovements({chargeId:scope.chargeId,paymentIntentId:b.paymentIntentId,
+            grossPence:b.grossPence,processingFeePence:scope.processing,testMode:true},charge,refunds,disputes);
+        const position=reviewTransferPosition({jobId:b.jobId,paymentId:b.paymentId,chargeId:scope.chargeId,
+            grossPence:b.grossPence,testMode:true,destination:scope.destination,released:true,
+            transferIds:[scope.transferId],reversalId:null},transfers,scope.transferred);
+        const t=transfers.data[0];
+        if (movements.status!=='VERIFIED' || position.status!=='ALLOCATION_ONLY' ||
+            position.transferredPence!==scope.transferred || t.metadata.releaseClaim!==scope.releaseClaim ||
+            !t.reversals || t.reversals.data.length>1) throw stop();
+        const reversal=t.reversals.data[0], refund=refunds.data[0];
+        if (!reversal && scope.recoverFromTransfer>0) {
+            if (!recheck || refund) throw stop();
+            await stripe.transfers.createReversal(t.id,{amount:scope.recoverFromTransfer,metadata},await write('reversal'));
+            continue;
+        }
+        if (position.reversedPence!==scope.recoverFromTransfer) throw stop();
+        if (reversal) {
+            const txn=reversal.balance_transaction;
+            if (!matches(reversal.metadata) || reversal.source_refund!==null ||
+                typeof txn!=='string' || !txn.startsWith('txn_') || txn===scope.feeId) throw stop();
+            const credit=await stripe.balanceTransactions.retrieve(txn,{},options);
+            if (credit.object!=='balance_transaction' || credit.id!==txn || credit.source!==t.id ||
+                credit.type!=='transfer_refund' || credit.reporting_category!=='transfer_reversal' ||
+                credit.status!=='available' || credit.currency!=='gbp' || credit.fee!==0 ||
+                !Array.isArray(credit.fee_details) || credit.fee_details.length ||
+                credit.amount!==scope.recoverFromTransfer || credit.net!==credit.amount) throw stop();
+        }
+        if (!refund) {
+            if (!recheck) throw stop();
+            await stripe.refunds.create({charge:scope.chargeId,amount:scope.returnToCustomer,metadata},await write('refund'));
+            continue;
+        }
+        if (!matches(refund.metadata) || movements.refunded!==scope.returnToCustomer) throw stop();
+        return {refundId:refund.id,reversalId:reversal?.id ?? null,processingCredit:movements.credits};
+    }
+    throw stop();
+}

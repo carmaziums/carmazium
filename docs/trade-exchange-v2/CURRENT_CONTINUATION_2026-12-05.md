@@ -4,6 +4,8 @@ Existing draft PR [#1061](https://github.com/carmaziums/carmazium/pull/1061), br
 
 ## 6 December update
 
+The [confirmed sandbox refund path](CUSTOMER_SETTLEMENT_2026-12-06.md#confirmed-sandbox-refund-after-supplier-transfer) is implemented for the first post-transfer refund and remains off pending verification.
+
 See [sandbox event recording and administrator calculations](CUSTOMER_SETTLEMENT_2026-12-06.md#sandbox-reversal-recording-and-administrator-breakdown). Finish implementation before the wider test pass. Use the connected laptop and Android emulator for Android checks.
 
 See [recorded transfer reversals](CUSTOMER_SETTLEMENT_2026-12-06.md#recorded-reversals-after-a-full-dispute-loss-6-december) for the private sandbox statement check. Live settlement remains disabled.
