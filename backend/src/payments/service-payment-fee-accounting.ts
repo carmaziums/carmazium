@@ -248,7 +248,7 @@ export async function reviewPaymentAdjustments(db: PrismaService, jobId: string,
     } catch { throw new ConflictException('Payment adjustment evidence could not be verified. Retry the review.'); }
 }
 
-export async function supplierReceipts(db: PrismaService, jobId: string, testMode: boolean) {
+export async function supplierReceipts(db: Db, jobId: string, testMode: boolean) {
     return db.supplierRecovery.findMany({
         where: { evidence: { policy: { testMode, payment: { jobId } } } },
         orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
@@ -257,7 +257,7 @@ export async function supplierReceipts(db: PrismaService, jobId: string, testMod
 }
 
 export async function recordSupplierReceipt(db: PrismaService, jobId: string, testMode: boolean,
-    client: () => Promise<import('stripe').default>, actorId: string, input: unknown) {
+    client: () => Promise<import('stripe').default>, actorId: string, input: unknown, config?: SandboxConfig) {
     const invalid = () => new BadRequestException('Enter a cleared external bank receipt or select one receipt to correct.');
     if (!actorId || !input || typeof input !== 'object' || Array.isArray(input)) throw invalid();
     const body = input as Record<string, unknown>;
@@ -272,7 +272,16 @@ export async function recordSupplierReceipt(db: PrismaService, jobId: string, te
         typeof body.reviewId !== 'string' || !/^[a-f0-9]{64}$/.test(body.reviewId))) throw invalid();
     const stale = () => new ConflictException('Refresh the supplier balance and receipt history before recording this amount.');
     // Corrections undo bookkeeping only, even when Stripe is temporarily unavailable.
-    const review = cancel ? null : await reviewPaymentAdjustments(db, jobId, testMode, client);
+    const candidate = !cancel && config && testMode ? await db.servicePayment.findUnique({
+        where:{jobId},select:{id:true,feePolicy:{select:{allocationVersion:true}}},
+    }) : null;
+    const customer = candidate?.feePolicy?.allocationVersion === CUSTOMER_CHARGE_POLICY;
+    // Read Stripe before taking locks. Bind the reviewed balance to the complete
+    // local snapshot, including cancelled receipts, then compare again under lock.
+    const display = customer && config && candidate
+        ? await customerSettlementReview(db,config,candidate.id,await client(),undefined,true) : null;
+    const recovery = display?.recovery;
+    const review = cancel || customer ? null : await reviewPaymentAdjustments(db, jobId, testMode, client);
     try {
         return await db.$transaction(async tx => {
             const p = await tx.servicePayment.findUnique({ where: { jobId }, select: { id: true } });
@@ -281,6 +290,14 @@ export async function recordSupplierReceipt(db: PrismaService, jobId: string, te
             const policy = await tx.servicePaymentFeePolicy.findUnique({ where: { paymentId: p.id } });
             if (policy?.testMode !== testMode) throw stale();
             const paymentId = p.id;
+            const currentCustomer = policy.allocationVersion === CUSTOMER_CHARGE_POLICY;
+            if (currentCustomer) {
+                if (!testMode || !config || !customerCheckoutTest(config)) throw stale();
+                await assertSandboxDatabase(tx,config);
+                const actor=await tx.user.findUnique({where:{id:actorId},select:{role:true,deletedAt:true,lockoutUntil:true}});
+                if (!actor || actor.role!=='ADMIN' || actor.deletedAt ||
+                    (actor.lockoutUntil && actor.lockoutUntil.getTime()>Date.now())) throw stale();
+            }
             if (cancel) {
                 const original = await tx.supplierRecovery.findUnique({ where: { id: cancel } });
                 if (!original || original.paymentId !== paymentId || original.cancelsId) throw stale();
@@ -295,7 +312,14 @@ export async function recordSupplierReceipt(db: PrismaService, jobId: string, te
                     await tx.supplierRecovery.findUnique({ where: { cancelsId: prior.id } })) throw stale();
                 return { id: prior.id };
             }
-            if (!review || !('reviewId' in review) || review.reviewId !== body.reviewId ||
+            if (currentCustomer) {
+                if (!config || !recovery || recovery.reviewId!==body.reviewId || typeof amount!=='number' ||
+                    amount > -recovery.remainingPence) throw stale();
+                const c=await context(tx,paymentId);
+                const owner=await tx.user.findUniqueOrThrow({where:{id:c.acceptance.actorUserId},select:{stripeConnectAccountId:true}});
+                const fresh=await settlementSnapshot(tx,config,paymentId,owner.stripeConnectAccountId ?? '',true,true);
+                if (fingerprint(fresh)!==recovery.snapshotId) throw stale();
+            } else if (!review || !('reviewId' in review) || review.reviewId !== body.reviewId ||
                 typeof amount !== 'number' || amount > -review.remainingPence ||
                 fingerprint(await inspectPayment(jobId, testMode)(tx)) !== review.snapshotId) throw stale();
             return tx.supplierRecovery.create({ data: { paymentId, actorId, reference, amountPence: amount }, select: { id: true } });
@@ -385,7 +409,8 @@ async function settlementSnapshot(db: Db, config: SandboxConfig, paymentId: stri
         ((!internalReview || released) && (!c.job.startedAt || !c.job.completedAt)) || (!dispute && (p.externalDisputeId || p.externalDisputeStatus)) ||
         p.stripeRefundId || p.stripeRefundStatus || p.refundAmountPence !== 0 || p.refundedAt ||
         p.originalTransferId || (p.stripeReversalId != null && dispute?.status !== 'lost' && !dispute?.supplierBearsWonFee) || !!p.releasedAt !== released ||
-        await db.supplierRecovery.count({where:{paymentId}})) throw conflict();
+        (!dispute && await db.supplierRecovery.count({where:{paymentId}}))) throw conflict();
+    const history = dispute ? {receipts:await supplierReceipts(db,c.job.id,true)} : {};
     const price = customer ? storedCustomerCharge(c.quotation.snapshot) : null;
     const split = price ?? splitMarketplaceGross(b.grossPence);
     const amount = split.contractorPence - (customer ? 0 : e.processingFeePence);
@@ -394,7 +419,7 @@ async function settlementSnapshot(db: Db, config: SandboxConfig, paymentId: stri
     const claim = 'claim:qa-net:' + fingerprint({paymentId,destination,amount,charge:e.chargeId});
     if (released ? (!p.settlementTransferId || p.stripeTransferId !== p.settlementTransferId)
         : (p.stripeTransferId && p.stripeTransferId !== claim)) throw conflict();
-    return { internalReview,dispute,reversalId:p.stripeReversalId ?? null,price,b,e,amount,claim,destination,held:p.stripeTransferId,stored:p.settlementTransferId as string|null };
+    return { ...history,internalReview,dispute,reversalId:p.stripeReversalId ?? null,price,b,e,amount,claim,destination,held:p.stripeTransferId,stored:p.settlementTransferId as string|null };
 }
 
 export function sandboxReleasePlan(db: Db, config: SandboxConfig, paymentId: string, destination: string) {
@@ -521,7 +546,7 @@ export async function customerSettlementReview(db:Db,config:SandboxConfig,paymen
     const provider=await db.user.findUniqueOrThrow({where:{id:c.acceptance.actorUserId},select:{stripeConnectAccountId:true}});
     if (c.payment.refundedAt) {
         if (serviceRefundPence !== undefined) throw conflict();
-        return completedRefundReview(db,config,paymentId,stripe);
+        return {...await completedRefundReview(db,config,paymentId,stripe),recovery:undefined};
     }
     const released=c.payment.status==='RELEASED';
     const snapshot=()=>settlementSnapshot(db,config,paymentId,provider.stripeConnectAccountId ?? '',released,adminDisplay);
@@ -541,6 +566,7 @@ export async function customerSettlementReview(db:Db,config:SandboxConfig,paymen
     const refund = serviceRefundPence === undefined ? null :
         customerChargeRefund({...price,currency:'GBP'},0,serviceRefundPence);
     const project=(rows:[string,number][])=>({
+        recovery:undefined,
         status:'CUSTOMER_CHARGE_REVIEW' as const, currency:'gbp' as const, sandbox:true as const,
         checkedAt:new Date().toISOString(),
         executionReference:adminDisplay && refund && plan.internalReview && !bank && refundExecutionEnabled(config)
@@ -580,18 +606,31 @@ export async function customerSettlementReview(db:Db,config:SandboxConfig,paymen
             ['Transferred to Stripe balance',-paid],
         ];
         if (bank.reversed) rows.push(['Verified transfer reversal',bank.reversed]);
-        const remaining = net - paid + bank.reversed;
-        rows.push([remaining < 0 ? 'Supplier shortfall for review' : 'Remaining balance',remaining]);
+        const receipts=plan.receipts ?? [];
+        const recovered=receipts.reduce((sum,r)=>sum+r.amountPence,0);
+        if (!Number.isSafeInteger(recovered) || recovered<0) throw conflict();
+        const beforeReceipts=net-paid+bank.reversed;
+        const remaining=beforeReceipts+recovered;
+        if (receipts.length) rows.push(['Net external receipts',recovered]);
+        rows.push([remaining < 0 ? 'Supplier shortfall for review' :
+            remaining > 0 ? 'Excess recovery for review' : 'Remaining balance',remaining]);
         // Reconcile the economic share against actual movements for this booking.
         // Unrecovered supplier amounts are not cash. Never count the fee twice.
         const result=project(rows);
         const movementNet=plan.b.grossPence-bank.lost-processing-bank.disputeFees-paid+bank.reversed;
-        if (movementNet!==charge+commission-processing+remaining) throw conflict();
+        if (movementNet!==charge+commission-processing+beforeReceipts) throw conflict();
         result.platformRows.push(
-            {label:'Unrecovered supplier balance after verified reversals',pence:remaining},
+            {label:'Supplier balance before external receipts',pence:beforeReceipts},
             {label:'Net Stripe movements for this booking before other costs and external receipts',pence:movementNet},
         );
-        return result;
+        if (receipts.length) result.platformRows.push(
+            {label:'Net external receipts',pence:recovered},
+            {label:'Booking total including external receipts before other costs',pence:movementNet+recovered},
+        );
+        if (!adminDisplay) return result;
+        const snapshotId=fingerprint(plan);
+        const reviewId=fingerprint({snapshotId,bank,paid,remaining});
+        return {...result,recovery:{snapshotId,reviewId,remainingPence:remaining,receipts}};
     }
     // No adjustments remain in the ordinary statement path.
     const position=reviewCustomerChargePosition({...plan.price,currency:'GBP'},{

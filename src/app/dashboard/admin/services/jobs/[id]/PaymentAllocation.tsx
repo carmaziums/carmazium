@@ -25,7 +25,8 @@ const labels = {
     remainingPence: "Remaining supplier balance",
 }
 type MoneyRow = { label: string; pence: number }
-type ChargeReview = { revisedTransferPence: number; heldPayment: boolean; executionReference: string | null; refundableServicePence: number; refundRows: MoneyRow[] | null; checkedAt: string; supplierRows: MoneyRow[]; platformRows: MoneyRow[] }
+type ReceiptBalance = { reviewId: string; remainingPence: number; receipts: Receipt[] }
+type ChargeReview = { recovery?: ReceiptBalance; revisedTransferPence: number; heldPayment: boolean; executionReference: string | null; refundableServicePence: number; refundRows: MoneyRow[] | null; checkedAt: string; supplierRows: MoneyRow[]; platformRows: MoneyRow[] }
 function validRows(value: unknown): value is MoneyRow[] {
     return Array.isArray(value) && value.length > 0 && value.every(row =>
         typeof row?.label === "string" && row.label.trim() && Number.isSafeInteger(row.pence))
@@ -103,11 +104,12 @@ export function PaymentAllocation({ id, pending, reload }: {
             await apiClient(endpoint, { method: "POST", body: JSON.stringify(body) })
             setAmount("")
             setReference("")
+            await check()
             setNotice("Receipt history updated. No money moved.")
         } catch {
+            await check()
             setNotice("Could not confirm the entry. Check the history, reference and outstanding amount before retrying.")
         }
-        await check()
     }
     async function check(refund?: number) {
         if (refund === undefined) setRefundAmount("")
@@ -126,7 +128,12 @@ export function PaymentAllocation({ id, pending, reload }: {
                 if (!Number.isSafeInteger(data.refundableServicePence) || (data.refundableServicePence ?? -1) < 0 ||
                     (refund !== undefined && !validRows(data.refundRows))) throw Error()
                 if (data.executionReference && (!Number.isSafeInteger(data.revisedTransferPence) || (data.revisedTransferPence ?? -1)<0)) throw Error()
-                setReview({revisedTransferPence:data.revisedTransferPence ?? 0,heldPayment:data.heldPayment===true,executionReference:typeof data.executionReference === "string" ? data.executionReference : null,refundableServicePence:data.refundableServicePence!,refundRows:data.refundRows ?? null,checkedAt:data.checkedAt,supplierRows:data.supplierRows,platformRows:data.platformRows})
+                if (data.recovery) {
+                    if (!Array.isArray(data.recovery.receipts) || !Number.isSafeInteger(data.recovery.remainingPence) ||
+                        !/^[a-f0-9]{64}$/.test(data.recovery.reviewId)) throw Error()
+                    setHistory(data.recovery.receipts)
+                }
+                setReview({recovery:data.recovery,revisedTransferPence:data.revisedTransferPence ?? 0,heldPayment:data.heldPayment===true,executionReference:typeof data.executionReference === "string" ? data.executionReference : null,refundableServicePence:data.refundableServicePence!,refundRows:data.refundRows ?? null,checkedAt:data.checkedAt,supplierRows:data.supplierRows,platformRows:data.platformRows})
                 return
             }
             if (data.reason === "CUSTOMER_CHARGE_REVIEW_REQUIRED")
@@ -154,6 +161,7 @@ export function PaymentAllocation({ id, pending, reload }: {
         } catch { setNotice("Receipt history unavailable. Try again.") }
         finally { setBusy(false) }
     }
+    const receiptBalance = review?.recovery ?? (typeof result === "object" ? result : null)
     return <div className="mt-4 border-t border-[var(--border-default)] pt-4 text-sm">
         <button type="button" disabled={busy} onClick={() => check()} className="min-h-11 rounded-lg border px-3 font-bold">
             {busy ? "Checking payment records…" : "Check supplier balance"}
@@ -208,17 +216,18 @@ export function PaymentAllocation({ id, pending, reload }: {
                 </div>)}</dl>
                 <p className="mt-3">A negative balance may be owed by the supplier. A positive balance may be due to the supplier. Verify all collections before acting. Commission figures are cumulative. This review does not issue an invoice or credit note.</p>
                 {result.sandbox === true && <CommissionPreviews key={result.reviewId} id={id} reviewId={result.reviewId} />}
-                {result.remainingPence < 0 && <fieldset disabled={busy} className="mt-4 grid gap-3">
-                    <legend className="font-bold">Record money already received</legend>
-                    <p>Only enter cleared external bank receipts for this booking. Stripe reversals are already counted. Use a unique bank reference without personal or bank account details.</p>
-                    <label>Amount received (GBP)<input className="block w-full rounded border bg-transparent p-2" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
-                    <label>Bank reference (6 to 64 letters, digits or hyphens)<input className="block w-full rounded border bg-transparent p-2" maxLength={64} value={reference} onChange={e => setReference(e.target.value)} /></label>
-                    <button type="button" className="min-h-11 rounded border font-bold"
-                        disabled={busy || !pence || pence > -result.remainingPence || !/^[a-z0-9][a-z0-9-]{5,63}$/i.test(reference.trim())}
-                        onClick={() => save({ amountPence: pence, reference: reference.trim(), reviewId: result.reviewId },
-                            "Confirm you received " + formatPence(pence) + " outside Stripe for this booking under " + reference.trim() + ". This records the receipt without collecting money.")}>Record cleared receipt</button>
-                </fieldset>}
             </>}
+            {receiptBalance && receiptBalance.remainingPence < 0 && <fieldset disabled={busy} className="mt-4 grid gap-3">
+                <legend className="font-bold">Record money already received</legend>
+                <p>Outstanding amount for review {formatPence(-receiptBalance.remainingPence)}</p>
+                <p>In the sandbox, use synthetic receipts only. Record a cleared external bank receipt for this booking. Stripe reversals are already counted. Use a unique bank reference without personal or bank account details.</p>
+                <label>Amount received (GBP)<input className="block w-full rounded border bg-transparent p-2" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
+                <label>Bank reference (6 to 64 letters, digits or hyphens)<input className="block w-full rounded border bg-transparent p-2" maxLength={64} value={reference} onChange={e => setReference(e.target.value)} /></label>
+                <button type="button" className="min-h-11 rounded border font-bold"
+                    disabled={busy || !pence || pence > -receiptBalance.remainingPence || !/^[a-z0-9][a-z0-9-]{5,63}$/i.test(reference.trim())}
+                    onClick={() => save({ amountPence: pence, reference: reference.trim(), reviewId: receiptBalance.reviewId },
+                        "Confirm you received " + formatPence(pence) + " outside Stripe for this booking under " + reference.trim() + ". This records the receipt without collecting money.")}>Record cleared receipt</button>
+            </fieldset>}
             {history && <section className="mt-4">
                 <h3 className="font-bold">External receipt history</h3>
                 {!history.length && <p>No external receipts recorded.</p>}

@@ -3058,7 +3058,7 @@ export class ServicesService {
 
     recordSupplierReceipt(jobId: string, actorId: string, body: unknown) {
         return recordSupplierReceipt(this.prisma, jobId, this.payments.isStripeInTestMode(),
-            () => this.payments.getStripeClient(), actorId, body);
+            () => this.payments.getStripeClient(), actorId, body, this.config);
     }
 
     private async captureProviderProcessingFee(paymentId: string) {

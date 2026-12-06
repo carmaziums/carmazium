@@ -20,6 +20,14 @@ Existing v1 quotations keep their original terms and continue to require review 
 
 For a £50 service already transferred at £45.50, a complete loss with a £15 retained dispute fee shows £4.50 commission credited and a £60.50 supplier shortfall for review. No automatic debit, invoice, collection or release follows. PostgreSQL tests used synthetic dispute responses. Actual Stripe dispute delivery, adjustments and bank reconciliation remain open.
 
+## External receipts after a final dispute
+
+In the isolated sandbox, an administrator can record a synthetic cleared bank receipt against the verified shortfall. Check the current balance first. Use one unique reference per receipt. Stripe reversals already appear in the balance and must never be entered as bank receipts.
+
+The server reads current Stripe evidence and checks the reviewed payment and receipt history again under the booking and payment locks. It rejects a stale balance, a reused reference with different details and any amount above the remaining shortfall. A matching retry returns the existing record. Corrections append an offsetting record even if dispute evidence is temporarily unavailable. Keep the original entry for audit.
+
+Only administrators see individual references and recording identities. The supplier sees the net amount and revised balance. If later credits create excess recovery, review the difference before any further action. These entries cannot collect money, return money or confirm bank settlement.
+
 ## Recorded reversals after a full dispute loss, 6 December
 
 The private sandbox statement now credits a single recorded transfer reversal after a verified full loss. The original transfer stays visible. A separate positive row reduces the shortfall for review. This changes no payment, recovery, collection, release or payout instruction.

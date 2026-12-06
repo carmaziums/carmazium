@@ -2278,9 +2278,34 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         Object.assign(sent[0],{amount_reversed:0,reversals:empty});
         expect(await statement()).toMatchObject({status:'VERIFIED',
             rows:[5000,0,-450,0,0,4550,-4550,0].map(pence=>({pence}))});
+        // External receipts are private administrator records. Only their net
+        // amount reaches the supplier. A later credit can create excess recovery.
+        dispute.balance_transactions[1]=movement(5150,-600);
+        const officer=await db.user.create({data:{email:randomUUID()+'@invalid.example',passwordHash:'synthetic',role:'ADMIN'}});
+        const receiptPosition=async()=>(await services.adminPaymentDisplay(jobId) as any).recovery;
+        const saveReceipt=(body:unknown)=>services.recordSupplierReceipt(jobId,officer.id,body);
+        const initial=await receiptPosition();
+        const entry={reference:'BANK-'+randomUUID().toUpperCase(),amountPence:600,reviewId:initial.reviewId};
+        await expect(services.recordSupplierReceipt(jobId,outsider,entry)).rejects.toThrow();
+        await expect(saveReceipt({...entry,amountPence:901})).rejects.toThrow();
+        const savedReceipt=await saveReceipt(entry);
+        expect(await saveReceipt(entry)).toEqual(savedReceipt);
+        await expect(saveReceipt({...entry,reference:'SECOND-'+randomUUID(),amountPence:100})).rejects.toThrow();
+        expect(await receiptPosition()).toMatchObject({remainingPence:-300,receipts:[{id:savedReceipt.id}]});
+        expect(JSON.stringify(await statement())).not.toContain(entry.reference);
+        expect(await statement()).toMatchObject({status:'VERIFIED',
+            rows:[5000,0,-450,0,-900,3650,-4550,600,-300].map(pence=>({pence}))});
+        dispute.balance_transactions[1]=movement(5150,-1500);
+        expect(await receiptPosition()).toMatchObject({remainingPence:600});
+        expect(JSON.stringify(await statement())).toContain('Excess recovery for review');
         dispute.status='under_review';
         await setStatus(dispute.status);
         expect(await statement()).toEqual({status:'REVIEW'});
+        const correction=await saveReceipt({cancelsId:savedReceipt.id});
+        expect(await saveReceipt({cancelsId:savedReceipt.id})).toEqual(correction);
+        dispute.status='won';
+        await setStatus(dispute.status);
+        expect(await receiptPosition()).toMatchObject({remainingPence:0,receipts:[{amountPence:600},{amountPence:-600}]});
         expect(stripe.transfers.create).toHaveBeenCalledTimes(1);
     });
 
