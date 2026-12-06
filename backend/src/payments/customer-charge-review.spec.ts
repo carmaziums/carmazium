@@ -31,6 +31,13 @@ describe('Customer charge reconciliation',()=>{
 
 describe('Retained processing cost review',()=>{
     const receipt={amountPence:120};
+    it('counts the entire retained fee once across successive partial refund reviews',()=>{
+        const first=reviewedRecovery(250,50,[]);
+        expect(first.remainingPence).toBe(-200);
+        const alreadyPaid=[{amountPence:200}];
+        expect(reviewedRecovery(250,50,alreadyPaid).remainingPence).toBe(0);
+        expect(reviewedRecovery(250,80,alreadyPaid).remainingPence).toBe(30);
+    });
     it('counts a receipt once against the cost after processor credits',()=>{
         expect(reviewedRecovery(278,58,[receipt])).toEqual({retained:220,recovered:120,remainingPence:-100});
         expect(reviewedRecovery(278,158,[receipt]).remainingPence).toBe(0);

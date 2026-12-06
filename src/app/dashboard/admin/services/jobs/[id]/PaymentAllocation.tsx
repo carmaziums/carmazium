@@ -26,7 +26,7 @@ const labels = {
 }
 type MoneyRow = { label: string; pence: number }
 type ReceiptBalance = { reviewId: string; remainingPence: number; receipts: Receipt[] }
-type ChargeReview = { refundCostReview?: "FULL" | "PARTIAL"; recovery?: ReceiptBalance; revisedTransferPence: number; heldPayment: boolean; executionReference: string | null; refundableServicePence: number; refundRows: MoneyRow[] | null; checkedAt: string; supplierRows: MoneyRow[]; platformRows: MoneyRow[] }
+type ChargeReview = { wholeFeeOnRefund?: boolean; refundCostReview?: "WHOLE_FEE" | "EARLIER_TERMS"; recovery?: ReceiptBalance; revisedTransferPence: number; heldPayment: boolean; executionReference: string | null; refundableServicePence: number; refundRows: MoneyRow[] | null; checkedAt: string; supplierRows: MoneyRow[]; platformRows: MoneyRow[] }
 function validRows(value: unknown): value is MoneyRow[] {
     return Array.isArray(value) && value.length > 0 && value.every(row =>
         typeof row?.label === "string" && row.label.trim() && Number.isSafeInteger(row.pence))
@@ -133,7 +133,7 @@ export function PaymentAllocation({ id, pending, reload }: {
                         !/^[a-f0-9]{64}$/.test(data.recovery.reviewId)) throw Error()
                     setHistory(data.recovery.receipts)
                 }
-                setReview({refundCostReview:data.refundCostReview,recovery:data.recovery,revisedTransferPence:data.revisedTransferPence ?? 0,heldPayment:data.heldPayment===true,executionReference:typeof data.executionReference === "string" ? data.executionReference : null,refundableServicePence:data.refundableServicePence!,refundRows:data.refundRows ?? null,checkedAt:data.checkedAt,supplierRows:data.supplierRows,platformRows:data.platformRows})
+                setReview({wholeFeeOnRefund:data.wholeFeeOnRefund,refundCostReview:data.refundCostReview,recovery:data.recovery,revisedTransferPence:data.revisedTransferPence ?? 0,heldPayment:data.heldPayment===true,executionReference:typeof data.executionReference === "string" ? data.executionReference : null,refundableServicePence:data.refundableServicePence!,refundRows:data.refundRows ?? null,checkedAt:data.checkedAt,supplierRows:data.supplierRows,platformRows:data.platformRows})
                 return
             }
             if (data.reason === "CUSTOMER_CHARGE_REVIEW_REQUIRED")
@@ -186,8 +186,8 @@ export function PaymentAllocation({ id, pending, reload }: {
                 <p>Checked {new Date(review.checkedAt).toLocaleString("en-GB")}. These figures are for review only.</p>
                 <BalanceRows title="Supplier statement" rows={review.supplierRows} />
                 <BalanceRows title="CarMazium" rows={review.platformRows} />
-                {review.refundCostReview === "FULL" && <p className="mt-3">Review the retained processing cost against the supplier agreement and any external receipts. The customer refund stays unchanged. No supplier debit is authorised here.</p>}
-                {review.refundCostReview === "PARTIAL" && <p className="mt-3">The processing figures cover the whole payment. The cost attributable to this partial refund still needs review. No supplier deduction has been calculated.</p>}
+                {review.refundCostReview === "WHOLE_FEE" && <p className="mt-3">Review the whole retained processing fee once for this payment. Credits and recorded receipts are already included. The customer refund stays unchanged. No supplier debit is authorised here.</p>}
+                {review.refundCostReview === "EARLIER_TERMS" && <p className="mt-3">The processing figures cover the whole payment. The earlier agreement requires individual review of this partial refund. No supplier deduction has been calculated.</p>}
                 {review.recovery && review.recovery.remainingPence > 0 && <p role="alert" className="mt-3 font-bold">Receipts exceed the current shortfall by {formatPence(review.recovery.remainingPence)}. Review the credits and receipt history before taking further action.</p>}
                 {!pending && review.refundableServicePence > 0 && <fieldset disabled={busy} className="mt-5 grid gap-3 border-t pt-4">
                     <legend className="font-bold">Calculate a full or partial refund</legend>
@@ -204,6 +204,7 @@ export function PaymentAllocation({ id, pending, reload }: {
                             onClick={()=>{setRefundAmount((review.refundableServicePence/100).toFixed(2));void check(review.refundableServicePence)}}>Calculate full refund</button>
                     </div>
                     {review.refundRows && <BalanceRows title="Proposed refund" rows={review.refundRows} />}
+                    {review.refundRows && review.wholeFeeOnRefund && <p>The supplier covers the whole processing fee Stripe retains, once per payment. The final cost is reviewed separately after credits. It does not change this refund or the transfer shown here.</p>}
                     {review.refundRows && review.executionReference &&
                         <button type="button" className="min-h-11 rounded border px-3 font-bold" disabled={busy}
                             onClick={()=>execute(review.executionReference!,review.refundRows!.map(row=>row.label+" "+formatPence(row.pence)).join("\n"),review.revisedTransferPence)}>

@@ -85,6 +85,8 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             if (sql.trim()) await db.$executeRawUnsafe(sql);
         for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261206210000_customer_dispute_consent/migration.sql'), 'utf8').split('-- statement-break'))
             if (sql.trim()) await db.$executeRawUnsafe(sql);
+        for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261206220000_customer_refund_cost_consent/migration.sql'), 'utf8').split('-- statement-break'))
+            if (sql.trim()) await db.$executeRawUnsafe(sql);
         // Existing private document storage is prepared independently of Jest suite order.
         const caseSql = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260913_trade_exchange_admin_operations.sql'), 'utf8');
         for (let statement of caseSql.split(';')) {
@@ -2125,7 +2127,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             status:'VERIFIED',rows:[5150,-150,-450,4550,-4550,0].map(pence=>({pence}))});
         const detail=()=>services.getJob({userId:outsider,role:'DEALER' as any},jobId);
         expect(await services.adminPaymentDisplay(jobId,'2000')).toMatchObject({
-            status:'CUSTOMER_CHARGE_REVIEW',refundableServicePence:5000,
+            status:'CUSTOMER_CHARGE_REVIEW',refundableServicePence:5000,wholeFeeOnRefund:true,
             refundRows:[2000,60,2060,180,1820,2730,1820].map(pence=>({pence})),
             platformRows:[150,450,-100,500].map(pence=>({pence})),
         });

@@ -10,7 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PROVIDER_PROCESSING_POLICY } from '../services/marketplace-provider-fees';
 import { PROVIDER_FEE_POLICY_VERSION, PROVIDER_FEE_POLICY_SHA256, PROVIDER_FEE_POLICY_TEXT } from '../services/provider-fee-policy.document';
 import { customerChargeRefund, CUSTOMER_CHARGE_POLICY, hasCustomerCharge, storedCustomerCharge } from '../services/marketplace-customer-charge';
-import { customerChargeTerms } from '../services/provider-fee-policy.document';
+import { customerChargeTerms, reviewsWholeRefundFee } from '../services/provider-fee-policy.document';
 import { splitMarketplaceGross } from '../services/marketplace-money';
 import { assertSandboxDatabase, customerCheckoutTest, quotationProviderFeePolicy, assertSandboxQuotation, hasQuotationProviderFeePolicy } from '../services/marketplace-fee-policy-snapshot';
 import { readServiceProcessingFeeEvidence, ServiceProcessingFeeBinding, ServiceProcessingFeeEvidence } from './service-processing-fee-evidence';
@@ -318,7 +318,7 @@ export async function recordSupplierReceipt(db: PrismaService, jobId: string, te
                 const c=await context(tx,paymentId);
                 if (c.payment.refundedAt) {
                     const fresh=await completedRefundSnapshot(tx,config,paymentId);
-                    if (fresh.refund.remainingCustomerPence || fingerprint(fresh)!==recovery.snapshotId) throw stale();
+                    if (!fresh.reviewCost || fingerprint(fresh)!==recovery.snapshotId) throw stale();
                 } else {
                     const owner=await tx.user.findUniqueOrThrow({where:{id:c.acceptance.actorUserId},select:{stripeConnectAccountId:true}});
                     const fresh=await settlementSnapshot(tx,config,paymentId,owner.stripeConnectAccountId ?? '',true,true);
@@ -404,7 +404,7 @@ async function settlementSnapshot(db: Db, config: SandboxConfig, paymentId: stri
     // Only display and evidence reconciliation can inspect a final bank dispute.
     const dispute = released && customer && p.externalDisputeId && ['lost','won'].includes(p.externalDisputeStatus)
         ? {id:String(p.externalDisputeId),status:String(p.externalDisputeStatus),
-            supplierBearsWonFee:c.acceptance.policyVersion===customerChargeTerms().version} : null;
+            supplierBearsWonFee:['customer-service-charge-v2','customer-service-charge-v3'].includes(c.acceptance.policyVersion)} : null;
     const internalReview = adminDisplay && customer && c.job.status === 'DISPUTED' &&
         !p.externalDisputeId && !p.externalDisputeStatus;
     if (!e || e.paymentIntentId !== b.paymentIntentId || e.checkoutSessionId !== b.checkoutSessionId ||
@@ -579,6 +579,7 @@ export async function customerSettlementReview(db:Db,config:SandboxConfig,paymen
         revisedTransferPence:refund && !released ? refund.remainingSupplierPence : 0,
         heldPayment:!released,
         refundableServicePence:bank ? 0 : price.supplierPricePence,
+        wholeFeeOnRefund:refund ? reviewsWholeRefundFee(c.acceptance.policyVersion,!refund.remainingCustomerPence) : undefined,
         refundRows:refund ? [
             {label:'Service refund',pence:refund.serviceRefundPence},
             {label:'Customer service charge returned',pence:refund.chargeRefundPence},
@@ -831,6 +832,7 @@ async function completedRefundSnapshot(db:Db,config:SandboxConfig,paymentId:stri
     const price=storedCustomerCharge(c.quotation.snapshot);
     const refund=refundFromTotal(price,p.refundAmountPence);
     const full=!refund.remainingCustomerPence;
+    const reviewCost=reviewsWholeRefundFee(c.acceptance.policyVersion,full);
     const provider=await db.contractorProfile.findUniqueOrThrow({where:{id:p.contractorId},
         select:{deletedAt:true,user:{select:{id:true,deletedAt:true,stripeConnectAccountId:true}}}});
     const destination=provider.user.stripeConnectAccountId;
@@ -847,11 +849,11 @@ async function completedRefundSnapshot(db:Db,config:SandboxConfig,paymentId:stri
         p.stripeTransferId!==p.settlementTransferId ||
         !destination || provider.deletedAt || provider.user.deletedAt || provider.user.id!==c.acceptance.actorUserId ||
         e.grossPence!==b.grossPence || e.paymentIntentId!==b.paymentIntentId || e.checkoutSessionId!==b.checkoutSessionId ||
-        (!full && await db.supplierRecovery.count({where:{paymentId}}))) throw conflict();
-    const receipts=full ? await supplierReceipts(db,c.job.id,true) : [];
+        (!reviewCost && await db.supplierRecovery.count({where:{paymentId}}))) throw conflict();
+    const receipts=reviewCost ? await supplierReceipts(db,c.job.id,true) : [];
     const amount=price.contractorPence;
     const releaseClaim='claim:qa-net:'+fingerprint({paymentId,destination,amount,charge:e.chargeId});
-    return {price,refund,receipts,transferId:p.stripeTransferId,refundId:p.stripeRefundId,reversalId:p.stripeReversalId,scope:{
+    return {price,refund,receipts,reviewCost,transferId:p.stripeTransferId,refundId:p.stripeRefundId,reversalId:p.stripeReversalId,scope:{
         binding:b,operationId:op.id,createdAt:op.createdAt,chargeId:e.chargeId,feeId:e.balanceTransactionId,
         processing:e.processingFeePence,transferId:p.originalTransferId,destination,releaseClaim,transferred:p.originalTransferId ? amount : 0,
         revisedTransfer:p.originalTransferId ? 0 : refund.remainingSupplierPence,
@@ -866,16 +868,16 @@ async function completedRefundReview(db:Db,config:SandboxConfig,paymentId:string
     const result=await reconcileSandboxRefund(stripe,scope);
     if (result.transferId!==snapshot.transferId || result.refundId!==snapshot.refundId || result.reversalId!==snapshot.reversalId ||
         fingerprint(await completedRefundSnapshot(db,config,paymentId))!==fingerprint(snapshot)) throw conflict();
-    // Only a complete refund removes the entire service and customer charge.
-    // Do not assume which part of an original fee relates to a partial refund.
-    const full=!refund.remainingCustomerPence;
+    // One cumulative position per payment. Never multiply the retained cost
+    // by the refunded fraction or add a second fee for an earlier receipt.
+    const {reviewCost}=snapshot;
     const receipts=snapshot.receipts;
     const {retained,recovered,remainingPence}=reviewedRecovery(scope.processing,result.processingCredit,receipts);
     const snapshotId=fingerprint(snapshot);
     const reviewId=fingerprint({snapshotId,result,remainingPence});
     return {
-        refundCostReview:full ? 'FULL' as const : 'PARTIAL' as const,
-        recovery:adminDisplay && full ? {snapshotId,reviewId,remainingPence,receipts} : undefined,
+        refundCostReview:reviewCost ? 'WHOLE_FEE' as const : 'EARLIER_TERMS' as const,
+        recovery:adminDisplay && reviewCost ? {snapshotId,reviewId,remainingPence,receipts} : undefined,
         status:'CUSTOMER_CHARGE_REVIEW' as const,currency:'gbp' as const,sandbox:true as const,
         checkedAt:new Date().toISOString(),executionReference:null,revisedTransferPence:0,heldPayment:false,refundableServicePence:0,refundRows:null,
         customerRows:[
@@ -896,7 +898,7 @@ async function completedRefundReview(db:Db,config:SandboxConfig,paymentId:string
             {label:scope.revisedTransfer ? 'Revised share transferred to Stripe balance' : 'Transferred to Stripe balance',
                 pence:-(scope.transferred+scope.revisedTransfer)},
             ...(scope.recoverFromTransfer ? [{label:'Verified transfer reversal',pence:scope.recoverFromTransfer}] : []),
-            ...(full ? [
+            ...(reviewCost ? [
                 {label:'Processing cost retained after credits, for review',pence:-retained || 0},
                 {label:'Net external receipts',pence:recovered},
                 {label:remainingPence>0 ? 'Excess recovery for review' : 'Remaining processing cost for review',pence:remainingPence},
@@ -911,9 +913,9 @@ async function completedRefundReview(db:Db,config:SandboxConfig,paymentId:string
             {label:'Verified processing credit',pence:result.processingCredit},
             {label:'Net processing cost for review',pence:-retained || 0},
             {label:'Platform share before recovery and other costs',pence:refund.remainingChargePence+refund.remainingCommissionPence-retained},
-            ...(full ? [
+            ...(reviewCost ? [
                 {label:'Net external receipts',pence:recovered},
-                {label:'Booking total including external receipts before other costs',pence:remainingPence},
+                {label:'Booking total including external receipts before other costs',pence:refund.remainingChargePence+refund.remainingCommissionPence+remainingPence},
             ] : []),
         ],
     };

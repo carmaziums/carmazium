@@ -528,10 +528,18 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Sandbox supplier statement</Text>
             {job.supplierStatement.status === 'VERIFIED' ? <>
-              <Text style={styles.bodyText}>Checked {new Date(job.supplierStatement.checkedAt).toLocaleString('en-GB')}. Transfers reduce the balance. Verified reversals add back money already returned. Any shortfall is for review only. This statement does not collect payment. Bank delivery is unverified.</Text>
-              {job.supplierStatement.rows.map(({ label, pence }) => (
-                <Info key={label} label={label} value={(pence < 0 ? '−' : '') + formatPence(Math.abs(pence))} />
-              ))}
+              <Text style={styles.bodyText}>Checked {new Date(job.supplierStatement.checkedAt).toLocaleString('en-GB')}. Bank delivery is unverified. Transfers reduce your balance. Verified reversals and recorded external receipts count towards money already returned. Check any shortfall or excess with support before paying. This statement cannot collect money.</Text>
+              {job.supplierStatement.rows.map(({ label, pence }, index, rows) => {
+                const value = (pence < 0 ? '\u2212' : '') + formatPence(Math.abs(pence));
+                const last = index === rows.length - 1;
+                return (
+                  <View key={label} style={styles.statementRow} accessible
+                    accessibilityLabel={label + ', ' + (pence < 0 ? 'minus ' : '') + formatPence(Math.abs(pence))}>
+                    <Text style={[styles.statementLabel, last && styles.statementTotal]}>{label}</Text>
+                    <Text style={[styles.statementAmount, last && styles.statementTotal]}>{value}</Text>
+                  </View>
+                );
+              })}
             </> : <Text style={styles.bodyText}>The balance needs verification. Pending or conflicting payment records can delay this statement. Refresh later or contact support before making any payment.</Text>}
           </View>
         ) : null}
@@ -790,6 +798,10 @@ const styles = StyleSheet.create({
   cardTitle: { fontFamily: FontFamily.bold, color: Colors.white, fontSize: FontSize.base },
   bodyText: { fontFamily: FontFamily.regular, color: Colors.textSecondary, fontSize: FontSize.size12, lineHeight: 19 },
   description: { fontFamily: FontFamily.regular, color: Colors.textSecondary, fontSize: FontSize.size12, lineHeight: 20, marginTop: 2 },
+  statementRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 8, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.whiteAlpha10 },
+  statementLabel: { flexGrow: 1, flexShrink: 1, flexBasis: 170, color: Colors.white, fontFamily: FontFamily.medium, fontSize: FontSize.sm },
+  statementAmount: { marginLeft: 'auto', textAlign: 'right', color: Colors.white, fontFamily: FontFamily.medium, fontSize: FontSize.sm, fontVariant: ['tabular-nums'] },
+  statementTotal: { fontFamily: FontFamily.bold, fontSize: FontSize.base },
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   infoText: { flex: 1, fontFamily: FontFamily.medium, color: Colors.textSecondary, fontSize: FontSize.size12 },
   infoLine: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, borderBottomWidth: 1, borderBottomColor: Colors.whiteAlpha08, paddingBottom: 9 },

@@ -15,7 +15,7 @@ const CANDIDATE = [
   '20261204215000_service_customer_action_events', '20261204223000_service_customer_lifecycle_actions',
   '20261205010000_service_customer_chat_actions', '20261205040000_business_operating_base_phase_one',
   '20261205050000_business_operating_base_withdrawal', '20261205060000_saved_marketplace_providers',
-  '20261205150000_provider_fee_acceptance', '20261205170000_service_payment_fee_accounting', '20261205200000_supplier_recoveries', '20261205213000_commission_previews', '20261205235000_customer_charge_test_binding', '20261206210000_customer_dispute_consent',
+  '20261205150000_provider_fee_acceptance', '20261205170000_service_payment_fee_accounting', '20261205200000_supplier_recoveries', '20261205213000_commission_previews', '20261205235000_customer_charge_test_binding', '20261206210000_customer_dispute_consent', '20261206220000_customer_refund_cost_consent',
 ];
 const MANUAL = [
   '20260913_trade_exchange_admin_operations.sql', '20260913_trade_exchange_team_roles.sql',

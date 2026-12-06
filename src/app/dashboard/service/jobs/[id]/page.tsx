@@ -206,10 +206,10 @@ function ContractorJobDetail({ id }: { id: string }) {
                                     <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5">
                                         <h2 className="font-bold">Sandbox supplier statement</h2>
                                         {job.supplierStatement.status === "VERIFIED" ? <>
-                                            <p className="my-2 text-sm">Checked {new Date(job.supplierStatement.checkedAt).toLocaleString("en-GB")}. Transfers reduce the balance. Verified reversals add back money already returned. Any shortfall is for review only. This statement does not collect payment. Bank delivery is unverified.</p>
+                                            <p className="my-2 text-sm">Checked {new Date(job.supplierStatement.checkedAt).toLocaleString("en-GB")}. Bank delivery is unverified. Transfers reduce your balance. Verified reversals and recorded external receipts count towards money already returned. Check any shortfall or excess with support before paying. This statement cannot collect money.</p>
                                             <dl className="space-y-2">{job.supplierStatement.rows.map(({ label, pence }) => (
-                                                <div key={label} className="flex flex-wrap justify-between gap-2 last:font-bold">
-                                                    <dt>{label}</dt><dd>{pence < 0 ? "−" : ""}{formatPence(Math.abs(pence))}</dd>
+                                                <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[var(--border-default)] py-2 last:border-0 last:font-bold">
+                                                    <dt className="min-w-0 flex-[1_1_12rem] break-words">{label}</dt><dd className="ml-auto whitespace-nowrap tabular-nums">{pence < 0 ? "−" : ""}{formatPence(Math.abs(pence))}</dd>
                                                 </div>
                                             ))}</dl>
                                         </> : <p role="status">The balance needs verification. Pending or conflicting payment records can delay this statement. Refresh later or contact support before making any payment.</p>}
