@@ -233,7 +233,7 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
             'Information such as DVLA/MOT history, vehicle provenance/HPI and ULEZ suitability can depend on the listing or a provider check; do not state a specific car is safe, HPI clear, compliant or finance-approved without verified records.',
             'A seller’s description and photos are declarations, not independent guarantees. If data is missing, say it is not shown.'
         ].join(' '),
-        sources: ['src/app/search/page.tsx','backend/src/ai/search-filter-contract.ts','src/lib/pricingConfig.ts']
+        sources: ['src/app/search/page.tsx','src/lib/retailLocation.ts','backend/src/ai/search-filter-contract.ts','src/lib/pricingConfig.ts']
     },
     {
         id: 'account-security-privacy',
