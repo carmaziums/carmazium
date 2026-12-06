@@ -94,7 +94,7 @@ export const AdminBottomNav: React.FC<{ routeName: string }> = ({ routeName }) =
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', backgroundColor: Colors.bgDropdown, borderTopWidth: 1, borderColor: Colors.border, paddingTop: 7, paddingHorizontal: 3 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 5 },
-  tabText: { color: Colors.textMuted, fontSize: FontSize.xs, fontFamily: FontFamily.medium, textAlign: 'center' },
+  tabText: { width: '100%', color: Colors.textMuted, fontSize: FontSize.xs, fontFamily: FontFamily.medium, textAlign: 'center' },
   activeText: { color: Colors.tabActive },
   indicator: { backgroundColor: Colors.tabActive, width: 5, height: 5, borderRadius: 3, position: 'absolute', bottom: -2 },
   modal: { flex: 1, justifyContent: 'flex-end', backgroundColor: Colors.blackAlpha75 },

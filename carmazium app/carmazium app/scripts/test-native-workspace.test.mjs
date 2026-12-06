@@ -334,6 +334,11 @@ test('navigation and service-request action/error labels meet small-text contras
         StyleSheet: { create: x => x }, Colors, Elevation: { card: {} },
         Radius: { pill: 99 }, TextPresets: { tabLabel: {} }, FontFamily: {}, FontSize: {},
       });
+      const tab = styles.tabLabel ?? styles.tabText ?? styles.label;
+      if (file.endsWith('Nav.tsx') || file.endsWith('Navigator.tsx')) {
+        assert.equal(tab.width, '100%', file + ' must reserve the whole tab for changing system text sizes');
+        assert.equal(tab.textAlign, 'center');
+      }
       for (const label of labels) {
         const a = luminance(styles[label].color), b = luminance(styles[background].backgroundColor);
         const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);

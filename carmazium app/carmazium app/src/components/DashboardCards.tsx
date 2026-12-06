@@ -105,7 +105,9 @@ function AccountCards({ userId, mode }: { userId: string; mode: 'dealer' | 'pers
       ) : (
         <>
           <View style={s.heading}><Text accessibilityRole="header" style={s.title}>Your dashboard</Text><Text style={s.hint}>Everything you need, in your order.</Text></View>
-          <Button label={editing ? 'Done' : 'Customise'} variant="outline" disabled={!ready} onPress={() => setEditing(!editing)} />
+          <Button label={editing ? 'Done' : 'Customise'} variant="outline"
+            style={Platform.OS === 'android' ? [s.androidCustomise, fontScale >= 1.3 && s.largeCustomise] : undefined}
+            textStyle={Platform.OS === 'android' ? s.customiseText : undefined} disabled={!ready} onPress={() => setEditing(!editing)} />
         </>
       )}
     </View>
@@ -130,6 +132,9 @@ const s = StyleSheet.create({
   section: { paddingHorizontal: 20, marginVertical: 0, gap: 16 },
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
   heading: { flexGrow: 1, flexShrink: 1 }, title: { fontSize: FontSize['2xl'], fontFamily: FontFamily.bold, color: Colors.textPrimary },
+  androidCustomise: { width: 128, maxWidth: '100%', paddingHorizontal: 8 },
+  largeCustomise: { width: '100%' },
+  customiseText: { width: '100%' },
   compactHeader: { flexDirection: 'column', alignItems: 'stretch', gap: 6 },
   compactHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   compactTitle: { flex: 1, flexShrink: 1, fontSize: 20, fontFamily: FontFamily.bold, color: Colors.textPrimary },

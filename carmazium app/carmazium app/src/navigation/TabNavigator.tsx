@@ -372,6 +372,9 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     ...TextPresets.tabLabel,
+    // Android can retain the old measured text width when system text grows.
+    // Give the label the whole tab even while the new metrics propagate.
+    width: '100%',
     // Title Case like the website's mobile bottom bar, not all caps.
     textTransform: 'none',
     letterSpacing: 0.2,

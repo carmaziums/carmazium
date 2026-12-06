@@ -59,7 +59,7 @@ const styles = StyleSheet.create({
     gap: 5, paddingHorizontal: 4,
   },
   label: {
-    color: Colors.textMuted, fontFamily: FontFamily.medium, fontSize: FontSize.xs,
+    width: '100%', color: Colors.textMuted, fontFamily: FontFamily.medium, fontSize: FontSize.xs,
     textAlign: 'center', flexShrink: 1,
   },
   labelActive: { color: Colors.tabActive },
