@@ -34,18 +34,28 @@ export const providerFeePolicyDocument = () => ({
     text: PROVIDER_FEE_POLICY_TEXT,
 });
 
-const customerTerms = [
+const customerTermsText = (wonDispute: string) => [
     'Trade Exchange customer service charge and supplier commission',
     'For new bookings the customer pays the service price plus a 3% CarMazium service charge, with no minimum. The service price includes discounts and applicable supplier VAT. The charge is the same for every payment method.',
     'CarMazium takes 9% commission on the service price alone. The supplier receives the balance. Ordinary processing costs are not deducted again. For a £100 service the customer pays £103 and the supplier share is £91.',
     'We round each percentage to the nearest penny, rounding half pennies up. We calculate successive credits cumulatively so a full refund returns the entire service charge.',
     'On a refund the customer receives the refunded service amount and the same proportion of the original customer charge. We recalculate commission on the remaining service value and reverse the difference. The supplier share falls by the refunded service amount less the commission credit.',
     'Any confirmed processing cost retained on a refund is reviewed separately under the supplier refund rule. It never reduces the customer refund. Credits and recoveries count once. An unresolved allocation cannot trigger an automatic debit.',
-    'For a finally lost chargeback the supplier bears the unrecovered service loss and applicable dispute fees. We reverse commission on the lost service amount. Open disputes and retained fees on won disputes require review.',
+    'For a finally lost chargeback the supplier bears the unrecovered service loss and applicable dispute fees. We reverse commission on the lost service amount. ' + wonDispute,
     'CarMazium confirmed on 5 December 2026 that it is not VAT registered. Suppliers remain responsible for their own VAT. Earlier agreements remain unchanged.',
 ].join('\n');
-export const customerChargeTerms = () => ({
+const customerTerms = customerTermsText('Open disputes and retained fees on won disputes require review.');
+const previousCustomerTerms = () => ({
     version: 'customer-service-charge-v1',
     text: customerTerms,
     sha256: createHash('sha256').update(customerTerms, 'utf8').digest('hex'),
 });
+
+const currentCustomerTerms = customerTermsText('Open disputes require review. If you win a chargeback, you keep your service earnings and bear only the verified dispute fee Stripe retains after credits. We count recoveries once. A statement does not authorise an automatic debit or deductions from other bookings.');
+export const customerChargeTerms = (acceptedVersion?: string) => acceptedVersion === 'customer-service-charge-v1'
+    ? previousCustomerTerms()
+    : {
+        version: 'customer-service-charge-v2',
+        text: currentCustomerTerms,
+        sha256: createHash('sha256').update(currentCustomerTerms, 'utf8').digest('hex'),
+    };

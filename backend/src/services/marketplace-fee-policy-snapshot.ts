@@ -10,8 +10,8 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Called only inside the quotation transaction after catalogue authority locks.
  * The append-only acceptance is private; publicQuotationDetails excludes it.
  */
-export async function quotationProviderFeePolicy(tx: Prisma.TransactionClient, provider: Provider, now = new Date(), customerCharge = false) {
-    const policy = customerCharge ? customerChargeTerms() : providerFeePolicyDocument();
+export async function quotationProviderFeePolicy(tx: Prisma.TransactionClient, provider: Provider, now = new Date(), customerCharge = false, acceptedVersion?: string) {
+    const policy = customerCharge ? customerChargeTerms(acceptedVersion) : providerFeePolicyDocument();
     const rows = await tx.$queryRaw<any[]>(Prisma.sql`SELECT a.*
         FROM provider_fee_acceptances a
         JOIN contractor_capabilities c ON c."contractorId" = a."contractorId"

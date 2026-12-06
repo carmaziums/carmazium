@@ -70,7 +70,7 @@ function assertPolicy(c: Context) {
 }
 function assertCustomerPolicy(c: Context, requireBinding=true) {
     const {payment:p,job:j,quotation:q,acceptance:a,policy:f}=c;
-    const terms=customerChargeTerms(),proof=q?.details?.customerChargeConsent;
+    const terms=customerChargeTerms(a?.policyVersion),proof=q?.details?.customerChargeConsent;
     const price=storedCustomerCharge(q?.snapshot);
     if (!a || !proof || q.details.customerChargePolicy!==CUSTOMER_CHARGE_POLICY || hasQuotationProviderFeePolicy(q.details) ||
         a.policyVersion!==terms.version || a.documentSha256!==terms.sha256 || a.documentText!==terms.text ||
@@ -359,7 +359,7 @@ async function settlementSnapshot(db: Db, config: SandboxConfig, paymentId: stri
             where:{id:c.quotation.id},select:{revision:{select:{capabilityId:true}}},
         });
         const consent = await quotationProviderFeePolicy(db,{capabilityId:revision.capabilityId,
-            businessUserId:c.acceptance.actorUserId},new Date(c.quotation.createdAt),true);
+            businessUserId:c.acceptance.actorUserId},new Date(c.quotation.createdAt),true,c.acceptance.policyVersion);
         if (!equal(consent,c.quotation.details.customerChargeConsent)) throw conflict();
     } else {
         await checkProviderSandbox(db,config,c);
@@ -374,7 +374,8 @@ async function settlementSnapshot(db: Db, config: SandboxConfig, paymentId: stri
     const e = await db.servicePaymentFeeEvidence.findUnique({where:{paymentId}});
     // Only display and evidence reconciliation can inspect a final bank dispute.
     const dispute = released && customer && p.externalDisputeId && ['lost','won'].includes(p.externalDisputeStatus)
-        ? {id:String(p.externalDisputeId),status:String(p.externalDisputeStatus)} : null;
+        ? {id:String(p.externalDisputeId),status:String(p.externalDisputeStatus),
+            supplierBearsWonFee:c.acceptance.policyVersion===customerChargeTerms().version} : null;
     const internalReview = adminDisplay && customer && c.job.status === 'DISPUTED' &&
         !p.externalDisputeId && !p.externalDisputeStatus;
     if (!e || e.paymentIntentId !== b.paymentIntentId || e.checkoutSessionId !== b.checkoutSessionId ||
@@ -442,7 +443,7 @@ async function inspectSandboxShare(stripe: import('stripe').default, plan: Plan,
     const d=disputes.data[0];
     if (d.id!==plan.dispute.id || d.status!==plan.dispute.status || charge.balance_transaction!==e.balanceTransactionId)
         throw conflict();
-    const bank=verifiedMovements({...e,testMode:true},charge,refunds,disputes);
+    const bank=verifiedMovements({...e,testMode:true},charge,refunds,disputes,plan.dispute.supplierBearsWonFee);
     // A partial loss needs a verified service/charge breakdown. Never infer one.
     if (bank.status!=='VERIFIED' || bank.lost!==(d.status==='lost'?b.grossPence:0)) throw conflict();
     let reversed = 0;

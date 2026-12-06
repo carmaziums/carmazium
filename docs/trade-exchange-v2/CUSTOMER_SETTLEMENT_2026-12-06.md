@@ -12,7 +12,11 @@ The exercise used application services with synthetic identities and completion 
 
 ## Final disputes after transfer
 
-The private test statement now checks one final dispute against both the stored bank status and complete Stripe movements. Full loss removes the supplier service share, credits all commission and includes the retained dispute fee once. The platform bears the lost customer charge. A fully restored win preserves supplier earnings. A retained fee on a win, partial or open loss, refund overlap, unverified reversal, prior recovery or inconsistent evidence withholds the figure for review.
+The private test statement now checks one final dispute against both the stored bank status and complete Stripe movements. Full loss removes the supplier service share, credits all commission and includes the retained dispute fee once. The platform bears the lost customer charge. A fully restored win preserves supplier earnings. Partial or open loss, refund overlap, unverified reversal, prior recovery or inconsistent evidence withholds the figure for review.
+
+New sandbox quotations require the supplier to accept customer-service-charge-v2. On a final win with all principal restored, the supplier keeps service earnings and bears the verified dispute fee after credits. The private statement shows any shortfall for review. It cannot collect that amount. A GBP 15 fee with a GBP 6 credit therefore leaves GBP 9 for review. A pending credit blocks the calculation.
+
+Existing v1 quotations keep their original terms and continue to require review for retained fees on wins. The new database migration recognises the two exact document hashes separately. It does not change existing acceptances, the price split or the approval reference for an unfinished refund. The updated migration still needs rehearsal before release.
 
 For a £50 service already transferred at £45.50, a complete loss with a £15 retained dispute fee shows £4.50 commission credited and a £60.50 supplier shortfall for review. No automatic debit, invoice, collection or release follows. PostgreSQL tests used synthetic dispute responses. Actual Stripe dispute delivery, adjustments and bank reconciliation remain open.
 

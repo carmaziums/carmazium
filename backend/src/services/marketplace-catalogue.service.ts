@@ -253,7 +253,9 @@ export class MarketplaceCatalogueService {
             await assertSandboxDatabase(tx,this.config);
             const details=quotationDetails as Record<string,unknown>;
             const proof=details?.customerChargeConsent as Record<string,unknown>;
-            const expected=await quotationProviderFeePolicy(tx,row,new Date(),true);
+            // This is a stored quote. New quotes always require the current version.
+            const version=typeof proof?.termsVersion==='string' ? proof.termsVersion : undefined;
+            const expected=await quotationProviderFeePolicy(tx,row,new Date(),true,version);
             if (details?.customerChargePolicy!==CUSTOMER_CHARGE_POLICY || hasQuotationProviderFeePolicy(details) ||
                 !proof || Object.keys(proof).length!==Object.keys(expected).length ||
                 Object.entries(expected).some(([key,value])=>proof[key]!==value))

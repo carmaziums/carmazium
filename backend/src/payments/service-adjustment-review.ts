@@ -27,7 +27,7 @@ function movement(row: any, source: string, seen: Set<string>) {
 }
 
 /** Read-only, cumulative per-charge figures. Never a transfer instruction or an invoice. */
-export function verifiedMovements(original: Original, charge: any, refunds: any, disputes: any) {
+export function verifiedMovements(original: Original, charge: any, refunds: any, disputes: any, supplierBearsWonFee = false) {
     const { chargeId, paymentIntentId, grossPence, processingFeePence, testMode } = original;
     if (charge?.object !== 'charge' || charge.id !== chargeId || ref(charge.payment_intent) !== paymentIntentId ||
         charge.currency !== 'gbp' || charge.livemode !== !testMode || charge.status !== 'succeeded' ||
@@ -73,7 +73,7 @@ export function verifiedMovements(original: Original, charge: any, refunds: any,
             }
             if (dispute.amount > grossPence || withdrawn !== dispute.amount || principal < 0 || principal > dispute.amount || fees < 0 ||
                 (dispute.status === 'won' ? principal !== 0 : principal === 0)) return review('DISPUTE_TOTAL');
-            if (dispute.status === 'won' && fees > 0) return review('WON_FEE_REVIEW');
+            if (dispute.status === 'won' && fees > 0 && !supplierBearsWonFee) return review('WON_FEE_REVIEW');
             lost += principal; disputeFees += fees;
         }
         if (refunded + lost > grossPence || (refunded && lost)) return review('REFUND_DISPUTE_OVERLAP');

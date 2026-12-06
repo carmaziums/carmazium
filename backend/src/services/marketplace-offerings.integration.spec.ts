@@ -83,6 +83,8 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             if (sql.trim()) await db.$executeRawUnsafe(sql);
         for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261205235000_customer_charge_test_binding/migration.sql'), 'utf8').split('-- statement-break'))
             if (sql.trim()) await db.$executeRawUnsafe(sql);
+        for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261206210000_customer_dispute_consent/migration.sql'), 'utf8').split('-- statement-break'))
+            if (sql.trim()) await db.$executeRawUnsafe(sql);
         // Existing private document storage is prepared independently of Jest suite order.
         const caseSql = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260913_trade_exchange_admin_operations.sql'), 'utf8');
         for (let statement of caseSql.split(';')) {
@@ -2241,7 +2243,11 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         dispute.status='won';
         await setStatus('won');
         dispute.balance_transactions.push(movement(5150,0));
-        expect(await statement()).toEqual({status:'REVIEW'});
+        expect(await statement()).toMatchObject({status:'VERIFIED',
+            rows:[5000,0,-450,0,-1500,3050,-4550,-1500].map(pence=>({pence}))});
+        dispute.balance_transactions[1]=movement(5150,-600);
+        expect(await statement()).toMatchObject({status:'VERIFIED',
+            rows:[5000,0,-450,0,-900,3650,-4550,-900].map(pence=>({pence}))});
         dispute.balance_transactions[1]=movement(5150,-1500);
         expect(await statement()).toMatchObject({status:'VERIFIED',
             rows:[5000,0,-450,0,0,4550,-4550,0].map(pence=>({pence}))});

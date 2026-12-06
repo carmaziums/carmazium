@@ -36,6 +36,8 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
             if (sql.trim()) await db.$executeRawUnsafe(sql);
         for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261205235000_customer_charge_test_binding/migration.sql'), 'utf8').split('-- statement-break'))
             if (sql.trim()) await db.$executeRawUnsafe(sql);
+        for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261206210000_customer_dispute_consent/migration.sql'), 'utf8').split('-- statement-break'))
+            if (sql.trim()) await db.$executeRawUnsafe(sql);
         service = new ProviderFeePolicyService(db, flags);
         // Authentication transport is synthetic; controller, ownership, consent and persistence are real.
         const module = await Test.createTestingModule({ imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 1000 }])],

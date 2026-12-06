@@ -1,4 +1,4 @@
-import { reviewAdjustments, reviewTransferPosition } from './service-adjustment-review';
+import { verifiedMovements, reviewAdjustments, reviewTransferPosition } from './service-adjustment-review';
 const original = { chargeId:'ch_a', paymentIntentId:'pi_a', grossPence:10000, processingFeePence:170, testMode:true };
 const charge = { object:'charge', id:'ch_a', payment_intent:'pi_a', currency:'gbp', livemode:false, status:'succeeded',
     amount:10000, amount_captured:10000, paid:true, captured:true, amount_refunded:0, refunded:false, disputed:true };
@@ -86,4 +86,13 @@ it.each(['won','lost'])('withholds an oversized %s dispute even after principal 
 it('withholds a recorded loss when the entire principal has returned',()=>{
     const rows=[...loss.balance_transactions,movement('dp_a',10000,-1500,'b')];
     expect(run({...loss,balance_transactions:rows}).status).toBe('REVIEW_REQUIRED');
+});
+
+it('allocates only a confirmed net fee on a win with the new supplier agreement',()=>{
+    const won={...loss,status:'won',balance_transactions:[...loss.balance_transactions,movement(loss.id,10000,-600,'b')]};
+    const read=(accepted:boolean)=>verifiedMovements(original,charge,list(),list(won),accepted);
+    expect(read(false)).toEqual({status:'REVIEW_REQUIRED',reason:'WON_FEE_REVIEW'});
+    expect(read(true)).toMatchObject({status:'VERIFIED',lost:0,disputeFees:900});
+    won.balance_transactions[1].status='pending';
+    expect(read(true)).toEqual({status:'REVIEW_REQUIRED',reason:'MOVEMENT_PENDING'});
 });
