@@ -24,6 +24,15 @@ const STATUS: Record<ServiceJobStatus, { label: string; cls: string }> = {
     DISPUTED:    { label: "Disputed",          cls: "bg-red-500/10 border-red-500/25 text-red-500" },
 }
 
+export function ProviderAllocation({ status, amount }: { status: ServiceJobStatus; amount: string | null }) {
+    const closed = status === "CANCELLED" || status === "EXPIRED"
+    return <span className="text-xs font-bold">{
+        amount == null ? "Provider share unavailable"
+            : closed ? "Original allocation " + amount
+            : amount + " before adjustments under the agreed terms"
+    }</span>
+}
+
 export function JobStatusBadge({ status, directBooking, directBookingStatus }: { status: ServiceJobStatus; directBooking?: boolean; directBookingStatus?: ServiceJob["directBookingStatus"] }) {
     const s = Object.prototype.hasOwnProperty.call(STATUS, status) ? STATUS[status] : STATUS.CANCELLED
     return (

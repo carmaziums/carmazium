@@ -65,3 +65,12 @@ test('shared list filters do not call a requested booking customer action, and u
  }
  assert.equal(read('src/lib/serviceRequestViews.ts').replace(/\r\n/g,'\n'), read('carmazium app/carmazium app/src/lib/serviceRequestViews.ts').replace(/\r\n/g,'\n'))
 })
+
+test('assigned jobs distinguish original allocations from active shares', () => {
+ const label = (status, amount) => renderToStaticMarkup(React.createElement(bits.ProviderAllocation, { status, amount }))
+ for (const status of ['CANCELLED', 'EXPIRED']) {
+  assert.match(label(status, 'GBP 91'), />Original allocation GBP 91</)
+  assert.match(label(status, null), />Provider share unavailable</)
+ }
+ assert.match(label('PAID', 'GBP 91'), />GBP 91 before adjustments under the agreed terms</)
+})

@@ -10,7 +10,7 @@ import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar"
 import { useAuth } from "@/context/AuthContext"
 import { selectedWorkspace } from "@/lib/dashboardWorkspace"
 import { getJobFeedPage, getAssignedJobsPage, formatPence, type ServiceJob } from "@/lib/servicesApi"
-import { JobListCard } from "@/components/services/JobBits"
+import { JobListCard, ProviderAllocation } from "@/components/services/JobBits"
 import { loadProviderJobLists } from "@/lib/tradeXchangeProviderJobLoad"
 
 /**
@@ -207,7 +207,7 @@ function ProviderJobs() {
                                         ? <span className="text-xs font-bold text-emerald-500">Your quote: {formatPence(myQuote.amountPence)}</span>
                                         : <span className="text-xs font-bold text-primary">{j._count?.quotes ?? 0} quote{(j._count?.quotes ?? 0) === 1 ? "" : "s"} so far</span>
                                     : j.agreedAmountPence != null
-                                        ? <span className="text-xs font-bold">{j.contractorAmountPence == null ? "Provider share unavailable" : formatPence(j.contractorAmountPence) + " before adjustments under the agreed terms"}</span>
+                                        ? <ProviderAllocation status={j.status} amount={j.contractorAmountPence == null ? null : formatPence(j.contractorAmountPence)} />
                                         : undefined
                                 return <JobListCard key={j.id} job={j} href={`/dashboard/service/jobs/${j.id}`} trailing={trailing} />
                             })}

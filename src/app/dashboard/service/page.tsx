@@ -15,7 +15,7 @@ import {
     ShieldCheck,
 } from "lucide-react"
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar"
-import { JobListCard } from "@/components/services/JobBits"
+import { JobListCard, ProviderAllocation } from "@/components/services/JobBits"
 import { useAuth } from "@/context/AuthContext"
 import { selectedWorkspace } from "@/lib/dashboardWorkspace"
 import {
@@ -219,7 +219,7 @@ function ProviderOverview() {
                                         job={job}
                                         href={`/dashboard/service/jobs/${job.id}`}
                                         trailing={job.contractorAmountPence != null
-                                            ? <span className="text-xs font-bold">{formatPence(job.contractorAmountPence)} before further deductions</span>
+                                            ? <ProviderAllocation status={job.status} amount={formatPence(job.contractorAmountPence)} />
                                             : undefined}
                                     />
                                 ))}
