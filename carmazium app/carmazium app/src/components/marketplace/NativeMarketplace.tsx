@@ -72,6 +72,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
 }) {
     const [category, setCategory] = useState<ServiceCategory>(initial.category || 'delivery'), [name, setName] = useState('');
     const [details, setDetails] = useState<JourneyInput>({ ...initial, vehicleCondition: initial.vehicleCondition || 'RUNNING' });
+    const [order,setOrder]=useState<'price'|'nearest'|'earliest'>('price');
     const [catalogueResult, setCatalogue] = useState<Awaited<ReturnType<typeof findProviders>> | null>(null), [comparisonResult, setComparison] = useState<ComparisonResult | null>(null);
     const [savedOnly, setSavedOnly] = useState(false), [loadedMode, setLoadedMode] = useState('');
     const mode = savedOnly ? 'saved:' + saved.actorId + ':' + saved.generation + ':' + saved.version : 'all';
@@ -112,9 +113,12 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
         setCatalogue(null);
         setComparison(null);
         const compareRequest = (body: Parameters<typeof compareProviders>[0]) => savedOnly ? compareSavedProviders(body, saved.actorId!) : compareProviders(body);
-        void request.run(() => compareRequest({ comparisonVersion, ...(geographyEnabled ? discoveryParams(geography) : {}), category, collectionPostcode: details.collectionPostcode!, vehicleType: details.vehicleType!,
+        void request.run(() => compareRequest({ comparisonVersion, ...(order === "price" ? {} : {comparisonOrder:order}), ...(geographyEnabled ? discoveryParams(geography) : {}), category, collectionPostcode: details.collectionPostcode!, vehicleType: details.vehicleType!,
             ...(category === 'inspection' ? {} : { destinationPostcode: details.destinationPostcode, vehicleCondition: details.vehicleCondition }),
-            ...(details.preferredDate ? { preferredDate: details.preferredDate } : {}), ...(name.trim() ? { name: name.trim() } : {}), page: String(page) }), value => { if (current()) { setComparison(value); setLoadedMode(mode); setNow(Date.now()); } });
+            ...(details.preferredDate ? { preferredDate: details.preferredDate } : {}), ...(name.trim() ? { name: name.trim() } : {}), page: String(page) }).then(value=>{
+            if ((value.comparisonOrder ?? 'price')!==order) throw new Error('This comparison order is unavailable.');
+            return value;
+        }), value => { if (current()) { setComparison(value); setLoadedMode(mode); setNow(Date.now()); } });
     }
     useEffect(() => { invalidate(); browse(); }, [category, mode, savedOnly && saved.ready, savedOnly && saved.loading]);
     useEffect(() => {
@@ -154,10 +158,13 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
       <MarketField label="Preferred date (YYYY-MM-DD, optional)" value={details.preferredDate || ''} maxLength={10} onChange={v => change('preferredDate', v)}/>
       {geographyEnabled && <ProviderLocationFilters value={geography} onChange={v => { invalidate(); setGeography(v); }} />}
       <MarketButton label="Find providers" disabled={request.busy} onPress={() => browse()}/>
+      <MarketChoice label="Compare by" value={order} options={[{value:'price',label:'Lowest total first'},...(geographyEnabled?[{value:'nearest',label:'Nearest first'}]:[]),{value:'earliest',label:'Earliest availability first'}]} onChange={value=>{invalidate();setOrder(value as typeof order);}}/>
+      {order==='earliest' && <Text style={s.body}>Choose a date to check that day, or leave it blank to search the next 30 days including today. Times are provisional.</Text>}
+      {order==='nearest' && <Text style={s.body}>Enter a postcode or use your current location. Distance is measured in a straight line.</Text>}
       {signedIn ? <><MarketButton label="Compare journey prices" disabled={request.busy || !valid} onPress={() => compare()}/>{!valid && <Text style={s.body}>Enter the journey postcodes and vehicle type to compare calculated totals.</Text>}</> : <MarketButton label="Sign in to compare prices" onPress={() => onSignIn({ ...details, category })}/>}
     </View>
     {!!result?.discoveryAttribution && <Text style={s.body}>{result.discoveryAttribution}</Text>}
-    {comparison && <Text style={s.body}>Provider location filters apply. Comparison remains lowest total first.</Text>}
+    {comparison && <Text style={s.body}>{comparison.comparisonOrder==='earliest' ? 'Earliest availability first' : comparison.comparisonOrder==='nearest' ? 'Nearest first' : 'Lowest total first'}</Text>}
     <MarketError message={request.error}/><Text accessibilityLiveRegion="polite" style={s.body}>{request.busy ? 'Checking current providers and prices…' : result ? `Page ${result.page}: ${resultCount}` : ''}</Text>
     <MarketButton label={list ? 'Show grid' : 'Show list'} outline onPress={() => setList(v => !v)}/>
     {comparison && <Text accessibilityLiveRegion="polite" style={s.body}>{expired ? 'Comparison expired. Compare again before selecting a price.' : comparison.message}</Text>}
@@ -167,6 +174,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
     {result && !request.busy && !cards.length && !expired && <Text style={s.body}>No eligible providers match these details.</Text>}
     <View style={s.row}>{cards.map((item, index) => <View key={item.provider.id + ':' + (item.package?.id || index)} style={[s.card, { width: !list && width >= 700 && fontScale <= 1.25 ? '48%' : '100%' }]}>
       <ProviderSummary provider={item.provider}/>
+      {'window' in item && item.window && <Text style={[s.body,{fontWeight:'700'}]}>{windowLabel(item.window)}</Text>}
       {item.price && <Text style={s.total}>Estimated total {money(item.price.grossPence)}</Text>}
       {item.price && <NativePriceBreakdown price={item.price} serviceLabel={item.package ? 'Package price' : 'Mileage / service charge'} showTotal={false}/>}
       {item.package && <View style={{ gap: 8 }}><Text style={s.title}>{item.package.name}</Text><Text style={s.body}>{item.package.durationMinutes} minutes · {item.package.description}</Text>{item.package.includedChecks.map((check, i) => <Text key={i} style={s.body}>• {check}</Text>)}</View>}
@@ -242,4 +250,9 @@ function NativeBusiness({ selection, signedIn, onSignIn, onBack, onBooked, saved
     <View style={s.card}><ProfileReviewForm profileUserId={profile.id} onSaved={load} onSignIn={() => onSignIn(category)}/></View>
     </>}
   </ScrollView>;
+}
+
+function windowLabel(window: { startsAt: string; endsAt: string }) {
+    const format = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    return 'Provisional window from ' + format.format(new Date(window.startsAt)) + ' to ' + format.format(new Date(window.endsAt)) + ' (UK time)'
 }

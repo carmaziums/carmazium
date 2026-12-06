@@ -213,3 +213,21 @@ describe('Unpriceable providers do not suppress valid comparison results', () =>
         expect(route).not.toHaveBeenCalled();
     });
 });
+
+describe('Comparison ordering across the complete candidate set',()=>{
+    it('orders by unrounded discovery distance before pagination, using total for ties',async()=>{
+        const rows=Array.from({length:21},(_,i)=>({...row(String(i),5000+i),discoveryDistanceMiles:2.04-i/1000}));
+        const {service}=setup();
+        jest.spyOn((service as any).discovery,'parse').mockReturnValue({active:true,nearest:true});
+        jest.spyOn(service as any,'eligibleRows').mockResolvedValue({eligible:rows,page:1});
+        const result=await service.compare({...request(),nearPostcode:'B19 1ES',comparisonOrder:'nearest'});
+        expect(result.items[0].provider.id).toBe('20');
+        expect(result.items).toHaveLength(20);
+    });
+    it('rejects an unavailable calendar or unknown ordering before requesting road mileage',async()=>{
+        const {service,route}=setup();
+        for (const comparisonOrder of ['earliest','other'])
+            await expect(service.compare({...request(),comparisonOrder})).rejects.toThrow();
+        expect(route).not.toHaveBeenCalled();
+    });
+});

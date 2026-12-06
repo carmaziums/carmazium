@@ -1,3 +1,5 @@
+import { requireReservationDate } from './marketplace-reservation-calendar';
+import { comparisonWindows } from './marketplace-comparison-windows';
 import { CUSTOMER_CHARGE_PREVIEW, CUSTOMER_CHARGE_POLICY, customerChargeSplit, hasCustomerCharge, storedCustomerCharge } from './marketplace-customer-charge';
 import { assertSandboxDatabase, PROVIDER_FEE_SNAPSHOTS_FLAG, quotationProviderFeePolicy, hasQuotationProviderFeePolicy, assertSandboxQuotation, providerFeeSandbox } from './marketplace-fee-policy-snapshot';
 import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
@@ -385,7 +387,7 @@ export class MarketplaceCatalogueService {
      */
     async compare(input: unknown, savedByActorId?: string) {
         this.enabled();
-        const allowed = ['category', 'name', 'collectionPostcode', 'destinationPostcode', 'vehicleType', 'vehicleCondition', 'preferredDate', 'page', 'comparisonVersion', ...DISCOVERY_KEYS];
+        const allowed = ['category', 'name', 'collectionPostcode', 'destinationPostcode', 'vehicleType', 'vehicleCondition', 'preferredDate', 'page', 'comparisonVersion', 'comparisonOrder', ...DISCOVERY_KEYS];
         if (!input || typeof input !== 'object' || Array.isArray(input) ||
             Object.entries(input).some(([key, value]) => !allowed.includes(key) || typeof value !== 'string' || value.length > 120)) {
             throw new BadRequestException('Invalid comparison fields.');
@@ -395,6 +397,10 @@ export class MarketplaceCatalogueService {
         if (body.comparisonVersion !== undefined && !/^[a-f0-9]{64}$/.test(body.comparisonVersion)) {
             throw new BadRequestException('Invalid comparison version. Please compare again.');
         }
+        const order=body.comparisonOrder ?? 'price';
+        if (!['price','nearest','earliest'].includes(order)) throw new BadRequestException('Choose a supported comparison order.');
+        if (order==='earliest' && this.config.get('TRADEXCHANGE_CAPACITY_HOLDS_ENABLED')!=='true')
+            throw new BadRequestException('Calendar comparison is unavailable. Choose lowest total or nearest instead.');
         const category = body.category as OfferingCategory;
         // A broken enabled matrix configuration must fail the whole comparison,
         // never make provider-leg offers silently disappear from price ordering.
@@ -409,6 +415,8 @@ export class MarketplaceCatalogueService {
         if (category !== 'inspection' && !isTransportVehicleCondition(body.vehicleCondition)) throw new BadRequestException('Choose a valid vehicle condition.');
         this.validateDate(body.preferredDate);
         const filters: Parameters<MarketplaceCatalogueService['eligibleRows']>[0] = { ...Object.fromEntries(DISCOVERY_KEYS.filter(key => body[key] !== undefined).map(key => [key, body[key]])), category, collectionPostcode, ...(destinationPostcode ? { destinationPostcode } : {}), vehicleType: body.vehicleType, ...(category !== 'inspection' ? { vehicleCondition: body.vehicleCondition } : {}), ...(body.name ? { name: body.name } : {}), ...(body.page ? { page: body.page } : {}) };
+        if (order==='nearest') filters.sort='nearest';
+        if (order==='earliest' && body.preferredDate) requireReservationDate(body.preferredDate);
         const first = await this.eligibleRows(filters, savedByActorId);
         const works = (row: CatalogueRow) => this.worksOn(row.configuration, body.preferredDate);
         const candidates = first.eligible.filter(works);
@@ -446,6 +454,8 @@ export class MarketplaceCatalogueService {
                 throw new ConflictException('Provider prices changed while we calculated mileage. Please compare again for updated prices.');
             }
         }
+        const checkedAt=new Date();
+        const findWindow=order==='earliest' ? await comparisonWindows(this.prisma,current,body.preferredDate,checkedAt) : null;
         let unavailablePriceCount = 0;
         const items = current.flatMap(row => {
             const configuration = parseOfferingConfiguration(row.category, row.configuration);
@@ -453,37 +463,49 @@ export class MarketplaceCatalogueService {
                 ? configuration.inspectionPackages.filter(pkg => pkg.vehicleTypes.includes(body.vehicleType)).map(pkg => ({ rule: pkg.pricing, package: { id: pkg.id, name: pkg.name, description: pkg.description, includedChecks: pkg.includedChecks, durationMinutes: pkg.durationMinutes } }))
                 : [{ rule: configuration.pricing!, package: null }];
             return options.flatMap(option => {
+                const window=findWindow?.(row,option.package?.durationMinutes);
+                if (findWindow && !window) return [];
                 let price: ReturnType<typeof calculateMarketplacePrice>;
                 try {
                     // Only pure per-offer pricing is isolated. Database, auth and routing
                     // failures still abort the request instead of returning partial results.
                     price = this.customerPrice(calculateMarketplacePrice(option.rule, quotationPricingContext(option.rule, row.category, body, route, baseDistances.get(row.id))));
                 } catch { unavailablePriceCount++; return []; }
-                return [{ provider: this.card(row), package: option.package, price }];
+                return [{ provider: this.card(row), package: option.package, price, ...(window ? {window} : {}) }];
             });
-        }).sort((a, b) => a.price.grossPence - b.price.grossPence ||
+        }).sort((a, b) =>
+            (order==='nearest' ? currentById.get(a.provider.id)!.discoveryDistanceMiles! - currentById.get(b.provider.id)!.discoveryDistanceMiles! : 0) ||
+            (a.window?.startsAt ?? '').localeCompare(b.window?.startsAt ?? '') ||
+            a.price.grossPence - b.price.grossPence ||
             a.provider.businessName.localeCompare(b.provider.businessName, 'en-GB') ||
             a.provider.id.localeCompare(b.provider.id) || (a.package?.id ?? '').localeCompare(b.package?.id ?? ''));
         // Compare the complete public price order, including off-page offers. This
         // is a consistency check only. Always recompute eligibility and prices.
         const comparisonVersion = createHash('sha256').update(JSON.stringify([
             route?.distanceMillimetres ?? null, unavailablePriceCount,
-            items.map(item => [item.provider.id, item.package?.id ?? null, item.price]),
+            ...(order==='price' ? [] : [order]),
+            items.map(item => [item.provider.id, item.package?.id ?? null, item.price,
+                ...(item.window ? [item.window] : []), ...(order==='nearest' ? [item.provider.discoveryDistanceMiles] : [])]),
         ])).digest('hex');
         if (body.comparisonVersion !== undefined && body.comparisonVersion !== comparisonVersion) {
             throw new ConflictException('The available offers or prices changed. Compare again to see the latest results from page one.');
         }
         const calculatedAt = new Date();
+        const expires=Math.min(calculatedAt.getTime()+15*60_000,items[0]?.window ? Date.parse(items[0].window.startsAt) : Infinity);
+        if (expires<=calculatedAt.getTime()) throw new ConflictException('Availability changed. Please compare again.');
         return {
-            comparisonVersion,
+            comparisonVersion,comparisonOrder:order,
             discoveryAttribution: this.discovery.parse(filters).active ? DISCOVERY_ATTRIBUTION : null,
             items: items.slice((first.page - 1) * 20, first.page * 20), total: items.length, page: first.page, pageSize: 20, unavailablePriceCount,
             details: { category, collectionPostcode, destinationPostcode, vehicleType: body.vehicleType, vehicleCondition: category === 'inspection' ? null : body.vehicleCondition, preferredDate: body.preferredDate ?? null },
-            calculatedAt: calculatedAt.toISOString(), expiresAt: new Date(calculatedAt.getTime() + 15 * 60_000).toISOString(),
+            calculatedAt: calculatedAt.toISOString(), expiresAt: new Date(expires).toISOString(),
             routeMiles: route ? route.distanceMillimetres / MILLIMETRES_PER_MILE : null, attribution: route?.attribution ?? null,
             precision: 'POSTCODE_ESTIMATE', bookingAvailable: false, reservationAvailable: false,
             availability: body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
-            message: 'Published prices for the same service details, lowest total first. Full addresses, a fresh quotation and confirmed capacity are required before booking.' +
+            message: (order==='earliest' ? 'Earliest provisional start first '+(body.preferredDate?'on the selected date.':'over the next 30 days including today.')+' Only options with a matching window are shown. No time is reserved.'
+                : order==='nearest' ? 'Nearest provider base first by straight-line distance from your search location.'
+                : 'Published prices for the same service details, lowest total first.') +
+                ' Full addresses, a fresh quotation and confirmed capacity are required before booking.' +
                 (items.some(item => item.provider.coverageRequiresAddress) ? ' Radius coverage requires full addresses and is not confirmed by this postcode comparison.' : '') +
                 (unavailablePriceCount ? ` ${unavailablePriceCount} offer(s) could not calculate a price for these details and are excluded.` : ''),
         };

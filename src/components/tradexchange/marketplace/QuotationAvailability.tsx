@@ -14,18 +14,18 @@ const field = 'mt-1 min-h-12 w-full rounded-xl border border-[var(--border-defau
 const identifier = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_-]+$/.test(value)
 const future = (value: string) => Number.isFinite(Date.parse(value)) && Date.parse(value) > Date.now()
 
-export function QuotationAvailability({ quote, selectedVehicle = {} }: { quote: Quotation; selectedVehicle?: MarketplaceVehicle }) {
+export function QuotationAvailability({ quote, selectedVehicle = {}, initialDate = '' }: { quote: Quotation; initialDate?: string; selectedVehicle?: MarketplaceVehicle }) {
     const { user } = useAuth()
     if (!user) return <p role="status">Sign in to check availability for your quotation.</p>
-    return <AvailabilityForm key={JSON.stringify([user.id, quote.id, quote.expiresAt, quote.price.grossPence, quote.precision, quote.reservationAvailable, selectedVehicle])} quote={quote} selectedVehicle={selectedVehicle} />
+    return <AvailabilityForm key={JSON.stringify([user.id, quote.id, quote.expiresAt, quote.price.grossPence, quote.precision, quote.reservationAvailable, selectedVehicle])} quote={quote} selectedVehicle={selectedVehicle} initialDate={initialDate} />
 }
 
 /** Server flags and the stored quotation remain authoritative. Each account and
  * quotation owns its requests; a late result cannot navigate a different scope. */
-function AvailabilityForm({ quote, selectedVehicle }: { quote: Quotation; selectedVehicle: MarketplaceVehicle }) {
+function AvailabilityForm({ quote, selectedVehicle, initialDate }: { quote: Quotation; initialDate: string; selectedVehicle: MarketplaceVehicle }) {
     const router = useRouter()
     const [registration, setRegistration] = useState(selectedVehicle.vehicleRegistration || ''), [vehicleDetails, setVehicleDetails] = useState(selectedVehicle.vehicleDetails || '')
-    const [date, setDate] = useState(''), [windows, setWindows] = useState<Window[] | null>(null)
+    const [date, setDate] = useState(initialDate), [windows, setWindows] = useState<Window[] | null>(null)
     const [selected, setSelected] = useState(''), [accepted, setAccepted] = useState(false)
     const [busy, setBusy] = useState(false), [error, setError] = useState(''), [hold, setHold] = useState<Hold | null>(null)
     const [now, setNow] = useState(Date.now()), [cancelled, setCancelled] = useState(false)

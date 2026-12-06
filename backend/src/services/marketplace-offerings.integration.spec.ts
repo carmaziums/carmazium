@@ -824,6 +824,24 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         return { market, revision, quote, config, date, holds: new MarketplaceReservationsService(db, flags, market),
             request: { date, startMinute: 540, endMinute: 1020, acceptedGrossPence: 5000 } };
     }
+    it('compares actual remaining windows and invalidates pagination when the final place is held',async()=>{
+        const f=await reservationFixture();
+        jest.spyOn((f.market as any).routing,'postcodeRoute').mockResolvedValue({distanceMillimetres:2*1609344,attribution:'Synthetic route'});
+        const name='Calendar '+randomUUID();
+        await db.dealerProfile.update({where:{userId:owner},data:{companyName:name}});
+        const input={name,category:'delivery',collectionPostcode:'B19 1ES',destinationPostcode:'SW1A 1AA',
+            vehicleType:'CAR',vehicleCondition:'RUNNING',preferredDate:f.date,comparisonOrder:'earliest'};
+        const before=await f.market.compare(input);
+        const selected=before.items.find(item=>item.provider.id===f.revision.id);
+        expect(selected?.window?.date).toBe(f.date);
+        expect(selected?.window).not.toHaveProperty('remaining');
+        const quote=await f.quote();
+        const hold=await f.holds.reserve(outsider,quote.id,f.request);
+        await expect(f.market.compare({...input,comparisonVersion:before.comparisonVersion})).rejects.toThrow('changed');
+        expect((await f.market.compare(input)).items.some(item=>item.provider.id===f.revision.id)).toBe(false);
+        await f.holds.cancel(outsider,hold.id);
+        expect((await f.market.compare(input)).items.find(item=>item.provider.id===f.revision.id)?.window).toEqual(selected?.window);
+    });
     it('holds the last capacity once under concurrent requests, retries idempotently, and cancels without erasing history', async () => {
         const f = await reservationFixture();
         const customer2 = (await db.user.create({ data: { email: randomUUID() + '@invalid.example', passwordHash: 'synthetic', role: 'BUYER' } })).id;

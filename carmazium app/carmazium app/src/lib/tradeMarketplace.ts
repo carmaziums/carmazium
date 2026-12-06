@@ -102,15 +102,18 @@ export function addressWithPostcode(address: string, postcode: string): string {
 }
 
 export type ComparisonRequest = DiscoveryFilters & {
+    comparisonOrder?: 'price' | 'nearest' | 'earliest'
     comparisonVersion?: string
     category: ServiceCategory; collectionPostcode: string; destinationPostcode?: string;
     vehicleType: string; vehicleCondition?: string; preferredDate?: string; name?: string; page?: string
 }
 export type ComparisonItem = {
+    window?: { date: string; startsAt: string; endsAt: string }
     provider: ProviderOffering; price: Quotation['price'];
     package: Pick<OfferingConfiguration['inspectionPackages'][number], 'id' | 'name' | 'description' | 'includedChecks' | 'durationMinutes'> | null
 }
 export type ComparisonResult = {
+    comparisonOrder?: ComparisonRequest['comparisonOrder']
     comparisonVersion?: string
     unavailablePriceCount?: number
     discoveryAttribution?: string | null
@@ -128,6 +131,7 @@ export function comparisonJourney(result: ComparisonResult, item: ComparisonItem
         const value = result.details[key]
         if (value) params.set(key, value)
     }
+    if (item.window) params.set('preferredDate', item.window.date)
     if (item.package) params.set('packageId', item.package.id)
     return params.toString()
 }

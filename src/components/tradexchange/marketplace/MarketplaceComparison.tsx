@@ -8,9 +8,15 @@ import { QuotationPriceBreakdown } from './QuotationPriceBreakdown'
 import { RoutingAttribution } from './RoutingAttribution'
 import { discoveryKeys, compareProviders, compareSavedProviders, comparisonJourney, money, quotationErrorMessage, serviceCategories, serviceLabels, vehicleTypes, vehicleConditions, type ComparisonRequest, type ComparisonResult, type ServiceCategory } from '@/lib/tradeMarketplace'
 
+function windowLabel(window: { startsAt: string; endsAt: string }) {
+    const format = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    return 'Provisional window from ' + format.format(new Date(window.startsAt)) + ' to ' + format.format(new Date(window.endsAt)) + ' (UK time)'
+}
 const field = 'mt-1 min-h-12 w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-3 text-[var(--text-primary)]'
 export function MarketplaceComparison({ query, selectedVehicle = {}, saved, savedOnly = false }: { query: URLSearchParams; selectedVehicle?: MarketplaceVehicle; saved?: SavedProvidersController; savedOnly?: boolean }) {
     const [category, setCategory] = useState<ServiceCategory>(() => serviceCategories.includes(query.get('category') as ServiceCategory) ? query.get('category') as ServiceCategory : 'delivery')
+    const [order, setOrder] = useState<'price' | 'nearest' | 'earliest'>('price')
+    const orderLabel = order === 'earliest' ? 'Earliest availability first' : order === 'nearest' ? 'Nearest first' : 'Lowest total first'
     const [collection, setCollection] = useState(''), [destination, setDestination] = useState(''), [vehicle, setVehicle] = useState('')
     const [condition, setCondition] = useState('RUNNING'), [date, setDate] = useState('')
     const [storedResult, setResult] = useState<ComparisonResult | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
@@ -54,7 +60,7 @@ export function MarketplaceComparison({ query, selectedVehicle = {}, saved, save
         pageFocus.current = !event && typeof document !== 'undefined' ? document.activeElement as HTMLElement : null
         const body: ComparisonRequest = !event && submitted.current ? { ...submitted.current, comparisonVersion: result?.comparisonVersion, page: String(page) } : {
             ...Object.fromEntries(discoveryKeys.filter(key => query.has(key)).map(key => [key, query.get(key)!])),
-            category, collectionPostcode: collection, vehicleType: vehicle,
+            ...(order === "price" ? {} : { comparisonOrder: order }), category, collectionPostcode: collection, vehicleType: vehicle,
             ...(category !== 'inspection' ? { destinationPostcode: destination, vehicleCondition: condition } : {}),
             ...(date ? { preferredDate: date } : {}), ...(query.get('name') ? { name: query.get('name')! } : {}), page: String(page),
         }
@@ -62,6 +68,7 @@ export function MarketplaceComparison({ query, selectedVehicle = {}, saved, save
         inFlight.current = true; setBusy(true); setError(''); setResult(null)
         try {
             const next = await (savedOnly ? compareSavedProviders(body, saved!.actorId!) : compareProviders(body))
+            if ((next.comparisonOrder ?? 'price') !== order) throw new Error('This comparison order is unavailable.')
             if (ticket === request.current && latestMode.current === modeKey && (!savedOnly || saved!.isCurrent(saved!.actorId!))) { submitted.current = body; setResultMode(modeKey); setResult(next); setClock(Date.now()) }
         } catch (e) { if (ticket === request.current && latestMode.current === modeKey && (!savedOnly || saved!.isCurrent(saved!.actorId!))) setError(quotationErrorMessage(e)) }
         finally { if (ticket === request.current && latestMode.current === modeKey) { inFlight.current = false; setBusy(false) } }
@@ -70,7 +77,7 @@ export function MarketplaceComparison({ query, selectedVehicle = {}, saved, save
     return <section aria-labelledby="compare-service-prices" className="space-y-5 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 text-[var(--text-primary)]">
         <div><h2 id="compare-service-prices" className="text-2xl font-bold">Compare prices for your journey</h2>
             <p className="mt-2 text-base">Enter the details once to compare published prices from eligible businesses.{!saved?.actorId && ' Sign in to calculate.'} No booking or payment is made.</p>
-            {discoveryKeys.some(key => query.has(key)) && <p className="mt-2 font-semibold">Provider location filters apply. Comparison remains lowest total first.</p>}
+            {discoveryKeys.some(key => query.has(key)) && <p className="mt-2 font-semibold">Provider location filters apply.</p>}
             {savedOnly && <p className="mt-2 font-semibold">Comparing providers saved for your account. Current eligibility and filters still apply.</p>}
             {query.get('name') && <p className="mt-2 font-semibold">Business filter: {query.get('name')}</p>}
         </div>
@@ -81,12 +88,17 @@ export function MarketplaceComparison({ query, selectedVehicle = {}, saved, save
             <label className="text-sm font-semibold">Vehicle type<select required className={field} value={vehicle} onChange={e => setVehicle(e.target.value)}><option value="">Choose vehicle type</option>{vehicleTypes.map(value => <option key={value} value={value}>{value.toLowerCase().replaceAll('_', ' ')}</option>)}</select></label>
             {category !== 'inspection' && <label className="text-sm font-semibold">Vehicle condition<select className={field} value={condition} onChange={e => setCondition(e.target.value)}><option value="RUNNING">Running and driveable</option><option value="NON_RUNNING">Non-running</option><option value="DAMAGED">Damaged</option></select></label>}
             <label className="text-sm font-semibold">Preferred service date (optional)<input type="date" className={field} value={date} onChange={e => setDate(e.target.value)} /></label>
+            <label className="text-sm font-semibold">Compare by<select className={field} value={order} onChange={e => setOrder(e.target.value as typeof order)}>
+                <option value="price">Lowest total first</option><option value="nearest">Nearest first</option><option value="earliest">Earliest availability first</option>
+            </select></label>
+            {order === 'earliest' && <p>Choose a date to check that day, or leave it blank to search the next 30 days including today. Times are provisional.</p>}
+            {order === 'nearest' && <p>Apply a postcode or current location in provider filters. Distance is measured in a straight line.</p>}
             <Button type="submit" disabled={busy || savedOnly && (!saved?.actorId || !saved.ready)} className="min-h-12 self-end bg-[#c91620] disabled:opacity-100 disabled:bg-[var(--bg-input)] disabled:text-[var(--text-primary)]">{busy ? 'Comparing prices…' : 'Compare published prices'}</Button>
         </form>
-        <p ref={summary} tabIndex={-1} role="status" aria-atomic="true">{busy ? 'Calculating the same journey for eligible providers…' : result ? expired ? 'Comparison expired — calculate again' : `Page ${result.page}: ${result.total} ${result.details.category === 'inspection' ? 'package' : 'provider'} prices · Lowest total first` : ''}</p>
+        <p ref={summary} tabIndex={-1} role="status" aria-atomic="true">{busy ? 'Calculating the same journey for eligible providers…' : result ? expired ? 'Comparison expired — calculate again' : `Page ${result.page}: ${result.total} ${result.details.category === 'inspection' ? 'package' : 'provider'} prices · ${orderLabel}` : ''}</p>
         {error && <p ref={failure} tabIndex={-1} role="alert" className="rounded-xl bg-red-50 p-4 text-red-900 dark:bg-red-950 dark:text-red-100">{error}</p>}
         {result && <div className="space-y-5">
-            <div><h3 className="text-xl font-bold">{expired ? 'Comparison expired — calculate again' : result.total + (result.details.category === 'inspection' ? ' package prices' : ' provider prices') + ' · Lowest total first'}</h3>
+            <div><h3 className="text-xl font-bold">{expired ? 'Comparison expired — calculate again' : result.total + (result.details.category === 'inspection' ? ' package prices' : ' provider prices') + ' · ' + orderLabel}</h3>
                 <p className="mt-2">{result.message}</p>
                 {(result.unavailablePriceCount || 0) > 0 && <p role="status" className="mt-2 font-semibold">{result.unavailablePriceCount} matching options could not be priced and are not included in these results.</p>}
                 {result.discoveryAttribution && <p className="mt-2 text-sm">{result.discoveryAttribution}</p>}
@@ -98,6 +110,7 @@ export function MarketplaceComparison({ query, selectedVehicle = {}, saved, save
             </div>
             {!expired && result.items.length === 0 && <p>No eligible published prices match these details. Try another date, vehicle type or area.</p>}
             {!expired && <div className="grid gap-5 md:grid-cols-2">{result.items.map(item => <article key={item.provider.id + ':' + (item.package?.id || '')} className="space-y-3 rounded-2xl border border-[var(--border-default)] p-3">
+                {item.window && <p className="p-2 text-base font-semibold">{windowLabel(item.window)}</p>}
                 <div className="p-2"><h4 className="text-2xl font-bold">Estimated total {money(item.price.grossPence)}</h4>
                     <QuotationPriceBreakdown price={item.price} serviceLabel={item.package ? 'Package price' : 'Mileage / service charge'} showTotal={false} />
                     {item.package && <div className="mt-3"><p className="font-bold">{item.package.name} · {item.package.durationMinutes} minutes</p><p>{item.package.description}</p><ul className="mt-2 list-disc pl-5">{item.package.includedChecks.map(check => <li key={check}>{check}</li>)}</ul></div>}
