@@ -67,3 +67,9 @@ test('greeting never sends an AI request or bypasses mandatory consent', () => {
   assert.match(native, /if \(!trimmed \|\| isThinking \|\| hasAiConsent !== true\) return;/);
   assert.match(native, /accessibilityLabel="Open MaziuM AI assistant"/);
 });
+
+test('Services keeps the assistant launcher without covering comparison and quote controls with the greeting', () => {
+  const greeting = native.slice(native.indexOf('{isForeground && !isKeyboardVisible'), native.indexOf('accessibilityLabel="Mazium greeting'));
+  assert.match(greeting, /!\[[^\]]*'Services'[^\]]*\]\.includes\(activeRoute\)/);
+  assert.match(native, /accessibilityLabel="Open MaziuM AI assistant"/);
+});

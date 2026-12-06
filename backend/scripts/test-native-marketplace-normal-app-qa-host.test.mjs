@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const hostPath = fileURLToPath(new URL('./native-marketplace-normal-app-qa-host.cjs', import.meta.url));
-const { configuration, preparedIdentities, authorizeRequest, routeAllowed, identityDatabase, buildApplication, DATABASE, PROJECT } = require(hostPath);
+const { qaFlags, configuration, preparedIdentities, authorizeRequest, routeAllowed, identityDatabase, buildApplication, DATABASE, PROJECT } = require(hostPath);
 const ownerId = '11111111-1111-4111-8111-111111111111';
 const staffId = '22222222-2222-4222-8222-222222222222';
 const valid = {
@@ -446,4 +446,19 @@ test('actual HTTP public reads still use canonical visibility gates and cannot e
             if (value === undefined) delete process.env[key]; else process.env[key] = value;
         }
     }
+});
+
+test('customer charge preview needs an explicit local opt-in and never enables checkout', () => {
+    const preview = 'TRADEXCHANGE_CUSTOMER_CHARGE_PREVIEW_ENABLED';
+    const booking = 'TRADEXCHANGE_CUSTOMER_CHARGE_BOOKING_TEST';
+    const ambient = { ...valid, [preview]: 'true', [booking]: 'true' };
+    assert.throws(() => configuration({ ...ambient, TRADE_NATIVE_NORMAL_APP_CHARGE_PREVIEW: 'true' }), /explicitly/);
+    for (const value of [undefined, '0', '1']) {
+        const settings = configuration({ ...ambient, TRADE_NATIVE_NORMAL_APP_CHARGE_PREVIEW: value });
+        const flags = qaFlags(settings);
+        assert.equal(flags.get(preview), value === '1' ? 'true' : undefined);
+        assert.equal(flags.get(booking), undefined);
+        assert.equal(flags.get('TRADEXCHANGE_PAYMENTS_ENABLED'), undefined);
+    }
+    assert.equal(qaFlags({ customerChargePreview: 'true' }).get(preview), undefined);
 });

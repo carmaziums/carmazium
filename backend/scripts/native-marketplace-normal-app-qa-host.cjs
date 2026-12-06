@@ -33,7 +33,7 @@ function configuration(env = process.env) {
     if (!emails.length || emails.length > 10 || emails.some(v => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))
         || new Set(emails).size !== emails.length)
         throw Error('Distinct existing-account email allowlist required');
-    for (const key of ['TRADE_NATIVE_NORMAL_APP_STAFF', 'TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES', 'TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS', 'TRADE_NATIVE_NORMAL_APP_PUBLICATION', 'TRADE_NATIVE_NORMAL_APP_SAVED_PROVIDERS', 'TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_READS']) {
+    for (const key of ['TRADE_NATIVE_NORMAL_APP_CHARGE_PREVIEW', 'TRADE_NATIVE_NORMAL_APP_STAFF', 'TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES', 'TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS', 'TRADE_NATIVE_NORMAL_APP_PUBLICATION', 'TRADE_NATIVE_NORMAL_APP_SAVED_PROVIDERS', 'TRADE_NATIVE_NORMAL_APP_PUBLIC_PROFILE_READS']) {
         if (env[key] !== undefined && !['0', '1'].includes(env[key])) throw Error('QA option must be explicitly 0 or 1');
     }
     if (env.TRADE_NATIVE_NORMAL_APP_PUBLICATION === '1' &&
@@ -47,6 +47,7 @@ function configuration(env = process.env) {
         publicProfileReads, publicProfileIds: Object.freeze(publicProfileIds),
         databaseUrl: url.toString(), emails: Object.freeze(emails), project: PROJECT,
         anon: env.SUPABASE_ANON_KEY, staff: env.TRADE_NATIVE_NORMAL_APP_STAFF === '1',
+        customerChargePreview: env.TRADE_NATIVE_NORMAL_APP_CHARGE_PREVIEW === '1',
         fixtureRoutes: env.TRADE_NATIVE_NORMAL_APP_FIXTURE_ROUTES === '1',
         providerDrafts: env.TRADE_NATIVE_NORMAL_APP_PROVIDER_DRAFTS === '1',
         publication: env.TRADE_NATIVE_NORMAL_APP_PUBLICATION === '1',
@@ -187,6 +188,16 @@ function identityBoundary(auth, db, identities, settings = {}) {
     };
 }
 
+function qaFlags(settings) {
+    const enabled = new Set(['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_CAPACITY_HOLDS_ENABLED', 'TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED']);
+    if (settings.staff) enabled.add('TRADEXCHANGE_STAFF_PURCHASES_ENABLED');
+    if (settings.fixtureRoutes) enabled.add('TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED');
+    if (settings.providerDrafts === true) enabled.add('TRADEXCHANGE_PROVIDER_DRAFTS_ENABLED');
+    if (settings.customerChargePreview === true) enabled.add('TRADEXCHANGE_CUSTOMER_CHARGE_PREVIEW_ENABLED');
+    // Deliberately does not pass through ambient production keys or unrelated feature flags.
+    return { get: key => enabled.has(key) ? 'true' : key === 'FRONTEND_URL' ? ORIGINS[0] : undefined };
+}
+
 async function buildApplication(db, settings, identities) {
     publicProfileScope(settings, identities);
     if (process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)
@@ -216,12 +227,7 @@ async function buildApplication(db, settings, identities) {
     const Team = get('services/trade-team.service', 'TradeTeamService');
     const Profiles = get('profiles/profiles.service', 'ProfilesService');
     const workspace = get('dealers/dealer-workspace-context', 'dealerWorkspaceMiddleware');
-    const enabled = new Set(['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_CAPACITY_HOLDS_ENABLED', 'TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED']);
-    if (settings.staff) enabled.add('TRADEXCHANGE_STAFF_PURCHASES_ENABLED');
-    if (settings.fixtureRoutes) enabled.add('TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED');
-    if (settings.providerDrafts === true) enabled.add('TRADEXCHANGE_PROVIDER_DRAFTS_ENABLED');
-    // Deliberately does not pass through ambient production keys or unrelated feature flags.
-    const flags = { get: key => enabled.has(key) ? 'true' : key === 'FRONTEND_URL' ? ORIGINS[0] : undefined };
+    const flags = qaFlags(settings);
     const suppressed = { notifications: 0, emails: 0 };
     const notifications = { create: async () => { suppressed.notifications++; return {}; } };
     const email = new Proxy({}, { get: () => async () => { suppressed.emails++; return {}; } });
@@ -323,6 +329,7 @@ async function main() {
             ready: true, port: PORT, database: DATABASE, allowlistedAccounts: identities.size,
             authentication: 'Normal app Supabase login and real session/profile/workspace controllers',
             paymentsEnabled: false, staffExecutionEnabled: settings.staff,
+            customerChargePreview: settings.customerChargePreview,
             routing: settings.fixtureRoutes ? 'synthetic fixture only' : 'disabled',
             eligibility: 'Separately prepared local fixtures; no production eligibility claim',
         }));
@@ -337,7 +344,7 @@ async function main() {
     }
 }
 
-module.exports = { publicProfileScope, publicProfileReadAllowed, responseStatusDiagnostics, identityBoundary, configuration, preparedIdentities, authorizeRequest, routeAllowed, identityDatabase, buildApplication, DATABASE, PROJECT };
+module.exports = { qaFlags, publicProfileScope, publicProfileReadAllowed, responseStatusDiagnostics, identityBoundary, configuration, preparedIdentities, authorizeRequest, routeAllowed, identityDatabase, buildApplication, DATABASE, PROJECT };
 if (require.main === module) main().catch(() => {
     // Never log tokens, request bodies, DB URLs or third-party error traces.
     console.error('Normal-app QA host refused to start or stopped; verify opt-in, exact disposable database, public project configuration and prepared identities.');
