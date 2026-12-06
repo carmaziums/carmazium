@@ -18,11 +18,14 @@ export type PriorRefund = {
 // One isolated refund per approval. The caller owns the durable
 // operation, checks local authority before each write and finalises under lock.
 export async function reconcileSandboxRefund(stripe: Stripe, scope: {
+    finalDispute?:{id:string;status:'won'|'lost'};
     prior?:PriorRefund[]; binding: ServiceProcessingFeeBinding; operationId:string; createdAt:Date;
     chargeId:string; feeId:string; processing:number; transferId:string|null; destination:string;
     releaseClaim:string; transferred:number; returnToCustomer:number; recoverFromTransfer:number; revisedTransfer:number;
 }, recheck?:()=>Promise<void>, ready?:(destination:string)=>Promise<boolean>) {
     const stop=()=>new ConflictException('Refund requires reconciliation. Resume the same operation after checking its records.');
+    const bank=scope.finalDispute;
+    if (bank && (recheck || ready)) throw stop();
     const b=scope.binding, prior=scope.prior ?? [];
     if (prior.length>=100 || (prior.length && (!scope.transferId || scope.revisedTransfer))) throw stop();
     const previousCustomer=prior.reduce((n,r)=>n+r.customer,0);
@@ -58,9 +61,11 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
             stripe.disputes.list({charge:scope.chargeId,limit:1},options),
             stripe.transfers.list({transfer_group:'service-job-'+b.jobId,limit:2},options),
         ]);
-        if (charge.balance_transaction!==scope.feeId || disputes.data.length || refunds.data.length>prior.length+1) throw stop();
+        if (charge.balance_transaction!==scope.feeId || disputes.data.length!==(bank?1:0) ||
+            (bank && (disputes.data[0].id!==bank.id || disputes.data[0].status!==bank.status || refunds.data.length!==prior.length+1)) ||
+            refunds.data.length>prior.length+1) throw stop();
         const movements=verifiedMovements({chargeId:scope.chargeId,paymentIntentId:b.paymentIntentId,
-            grossPence:b.grossPence,processingFeePence:scope.processing,testMode:true},charge,refunds,disputes);
+            grossPence:b.grossPence,processingFeePence:scope.processing,testMode:true},charge,refunds,disputes,!!bank,bank?'FINAL_REMAINDER_REVIEW':undefined);
         if (refunds.data.some(r=>r.status==='pending') ||
             (movements.status==='REVIEW_REQUIRED' && movements.reason==='MOVEMENT_PENDING'))
             throw new RefundReview('Stripe has a pending refund or balance movement. Wait for settlement, then resume this operation.');
@@ -104,6 +109,10 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
         const reversals=t?.reversals?.data ?? [];
         const used=new Set([scope.feeId,...refunds.data.map(r=>typeof r.balance_transaction==='string'
             ? r.balance_transaction : r.balance_transaction?.id)]);
+        if (bank) for (const movement of disputes.data[0].balance_transactions) {
+            if (used.has(movement.id)) throw stop();
+            used.add(movement.id);
+        }
         const verifyCredit=async (r:Stripe.TransferReversal,op:string,amount:number)=>{
             const txn=r.balance_transaction;
             if (!t || !known(r.metadata,op) || r.amount!==amount || r.source_refund!==null ||
@@ -152,7 +161,8 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
             },await write('revised-share'));
             continue;
         }
-        return {transferId,refundId:refund.id,reversalId:reversal?.id ?? null,processingCredit:movements.credits};
+        return {transferId,refundId:refund.id,reversalId:reversal?.id ?? null,processingCredit:movements.credits,
+            ...(bank ? {bank:{status:bank.status,lost:movements.lost,fees:movements.disputeFees}} : {})};
     }
     throw stop();
 }

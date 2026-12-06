@@ -2003,7 +2003,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect((await f.quote()).price.grossPence).toBe(5000);
     });
 
-    it.each(['bank dispute','successive refunds'])('requires separate owner consent for proportional customer charges and keeps receipts private (%s)', async scenario => {
+    it.each(['bank dispute','successive refunds','refund then bank dispute'])('requires separate owner consent for proportional customer charges and keeps receipts private (%s)', async scenario => {
         const {ProviderFeePolicyService}=await import('./provider-fee-policy.service');
         const f=await reservationFixture(1,'INSTANT');
         const config=(f.market as any).config, prior=config.get.bind(config);
@@ -2152,7 +2152,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(releasedDetail.payment.customerPricing).toEqual({supplierPricePence:5000,customerServiceChargePence:150});
         expect(JSON.stringify(await detail())).not.toContain('customerChargeConsent');
         const statement=()=>services.supplierStatement(owner,payment.contractorId,jobId);
-        if (scenario==='successive refunds') {
+        if (scenario!=='bank dispute') {
             flags.TRADEXCHANGE_CUSTOMER_CHARGE_REFUND_TEST='true';
             const admin=await db.user.create({data:{email:randomUUID()+'@invalid.example',passwordHash:'synthetic',role:'ADMIN'}});
             await db.serviceJob.update({where:{id:jobId},data:{status:'DISPUTED'}});
@@ -2197,6 +2197,46 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             expect(await approve(second.executionReference,'RECONCILE_EXISTING')).toMatchObject({customerRefundPence:1030});
             flags.TRADEXCHANGE_CUSTOMER_CHARGE_REFUND_TEST='true';
             expect((await calculate('2001')).status).toBe('REVIEW_REQUIRED');
+            if (scenario==='refund then bank dispute') {
+                const priorApproval=(await calculate('2000')).executionReference;
+                const disputeId='dp_'+randomUUID();
+                const move=(amount:number,fee:number)=>({object:'balance_transaction',id:'txn_'+randomUUID(),
+                    source:disputeId,currency:'gbp',status:'available',type:'adjustment',
+                    reporting_category:amount<0?'dispute':'dispute_reversal',amount,fee,net:amount-fee,
+                    fee_details:fee?[{type:'stripe_fee',currency:'gbp',amount:fee}]:[]});
+                const bank={object:'dispute',id:disputeId,charge:chargeId,payment_intent:pi,livemode:false,
+                    currency:'gbp',status:'under_review',amount:2060,balance_transactions:[move(-2060,1500)]};
+                charge.disputed=true;
+                stripe.disputes={list:async()=>({...empty,data:[bank]}),retrieve:async()=>bank};
+                const notify=()=>services.reconcileSettlementEvent('charge.dispute.closed',{id:disputeId});
+                await notify();
+                expect((await calculate()).status).toBe('REVIEW_REQUIRED');
+                bank.status='won';
+                bank.balance_transactions.push(move(2060,0));
+                await notify();
+                expect(await calculate()).toMatchObject({bankOutcome:'won',refundableServicePence:0,
+                    executionReference:null,recovery:{remainingPence:-1500}});
+                expect((await calculate('1')).status).toBe('REVIEW_REQUIRED');
+                await expect(approve(priorApproval)).rejects.toThrow();
+                bank.balance_transactions[1].status='pending';
+                expect(await statement()).toEqual({status:'REVIEW'});
+                bank.status='lost';
+                bank.balance_transactions=[move(-2060,1500),move(100,0)];
+                await notify();
+                expect((await calculate()).status).toBe('REVIEW_REQUIRED');
+                bank.balance_transactions.pop();
+                const loss=await calculate();
+                expect(loss).toMatchObject({bankOutcome:'lost',refundableServicePence:0,recovery:{remainingPence:-3320}});
+                expect(loss.supplierRows).toContainEqual({label:'Additional commission credit on bank loss',pence:180});
+                expect(loss.platformRows).toContainEqual({label:'Commission retained',pence:0});
+                expect((await detail() as any).customerRefundRows).toContainEqual({label:'Remaining payment',pence:0});
+                await services.recordSupplierReceipt(jobId,admin.id,{amountPence:3320,reference:'BANK-'+randomUUID(),reviewId:loss.recovery.reviewId});
+                expect((await calculate()).recovery.remainingPence).toBe(0);
+                expect(stripe.refunds.create).toHaveBeenCalledTimes(2);
+                expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(2);
+                expect(stripe.transfers.create).toHaveBeenCalledTimes(1);
+                return;
+            }
             const final=await calculate('2000');
             expect(await approve(final.executionReference)).toMatchObject({customerRefundPence:2060});
             expect(await calculate()).toMatchObject({refundableServicePence:0,recovery:{remainingPence:0}});

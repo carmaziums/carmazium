@@ -32,7 +32,7 @@ Only administrators see individual references and recording identities. The supp
 
 On a verified full sandbox refund or a v3 partial refund, the administrator sees the original processing cost, any verified processor credit and the amount left for review. The same receipt controls apply. For example, a GBP 2.78 cost less a GBP 0.58 credit leaves GBP 2.20. A GBP 1.20 external receipt reduces the remaining figure to GBP 1.00. If a later credit exceeds that amount the excess recovery needs review.
 
-The supplier sees net figures only. The customer refund is unchanged. A recorded receipt cannot authorise collection. Under v3 the supplier covers the whole retained processing cost once per payment, even on a partial refund. For example, refunding 40% with GBP 2 retained leaves GBP 2 for supplier review. If the supplier has already returned GBP 2, the remaining amount is zero. Later processor credits can create excess recovery. Earlier partial refunds keep individual review under the accepted terms. Mixed disputes remain outside this workflow.
+The supplier sees net figures only. The customer refund is unchanged. A recorded receipt cannot authorise collection. Under v3 the supplier covers the whole retained processing cost once per payment, even on a partial refund. For example, refunding 40% with GBP 2 retained leaves GBP 2 for supplier review. If the supplier has already returned GBP 2, the remaining amount is zero. Later processor credits can create excess recovery. Earlier partial refunds keep individual review under the accepted terms. See the limited bank dispute review below.
 
 ## Recorded reversals after a full dispute loss, 6 December
 
@@ -90,7 +90,7 @@ For a partial refund before transfer, the director authorised the administrator 
 
 For example, on a GBP 100 service, refunding GBP 40 of service returns GBP 41.20 to the customer, credits GBP 3.60 of commission and releases GBP 54.60 to the supplier if no transfer had been made. This is an arithmetic illustration. No payment was sent during development.
 
-The initial resolution covers one full or partial refund before or after transfer in the isolated sandbox. See the additional refund workflow below. Mixed disputes and refunds, payout reconciliation and live release remain open. Use the connected laptop and Android emulator in the later device pass.
+The initial resolution covers one full or partial refund before or after transfer in the isolated sandbox. See the additional refund workflow below. Ambiguous dispute allocations, payout reconciliation and live release remain open. Use the connected laptop and Android emulator in the later device pass.
 
 ## Additional refunds after a partial resolution
 
@@ -99,6 +99,16 @@ The isolated sandbox supports an additional administrator approval on a previous
 The new service_followup_refunds table preserves the first settlement and gives each later approval its own retry keys. Apply the follow-up migration in the isolated environment before using this workflow. The original approval, prior total and previous reversal reference are immutable. Only one unfinished approval can exist per payment. The administrator queue includes interrupted operations. Reconciliation can close a matching operation without a Stripe write. Resume uses the original write deadline and verifies earlier refunds, transfer ownership and available reversal credits before sending anything.
 
 Customer statements show individual amounts and cumulative totals. Supplier statements count the original transfer once, all confirmed reversals and a single net processing cost where agreed. A failed historical refund requires manual reconciliation. Open bank disputes, mismatches and incomplete histories prevent further execution. The verifier accepts at most 100 refunds per payment and requires complete Stripe lists. This is a development limit. The new migration, interruption paths and signed clients still need the scheduled verification pass.
+
+## Bank dispute after partial refunds
+
+For a v3 sandbox booking the administrator can review one final bank dispute after confirmed partial refunds. Stripe and the local dispute must agree. The disputed principal must fit inside the unrefunded payment. A win must restore the full disputed principal. A loss must remove the entire remaining payment so that the service and charge split is known.
+
+The statement includes earlier reversals, verified processing credits, net dispute fees and external receipts once. A final loss credits only the remaining commission and removes the remaining customer charge. The total is checked independently against Stripe movements. Customers see refunds and the bank adjustment separately. The administrator may record cleared receipts. No additional refund, transfer or debit is authorised.
+
+For example, after GBP 30 of refunds against GBP 50 of service, the remaining customer payment is GBP 20.60 and supplier share is GBP 18.20. If the processing cost has already been recovered and the bank retains GBP 15, a win leaves GBP 15 for review. A complete loss leaves GBP 33.20 and credits the remaining GBP 1.80 commission.
+
+Open cases, older agreements, incomplete movements, additional unrecognised reversals, multiple disputes and losses requiring a service split remain in manual review.
 
 ## Remaining evidence
 

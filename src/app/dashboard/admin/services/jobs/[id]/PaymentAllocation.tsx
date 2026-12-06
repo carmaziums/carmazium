@@ -26,7 +26,7 @@ const labels = {
 }
 type MoneyRow = { label: string; pence: number }
 type ReceiptBalance = { reviewId: string; remainingPence: number; receipts: Receipt[] }
-type ChargeReview = { additionalRefund?: boolean; wholeFeeOnRefund?: boolean; refundCostReview?: "WHOLE_FEE" | "EARLIER_TERMS"; recovery?: ReceiptBalance; revisedTransferPence: number; heldPayment: boolean; executionReference: string | null; refundableServicePence: number; refundRows: MoneyRow[] | null; checkedAt: string; supplierRows: MoneyRow[]; platformRows: MoneyRow[] }
+type ChargeReview = { bankOutcome?: "won" | "lost"; additionalRefund?: boolean; wholeFeeOnRefund?: boolean; refundCostReview?: "WHOLE_FEE" | "EARLIER_TERMS"; recovery?: ReceiptBalance; revisedTransferPence: number; heldPayment: boolean; executionReference: string | null; refundableServicePence: number; refundRows: MoneyRow[] | null; checkedAt: string; supplierRows: MoneyRow[]; platformRows: MoneyRow[] }
 function validRows(value: unknown): value is MoneyRow[] {
     return Array.isArray(value) && value.length > 0 && value.every(row =>
         typeof row?.label === "string" && row.label.trim() && Number.isSafeInteger(row.pence))
@@ -133,7 +133,7 @@ export function PaymentAllocation({ id, pending, reload }: {
                         !/^[a-f0-9]{64}$/.test(data.recovery.reviewId)) throw Error()
                     setHistory(data.recovery.receipts)
                 }
-                setReview({additionalRefund:data.additionalRefund,wholeFeeOnRefund:data.wholeFeeOnRefund,refundCostReview:data.refundCostReview,recovery:data.recovery,revisedTransferPence:data.revisedTransferPence ?? 0,heldPayment:data.heldPayment===true,executionReference:typeof data.executionReference === "string" ? data.executionReference : null,refundableServicePence:data.refundableServicePence!,refundRows:data.refundRows ?? null,checkedAt:data.checkedAt,supplierRows:data.supplierRows,platformRows:data.platformRows})
+                setReview({bankOutcome:data.bankOutcome,additionalRefund:data.additionalRefund,wholeFeeOnRefund:data.wholeFeeOnRefund,refundCostReview:data.refundCostReview,recovery:data.recovery,revisedTransferPence:data.revisedTransferPence ?? 0,heldPayment:data.heldPayment===true,executionReference:typeof data.executionReference === "string" ? data.executionReference : null,refundableServicePence:data.refundableServicePence!,refundRows:data.refundRows ?? null,checkedAt:data.checkedAt,supplierRows:data.supplierRows,platformRows:data.platformRows})
                 return
             }
             if (data.reason === "CUSTOMER_CHARGE_REVIEW_REQUIRED")
@@ -186,6 +186,7 @@ export function PaymentAllocation({ id, pending, reload }: {
                 <p>Checked {new Date(review.checkedAt).toLocaleString("en-GB")}. These figures are for review only.</p>
                 <BalanceRows title="Supplier statement" rows={review.supplierRows} />
                 <BalanceRows title="CarMazium" rows={review.platformRows} />
+                {review.bankOutcome && <p className="mt-3 font-semibold">The supplier {review.bankOutcome} the bank dispute after a partial refund. The balance includes earlier refunds, verified reversals, retained fees and recorded receipts. Further refund requests are blocked on this payment.</p>}
                 {review.refundCostReview === "WHOLE_FEE" && <p className="mt-3">Review the whole retained processing fee once for this payment. Credits and recorded receipts are already included. The customer refund stays unchanged. No supplier debit is authorised here.</p>}
                 {review.refundCostReview === "EARLIER_TERMS" && <p className="mt-3">The processing figures cover the whole payment. The earlier agreement requires individual review of this partial refund. No supplier deduction has been calculated.</p>}
                 {review.recovery && review.recovery.remainingPence > 0 && <p role="alert" className="mt-3 font-bold">Receipts exceed the current shortfall by {formatPence(review.recovery.remainingPence)}. Review the credits and receipt history before taking further action.</p>}

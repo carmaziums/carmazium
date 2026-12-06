@@ -27,7 +27,7 @@ function movement(row: any, source: string, seen: Set<string>) {
 }
 
 /** Read-only, cumulative per-charge figures. Never a transfer instruction or an invoice. */
-export function verifiedMovements(original: Original, charge: any, refunds: any, disputes: any, supplierBearsWonFee = false) {
+export function verifiedMovements(original: Original, charge: any, refunds: any, disputes: any, supplierBearsWonFee = false, overlap?: 'FINAL_REMAINDER_REVIEW') {
     const { chargeId, paymentIntentId, grossPence, processingFeePence, testMode } = original;
     if (charge?.object !== 'charge' || charge.id !== chargeId || ref(charge.payment_intent) !== paymentIntentId ||
         charge.currency !== 'gbp' || charge.livemode !== !testMode || charge.status !== 'succeeded' ||
@@ -76,7 +76,14 @@ export function verifiedMovements(original: Original, charge: any, refunds: any,
             if (dispute.status === 'won' && fees > 0 && !supplierBearsWonFee) return review('WON_FEE_REVIEW');
             lost += principal; disputeFees += fees;
         }
-        if (refunded + lost > grossPence || (refunded && lost)) return review('REFUND_DISPUTE_OVERLAP');
+        if (refunded + lost > grossPence) return review('REFUND_DISPUTE_OVERLAP');
+        if (refunded && disputes.data.length && overlap==='FINAL_REMAINDER_REVIEW') {
+            // Only a fully restored win or loss of the exact unrefunded principal
+            // has an unambiguous service and customer-charge split.
+            const remaining=grossPence-refunded;
+            if (disputes.data.length!==1 || disputes.data[0].amount>remaining ||
+                (lost!==0 && lost!==remaining)) return review('REFUND_DISPUTE_OVERLAP');
+        } else if (refunded && lost) return review('REFUND_DISPUTE_OVERLAP');
         return {status:'VERIFIED' as const,refunded,credits,lost,disputeFees:moneyPence(disputeFees)};
     } catch { return review('UNVERIFIED_MOVEMENT'); }
 }
