@@ -1,5 +1,5 @@
 import { commissionPreviews, prepareCommissionPreviews, supplierReceipts, recordSupplierReceipt, reviewPaymentAdjustments, reconcileServicePaymentFeeEvidence } from '../payments/service-payment-fee-accounting';
-import { assertSandboxPayment, sandboxReleasePlan, transferSandboxShare } from '../payments/service-payment-fee-accounting';
+import { assertUntransferred, customerSettlementRows, assertSandboxPayment, sandboxReleasePlan, transferSandboxShare } from '../payments/service-payment-fee-accounting';
 import { assertQuotationFeeSettlementReady, hasQuotationProviderFeePolicy, providerFeeSandbox } from './marketplace-fee-policy-snapshot';
 import { CustomerAction, ServiceCustomerActor, ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { assertMarketplaceJobPurchase } from './marketplace-purchase';
@@ -2447,8 +2447,7 @@ export class ServicesService {
         });
         if (!job?.payment || !job.contractor) throw new BadRequestException('Nothing to release.');
         const details = job.marketplaceBooking?.hold?.quotation?.details;
-        if (hasCustomerCharge(details)) throw new ConflictException('Customer service charge release requires reconciliation.');
-        const marked = !!job.payment.feePolicy || hasQuotationProviderFeePolicy(details);
+        const marked = hasCustomerCharge(details) || !!job.payment.feePolicy || hasQuotationProviderFeePolicy(details);
         if (marked && (!customer || adminResolution || !providerFeeSandbox(this.config) || !this.payments.isStripeInTestMode()))
             assertQuotationFeeSettlementReady(details,true);
         if (job.payment.externalDisputeId && !['won', 'warning_closed'].includes(job.payment.externalDisputeStatus || '')) throw new ConflictException('Bank dispute requires reconciliation.');
@@ -2472,7 +2471,9 @@ export class ServicesService {
         const plan = marked ? await sandboxReleasePlan(this.prisma,this.config,job.payment.id,account) : null;
         if (plan && (await (await this.payments.getStripeClient()).balance.retrieve()).livemode !== false)
             throw new ConflictException('Sandbox settlement requires a test account.');
-        if (plan && !job.payment.stripeTransferId) {
+        if (plan?.price && !job.payment.stripeTransferId) {
+            await assertUntransferred(await this.payments.getStripeClient(),plan);
+        } else if (plan && !job.payment.stripeTransferId) {
             const review = await this.adminPaymentAllocation(jobId);
             if (review.status !== 'ALLOCATION_ONLY' || review.transferredPence !== 0 ||
                 review.remainingPence !== plan.amount || review.refundedPence || review.lostPrincipalPence || review.disputeFeePence)
@@ -2885,6 +2886,11 @@ export class ServicesService {
         if (!payment) return undefined;
         const pending = { status: 'REVIEW' as const };
         try {
+            const customerRows = await customerSettlementRows(this.prisma,this.config,payment.id,await this.payments.getStripeClient());
+            if (customerRows) {
+                if ((await owned())?.id !== payment.id) return undefined;
+                return {status:'VERIFIED' as const,checkedAt:new Date().toISOString(),rows:customerRows};
+            }
             const { c } = await assertSandboxPayment(this.prisma, this.config, payment.id);
             if (c.acceptance.actorUserId !== userId) return undefined;
             const stripe = await this.payments.getStripeClient();

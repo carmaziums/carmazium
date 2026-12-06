@@ -2069,6 +2069,60 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         await expect(db.servicePayment.update({where:{id:payment.id},data:{contractorPence:4400}})).rejects.toThrow();
         flags.TRADEXCHANGE_CUSTOMER_CHARGE_CHECKOUT_TEST='false';
         await expect(checkout.bookings.checkout(outsider,booking.jobId)).rejects.toThrow('checkout is disabled');
+        flags.TRADEXCHANGE_CUSTOMER_CHARGE_CHECKOUT_TEST='true';
+        const {services,sessionsById}=checkout, stripe:any=checkout.stripe, jobId=booking.jobId;
+        const session = sessionsById.get(payment.stripeCheckoutSessionId!);
+        const pi='pi_'+randomUUID(), chargeId='ch_'+randomUUID(), txn='txn_'+randomUUID();
+        Object.assign(session,{status:'complete',payment_status:'paid',payment_intent:pi});
+        const balance={id:txn,object:'balance_transaction',source:chargeId,type:'charge',currency:'gbp',amount:5150,
+            exchange_rate:null,status:'available',fee:100,net:5050,fee_details:[{type:'stripe_fee',application:null,amount:100,currency:'gbp'}]};
+        const charge={id:chargeId,object:'charge',payment_intent:pi,currency:'gbp',livemode:false,amount:5150,
+            amount_captured:5150,paid:true,captured:true,status:'succeeded',payment_method_details:{type:'card'},
+            balance_transaction:balance,amount_refunded:0,refunded:false,disputed:false};
+        const empty={object:'list',has_more:false,data:[]};
+        stripe.paymentIntents={retrieve:async()=>({id:pi,object:'payment_intent',currency:'gbp',livemode:false,
+            status:'succeeded',amount:5150,amount_received:5150,amount_capturable:0,latest_charge:charge})};
+        stripe.charges={retrieve:async()=>({...charge,balance_transaction:txn})};
+        stripe.refunds={list:async()=>empty}; stripe.disputes={list:async()=>empty};
+        const sent:any[]=[];
+        stripe.transfers={list:async()=>({...empty,data:sent}),create:jest.fn(async (args:any)=>{
+            sent.push({...args,id:'tr_'+randomUUID(),object:'transfer',livemode:false,reversals:empty,amount_reversed:0,reversed:false});
+            throw Error('Synthetic lost transfer response');
+        })};
+        await services.markPaid(jobId,payment.id,pi);
+        expect(await db.servicePaymentFeeEvidence.findUnique({where:{paymentId:payment.id}})).toMatchObject({processingFeePence:100});
+        await services.startJob(payment.contractorId,jobId);
+        const evidenceId=randomUUID();
+        await db.$executeRaw(Prisma.sql`INSERT INTO service_case_entries (id, scope, "entityId", "submittedById", kind, note, "storagePath")
+            VALUES (${evidenceId},'COMPLETION',${jobId},${owner},'PHOTO','Synthetic proof',${'completion/'+jobId+'/synthetic.jpg'})`);
+        const code=await issueCompletionCode(db,outsider,jobId);
+        await services.completeJob(payment.contractorId,jobId,{completionCode:code.code,
+            completionSummary:'Synthetic handover completed for QA only.',completionEvidenceIds:[evidenceId]},owner);
+        flags.TRADEXCHANGE_PROVIDER_FEE_SANDBOX_ENABLED='false';
+        await expect(services.confirmCompletion(outsider,jobId)).rejects.toThrow('awaiting verification');
+        flags.TRADEXCHANGE_PROVIDER_FEE_SANDBOX_ENABLED='true';
+        await expect(services.confirmCompletion(outsider,jobId)).rejects.toThrow();
+        flags.TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST='true';
+        expect(await services.supplierStatement(owner,payment.contractorId,jobId)).toMatchObject({
+            status:'VERIFIED',rows:[5150,-150,-450,4550,0,4550].map(pence=>({pence}))});
+        stripe.balance.retrieve.mockResolvedValueOnce({livemode:true});
+        await expect(services.confirmCompletion(outsider,jobId)).rejects.toThrow();
+        charge.disputed=true;
+        await expect(services.confirmCompletion(outsider,jobId)).rejects.toThrow();
+        expect(sent).toHaveLength(0);
+        charge.disputed=false;
+        await expect(services.confirmCompletion(outsider,jobId)).rejects.toThrow('Synthetic lost transfer response');
+        expect(sent[0]).toMatchObject({amount:4550,source_transaction:chargeId});
+        sent[0].amount=4450;
+        await expect(services.confirmCompletion(outsider,jobId)).rejects.toThrow();
+        sent[0].amount=4550;
+        expect(await services.confirmCompletion(outsider,jobId)).toMatchObject({transferredPence:4550,testMode:true});
+        expect(stripe.transfers.create).toHaveBeenCalledTimes(1);
+        expect(await services.supplierStatement(outsider,payment.contractorId,jobId)).toBeUndefined();
+        expect(await services.supplierStatement(owner,payment.contractorId,jobId)).toMatchObject({
+            status:'VERIFIED',rows:[5150,-150,-450,4550,-4550,0].map(pence=>({pence}))});
+        charge.amount_refunded=103;
+        expect(await services.supplierStatement(owner,payment.contractorId,jobId)).toEqual({status:'REVIEW'});
     });
 
     async function currentFeeBooking() {
@@ -2173,6 +2227,34 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(charge.amount_refunded).toBe(0);
         expect(charge.amount).toBe(5150);
         const {customerChargeRefund}=await import('./marketplace-customer-charge');
+        flags.TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST='true';
+        await services.startJob(payment.contractorId,jobId);
+        const evidenceId=randomUUID();
+        await db.$executeRaw(Prisma.sql`INSERT INTO service_case_entries (id,scope,"entityId","submittedById",kind,note,"storagePath")
+            VALUES (${evidenceId},'COMPLETION',${jobId},${owner},'PHOTO','Synthetic proof',${'completion/'+jobId+'/synthetic.jpg'})`);
+        const code=await issueCompletionCode(db,outsider,jobId);
+        await services.completeJob(payment.contractorId,jobId,{completionCode:code.code,
+            completionSummary:'Synthetic handover completed for QA only.',completionEvidenceIds:[evidenceId]},owner);
+        const create=stripe.transfers.create.bind(stripe.transfers);
+        const calls=jest.spyOn(stripe.transfers,'create').mockImplementationOnce(async (params:any,options:any)=>{
+            const transfer=await create(params,options);
+            record({transfer:transfer.id,amount:transfer.amount});
+            throw Error('Synthetic lost transfer response');
+        });
+        await expect(services.confirmCompletion(outsider,jobId)).rejects.toThrow('Synthetic lost transfer response');
+        await services.confirmCompletion(outsider,jobId);
+        expect(calls).toHaveBeenCalledTimes(1);
+        const transfers=await stripe.transfers.list({transfer_group:'service-job-'+jobId,limit:2});
+        expect(transfers.has_more).toBe(false);
+        expect(transfers.data).toHaveLength(1);
+        const transfer=transfers.data[0];
+        expect(transfer).toMatchObject({amount:4550,livemode:false,destination,source_transaction:charge.id,amount_reversed:0});
+        expect(await services.supplierStatement(owner,payment.contractorId,jobId)).toMatchObject({
+            status:'VERIFIED',rows:[5150,-150,-450,4550,-4550,0].map(pence=>({pence}))});
+        const reversal=await stripe.transfers.createReversal(transfer.id,{amount:4550},{idempotencyKey:'qa-customer-reverse-'+payment.id});
+        record({reversal:reversal.id,amount:reversal.amount});
+        expect((await stripe.transfers.retrieve(transfer.id)).reversed).toBe(true);
+        expect(await services.supplierStatement(owner,payment.contractorId,jobId)).toEqual({status:'REVIEW'});
         const plan=customerChargeRefund(quote.price as any,0,5000);
         const refund=await stripe.refunds.create({charge:charge.id,amount:plan.customerRefundPence,
             metadata:{exercise:'synthetic-customer-charge',jobId}}, {idempotencyKey:'qa-customer-full-'+payment.id});

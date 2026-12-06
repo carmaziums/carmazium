@@ -1,4 +1,5 @@
 import { PROVIDER_FEE_POLICY_V2_VERSION, PROVIDER_FEE_POLICY_V2_SHA256, PROVIDER_FEE_POLICY_V2_TEXT } from '../services/provider-fee-policy.document';
+import { reviewCustomerChargePosition } from './customer-charge-review';
 import { reviewAdjustments, reviewTransferPosition } from './service-adjustment-review';
 import { appendCommissionPreviews } from './service-commission-preview';
 import { createHash } from 'node:crypto';
@@ -10,7 +11,7 @@ import { PROVIDER_FEE_POLICY_VERSION, PROVIDER_FEE_POLICY_SHA256, PROVIDER_FEE_P
 import { CUSTOMER_CHARGE_POLICY, hasCustomerCharge, storedCustomerCharge } from '../services/marketplace-customer-charge';
 import { customerChargeTerms } from '../services/provider-fee-policy.document';
 import { splitMarketplaceGross } from '../services/marketplace-money';
-import { assertSandboxQuotation, hasQuotationProviderFeePolicy } from '../services/marketplace-fee-policy-snapshot';
+import { assertSandboxDatabase, customerCheckoutTest, quotationProviderFeePolicy, assertSandboxQuotation, hasQuotationProviderFeePolicy } from '../services/marketplace-fee-policy-snapshot';
 import { readServiceProcessingFeeEvidence, ServiceProcessingFeeBinding, ServiceProcessingFeeEvidence } from './service-processing-fee-evidence';
 
 type Db = Prisma.TransactionClient;
@@ -331,6 +332,10 @@ export async function prepareCommissionPreviews(db: PrismaService, jobId: string
 type SandboxConfig = { get(key:string): unknown };
 export async function assertSandboxPayment(db: Db, config: SandboxConfig, paymentId: string) {
     const c = await context(db,paymentId);
+    return checkProviderSandbox(db,config,c);
+}
+
+async function checkProviderSandbox(db:Db,config:SandboxConfig,c:Context) {
     assertConsent(c);
     const b = binding(c);
     if (!b.testMode || b.approvedFeeSource !== 'STANDARD_CARD_BALANCE_TRANSACTION') throw conflict();
@@ -342,8 +347,22 @@ export async function assertSandboxPayment(db: Db, config: SandboxConfig, paymen
     return { c,b };
 }
 
-export async function sandboxReleasePlan(db: Db, config: SandboxConfig, paymentId: string, destination: string) {
-    const { c,b } = await assertSandboxPayment(db,config,paymentId);
+async function settlementSnapshot(db: Db, config: SandboxConfig, paymentId: string, destination: string, released=false) {
+    const c = await context(db,paymentId);
+    const customer = hasCustomerCharge(c.quotation?.details);
+    const b = binding(c,true);
+    if (customer) {
+        if (!customerCheckoutTest(config) || config.get('TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST') !== 'true') throw conflict();
+        await assertSandboxDatabase(db,config);
+        const {revision} = await db.marketplaceQuotationSnapshot.findUniqueOrThrow({
+            where:{id:c.quotation.id},select:{revision:{select:{capabilityId:true}}},
+        });
+        const consent = await quotationProviderFeePolicy(db,{capabilityId:revision.capabilityId,
+            businessUserId:c.acceptance.actorUserId},new Date(c.quotation.createdAt),true);
+        if (!equal(consent,c.quotation.details.customerChargeConsent)) throw conflict();
+    } else {
+        await checkProviderSandbox(db,config,c);
+    }
     const p = c.payment;
     const provider = await db.contractorProfile.findUniqueOrThrow({where:{id:p.contractorId},
         select:{deletedAt:true,user:{select:{id:true,deletedAt:true,stripeConnectAccountId:true}}}});
@@ -351,22 +370,28 @@ export async function sandboxReleasePlan(db: Db, config: SandboxConfig, paymentI
     if (!e || e.paymentIntentId !== b.paymentIntentId || e.checkoutSessionId !== b.checkoutSessionId ||
         e.grossPence !== b.grossPence || provider.deletedAt || provider.user.deletedAt ||
         provider.user.id !== c.acceptance.actorUserId || provider.user.stripeConnectAccountId !== destination ||
-        !destination.startsWith('acct_') || p.status !== 'PAID' || c.job.status !== 'COMPLETED' ||
+        !destination.startsWith('acct_') || p.status !== (released?'RELEASED':'PAID') || c.job.status !== (released?'RELEASED':'COMPLETED') ||
         !c.job.startedAt || !c.job.completedAt || p.externalDisputeId || p.externalDisputeStatus ||
         p.stripeRefundId || p.stripeRefundStatus || p.refundAmountPence !== 0 || p.refundedAt ||
-        p.originalTransferId || p.stripeReversalId || p.releasedAt ||
+        p.originalTransferId || p.stripeReversalId || !!p.releasedAt !== released ||
         await db.supplierRecovery.count({where:{paymentId}})) throw conflict();
-    const split = splitMarketplaceGross(b.grossPence);
-    const amount = split.contractorPence - e.processingFeePence;
+    const price = customer ? storedCustomerCharge(c.quotation.snapshot) : null;
+    const split = price ?? splitMarketplaceGross(b.grossPence);
+    const amount = split.contractorPence - (customer ? 0 : e.processingFeePence);
     if (amount <= 0 || split.contractorPence !== p.contractorPence || split.platformFeePence !== p.platformFeePence ||
         c.job.contractorAmountPence !== p.contractorPence || c.job.platformFeePence !== p.platformFeePence) throw conflict();
     const claim = 'claim:qa-net:' + fingerprint({paymentId,destination,amount,charge:e.chargeId});
-    if (p.stripeTransferId && p.stripeTransferId !== claim) throw conflict();
-    return { b,e,amount,claim,destination,held:p.stripeTransferId,stored:p.settlementTransferId as string|null };
+    if (released ? (!p.settlementTransferId || p.stripeTransferId !== p.settlementTransferId)
+        : (p.stripeTransferId && p.stripeTransferId !== claim)) throw conflict();
+    return { price,b,e,amount,claim,destination,held:p.stripeTransferId,stored:p.settlementTransferId as string|null };
 }
 
-export async function transferSandboxShare(stripe: import('stripe').default, plan: Awaited<ReturnType<typeof sandboxReleasePlan>>,
-    authorize: () => Promise<void>) {
+export function sandboxReleasePlan(db: Db, config: SandboxConfig, paymentId: string, destination: string) {
+    return settlementSnapshot(db,config,paymentId,destination);
+}
+
+type Plan = Awaited<ReturnType<typeof sandboxReleasePlan>>;
+async function inspectSandboxShare(stripe: import('stripe').default, plan: Plan) {
     const {b,e,amount,destination,stored} = plan;
     if ((await stripe.balance.retrieve()).livemode !== false) throw conflict();
     const fee = await readServiceProcessingFeeEvidence(stripe,b);
@@ -390,8 +415,47 @@ export async function transferSandboxShare(stripe: import('stripe').default, pla
         if (position.status !== 'ALLOCATION_ONLY' || position.transferredPence !== amount || position.reversedPence) throw conflict();
         return t;
     };
-    if (transfers.data.length) return verify(transfers.data[0]);
-    if (stored) throw conflict();
+    const existing = transfers.data.length ? verify(transfers.data[0]) : null;
+    if (stored && !existing) throw conflict();
+    return {existing,verify,group};
+}
+
+export async function assertUntransferred(stripe: import('stripe').default, plan:Plan) {
+    if ((await inspectSandboxShare(stripe,plan)).existing) throw conflict();
+}
+
+export async function customerSettlementRows(db:Db,config:SandboxConfig,paymentId:string,stripe:import('stripe').default) {
+    const c=await context(db,paymentId);
+    if (!hasCustomerCharge(c.quotation?.details)) return null;
+    const provider=await db.user.findUniqueOrThrow({where:{id:c.acceptance.actorUserId},select:{stripeConnectAccountId:true}});
+    const released=c.payment.status==='RELEASED';
+    const snapshot=()=>settlementSnapshot(db,config,paymentId,provider.stripeConnectAccountId ?? '',released);
+    const plan=await snapshot();
+    const {existing}=await inspectSandboxShare(stripe,plan);
+    if (!plan.price || !!existing!==released || (!released && plan.held) ||
+        fingerprint(await snapshot())!==fingerprint(plan)) throw conflict();
+    const paid=existing?.amount ?? 0;
+    // inspectSandboxShare rejects any refund, dispute or reversal before this projection.
+    const position=reviewCustomerChargePosition({...plan.price,currency:'GBP'},{
+        processingPence:plan.e.processingFeePence,transferredPence:paid,reversedPence:0,
+        chargedPence:plan.b.grossPence,refundedPence:0,disputed:false,refunds:[],
+    });
+    if (position.status!=='RECONCILED') throw conflict();
+    const rows:[string,number][]=[
+        ['Customer payment',plan.b.grossPence],
+        ['Customer service charge',-plan.price.customerServiceChargePence],
+        ['Commission',-plan.price.platformFeePence],
+        ['Net supplier share',plan.amount],
+        ['Transferred to Stripe balance',-paid],
+        ['Remaining balance',position.supplierDifferenceBeforeCostsPence],
+    ];
+    return rows.map(([label,pence])=>({label,pence:pence || 0}));
+}
+
+export async function transferSandboxShare(stripe: import('stripe').default, plan: Plan, authorize: () => Promise<void>) {
+    const {b,e,amount,destination}=plan;
+    const {existing,verify,group}=await inspectSandboxShare(stripe,plan);
+    if (existing) return existing;
     await authorize();
     return verify(await stripe.transfers.create({amount,currency:'gbp',destination,source_transaction:e.chargeId,
         transfer_group:group,metadata:{serviceJobId:b.jobId,servicePaymentId:b.paymentId,releaseClaim:plan.claim}},

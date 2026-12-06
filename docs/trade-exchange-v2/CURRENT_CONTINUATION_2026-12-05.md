@@ -2,6 +2,10 @@
 
 Existing draft PR [#1061](https://github.com/carmaziums/carmazium/pull/1061), branch feat/tradexchange-direct-bookings. No merge, production deployment, store upload or payment activation. Component verification remains **63.21% / 36.79% remaining**; compound gates stay open.
 
+## 6 December update
+
+[Customer settlement and retry evidence](CUSTOMER_SETTLEMENT_2026-12-06.md) supersedes the earlier checkout-only limit for isolated customer-confirmed tests. Live restrictions remain unchanged.
+
 ## Latest refund decision and evidence
 
 [Proportional refunds, versioned supplier consent and outstanding acceptance](PROPORTIONAL_REFUNDS_2026-12-05.md). A separate paid sandbox exercise verified both refunds and both supplier reversals. A second application-service exercise joined a £50 booking to £51.50 hosted Checkout, captured the fee and verified a direct sandbox refund. The earlier unpaid preview below is a different session.
