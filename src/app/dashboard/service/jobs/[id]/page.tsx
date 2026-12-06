@@ -201,7 +201,8 @@ function ContractorJobDetail({ id }: { id: string }) {
                                     </p>
                                 )}
 
-                                {isMine && job.supplierStatement && (
+                                {isMine && job.refundReviewPending && <p role="status">CarMazium is checking a refund for this booking. The final amounts will appear once the payment records agree.</p>}
+                                {isMine && !job.refundReviewPending && job.supplierStatement && (
                                     <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5">
                                         <h2 className="font-bold">Sandbox supplier statement</h2>
                                         {job.supplierStatement.status === "VERIFIED" ? <>
@@ -215,7 +216,7 @@ function ContractorJobDetail({ id }: { id: string }) {
                                     </section>
                                 )}
 
-                                {isMine && (refundFailed || paymentEvidence || job.supplierStatement?.status !== "VERIFIED") && job.agreedAmountPence != null && (!job.directBooking || !!job.payment) && (
+                                {isMine && !job.refundReviewPending && (refundFailed || paymentEvidence || job.supplierStatement?.status !== "VERIFIED") && job.agreedAmountPence != null && (!job.directBooking || !!job.payment) && (
                                     <div className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5">
                                         <p className="text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">{refundFailed ? "Recorded provider allocation" : "Your share before adjustments under the agreed terms"}</p>
                                         {paymentEvidence ? (

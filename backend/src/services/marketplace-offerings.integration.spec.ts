@@ -2135,6 +2135,8 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const releasedDetail = await detail();
         expect(releasedDetail.requiresCustomerConfirmation).toBe(true);
         expect(releasedDetail.payment).not.toHaveProperty('feePolicy');
+        for (const key of ['stripeTransferId','settlementTransferId','stripeCheckoutSessionId','stripePaymentIntentId'])
+            expect(releasedDetail.payment).not.toHaveProperty(key);
         expect(releasedDetail.payment.customerPricing).toEqual({supplierPricePence:5000,customerServiceChargePence:150});
         expect(JSON.stringify(await detail())).not.toContain('customerChargeConsent');
         const statement=()=>services.supplierStatement(owner,payment.contractorId,jobId);

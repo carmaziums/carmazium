@@ -639,12 +639,12 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
 
         {job.agreedAmountPence != null && (!job.directBooking || job.payment) ? (
           <View style={styles.card}>
-            <Text style={styles.sectionLabel}>SERVICE PAYMENT</Text>
+            <Text style={styles.sectionLabel}>{job.customerRefundRows?.length || job.refundReviewPending ? "ORIGINAL PAYMENT" : "SERVICE PAYMENT"}</Text>
             <Text style={styles.bigPrice}>{formatPence(job.agreedAmountPence)}</Text>
             <Text accessibilityRole={refundFailed ? 'alert' : undefined} style={[styles.bodyText, refundFailed && { color: Colors.warning }]}>
               {servicePaymentStatusText(job.payment?.status, job.payment?.stripeRefundStatus)}
             </Text>
-            {!refundFailed && job.customerRefundRows?.length ? (
+            {job.refundReviewPending ? <Text accessibilityLiveRegion="polite" style={styles.bodyText}>CarMazium is checking a refund for this booking. The final amounts will appear once the payment records agree.</Text> : !refundFailed && job.customerRefundRows?.length ? (
               <View style={{ gap: 8, marginTop: 12 }}>
                 {job.customerRefundRows.map(({label,pence})=><Info key={label} icon="cash-outline" label={label} value={formatPence(pence)} />)}
               </View>

@@ -2076,7 +2076,19 @@ export class ServicesService {
         if (job.payment && hasCustomerCharge(bookingPolicy?.hold?.quotation?.details)) {
             // A null marker prevents legacy arithmetic on uncertain or adjusted payments.
             // Never return quotation details, private consent or processor evidence.
-            shaped.payment = {...shaped.payment, customerPricing:null};
+            const {id,grossPence,platformFeePence,contractorPence,platformFeeRate,status,
+                paidAt,releasedAt,refundedAt,refundAmountPence,stripeRefundStatus,externalDisputeStatus}=job.payment;
+            shaped.payment = {id,grossPence,platformFeePence,contractorPence,platformFeeRate,status,
+                paidAt,releasedAt,refundedAt,refundAmountPence,stripeRefundStatus,externalDisputeStatus,customerPricing:null};
+            if ((isCustomer || isAccepted || isAdmin) && job.status==='DISPUTED' &&
+                customerCheckoutTest(this.config) && this.config.get('TRADEXCHANGE_CUSTOMER_CHARGE_REFUND_TEST')==='true') {
+                // Expose only the state. The claim, administrator and Stripe references stay private.
+                const pending=await this.prisma.$queryRaw<{id:string}[]>(Prisma.sql`
+                    SELECT id FROM service_settlement_operations WHERE "jobId"=${jobId}
+                    AND "paymentId"=${job.payment.id} AND status IN ('STARTED','REQUIRES_RECONCILIATION')
+                    AND "externalReference" LIKE 'qa-refund-v1:%' LIMIT 1`);
+                if (pending.length) shaped.refundReviewPending=true;
+            }
             if (isCustomer && job.payment.refundedAt && customerCheckoutTest(this.config) && this.payments.isStripeInTestMode()) {
                 try {
                     shaped.customerRefundRows = await verifiedCustomerRefundRows(this.prisma,this.config,
@@ -2085,7 +2097,7 @@ export class ServicesService {
                     // Keep the existing unverified message if any movement is unresolved.
                 }
             }
-            if ((isCustomer || isAccepted || isAdmin) && !job.payment.externalDisputeId &&
+            if (!shaped.refundReviewPending && (isCustomer || isAccepted || isAdmin) && !job.payment.externalDisputeId &&
                 !job.payment.externalDisputeStatus && !job.payment.stripeRefundId &&
                 !job.payment.stripeRefundStatus && !job.payment.refundAmountPence && !job.payment.refundedAt &&
                 !job.payment.stripeReversalId && ['PENDING','PAID','RELEASED'].includes(job.payment.status)) {
@@ -2103,7 +2115,7 @@ export class ServicesService {
         if (isCustomer) await this.customerPermissions().job(viewer.userId, 'BOOK', job.id, undefined, job.customerId);
         return {
             ...shaped,
-            ...(viewer.includeSupplierStatement && isAccepted && !isCustomer && !isAdmin && job.contractorId && directBooking
+            ...(!shaped.refundReviewPending && viewer.includeSupplierStatement && isAccepted && !isCustomer && !isAdmin && job.contractorId && directBooking
                 ? { supplierStatement: await this.supplierStatement(viewer.userId, job.contractorId, jobId) } : {}),
             directBooking,
             requiresCustomerConfirmation: needsCustomerConfirmation(bookingPolicy?.hold?.quotation?.details, !!feePolicy),

@@ -3,6 +3,11 @@ import { ConflictException } from '@nestjs/common';
 import { reviewTransferPosition, verifiedMovements } from './service-adjustment-review';
 import { readServiceProcessingFeeEvidence, ServiceProcessingFeeBinding } from './service-processing-fee-evidence';
 
+// Only these fixed messages may be written to the administrator history.
+export class RefundReview extends ConflictException {
+    constructor(readonly guidance:string) { super(guidance); }
+}
+
 // One isolated refund per payment. The caller owns the durable
 // operation, checks local authority before each write and finalises under lock.
 export async function reconcileSandboxRefund(stripe: Stripe, scope: {
@@ -18,7 +23,8 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
         if (!recheck) throw stop();
         await recheck();
         const age=Date.now()-scope.createdAt.getTime();
-        if (!Number.isFinite(age) || age<0 || age>=23*3600000) throw stop();
+        if (!Number.isFinite(age) || age<0 || age>=23*3600000)
+            throw new RefundReview('The write window has closed. Check Stripe and reconcile existing movements. No new request can be sent from this operation.');
         return {...options,idempotencyKey:'qa-customer-'+scope.operationId+'-'+kind};
     };
     const matches=(m:Stripe.Metadata|null)=>m?.serviceJobId===b.jobId &&
@@ -39,6 +45,9 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
         if (charge.balance_transaction!==scope.feeId || disputes.data.length || refunds.data.length>1) throw stop();
         const movements=verifiedMovements({chargeId:scope.chargeId,paymentIntentId:b.paymentIntentId,
             grossPence:b.grossPence,processingFeePence:scope.processing,testMode:true},charge,refunds,disputes);
+        if (refunds.data[0]?.status==='pending' ||
+            (movements.status==='REVIEW_REQUIRED' && movements.reason==='MOVEMENT_PENDING'))
+            throw new RefundReview('Stripe has a pending refund or balance movement. Wait for settlement, then resume this operation.');
         const position=reviewTransferPosition({jobId:b.jobId,paymentId:b.paymentId,chargeId:scope.chargeId,
             grossPence:b.grossPence,testMode:true,destination:scope.destination,released:!!scope.transferId,
             transferIds:scope.transferId?[scope.transferId]:[],reversalId:null},transfers,scope.transferred);
@@ -60,6 +69,8 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
             if (!matches(reversal.metadata) || reversal.source_refund!==null ||
                 typeof txn!=='string' || !txn.startsWith('txn_') || txn===scope.feeId) throw stop();
             const credit=await stripe.balanceTransactions.retrieve(txn,{},options);
+            if (credit.id===txn && credit.source===t.id && credit.status==='pending')
+                throw new RefundReview('The transfer reversal credit is pending. Check its availability in Stripe before resuming this operation.');
             if (credit.object!=='balance_transaction' || credit.id!==txn || credit.source!==t.id ||
                 credit.type!=='transfer_refund' || credit.reporting_category!=='transfer_reversal' ||
                 credit.status!=='available' || credit.currency!=='gbp' || credit.fee!==0 ||

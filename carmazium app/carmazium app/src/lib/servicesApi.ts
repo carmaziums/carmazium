@@ -285,6 +285,7 @@ export interface ServiceJobChange {
 }
 
 export interface ServiceJob {
+  refundReviewPending?: boolean;
   customerRefundRows?: { label: string; pence: number }[];
   supplierStatement?: { status: 'REVIEW' } | { status: 'VERIFIED'; checkedAt: string; rows: { label: string; pence: number }[] };
   requiresCustomerConfirmation?: boolean;

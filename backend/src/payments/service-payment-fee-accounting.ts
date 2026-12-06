@@ -1,4 +1,4 @@
-import { reconcileSandboxRefund } from './sandbox-customer-refund';
+import { RefundReview, reconcileSandboxRefund } from './sandbox-customer-refund';
 import { PROVIDER_FEE_POLICY_V2_VERSION, PROVIDER_FEE_POLICY_V2_SHA256, PROVIDER_FEE_POLICY_V2_TEXT } from '../services/provider-fee-policy.document';
 import { reviewCustomerChargePosition } from './customer-charge-review';
 import { verifiedMovements, reviewAdjustments, reviewTransferPosition } from './service-adjustment-review';
@@ -606,6 +606,8 @@ export async function transferSandboxShare(stripe: import('stripe').default, pla
         {idempotencyKey:'service-job-qa-net-'+b.paymentId}));
 }
 
+const refundMoney=(pence:number)=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(pence/100);
+
 function refundExecutionEnabled(config:SandboxConfig) {
     return customerCheckoutTest(config) && config.get('TRADEXCHANGE_CUSTOMER_CHARGE_RELEASE_TEST')==='true' &&
         config.get('TRADEXCHANGE_CUSTOMER_CHARGE_REFUND_TEST')==='true';
@@ -661,8 +663,9 @@ export async function executeSandboxCustomerRefund(db:PrismaService,config:Sandb
             if (held.count!==1) throw conflict();
         }
         const recovery=state.plan.stored ? state.refund.supplierReductionPence : 0;
-        const note='Sandbox customer refund '+state.refund.customerRefundPence+'p including '+
-            state.refund.chargeRefundPence+'p service charge. Transfer recovery '+recovery+'p.';
+        const note='Requested sandbox refund of '+refundMoney(state.refund.customerRefundPence)+' including '+
+            refundMoney(state.refund.chargeRefundPence)+' of the customer service charge. Planned transfer reversal '+
+            refundMoney(recovery)+'.';
         const [op]=await tx.$queryRaw<RefundOperation[]>(Prisma.sql`
             INSERT INTO service_settlement_operations ("jobId","paymentId","adminId",outcome,status,note,"externalReference","updatedAt")
             VALUES (${jobId},${paymentId},${adminId},${state.outcome},'STARTED',${note},${reference},CURRENT_TIMESTAMP)
@@ -692,16 +695,17 @@ export async function executeSandboxCustomerRefund(db:PrismaService,config:Sandb
                 status:full?'CANCELLED':'RELEASED',...(full?{cancelledAt:new Date()}:{}),
             }});
             if (full) await tx.marketplaceBookingEvent.create({data:{jobId,actorUserId:adminId,action:'CANCELLED'}});
-            const detail=' Commission credit '+refund.commissionCreditPence+'p. Processing credit '+
-                settled.processingCredit+'p. Review retained costs separately.';
+            const detail=' Confirmed. Commission credit '+refundMoney(refund.commissionCreditPence)+
+                '. Processing credit '+refundMoney(settled.processingCredit)+'. Review retained costs separately.';
             await tx.$executeRaw(Prisma.sql`UPDATE service_settlement_operations SET status='SUCCEEDED',
                 "externalReference"=${settled.refundId},note=note || ${detail},error=NULL,
                 "completedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE id=${op.id}`);
         });
         return {status:'SUCCEEDED' as const,customerRefundPence:refund.customerRefundPence};
-    } catch {
+    } catch (error) {
+        const guidance=error instanceof RefundReview ? error.guidance : 'Check Stripe and resume this same sandbox operation.';
         await db.$executeRaw(Prisma.sql`UPDATE service_settlement_operations SET status='REQUIRES_RECONCILIATION',
-            error='Check Stripe and resume this same sandbox operation.',"updatedAt"=CURRENT_TIMESTAMP
+            error=${guidance},"updatedAt"=CURRENT_TIMESTAMP
             WHERE id=${op.id} AND status<>'SUCCEEDED'`);
         throw new ConflictException('Check the payment history and resume the same sandbox operation. Do not start a second refund.');
     }

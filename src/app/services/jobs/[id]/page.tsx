@@ -484,12 +484,12 @@ function JobDetail({ id }: { id: string }) {
 
                     {job.agreedAmountPence != null && (!job.directBooking || !!job.payment) && (
                         <div className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5">
-                            <p className="text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">Price</p>
+                            <p className="text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">{job.customerRefundRows?.length || job.refundReviewPending ? "Original payment" : "Price"}</p>
                             <p className="text-3xl font-black font-heading">{formatPence(job.agreedAmountPence)}</p>
                             <p role={refundFailed ? "alert" : undefined} className={`text-xs mt-1 ${refundFailed ? "text-amber-700 dark:text-amber-300 font-semibold" : "text-[var(--text-muted)]"}`}>
                                 {servicePaymentStatusText(job.payment?.status, job.payment?.stripeRefundStatus)}
                             </p>
-                            {!refundFailed && job.customerRefundRows?.length ? (
+                            {job.refundReviewPending ? <p role="status" className="mt-3">CarMazium is checking a refund for this booking. The final amounts will appear once the payment records agree.</p> : !refundFailed && job.customerRefundRows?.length ? (
                                 <dl className="mt-3 space-y-2">{job.customerRefundRows.map(({label,pence})=>(
                                     <div key={label} className="flex flex-wrap justify-between gap-3"><dt>{label}</dt><dd className="font-semibold">{formatPence(pence)}</dd></div>
                                 ))}</dl>

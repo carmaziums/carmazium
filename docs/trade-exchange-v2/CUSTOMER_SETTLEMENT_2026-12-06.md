@@ -56,6 +56,8 @@ The administrator can calculate a first refund for a verified customer-charge pa
 
 The server binds the calculation to the original payment, destination, transfer and service refund amount. It records one operation under job and payment locks before Stripe writes. Each write uses its own stable key. The transfer reversal equals the reduction in supplier share. The customer receives the service refund plus the proportional customer charge. The commission credit applies only to the service refund. Original price and commission records remain intact.
 
+During an open refund, the web and native job views show a reconciliation message instead of a final balance. Customer-charge job details expose the client payment fields without private Stripe or operation references. The administrator sees the requested amounts in GBP and guidance for pending credits, pending refunds and expired write windows.
+
 After an interruption, inspect the case and Stripe history. Resume the existing operation from the payment panel. A verified existing movement is reused. Missing writes stop after 23 hours from the original operation, even when only one step remains. Pending credits, conflicting evidence, further adjustments and expired write windows require reconciliation. Do not create a new operation to bypass these checks.
 
 Finalisation requires the matching available transfer credit where applicable and a successful refund with its available balance transaction. The customer sees the service and charge portions separately. The supplier sees the commission credit, return of funds and remaining balance before retained cost review. Only the administrator sees processing costs. Historical reads cannot issue money.

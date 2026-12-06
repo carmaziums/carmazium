@@ -524,7 +524,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
 
-        {isMine && job.supplierStatement ? (
+        {isMine && job.refundReviewPending ? <Text accessibilityLiveRegion="polite" style={styles.bodyText}>CarMazium is checking a refund for this booking. The final amounts will appear once the payment records agree.</Text> : isMine && job.supplierStatement ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Sandbox supplier statement</Text>
             {job.supplierStatement.status === 'VERIFIED' ? <>
@@ -536,7 +536,7 @@ const ProviderJobDetail: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
 
-        {isMine && (refundFailed || paymentEvidence || job.supplierStatement?.status !== "VERIFIED") && job.agreedAmountPence != null && (!job.directBooking || job.payment) ? (
+        {isMine && !job.refundReviewPending && (refundFailed || paymentEvidence || job.supplierStatement?.status !== "VERIFIED") && job.agreedAmountPence != null && (!job.directBooking || job.payment) ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>{refundFailed ? "Recorded provider allocation" : "Your share before adjustments under the agreed terms"}</Text>
             {paymentEvidence ? (
