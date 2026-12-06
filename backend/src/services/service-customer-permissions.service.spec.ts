@@ -54,8 +54,8 @@ describe('owner permission status matches staff execution delegation', () => {
     it('reports enabled delegation without granting access by role, and separates explicit booking and payment grants', async () => {
         const f = fixture('true');
         expect(await f.team()).toMatchObject({ delegationActive: true, members: [{ canBook: false, canPay: false, revision: 0 }] });
-        await expect(f.runtime('BOOK')).rejects.toThrow('owner has not granted');
-        await expect(f.runtime('PAY')).rejects.toThrow('owner has not granted');
+        await expect(f.runtime('BOOK')).rejects.toThrow(/owner has not granted booking access.*Manage service bookings.*switch to Personal/);
+        await expect(f.runtime('PAY')).rejects.toThrow(/owner has not granted payment access.*Manage service bookings.*Make service payments/);
         expect(await f.save(true, false)).toMatchObject({ delegationActive: true, canBook: true, canPay: false, revision: 1 });
         expect(await f.runtime('BOOK')).toEqual({ actingUserId: 'staff', customerId: 'owner', isStaff: true, staffId: f.member.id, revision: 1 });
         await expect(f.runtime('PAY')).rejects.toBeInstanceOf(ForbiddenException);

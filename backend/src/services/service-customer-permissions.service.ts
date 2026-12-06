@@ -152,7 +152,9 @@ export class ServiceCustomerPermissionsService {
         const [grant] = await client.$queryRaw<Grant[]>(Prisma.sql`SELECT * FROM service_customer_permissions WHERE "staffId" = ${member.id}`);
         const permission = this.effective(member, grant);
         if (!permission.canBook || (action === 'PAY' && !permission.canPay))
-            throw new ForbiddenException('The owner has not granted this service purchase permission.');
+            throw new ForbiddenException(action === 'PAY'
+                ? 'The owner has not granted payment access. Ask the business owner to enable "Manage service bookings" and "Make service payments" for your account.'
+                : 'The owner has not granted booking access. Ask the business owner to enable "Manage service bookings" for your account. For your own requests, switch to Personal.');
         return { actingUserId: userId, customerId: business.userId, isStaff: true, staffId: member.id, revision: permission.revision };
     }
 }
