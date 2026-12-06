@@ -223,7 +223,7 @@ function ContractorJobDetail({ id }: { id: string }) {
                                                         <div className="flex justify-between gap-2"><dt>{refundFailed ? 'Recorded remaining service amount' : 'Remaining service amount'}</dt><dd>{formatPence(paymentEvidence.netServicePence)}</dd></div>
                                                     </>}
                                                     <div className="flex justify-between gap-2"><dt>CarMazium fee (9%)</dt><dd>{formatPence(paymentEvidence.platformFeePence)}</dd></div>
-                                                    <div className="flex justify-between gap-2"><dt>Original provider share</dt><dd>{formatPence(paymentEvidence.contractorPence)}</dd></div>
+                                                    <div className="flex justify-between gap-2"><dt>Provider share (91% of the service price before adjustments)</dt><dd>{formatPence(paymentEvidence.contractorPence)}</dd></div>
                                                 </dl>
                                             </div>
                                         ) : <p role="status" className="text-sm text-amber-600 dark:text-amber-300">Payment breakdown needs verification. Refresh or contact support before relying on this payout amount.</p>}
