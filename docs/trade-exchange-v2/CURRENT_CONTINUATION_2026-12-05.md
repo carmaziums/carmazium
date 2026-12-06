@@ -4,7 +4,7 @@ Existing draft PR [#1061](https://github.com/carmaziums/carmazium/pull/1061), br
 
 ## 6 December update
 
-The [confirmed sandbox refund path](CUSTOMER_SETTLEMENT_2026-12-06.md#confirmed-sandbox-refund-after-supplier-transfer) covers the first post-transfer refund and a full refund of held funds. It remains off pending verification.
+The [confirmed sandbox refund path](CUSTOMER_SETTLEMENT_2026-12-06.md#confirmed-sandbox-refund-after-supplier-transfer) covers a first full or partial refund before or after transfer. The administrator explicitly approves any revised supplier transfer when resolving a held-payment dispute. It remains off pending verification.
 
 See [sandbox event recording and administrator calculations](CUSTOMER_SETTLEMENT_2026-12-06.md#sandbox-reversal-recording-and-administrator-breakdown). Finish implementation before the wider test pass. Use the connected laptop and Android emulator for Android checks.
 

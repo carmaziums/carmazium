@@ -52,7 +52,7 @@ The next section adds the first post-transfer refund path. Live bookings and pay
 
 This implementation is disabled by default and has not completed the end-to-end test pass. No sandbox or production payment was initiated during implementation.
 
-The administrator can calculate a first refund for a verified customer-charge payment. Execution additionally requires an internally disputed job with a completed supplier transfer or a full refund of a held payment, no bank dispute or prior adjustment, all existing isolated checkout and release checks, and TRADEXCHANGE_CUSTOMER_CHARGE_REFUND_TEST=true. The administrator must explicitly confirm the displayed figures. This flag has not been enabled.
+The administrator can calculate a first refund for a verified customer-charge payment. Execution additionally requires an internally disputed job with a completed supplier transfer or held payment, no bank dispute or prior adjustment, all existing isolated checkout and release checks, and TRADEXCHANGE_CUSTOMER_CHARGE_REFUND_TEST=true. The administrator must explicitly confirm the displayed figures. This flag has not been enabled.
 
 The server binds the calculation to the original payment, destination, transfer and service refund amount. It records one operation under job and payment locks before Stripe writes. Each write uses its own stable key. The transfer reversal equals the reduction in supplier share. The customer receives the service refund plus the proportional customer charge. The commission credit applies only to the service refund. Original price and commission records remain intact.
 
@@ -62,9 +62,13 @@ After an interruption, inspect the case and Stripe history. Resume the existing 
 
 Finalisation requires the matching available transfer credit where applicable and a successful refund with its available balance transaction. The customer sees the service and charge portions separately. The supplier sees the commission credit, return of funds and remaining balance before retained cost review. Only the administrator sees processing costs. Historical reads cannot issue money.
 
-For a fully refunded held payment, a dedicated claim blocks competing release until reconciliation. Stripe must show no supplier transfer. Closing the case records cancellation and preserves original pricing. Only the matching refund operation can resume the claim. The legacy settlement worker skips it.
+For a held payment, a dedicated claim blocks competing release until reconciliation. Stripe must initially show no supplier transfer. A full refund records cancellation and preserves original pricing. Only the matching refund operation can resume the claim. The legacy settlement worker skips it.
 
-This covers one refund after transfer and a full refund before transfer in the isolated sandbox. Partial refunds before transfer, repeated partial refunds, mixed disputes and refunds, retained cost recovery, payout reconciliation and live release remain open. Use the connected laptop and Android emulator in the later device pass.
+For a partial refund before transfer, the director authorised the administrator to release the revised supplier share when resolving the dispute. The confirmation includes the customer refund, service charge, commission credit and exact new transfer. The server rejects a different amount. It checks the destination before refunding and again before transferring. A successful refund with matching available balance evidence must precede the supplier transfer. The transfer uses the original charge, its own operation key and the approved destination. On retry, an existing transfer must match all those records. The original approving administrator remains on the operation. This does not change ordinary customer confirmation or staff permissions.
+
+For example, on a GBP 100 service, refunding GBP 40 of service returns GBP 41.20 to the customer, credits GBP 3.60 of commission and releases GBP 54.60 to the supplier if no transfer had been made. This is an arithmetic illustration. No payment was sent during development.
+
+This covers one full or partial refund before or after transfer in the isolated sandbox. Repeated partial refunds, mixed disputes and refunds, retained cost recovery, payout reconciliation and live release remain open. Use the connected laptop and Android emulator in the later device pass.
 
 ## Remaining evidence
 

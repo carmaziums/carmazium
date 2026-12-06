@@ -25,7 +25,7 @@ const labels = {
     remainingPence: "Remaining supplier balance",
 }
 type MoneyRow = { label: string; pence: number }
-type ChargeReview = { heldPayment: boolean; executionReference: string | null; refundableServicePence: number; refundRows: MoneyRow[] | null; checkedAt: string; supplierRows: MoneyRow[]; platformRows: MoneyRow[] }
+type ChargeReview = { revisedTransferPence: number; heldPayment: boolean; executionReference: string | null; refundableServicePence: number; refundRows: MoneyRow[] | null; checkedAt: string; supplierRows: MoneyRow[]; platformRows: MoneyRow[] }
 function validRows(value: unknown): value is MoneyRow[] {
     return Array.isArray(value) && value.length > 0 && value.every(row =>
         typeof row?.label === "string" && row.label.trim() && Number.isSafeInteger(row.pence))
@@ -63,19 +63,19 @@ export function PaymentAllocation({ id, pending, reload }: {
     const endpoint = "/admin/services/operations/jobs/" + encodeURIComponent(id) + "/supplier-receipts"
     const [whole, fraction = ""] = amount.split(".")
     const pence = /^\d{1,8}(?:\.\d{1,2})?$/.test(amount) ? Number(whole) * 100 + Number(fraction.padEnd(2, "0")) : 0
-    async function execute(reference: string, description: string) {
-        if (busy || !confirm(description + "\nThis can reverse a test transfer and issue a Stripe sandbox refund. Continue?")) return
+    async function execute(reference: string, description: string, approveTransferPence?: number) {
+        if (busy || !confirm(description + "\nConfirm this sandbox resolution. It can refund the customer and release or reverse the supplier payment shown above.")) return
         setBusy(true)
         setReview(null)
         setResult(null)
         setHistory(null)
         setNotice("")
         try {
-            const {data}=await apiClient<{data:{status:string;customerRefundPence:number}}>(
+            const {data}=await apiClient<{data:{status:string;customerRefundPence:number;releasedPence:number}}>(
                 "/admin/services/operations/jobs/"+encodeURIComponent(id)+"/sandbox-customer-refund",
-                {method:"POST",body:JSON.stringify({reference,confirm:"SANDBOX_REFUND"})})
+                {method:"POST",body:JSON.stringify({reference,approveTransferPence,confirm:"SANDBOX_REFUND"})})
             if (data.status !== "SUCCEEDED" || !Number.isSafeInteger(data.customerRefundPence)) throw Error()
-            setNotice("Sandbox refund confirmed for "+formatPence(data.customerRefundPence)+".")
+            setNotice("Sandbox refund confirmed for "+formatPence(data.customerRefundPence)+"."+(data.releasedPence>0 ? " Released "+formatPence(data.releasedPence)+" to the supplier test Stripe balance." : ""))
         } catch {
             setNotice("Refund completion is unconfirmed. Refresh this case and check Stripe. If an operation exists, resume that same operation.")
         } finally {
@@ -113,7 +113,8 @@ export function PaymentAllocation({ id, pending, reload }: {
                     throw Error()
                 if (!Number.isSafeInteger(data.refundableServicePence) || (data.refundableServicePence ?? -1) < 0 ||
                     (refund !== undefined && !validRows(data.refundRows))) throw Error()
-                setReview({heldPayment:data.heldPayment===true,executionReference:typeof data.executionReference === "string" ? data.executionReference : null,refundableServicePence:data.refundableServicePence!,refundRows:data.refundRows ?? null,checkedAt:data.checkedAt,supplierRows:data.supplierRows,platformRows:data.platformRows})
+                if (data.executionReference && (!Number.isSafeInteger(data.revisedTransferPence) || (data.revisedTransferPence ?? -1)<0)) throw Error()
+                setReview({revisedTransferPence:data.revisedTransferPence ?? 0,heldPayment:data.heldPayment===true,executionReference:typeof data.executionReference === "string" ? data.executionReference : null,refundableServicePence:data.refundableServicePence!,refundRows:data.refundRows ?? null,checkedAt:data.checkedAt,supplierRows:data.supplierRows,platformRows:data.platformRows})
                 return
             }
             if (data.reason === "CUSTOMER_CHARGE_REVIEW_REQUIRED")
@@ -152,7 +153,7 @@ export function PaymentAllocation({ id, pending, reload }: {
                 <p>{pending.note}</p>
                 <p>Check Stripe first. Resuming checks the original operation and can complete any missing step. Do not create a separate refund.</p>
                 <button type="button" className="mt-2 min-h-11 rounded border px-3 font-bold" disabled={busy}
-                    onClick={()=>execute(pending.reference,pending.note)}>Resume sandbox refund</button>
+                    onClick={()=>execute(pending.reference,pending.note)}>Resume sandbox resolution</button>
             </section>}
             {notice && <p className="mt-3">{notice}</p>}
             {review && <div className="mt-4 rounded-xl border p-4">
@@ -162,7 +163,7 @@ export function PaymentAllocation({ id, pending, reload }: {
                 <BalanceRows title="CarMazium" rows={review.platformRows} />
                 {!pending && review.refundableServicePence > 0 && <fieldset disabled={busy} className="mt-5 grid gap-3 border-t pt-4">
                     <legend className="font-bold">Calculate a full or partial refund</legend>
-                    {review.heldPayment && <p>The supplier has not been paid. You can calculate a partial refund, but only a full refund can be issued here while funds are held.</p>}
+                    {review.heldPayment && <p>The supplier has not been paid. When you approve a partial refund, you also authorise the revised supplier payment. The transfer follows verification of the refund. A full refund leaves nothing to transfer.</p>}
                     <label>Service amount in GBP, excluding the customer charge (up to {formatPence(review.refundableServicePence)})
                         <input className="mt-1 block min-h-11 w-full rounded border bg-transparent px-3" inputMode="decimal"
                             value={refundAmount} onChange={e=>{setRefundAmount(e.target.value);setReview({...review,refundRows:null,executionReference:null})}} />
@@ -177,8 +178,8 @@ export function PaymentAllocation({ id, pending, reload }: {
                     {review.refundRows && <BalanceRows title="Proposed refund" rows={review.refundRows} />}
                     {review.refundRows && review.executionReference &&
                         <button type="button" className="min-h-11 rounded border px-3 font-bold" disabled={busy}
-                            onClick={()=>execute(review.executionReference!,review.refundRows!.map(row=>row.label+" "+formatPence(row.pence)).join("\n"))}>
-                            Issue this sandbox refund
+                            onClick={()=>execute(review.executionReference!,review.refundRows!.map(row=>row.label+" "+formatPence(row.pence)).join("\n"),review.revisedTransferPence)}>
+                            {review.revisedTransferPence > 0 ? "Approve refund and release "+formatPence(review.revisedTransferPence)+" to supplier" : "Issue this sandbox refund"}
                         </button>}
                     <p>The customer receives the proportional service charge back. Any retained processing costs need separate review. Calculating a refund does not send money or reverse a transfer.</p>
                 </fieldset>}

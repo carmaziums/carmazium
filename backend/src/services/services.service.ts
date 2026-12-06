@@ -2983,7 +2983,11 @@ export class ServicesService {
     async refundCustomerChargeSandbox(jobId:string,adminId:string,body:unknown) {
         if (!customerCheckoutTest(this.config) || !this.payments.isStripeInTestMode())
             throw new ForbiddenException('Sandbox refunds are disabled.');
-        return executeSandboxCustomerRefund(this.prisma,this.config,await this.payments.getStripeClient(),jobId,adminId,body);
+        return executeSandboxCustomerRefund(this.prisma,this.config,await this.payments.getStripeClient(),jobId,adminId,body,
+            async destination=>{
+                const account=await this.payments.refreshConnectAccountReadiness(destination);
+                return account.ready && account.accountId===destination;
+            });
     }
 
     // Display only. Keep the existing settlement and receipt authorisation paths separate.

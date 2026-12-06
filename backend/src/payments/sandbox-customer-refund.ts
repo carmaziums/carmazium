@@ -13,8 +13,8 @@ export class RefundReview extends ConflictException {
 export async function reconcileSandboxRefund(stripe: Stripe, scope: {
     binding: ServiceProcessingFeeBinding; operationId:string; createdAt:Date;
     chargeId:string; feeId:string; processing:number; transferId:string|null; destination:string;
-    releaseClaim:string; transferred:number; returnToCustomer:number; recoverFromTransfer:number;
-}, recheck?:()=>Promise<void>) {
+    releaseClaim:string; transferred:number; returnToCustomer:number; recoverFromTransfer:number; revisedTransfer:number;
+}, recheck?:()=>Promise<void>, ready?:(destination:string)=>Promise<boolean>) {
     const stop=()=>new ConflictException('Refund requires reconciliation. Resume the same operation after checking its records.');
     const b=scope.binding;
     const metadata={serviceJobId:b.jobId,servicePaymentId:b.paymentId,refundOperation:scope.operationId};
@@ -26,6 +26,10 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
         if (!Number.isFinite(age) || age<0 || age>=23*3600000)
             throw new RefundReview('The write window has closed. Check Stripe and reconcile existing movements. No new request can be sent from this operation.');
         return {...options,idempotencyKey:'qa-customer-'+scope.operationId+'-'+kind};
+    };
+    const requireDestination=async()=>{
+        if (!ready || !await ready(scope.destination))
+            throw new RefundReview('The supplier account is not ready for the revised transfer. Check the account and resume this operation.');
     };
     const matches=(m:Stripe.Metadata|null)=>m?.serviceJobId===b.jobId &&
         m.servicePaymentId===b.paymentId && m.refundOperation===scope.operationId;
@@ -48,16 +52,24 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
         if (refunds.data[0]?.status==='pending' ||
             (movements.status==='REVIEW_REQUIRED' && movements.reason==='MOVEMENT_PENDING'))
             throw new RefundReview('Stripe has a pending refund or balance movement. Wait for settlement, then resume this operation.');
+        const t=transfers.data[0], refund=refunds.data[0];
+        const revised=scope.revisedTransfer;
+        if (!Number.isSafeInteger(revised) || revised<0 || revised>b.grossPence-scope.returnToCustomer ||
+            (revised && (scope.transferId || scope.transferred || scope.recoverFromTransfer))) throw stop();
+        // A revised transfer can only follow the verified refund for this operation.
+        // Never adopt another transfer found in the same job group.
+        if (revised && t && (!refund || !matches(t.metadata) || t.metadata.settlement!=='revised-share')) throw stop();
+        const transferId=scope.transferId ?? (revised && t ? t.id : null);
+        const expectedSent=revised && t ? revised : scope.transferred;
         const position=reviewTransferPosition({jobId:b.jobId,paymentId:b.paymentId,chargeId:scope.chargeId,
-            grossPence:b.grossPence,testMode:true,destination:scope.destination,released:!!scope.transferId,
-            transferIds:scope.transferId?[scope.transferId]:[],reversalId:null},transfers,scope.transferred);
-        const t=transfers.data[0];
+            grossPence:b.grossPence,testMode:true,destination:scope.destination,released:!!transferId,
+            transferIds:transferId?[transferId]:[],reversalId:null},transfers,expectedSent);
         if (movements.status!=='VERIFIED' || position.status!=='ALLOCATION_ONLY' ||
-            position.transferredPence!==scope.transferred) throw stop();
+            position.transferredPence!==expectedSent) throw stop();
         if (scope.transferId) {
             if (!t || t.metadata.releaseClaim!==scope.releaseClaim || !t.reversals || t.reversals.data.length>1) throw stop();
-        } else if (t || scope.returnToCustomer!==b.grossPence || scope.recoverFromTransfer || scope.transferred) throw stop();
-        const reversal=t?.reversals?.data[0], refund=refunds.data[0];
+        } else if (!revised && (t || scope.returnToCustomer!==b.grossPence || scope.recoverFromTransfer || scope.transferred)) throw stop();
+        const reversal=t?.reversals?.data[0];
         if (!reversal && scope.recoverFromTransfer>0) {
             if (!recheck || refund) throw stop();
             await stripe.transfers.createReversal(t.id,{amount:scope.recoverFromTransfer,metadata},await write('reversal'));
@@ -79,11 +91,22 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
         }
         if (!refund) {
             if (!recheck) throw stop();
+            if (revised) await requireDestination();
             await stripe.refunds.create({charge:scope.chargeId,amount:scope.returnToCustomer,metadata},await write('refund'));
             continue;
         }
         if (!matches(refund.metadata) || movements.refunded!==scope.returnToCustomer) throw stop();
-        return {refundId:refund.id,reversalId:reversal?.id ?? null,processingCredit:movements.credits};
+        if (revised && !t) {
+            if (!recheck) throw stop();
+            await requireDestination();
+            await stripe.transfers.create({
+                amount:revised,currency:'gbp',destination:scope.destination,
+                source_transaction:scope.chargeId,transfer_group:'service-job-'+b.jobId,
+                metadata:{...metadata,settlement:'revised-share'},
+            },await write('revised-share'));
+            continue;
+        }
+        return {transferId,refundId:refund.id,reversalId:reversal?.id ?? null,processingCredit:movements.credits};
     }
     throw stop();
 }
