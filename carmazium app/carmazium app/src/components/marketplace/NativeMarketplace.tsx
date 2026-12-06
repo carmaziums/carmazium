@@ -106,13 +106,13 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
             if (current()) { setCatalogue(value); setLoadedMode(mode); }
         });
     }
-    function compare(page = 1) {
+    function compare(page = 1, comparisonVersion?: string) {
         if (!current() || !signedIn || !valid || request.scope.current.pending)
             return;
         setCatalogue(null);
         setComparison(null);
         const compareRequest = (body: Parameters<typeof compareProviders>[0]) => savedOnly ? compareSavedProviders(body, saved.actorId!) : compareProviders(body);
-        void request.run(() => compareRequest({ ...(geographyEnabled ? discoveryParams(geography) : {}), category, collectionPostcode: details.collectionPostcode!, vehicleType: details.vehicleType!,
+        void request.run(() => compareRequest({ comparisonVersion, ...(geographyEnabled ? discoveryParams(geography) : {}), category, collectionPostcode: details.collectionPostcode!, vehicleType: details.vehicleType!,
             ...(category === 'inspection' ? {} : { destinationPostcode: details.destinationPostcode, vehicleCondition: details.vehicleCondition }),
             ...(details.preferredDate ? { preferredDate: details.preferredDate } : {}), ...(name.trim() ? { name: name.trim() } : {}), page: String(page) }), value => { if (current()) { setComparison(value); setLoadedMode(mode); setNow(Date.now()); } });
     }
@@ -172,8 +172,8 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
       <NativeProviderSave provider={item.provider} saved={saved} onSignIn={() => onSignIn({ ...details, businessUserId: item.provider.businessUserId, category: item.provider.category })}/>
     </View>)}</View>
     {result && !expired && <View style={s.row}><Text style={s.body}>Page {result.page} · {result.total} matching {comparison ? 'prices' : 'providers'}</Text>
-      <MarketButton label="Previous page" outline disabled={request.busy || result.page <= 1} onPress={() => comparison ? compare(result.page - 1) : browse(result.page - 1)}/>
-      <MarketButton label="Next page" outline disabled={request.busy || result.page * result.pageSize >= result.total} onPress={() => comparison ? compare(result.page + 1) : browse(result.page + 1)}/></View>}
+      <MarketButton label="Previous page" outline disabled={request.busy || result.page <= 1} onPress={() => comparison ? compare(result.page - 1, comparison.comparisonVersion) : browse(result.page - 1)}/>
+      <MarketButton label="Next page" outline disabled={request.busy || result.page * result.pageSize >= result.total} onPress={() => comparison ? compare(result.page + 1, comparison.comparisonVersion) : browse(result.page + 1)}/></View>}
   </ScrollView>;
 }
 type Profile = {

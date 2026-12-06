@@ -50,6 +50,18 @@ describe('Shared journey provider comparison', () => {
         expect(new Set([...first.items, ...second.items].map(item => item.provider.id)).size).toBe(25);
         expect(route).toHaveBeenCalledTimes(2);
     });
+    it('rejects stale pagination when an off-page price changes without changing rank or count', async () => {
+        const rows = Array.from({ length: 21 }, (_, i) => row(String(i), 5000 + i));
+        const { service, db } = setup(rows);
+        const { comparisonVersion } = await service.compare(request());
+        expect(comparisonVersion).toMatch(/^[a-f0-9]{64}$/);
+        const next = { ...request(), page: '2', comparisonVersion };
+        expect((await service.compare(next)).comparisonVersion).toBe(comparisonVersion);
+        rows[20] = row('20', 9900);
+        await expect(service.compare(next)).rejects.toMatchObject({status: 409});
+        expect((await service.compare(request())).comparisonVersion).not.toBe(comparisonVersion);
+        expect(db.$executeRaw).not.toHaveBeenCalled();
+    });
     it('uses stable business/revision/package tie breaks', async () => {
         const { service } = setup([row('B'), row('A')]);
         expect((await service.compare(request())).items.map(item => item.provider.id)).toEqual(['A', 'B']);
@@ -64,10 +76,20 @@ describe('Shared journey provider comparison', () => {
         expect((await service.compare({ ...request(), preferredDate: '2099-01-05' })).total).toBe(0);
         expect(route).not.toHaveBeenCalled();
     });
-    it('removes a paused or replaced revision after the routing request', async () => {
-        const { service, db } = setup([row('old'), row('retained')]);
-        db.$queryRaw.mockResolvedValueOnce([row('old'), row('retained')]).mockResolvedValueOnce([row('new'), row('retained')]);
-        expect((await service.compare(request())).items.map(item => item.provider.id)).toEqual(['retained']);
+    it.each(['delivery', 'collection', 'recovery'] as const)('ranks the current %s revision before pagination when prices change during routing', async category => {
+        const retained = Array.from({ length: 20 }, (_, i) => row('other-' + i, 9000 + i));
+        const old = row('old', 1000);
+        const replacement = { ...old, id: 'new', revision: 2, configuration: row('new', 4200).configuration };
+        for (const offer of [...retained, old, replacement]) offer.category = category;
+        const { service, db, route } = setup();
+        db.$queryRaw.mockResolvedValueOnce([old, ...retained]).mockResolvedValueOnce([...retained, replacement]);
+        const result = await service.compare({ ...request(), category });
+        expect(result).toMatchObject({ total: 21, unavailablePriceCount: 0 });
+        expect(result.items).toHaveLength(20);
+        expect(result.items[0]).toMatchObject({ provider: { id: 'new' }, price: { grossPence: 4200 } });
+        expect(result.items.some(item => item.provider.id === 'old')).toBe(false);
+        expect(route).toHaveBeenCalledTimes(1);
+        expect(db.$executeRaw).not.toHaveBeenCalled();
     });
     it('compares every supported inspection package without pretending scope is equivalent or calling routing', async () => {
         const record = row('Inspector'); record.category = 'inspection'; record.configuration.vehicleTypes = ['CAR', 'VAN'];
@@ -86,7 +108,7 @@ describe('Shared journey provider comparison', () => {
         expect(route).not.toHaveBeenCalled(); expect(db.$executeRaw).not.toHaveBeenCalled();
     });
     it.each([
-        null, [], {}, { ...request(), mileage: '1' }, { ...request(), grossPence: '1' },
+        null, [], {}, { ...request(), comparisonVersion: 'invalid' }, { ...request(), mileage: '1' }, { ...request(), grossPence: '1' },
         { ...request(), vehicleType: ['CAR'] }, { ...request(), vehicleType: '' },
         { ...request(), category: 'other' }, { ...request(), page: '0' }, { ...request(), page: '1.5' },
         { ...request(), collectionPostcode: 'invalid' }, { ...request(), vehicleCondition: 'UNKNOWN' },

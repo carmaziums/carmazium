@@ -2,7 +2,15 @@
 
 Continues existing draft PR #1061 from clean head `ca129a65cca9c2d7a062805125250f4ff0582a7c`. This is development implementation and scoped verification, not marketplace activation.
 
-## Behaviour
+## 6 December 2026 update
+
+A transport offer can change while the road service calculates mileage. Four regression cases reproduced missing results before the correction. The comparison now ranks the final eligible revisions, including newly published prices that can use the shared route. When a new revision needs private mileage outside the original plan, the customer must compare again. The server makes no speculative extra routing request.
+
+Both updated clients send the optional comparisonVersion on Next and Previous. It covers the ordered offer and package identifiers, calculated prices, shared distance and excluded-price count across all pages. Each request checks eligibility and calculates prices again. A mismatch returns HTTP 409 and the customer can restart from page one. The version grants no access and reserves no price. Older clients can still compare but do not detect changes between separate page requests.
+
+A fresh local PostgreSQL database passed 19 saved-provider tests, including a guarded HTTP comparison with 21 providers. Removing the cheapest saved provider invalidated page two and a fresh search returned the remaining 20 in order. Another test added a cheaper bookmark during routing and excluded a separate account's private bookmark. The database was removed. Authentication and mileage used test fixtures. Web and native rendering tests exercised both paging directions and a fresh search. Real road, eligible supplier, signed application and checkout continuity remain open.
+
+## Original behaviour
 
 The existing marketplace now offers one journey calculator across eligible published providers. The authenticated, throttled `POST /services/marketplace/comparison` endpoint validates category, postcodes, vehicle condition/type, optional date and filters. It reuses the catalogue's publication, shared business/KYC, capability, insurance and coverage gates.
 

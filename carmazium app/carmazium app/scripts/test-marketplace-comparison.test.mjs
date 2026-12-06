@@ -63,6 +63,15 @@ test('pagination reuses the submitted journey and asks for global page two',asyn
     await act(async()=>h.submit());await act(async()=>h.button('Next').props.onClick());
     assert.equal(calls[1].page,'2');assert.equal(calls[1].collectionPostcode,'B19 1ES');assert.equal(calls[1].vehicleCondition,'RUNNING');
 });
+test('web carries the result version in both directions and drops it for a fresh search',async t=>{
+    const calls=[],version='a'.repeat(64);
+    const h=await harness(t,async body=>(calls.push(body),result('Page',{total:21,page:Number(body.page),comparisonVersion:version})));
+    await act(async()=>h.submit());
+    await act(async()=>h.button('Next').props.onClick());
+    await act(async()=>h.button('Previous').props.onClick());
+    await act(async()=>h.submit());
+    assert.deepEqual(calls.map(c=>c.comparisonVersion),[undefined,version,version,undefined]);
+});
 test('inspection comparison displays package scope and duration',async t=>{
     const r=result();r.details.category='inspection';r.routeMiles=null;r.items[0].package={id:'full',name:'Full inspection',description:'Engine and brakes',includedChecks:['Engine','Brakes'],durationMinutes:90};
     const h=await harness(t,async()=>r);await act(async()=>h.submit());

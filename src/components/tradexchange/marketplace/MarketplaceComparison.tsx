@@ -52,7 +52,7 @@ export function MarketplaceComparison({ query, selectedVehicle = {}, saved, save
         event?.preventDefault()
         if (inFlight.current || latestMode.current !== modeKey || savedOnly && (!saved?.actorId || !saved.ready || !saved.isCurrent(saved.actorId))) return
         pageFocus.current = !event && typeof document !== 'undefined' ? document.activeElement as HTMLElement : null
-        const body: ComparisonRequest = page > 1 && submitted.current ? { ...submitted.current, page: String(page) } : {
+        const body: ComparisonRequest = !event && submitted.current ? { ...submitted.current, comparisonVersion: result?.comparisonVersion, page: String(page) } : {
             ...Object.fromEntries(discoveryKeys.filter(key => query.has(key)).map(key => [key, query.get(key)!])),
             category, collectionPostcode: collection, vehicleType: vehicle,
             ...(category !== 'inspection' ? { destinationPostcode: destination, vehicleCondition: condition } : {}),

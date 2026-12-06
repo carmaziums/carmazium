@@ -96,3 +96,15 @@ test('web unknown saved condition is removed from the visible filter and outgoin
  const filter=h.renderer.root.findByType('aside').findAllByType('label').find(n=>n.children[0]==='Vehicle condition').findByType('select');assert.equal(filter.props.value,'');
  assert.ok(h.listCalls().every(c=>!new URL(c.path,'http://fixture').searchParams.has('vehicleCondition')));
 });
+
+test('native comparison pages share the price order and a fresh search starts independently',async t=>{
+ const version='b'.repeat(64),calls=[];
+ const h=await harness(t,{category:'delivery',condition:'RUNNING',override:(path,options)=>{
+  if(!path.includes('/comparison'))return;
+  const body=JSON.parse(options.body);calls.push(body);
+  return {data:{items:[],total:21,page:Number(body.page),pageSize:20,comparisonVersion:version,expiresAt:new Date(Date.now()+60000).toISOString(),details:body,message:'Compared',routeMiles:null,attribution:null}};
+ }});
+ const press=label=>act(async()=>h.button(label).props.onPress());
+ await press('Compare journey prices');await press('Next page');await press('Previous page');await press('Compare journey prices');
+ assert.deepEqual(calls.map(c=>c.comparisonVersion),[undefined,version,version,undefined]);
+});

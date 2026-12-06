@@ -101,6 +101,7 @@ export function addressWithPostcode(address: string, postcode: string): string {
 }
 
 export type ComparisonRequest = DiscoveryFilters & {
+    comparisonVersion?: string
     category: ServiceCategory; collectionPostcode: string; destinationPostcode?: string;
     vehicleType: string; vehicleCondition?: string; preferredDate?: string; name?: string; page?: string
 }
@@ -109,6 +110,7 @@ export type ComparisonItem = {
     package: Pick<OfferingConfiguration['inspectionPackages'][number], 'id' | 'name' | 'description' | 'includedChecks' | 'durationMinutes'> | null
 }
 export type ComparisonResult = {
+    comparisonVersion?: string
     unavailablePriceCount?: number
     discoveryAttribution?: string | null
     items: ComparisonItem[]; total: number; page: number; pageSize: number; expiresAt: string;

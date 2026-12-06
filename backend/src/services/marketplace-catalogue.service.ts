@@ -5,7 +5,7 @@ import { assertServiceAcceptingNewRequests } from './service-availability';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import axios from 'axios';
 import { PrismaService } from '../prisma/prisma.service';
 import { OfferingCategory, OfferingConfiguration, OFFERING_CATEGORIES, offeringMissingFields, parseOfferingConfiguration } from './marketplace-offering-config';
@@ -383,13 +383,16 @@ export class MarketplaceCatalogueService {
      */
     async compare(input: unknown, savedByActorId?: string) {
         this.enabled();
-        const allowed = ['category', 'name', 'collectionPostcode', 'destinationPostcode', 'vehicleType', 'vehicleCondition', 'preferredDate', 'page', ...DISCOVERY_KEYS];
+        const allowed = ['category', 'name', 'collectionPostcode', 'destinationPostcode', 'vehicleType', 'vehicleCondition', 'preferredDate', 'page', 'comparisonVersion', ...DISCOVERY_KEYS];
         if (!input || typeof input !== 'object' || Array.isArray(input) ||
             Object.entries(input).some(([key, value]) => !allowed.includes(key) || typeof value !== 'string' || value.length > 120)) {
             throw new BadRequestException('Invalid comparison fields.');
         }
         const body = input as Record<string, string>;
         if (!OFFERING_CATEGORIES.includes(body.category as OfferingCategory)) throw new BadRequestException('Choose a service category.');
+        if (body.comparisonVersion !== undefined && !/^[a-f0-9]{64}$/.test(body.comparisonVersion)) {
+            throw new BadRequestException('Invalid comparison version. Please compare again.');
+        }
         const category = body.category as OfferingCategory;
         // A broken enabled matrix configuration must fail the whole comparison,
         // never make provider-leg offers silently disappear from price ordering.
@@ -432,9 +435,17 @@ export class MarketplaceCatalogueService {
             if (!row) throw new ConflictException('A provider operating base or eligibility changed. Please compare again.');
             assertQuotationOperatingBase(row, { operatingBaseAuthority: authority });
         }
-        const ids = new Set(candidates.map(row => row.id));
+        // The shared journey is valid for every currently eligible revision, including
+        // offers published while routing. Private mileage belongs only to the revision
+        // checked above. Never omit a new competitor or reuse another provider's legs.
+        for (const row of current) {
+            if (row.category !== 'inspection' && providerBaseLegs(row.configuration.pricing).length &&
+                (!baseBindings.has(row.id) || !baseDistances.has(row.id))) {
+                throw new ConflictException('Provider prices changed while we calculated mileage. Please compare again for updated prices.');
+            }
+        }
         let unavailablePriceCount = 0;
-        const items = current.filter(row => ids.has(row.id)).flatMap(row => {
+        const items = current.flatMap(row => {
             const configuration = parseOfferingConfiguration(row.category, row.configuration);
             const options = row.category === 'inspection'
                 ? configuration.inspectionPackages.filter(pkg => pkg.vehicleTypes.includes(body.vehicleType)).map(pkg => ({ rule: pkg.pricing, package: { id: pkg.id, name: pkg.name, description: pkg.description, includedChecks: pkg.includedChecks, durationMinutes: pkg.durationMinutes } }))
@@ -451,8 +462,18 @@ export class MarketplaceCatalogueService {
         }).sort((a, b) => a.price.grossPence - b.price.grossPence ||
             a.provider.businessName.localeCompare(b.provider.businessName, 'en-GB') ||
             a.provider.id.localeCompare(b.provider.id) || (a.package?.id ?? '').localeCompare(b.package?.id ?? ''));
+        // Compare the complete public price order, including off-page offers. This
+        // is a consistency check only. Always recompute eligibility and prices.
+        const comparisonVersion = createHash('sha256').update(JSON.stringify([
+            route?.distanceMillimetres ?? null, unavailablePriceCount,
+            items.map(item => [item.provider.id, item.package?.id ?? null, item.price]),
+        ])).digest('hex');
+        if (body.comparisonVersion !== undefined && body.comparisonVersion !== comparisonVersion) {
+            throw new ConflictException('The available offers or prices changed. Compare again to see the latest results from page one.');
+        }
         const calculatedAt = new Date();
         return {
+            comparisonVersion,
             discoveryAttribution: this.discovery.parse(filters).active ? DISCOVERY_ATTRIBUTION : null,
             items: items.slice((first.page - 1) * 20, first.page * 20), total: items.length, page: first.page, pageSize: 20, unavailablePriceCount,
             details: { category, collectionPostcode, destinationPostcode, vehicleType: body.vehicleType, vehicleCondition: category === 'inspection' ? null : body.vehicleCondition, preferredDate: body.preferredDate ?? null },

@@ -151,6 +151,20 @@ integration('Personal saved providers: PostgreSQL, canonical catalogue and guard
         expect(priced.items.map(r => r.provider.businessId)).toEqual(selected.slice().reverse().slice(0, 20).map(r => r.businessId));
         expect(JSON.stringify(priced)).not.toMatch(/Private synthetic address|Private proof address|savedByActorId|operatingBaseAuthority/);
     }, 45000);
+    it('ranks a newly saved cheaper provider and excludes bookmarks belonging only to someone else', async () => {
+        const actor = await person(), other = await person(), [first, cheaper, privateOnly] = await businesses(3);
+        const { saved, route } = services();
+        await seed(actor.id, [first.businessId]);
+        await seed(other.id, [privateOnly.businessId]);
+        route.mockImplementation(async () => {
+            await saved.save(actor.id, cheaper.businessId, { expectedActorId: actor.id });
+            return { distanceMillimetres: 1609344, attribution: 'Synthetic' };
+        });
+        const result = await saved.compare(actor.id, comparison());
+        expect(result.items.map(item => item.provider.businessId)).toEqual([cheaper.businessId, first.businessId]);
+        expect(result.total).toBe(2);
+        expect(route).toHaveBeenCalledTimes(1);
+    });
     it('rechecks saved membership after routing before returning prices', async () => {
         const actor = await person(), [p] = await businesses(), { saved, route } = services();
         await saved.save(actor.id, p.businessId, { expectedActorId: actor.id });
@@ -217,6 +231,29 @@ integration('Personal saved providers: PostgreSQL, canonical catalogue and guard
             .set('Authorization', 'Bearer ' + user.id).set('x-carmazium-workspace', 'dealer:' + employer.id);
         return { app, http, actor, employee, p, saved };
     }
+    it('HTTP rejects stale saved pages and returns the new order on a fresh comparison', async () => {
+        const f = await httpFixture();
+        try {
+            const providers = await businesses(21);
+            await seed(f.employee.id, providers.map(p => p.businessId));
+            const compare = (extra = {}) => f.http(f.employee, 'post', '/comparison').send({ ...comparison(), ...extra });
+            const first = (await compare().expect(201)).body.data;
+            expect(first.total).toBe(21);
+            expect(first.comparisonVersion).toMatch(/^[a-f0-9]{64}$/);
+            const next = { page: '2', comparisonVersion: first.comparisonVersion };
+            const second = (await compare(next).expect(201)).body.data;
+            expect(second.items.map((i: any) => i.provider.businessId)).toEqual([providers[0].businessId]);
+            await f.http(f.employee, 'delete', '/' + providers[20].businessId)
+                .send({ expectedActorId: f.employee.id }).expect(200);
+            const stale = await compare(next).expect(409);
+            expect(stale.body.message).toMatch(/Compare again/);
+            expect(stale.body.data).toBeUndefined();
+            const refreshed = (await compare().expect(201)).body.data;
+            expect(refreshed.total).toBe(20);
+            expect(refreshed.comparisonVersion).not.toBe(first.comparisonVersion);
+            expect(refreshed.items[0].provider.businessId).toBe(providers[19].businessId);
+        } finally { await f.app.close(); }
+    });
     it('HTTP guard rejects guests and private responses never include public provider fields', async () => {
         const f = await httpFixture();
         try {

@@ -145,6 +145,20 @@ describe('Approved operating-base provider-leg pricing consumer', () => {
         await expect(f.service.compare(comparison)).rejects.toBeInstanceOf(ServiceUnavailableException);
         expect(f.scope.dispose).toHaveBeenCalledTimes(1); expect(f.scope.postcodeRoute).not.toHaveBeenCalled();
     });
+    it('requests a fresh comparison if a newly eligible revision needs unplanned private mileage', async () => {
+        const f = setup();
+        f.scope.postcodeRoute.mockImplementationOnce(async () => {
+            f.records.push(row('late', 'other-business'));
+            return { ...road, precision: 'POSTCODE_ESTIMATE' };
+        });
+        await expect(f.service.compare(comparison)).rejects.toBeInstanceOf(ConflictException);
+        expect(f.scope.approvedBasePostcodeRoutes).toHaveBeenCalledTimes(1);
+        expect(f.scope.dispose).toHaveBeenCalledTimes(1);
+        expect(f.db.$executeRaw).not.toHaveBeenCalled();
+        const refreshed = await f.service.compare(comparison);
+        expect(refreshed.total).toBe(2);
+        expect(refreshed.unavailablePriceCount).toBe(0);
+    });
     it('does not return cheaper partial results when the matrix request or budget fails', async () => {
         const ordinary = row('ordinary'); ordinary.configuration.pricing!.billableLegs = ['COLLECTION_TO_DESTINATION'];
         const f = setup([ordinary, row()]);

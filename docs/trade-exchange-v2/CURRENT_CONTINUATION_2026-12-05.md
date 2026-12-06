@@ -4,6 +4,8 @@ Existing draft PR [#1061](https://github.com/carmaziums/carmazium/pull/1061), br
 
 ## 6 December update
 
+[Comparison and pagination verification](SHARED_JOURNEY_COMPARISON_VERIFICATION.md) covers price changes during routing and between pages. Updated clients ask customers to compare again if the price order changes. Older clients remain compatible. The full comparison acceptance criterion stays open.
+
 Job details, completion emails, notifications and assistant guidance now distinguish customer confirmation from the conditional 48-hour legacy release. The API uses the settlement policy and withholds the private payment binding. Web and native clients avoid a deadline when an older direct-booking response lacks the rule. A recorded release does not establish delivery to a bank.
 
 The completion code records finished work. Customer and provider instructions now explain that submitting it does not release payment. Delivery and inspection pages direct customers to their own terms.
