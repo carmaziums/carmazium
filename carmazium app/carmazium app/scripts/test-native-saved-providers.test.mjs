@@ -165,3 +165,15 @@ test('500 bookmark cap blocks additions but keeps existing removal available',as
  await act(async()=>h.current.setSaved('20000000-0000-4000-8000-000000000999',true,actor));assert.equal(h.writes().length,0);assert.match(h.current.error,/500/);
  await act(async()=>h.current.setSaved(business,false,actor));assert.equal(h.writes().length,1);assert.equal(h.current.ids.size,499);
 });
+
+for(const count of [0,1]) test('heading and footer agree for '+count+' marketplace results',async t=>{
+ const h=await harness(t,{rows:count?[provider()]:[]});
+ const check=noun=>{
+  const labels=h.renderer.root.findAllByType('Text').map(n=>n.children.join('')).filter(v=>v.startsWith('Page 1')&&v.includes(' matching '));
+  assert.equal(labels.length,2);
+  for(const label of labels)assert.ok(label.endsWith(count+' matching '+noun),label);
+ };
+ check(count?'provider':'providers');
+ await h.press('Compare journey prices');
+ check(count?'price':'prices');
+});

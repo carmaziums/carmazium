@@ -127,6 +127,8 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
     const expired = !!comparison && (!liveUntil(comparison.expiresAt) || now >= Date.parse(comparison.expiresAt));
     const cards = comparison && !expired ? comparison.items : catalogue?.items.map(provider => ({ provider, package: null, price: null })) || [];
     const result = comparison || catalogue;
+    const noun = comparison ? 'price' : 'provider';
+    const resultCount = result ? result.total + ' matching ' + noun + (result.total === 1 ? '' : 's') : '';
     function select(provider: ProviderOffering, item?: ComparisonItem) {
         if (!current() || request.scope.current.pending || comparison && !liveUntil(comparison.expiresAt))
             return;
@@ -156,7 +158,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
     </View>
     {!!result?.discoveryAttribution && <Text style={s.body}>{result.discoveryAttribution}</Text>}
     {comparison && <Text style={s.body}>Provider location filters apply. Comparison remains lowest total first.</Text>}
-    <MarketError message={request.error}/><Text accessibilityLiveRegion="polite" style={s.body}>{request.busy ? 'Checking current providers and prices…' : result ? `Page ${result.page}: ${result.total} matching ${comparison ? (result.total === 1 ? 'price' : 'prices') : (result.total === 1 ? 'provider' : 'providers')}` : ''}</Text>
+    <MarketError message={request.error}/><Text accessibilityLiveRegion="polite" style={s.body}>{request.busy ? 'Checking current providers and prices…' : result ? `Page ${result.page}: ${resultCount}` : ''}</Text>
     <MarketButton label={list ? 'Show grid' : 'Show list'} outline onPress={() => setList(v => !v)}/>
     {comparison && <Text accessibilityLiveRegion="polite" style={s.body}>{expired ? 'Comparison expired. Compare again before selecting a price.' : comparison.message}</Text>}
     {(comparison?.unavailablePriceCount || 0) > 0 && <Text style={[s.body, { fontWeight: '700' }]}>{comparison!.unavailablePriceCount} matching options could not be priced and are not included in these results.</Text>}
@@ -171,7 +173,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
       <MarketButton label="View provider and get quote" onPress={() => select(item.provider, item.price ? item as ComparisonItem : undefined)}/>
       <NativeProviderSave provider={item.provider} saved={saved} onSignIn={() => onSignIn({ ...details, businessUserId: item.provider.businessUserId, category: item.provider.category })}/>
     </View>)}</View>
-    {result && !expired && <View style={s.row}><Text style={s.body}>Page {result.page} · {result.total} matching {comparison ? 'prices' : 'providers'}</Text>
+    {result && !expired && <View style={s.row}><Text style={s.body}>Page {result.page} · {resultCount}</Text>
       <MarketButton label="Previous page" outline disabled={request.busy || result.page <= 1} onPress={() => comparison ? compare(result.page - 1, comparison.comparisonVersion) : browse(result.page - 1)}/>
       <MarketButton label="Next page" outline disabled={request.busy || result.page * result.pageSize >= result.total} onPress={() => comparison ? compare(result.page + 1, comparison.comparisonVersion) : browse(result.page + 1)}/></View>}
   </ScrollView>;
