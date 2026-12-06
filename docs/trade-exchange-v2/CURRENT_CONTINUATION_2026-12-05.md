@@ -4,6 +4,16 @@ Existing draft PR [#1061](https://github.com/carmaziums/carmazium/pull/1061), br
 
 ## 6 December update
 
+### Location search and routing review
+
+A full postcode cache could evict a search origin or provider while resolving another batch. Each request now keeps its own validated results. The failing full-cache case passed after the change. A concurrent refresh test also verifies that a later negative lookup remains effective for the next search. The targeted local discovery, radius, comparison and budget run passed 207 tests and skipped 63 optional cases.
+
+The [Google Maps service terms](https://cloud.google.com/maps-platform/terms/maps-service-terms) permit certain identifier storage and limited coordinate caching. Section 20.3 does not establish permission to retain route distances indefinitely in immutable commercial quotations, backups or dispute records. Check the applicable agreement and obtain confirmation for those specific uses before enabling retained routes. [Routes policy](https://developers.google.com/maps/documentation/routes/policies).
+
+The [billing guide](https://developers.google.com/maps/documentation/routes/usage-and-billing) counts matrix elements individually. The shared Redis counter reserves each element, geocode and ordinary route attempt. Its daily units do not guarantee a monetary ceiling. Confirm project quotas, other traffic, applicable rates, Redis persistence and no eviction before activation. Keep the additional spend target at zero until agreed otherwise.
+
+[Postcodes.io licensing](https://postcodes.io/docs/licences/) requires separate commercial permission for Northern Ireland postcode data. Keep BT distance lookup disabled pending clearance. Existing GB search, private base approval and current address verification remain separate controls. No new acceptance credit or live switch change.
+
 [Comparison and pagination verification](SHARED_JOURNEY_COMPARISON_VERIFICATION.md) covers price changes during routing and between pages. Updated clients ask customers to compare again if the price order changes. Older clients remain compatible. The full comparison acceptance criterion stays open.
 
 Job details, completion emails, notifications and assistant guidance now distinguish customer confirmation from the conditional 48-hour legacy release. The API uses the settlement policy and withholds the private payment binding. Web and native clients avoid a deadline when an older direct-booking response lacks the rule. A recorded release does not establish delivery to a bank.

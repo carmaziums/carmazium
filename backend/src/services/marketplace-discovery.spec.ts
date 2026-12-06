@@ -80,6 +80,33 @@ describe('Retail postcode provider discovery', () => {
         expect(await discovery.filter([row('a', ''), row('b', 'B19 1ES SW1A 1AA'), row('c', 'B99 9ZZ'), row('ni', 'BT1 1AA')], { region: 'London' })).toEqual([]);
         expect(post.mock.calls[0][1].postcodes).toEqual(['B99 9ZZ']);
     });
+    it('keeps the search origin and provider matches when a new batch evicts them', async () => {
+        const { discovery, post } = harness();
+        const cache = (discovery as any).cache as Map<string, unknown>;
+        await discovery.resolvePostcodes(['B19 1ES']);
+        for (let i = 1; i < 2000; i++) cache.set('filler-' + i, { value: null, expires: Date.now() + 60000 });
+        const matches = await discovery.filter([row('local'), row('far', 'SW1A 1AA')],
+            { nearPostcode: 'B19 1ES', radiusMiles: '5', region: 'West Midlands' });
+        expect(matches.map(r => r.id)).toEqual(['local']);
+        expect(post).toHaveBeenCalledTimes(2);
+        expect(cache.size).toBe(2000);
+    });
+    it('keeps each lookup result independent of concurrent refreshes', async () => {
+        const { discovery, post } = harness();
+        await discovery.resolvePostcodes(['B19 1ES']);
+        let finish!: (value: unknown) => void;
+        post.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        const pending = discovery.resolvePostcodes(['SW1A 1AA', 'B19 1ES']);
+        const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 16 * 60_000);
+        post.mockResolvedValueOnce({ data: { status: 200, result: [{ query: 'B19 1ES', result: null }] } });
+        expect((await discovery.resolvePostcodes(['B19 1ES'])).get('B19 1ES')).toBeNull();
+        finish(response(['SW1A 1AA']));
+        const result = await pending;
+        expect([...result.keys()]).toEqual(['SW1A 1AA', 'B19 1ES']);
+        expect(result.get('B19 1ES')?.district).toBe('Birmingham');
+        expect((await discovery.resolvePostcodes(['B19 1ES'])).get('B19 1ES')).toBeNull();
+        clock.mockRestore();
+    });
     it('caches and deduplicates repeated shared businesses, then expires postcode data', async () => {
         const { discovery, post } = harness();
         const now = jest.spyOn(Date, 'now').mockReturnValue(1000000);

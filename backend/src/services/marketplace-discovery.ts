@@ -46,7 +46,15 @@ export class MarketplaceDiscovery {
         if (unique.some(p => normaliseUkPostcode(p) !== p || p.startsWith('BT'))) throw unavailable();
         if (unique.length > 501) throw unavailable();
         const now = Date.now();
-        const missing = unique.filter(p => !this.cache.has(p) || this.cache.get(p)!.expires <= now);
+        // A later batch or concurrent search can evict a hit before this request
+        // finishes. Keep this lookup independent of the bounded shared cache.
+        const resolved = new Map<string, PostcodeLocation | null>();
+        const missing: string[] = [];
+        for (const postcode of unique) {
+            const cached = this.cache.get(postcode);
+            if (cached && cached.expires > now) resolved.set(postcode, cached.value);
+            else missing.push(postcode);
+        }
         // Retail's postcode lookup provider supports at most 100 postcodes per bulk request.
         // Requests are sequential and bounded by the existing 500-provider candidate guard.
         for (let start = 0; start < missing.length; start += 100) {
@@ -72,11 +80,14 @@ export class MarketplaceDiscovery {
                     county: typeof r.admin_county === 'string' && r.admin_county.startsWith('(pseudo)') ? null : label(r.admin_county), district: label(r.admin_district), country: r.country });
             }
             for (const [p, value] of received) {
+                resolved.set(p, value);
+                this.cache.delete(p);
                 if (this.cache.size >= 2000) this.cache.delete(this.cache.keys().next().value!);
                 this.cache.set(p, { value, expires: Date.now() + (value ? 15 : 2) * 60_000 });
             }
         }
-        return new Map(unique.map(p => [p, this.cache.get(p)?.value ?? null]));
+        if (resolved.size !== unique.length) throw unavailable();
+        return new Map(unique.map(p => [p, resolved.get(p)!]));
     }
     async filter<T extends { id: string; businessAddress: string | null; companyName: string; businessUserId: string; category: string }>(rows: T[], query: DiscoveryQuery) {
         const search = this.parse(query);
