@@ -123,6 +123,11 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         }
         // Prepare only the production review table/validation; preserve unified rating triggers.
         const reviewSql = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260919_tradexchange_admin_disputes_reviews_ops.sql'), 'utf8');
+        await db.$executeRawUnsafe(reviewSql.slice(reviewSql.indexOf('create table if not exists public.service_settlement_operations'),
+            reviewSql.indexOf('create index if not exists service_settlement_operations_job_created_idx')));
+        const auditSql=readFileSync(resolve(__dirname,'../../prisma/manual-migrations/20261107_tradexchange_audit_settlement_and_job_changes.sql'),'utf8');
+        for (const statement of auditSql.match(/ALTER TABLE public\.service_settlement_operations [^;]+;/g) ?? [])
+            await db.$executeRawUnsafe(statement);
         await db.$executeRawUnsafe(reviewSql.slice(reviewSql.indexOf('create table if not exists public.service_reviews'), reviewSql.indexOf('create index if not exists service_reviews_contractor')));
         await db.$executeRawUnsafe(reviewSql.slice(reviewSql.indexOf('create or replace function public.tradexchange_validate_service_review'), reviewSql.indexOf('drop trigger if exists service_reviews_validate')));
         await db.$executeRawUnsafe('drop trigger if exists service_reviews_validate on public.service_reviews');
@@ -1998,7 +2003,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect((await f.quote()).price.grossPence).toBe(5000);
     });
 
-    it('requires separate owner consent for proportional customer charges and keeps receipts private', async () => {
+    it.each(['bank dispute','successive refunds'])('requires separate owner consent for proportional customer charges and keeps receipts private (%s)', async scenario => {
         const {ProviderFeePolicyService}=await import('./provider-fee-policy.service');
         const f=await reservationFixture(1,'INSTANT');
         const config=(f.market as any).config, prior=config.get.bind(config);
@@ -2147,6 +2152,61 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(releasedDetail.payment.customerPricing).toEqual({supplierPricePence:5000,customerServiceChargePence:150});
         expect(JSON.stringify(await detail())).not.toContain('customerChargeConsent');
         const statement=()=>services.supplierStatement(owner,payment.contractorId,jobId);
+        if (scenario==='successive refunds') {
+            flags.TRADEXCHANGE_CUSTOMER_CHARGE_REFUND_TEST='true';
+            const admin=await db.user.create({data:{email:randomUUID()+'@invalid.example',passwordHash:'synthetic',role:'ADMIN'}});
+            await db.serviceJob.update({where:{id:jobId},data:{status:'DISPUTED'}});
+            const transfer=sent[0], refunds:any[]=[], credits=new Map<string,any>();
+            transfer.reversals={...empty,data:[]};
+            stripe.balanceTransactions={retrieve:async(id:string)=>credits.get(id)};
+            stripe.transfers.createReversal=jest.fn(async(id:string,{amount,metadata}:any)=>{
+                const credit='txn_'+randomUUID();
+                credits.set(credit,{object:'balance_transaction',id:credit,source:id,type:'transfer_refund',
+                    reporting_category:'transfer_reversal',status:'available',currency:'gbp',amount,net:amount,fee:0,fee_details:[]});
+                transfer.reversals.data.unshift({object:'transfer_reversal',id:'trr_'+randomUUID(),transfer:id,
+                    currency:'gbp',amount,balance_transaction:credit,source_refund:null,metadata});
+                transfer.amount_reversed+=amount;
+                transfer.reversed=transfer.amount_reversed===transfer.amount;
+            });
+            stripe.refunds={list:async()=>({...empty,data:refunds}),create:jest.fn(async({amount,metadata}:any)=>{
+                const id='re_'+randomUUID();
+                refunds.unshift({object:'refund',id,amount,metadata,currency:'gbp',charge:chargeId,payment_intent:pi,status:'succeeded',
+                    balance_transaction:{object:'balance_transaction',id:'txn_'+randomUUID(),source:id,type:'refund',
+                        currency:'gbp',status:'available',amount:-amount,net:-amount,fee:0,fee_details:[]}});
+                charge.amount_refunded+=amount;
+                charge.refunded=charge.amount_refunded===charge.amount;
+                if (refunds.length===2) throw Error('Synthetic lost second refund response');
+            })};
+            const calculate=async(amount?:string)=>await services.adminPaymentDisplay(jobId,amount) as any;
+            const approve=(reference:string,confirm='SANDBOX_REFUND')=>services.refundCustomerChargeSandbox(jobId,admin.id,
+                {reference,confirm,approveTransferPence:0});
+            const first=await calculate('2000');
+            expect(await approve(first.executionReference)).toMatchObject({customerRefundPence:2060});
+            const position=await calculate();
+            expect(position.recovery.remainingPence).toBe(-100);
+            await services.recordSupplierReceipt(jobId,admin.id,{amountPence:100,reference:'BANK-'+randomUUID(),reviewId:position.recovery.reviewId});
+            const second=await calculate('1000');
+            expect(second.refundableServicePence).toBe(3000);
+            expect(second.refundRows.map((r:any)=>r.pence)).toEqual([2060,1000,30,1030,3090,90,910,1820]);
+            await expect(approve(first.executionReference)).rejects.toThrow();
+            await expect(approve(second.executionReference)).rejects.toThrow('resume');
+            expect((await detail() as any).refundReviewPending).toBe(true);
+            expect((await services.pendingRefundCases()).items.some(r=>r.jobId===jobId)).toBe(true);
+            flags.TRADEXCHANGE_CUSTOMER_CHARGE_REFUND_TEST='false';
+            expect(await approve(second.executionReference,'RECONCILE_EXISTING')).toMatchObject({customerRefundPence:1030});
+            flags.TRADEXCHANGE_CUSTOMER_CHARGE_REFUND_TEST='true';
+            expect((await calculate('2001')).status).toBe('REVIEW_REQUIRED');
+            const final=await calculate('2000');
+            expect(await approve(final.executionReference)).toMatchObject({customerRefundPence:2060});
+            expect(await calculate()).toMatchObject({refundableServicePence:0,recovery:{remainingPence:0}});
+            expect((await detail() as any).customerRefundRows).toContainEqual({label:'Total refunded',pence:5150});
+            expect(await statement()).toMatchObject({status:'VERIFIED'});
+            expect(stripe.refunds.create).toHaveBeenCalledTimes(3);
+            expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(3);
+            expect(stripe.transfers.create).toHaveBeenCalledTimes(1);
+            expect(transfer.amount_reversed).toBe(4550);
+            return;
+        }
         charge.amount_refunded=103;
         expect(await statement()).toEqual({status:'REVIEW'});
         charge.amount_refunded=0;
