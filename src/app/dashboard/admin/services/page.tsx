@@ -1,5 +1,6 @@
 "use client"
 
+import { ContributionPlanner } from './ContributionPlanner'
 import * as React from "react"
 import { apiClient } from "@/lib/apiClient"
 import Link from "next/link"
@@ -103,6 +104,7 @@ function AdminServices() {
         <DashboardSidebar role="admin" userName={userName} userType="Super Admin" />
         <div className="flex-1 space-y-6">
             <div><h1 className="text-3xl font-bold font-heading mb-1">Trade Exchange services</h1><p className="text-sm text-[var(--text-muted)]">Provider approvals, paid jobs, Finance/Warranty enquiries and disputes.</p></div>
+            <ContributionPlanner />
             <div className="flex items-center gap-1 bg-[var(--bg-input)] border border-[var(--border-default)] rounded-xl p-1 w-fit flex-wrap">{TABS.map(([k,label]) => <button key={k} type="button" onClick={() => setTab(k)} className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-colors ${tab===k?"bg-primary text-white":"text-[var(--text-muted)] hover:text-[var(--text-primary)]"}`}>{label}</button>)}</div>
             <div className="grid md:grid-cols-[minmax(0,1fr)_220px] gap-3">
                 <input value={query} aria-label="Search TradeXchange" onChange={e => { setQuery(e.target.value); setJobPage(1); setDisputePage(1) }} placeholder="Search jobs, providers, customers, emails or vehicles…" className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] px-4 py-3 text-sm outline-none focus:border-primary" />

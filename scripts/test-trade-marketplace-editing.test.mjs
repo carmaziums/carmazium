@@ -120,3 +120,52 @@ test('a provisional window suggests the UK date without carrying a reservation o
     const params = new URLSearchParams(marketplace.comparisonJourney(result, item))
     assert.deepEqual(Object.fromEntries(params), { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', preferredDate: '2099-07-02' })
 })
+
+test('admin planning estimates reconcile with booking and cumulative refund arithmetic', async () => {
+    const { createRequire } = await import('node:module')
+    const require = createRequire(import.meta.url)
+    function load(path, dependencies={}) {
+        const out={}
+        const code=ts.transpileModule(readFileSync(new URL('../'+path,import.meta.url),'utf8'),{
+            fileName:path,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}
+        }).outputText
+        new Function('exports','require',code)(out,name=>dependencies[name] ?? require(name))
+        return out
+    }
+    const planner=load('src/lib/tradeContribution.ts')
+    const money=load('backend/src/services/marketplace-money.ts')
+    const actual=load('backend/src/services/marketplace-customer-charge.ts',{'./marketplace-money':money})
+    const plan=changes=>planner.planContribution({...planner.initialPlan,...changes})
+    assert.equal(plan({}).contribution,792)
+    assert.equal(plan({}).chargeBalance,-108)
+    assert.equal(plan({price:'50'}).contribution,282)
+    assert.equal(plan({price:'200'}).contribution,1815)
+    assert.equal(plan({bookings:'10'}).average,972)
+    assert.equal(plan({bookings:'10',batch:'4'}).payouts,3)
+    assert.equal(plan({bookings:'10',batch:'4'}).payoutFees,258)
+    const partial=plan({refund:'40',cardRate:'0',cardFixed:'2.50',credit:'0.50'})
+    assert.equal(partial.returned,4120)
+    assert.equal(partial.recovered,200)
+    assert.equal(partial.supplier,5260)
+    const full=plan({refund:'100'})
+    assert.equal(full.outstanding,175)
+    assert.equal(full.contribution,-175)
+    assert.equal(full.activeFee,0)
+    assert.equal(full.payouts,0)
+    for (const invalid of [{price:'1e2'},{refund:'100.01'},{credit:'1'},{cardRate:'100.01'},{batch:'0'},{price:'0.001'}])
+        assert.ok(plan(invalid).error)
+    for (const price of [30,51,101,999,10001,99887]) {
+        const split={...actual.customerChargeSplit(price),currency:'GBP'}
+        for (const refund of [1,Math.floor(price/2),price-1,price]) {
+            const r=plan({price:(price/100).toFixed(2),refund:(refund/100).toFixed(2),bookings:'7',batch:'3'})
+            const adjustment=actual.customerChargeRefund(split,0,refund)
+            assert.equal(r.paid,split.grossPence)
+            assert.equal(r.returned,adjustment.customerRefundPence)
+            assert.equal(r.commission,split.platformFeePence-adjustment.commissionCreditPence)
+            assert.equal(r.contribution,(r.paid-r.returned-r.supplier)*7-r.costs)
+        }
+    }
+    const {ContributionPlanner}=load('src/app/dashboard/admin/services/ContributionPlanner.tsx',{'@/lib/tradeContribution':planner})
+    const html=require('react-dom/server').renderToStaticMarkup(require('react').createElement(ContributionPlanner))
+    for(const label of ['7.92','1.08','Reset estimates','Supplier receives','Actual fees may differ']) assert.ok(html.includes(label),label)
+})
