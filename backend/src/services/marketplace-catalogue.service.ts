@@ -419,7 +419,15 @@ export class MarketplaceCatalogueService {
         if (order==='earliest' && body.preferredDate) requireReservationDate(body.preferredDate);
         const first = await this.eligibleRows(filters, savedByActorId);
         const works = (row: CatalogueRow) => this.worksOn(row.configuration, body.preferredDate);
-        const candidates = first.eligible.filter(works);
+        // Avoid chargeable journey and depot lookups for fully occupied transport
+        // providers. Re-read all candidates after routing so a newly available
+        // provider is included or triggers a retry if its private legs are missing.
+        const availableTransport = async (rows: CatalogueRow[], now: Date) => {
+            if (order !== 'earliest' || !destinationPostcode) return rows;
+            const window = await comparisonWindows(this.prisma, rows, body.preferredDate, now);
+            return rows.filter(row => window(row) !== null);
+        };
+        const candidates = await availableTransport(first.eligible.filter(works), new Date());
         if (destinationPostcode && candidates.length && this.config.get('TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED') !== 'true') throw new ServiceUnavailableException('Automatic road quotations are awaiting routing activation. No booking or payment has been made.');
         const baseBindings = new Map(candidates.filter(row => row.baseLegPricingEnabled &&
             providerBaseLegs(row.configuration.pricing).length).map(row => {
@@ -438,7 +446,10 @@ export class MarketplaceCatalogueService {
             } else route = await this.routing.postcodeRoute(collectionPostcode, destinationPostcode);
         }
         // Recheck the full candidate set after routing, before any price order.
-        const current = route ? (await this.eligibleRows(filters, savedByActorId)).eligible.filter(works) : candidates;
+        const refreshed = route ? (await this.eligibleRows(filters, savedByActorId)).eligible.filter(works) : candidates;
+        const checkedAt = new Date();
+        const findWindow = order === 'earliest' ? await comparisonWindows(this.prisma, refreshed, body.preferredDate, checkedAt) : null;
+        const current = findWindow && destinationPostcode ? refreshed.filter(row => findWindow(row) !== null) : refreshed;
         const currentById = new Map(current.map(row => [row.id, row]));
         for (const [id, authority] of baseBindings) {
             const row = currentById.get(id);
@@ -454,8 +465,6 @@ export class MarketplaceCatalogueService {
                 throw new ConflictException('Provider prices changed while we calculated mileage. Please compare again for updated prices.');
             }
         }
-        const checkedAt=new Date();
-        const findWindow=order==='earliest' ? await comparisonWindows(this.prisma,current,body.preferredDate,checkedAt) : null;
         let unavailablePriceCount = 0;
         const items = current.flatMap(row => {
             const configuration = parseOfferingConfiguration(row.category, row.configuration);

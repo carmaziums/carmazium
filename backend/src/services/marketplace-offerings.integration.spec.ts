@@ -826,7 +826,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     }
     it('compares actual remaining windows and invalidates pagination when the final place is held',async()=>{
         const f=await reservationFixture();
-        jest.spyOn((f.market as any).routing,'postcodeRoute').mockResolvedValue({distanceMillimetres:2*1609344,attribution:'Synthetic route'});
+        const route=jest.spyOn((f.market as any).routing,'postcodeRoute').mockResolvedValue({distanceMillimetres:2*1609344,attribution:'Synthetic route'});
         const name='Calendar '+randomUUID();
         await db.dealerProfile.update({where:{userId:owner},data:{companyName:name}});
         const input={name,category:'delivery',collectionPostcode:'B19 1ES',destinationPostcode:'SW1A 1AA',
@@ -837,10 +837,19 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         expect(selected?.window?.date).toBe(f.date);
         expect(selected?.window).not.toHaveProperty('remaining');
         const quote=await f.quote();
-        const hold=await f.holds.reserve(outsider,quote.id,f.request);
+        // Take the last place while the external route is in flight.
+        let holdId = '';
+        route.mockImplementationOnce(async () => {
+            holdId = (await f.holds.reserve(outsider,quote.id,f.request)).id;
+            return {distanceMillimetres:2*1609344,attribution:'Synthetic route'};
+        });
+        expect((await f.market.compare(input)).items).toHaveLength(0);
+        expect(holdId).not.toBe('');
+        route.mockClear();
         await expect(f.market.compare({...input,comparisonVersion:before.comparisonVersion})).rejects.toThrow('changed');
         expect((await f.market.compare(input)).items.some(item=>item.provider.id===f.revision.id)).toBe(false);
-        await f.holds.cancel(outsider,hold.id);
+        expect(route).not.toHaveBeenCalled();
+        await f.holds.cancel(outsider,holdId);
         expect((await f.market.compare(input)).items.find(item=>item.provider.id===f.revision.id)?.window).toEqual(selected?.window);
     });
     it('holds the last capacity once under concurrent requests, retries idempotently, and cancels without erasing history', async () => {
