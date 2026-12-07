@@ -4,9 +4,9 @@ import { GuestEnquiryDialog } from "@/components/listing/GuestEnquiryDialog"
 import { VehicleShareDialog } from "@/components/listing/VehicleShareDialog"
 
 import * as React from "react"
-import { GoogleAdBanner } from "@/components/analytics/GoogleAdSense"
 import { VehicleServicesPanel } from "@/components/services/VehicleServicesPanel"
 import { BuyerVehicleInformation } from "@/components/listing/BuyerVehicleInformation"
+import { engineDisplacementCc } from "@/lib/engineDisplacement"
 import Link from "next/link"
 import Image from "next/image"
 import { Button } from "@/components/ui/Button"
@@ -450,10 +450,11 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
         .filter((video): video is { url: string; id: string } => Boolean(video.id))
     const otherVideoUrls = (listing.videoUrls ?? []).filter((url: string) => !getYouTubeEmbedId(url))
 
+    const engineCc = engineDisplacementCc(listing.engineSize)
     const vehicle = {
         id: listing.id,
         title: listing.title,
-        subtitle: `${listing.engineSize ? `${listing.engineSize}cc` : ''} ${listing.bhp ? `${listing.bhp} BHP` : ''} | ${listing.transmission || ''} | ${listing.fuelType || ''}`,
+        subtitle: `${engineCc !== null ? `${engineCc}cc` : ''} ${listing.bhp ? `${listing.bhp} BHP` : ''} | ${listing.transmission || ''} | ${listing.fuelType || ''}`,
         price: formatPrice(listing.price),
         images: validImages.length > 0 ? validImages : ["/assets/images/placeholder-car.svg"],
         specs: {
@@ -995,8 +996,6 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
                             </div>
 
                         </div>
-
-                        {listing.type === 'CLASSIFIED' && listing.status === 'ACTIVE' && listing.description?.trim() && <GoogleAdBanner />}
 
                         {/* Vehicle Description */}
                         {listing.description && (

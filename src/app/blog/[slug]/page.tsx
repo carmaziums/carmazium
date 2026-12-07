@@ -15,6 +15,7 @@ import { serverBackendFetch } from "@/lib/serverBackendFetch"
 import { GooglePreferredSourceButton } from "@/components/blog/GooglePreferredSourceButton"
 import { EditorialTopicLinks } from "@/components/blog/EditorialTopicLinks"
 import { GoogleAdBanner } from "@/components/analytics/GoogleAdSense"
+import { DealerBreakEvenCalculator } from "@/components/blog/DealerBreakEvenCalculator"
 
 // Canonical SEO origin. The apex domain permanently redirects to www.
 const SITE_URL = "https://www.carmazium.com"
@@ -331,6 +332,10 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
                                     ))}
                                 </nav>
                             </details>
+                        )}
+
+                        {post.slug === "used-car-dealer-break-even-calculator-uk-monthly-sales-target" && (
+                            <DealerBreakEvenCalculator />
                         )}
 
                         <BlogContent content={post.content} />

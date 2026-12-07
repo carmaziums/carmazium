@@ -45,7 +45,6 @@ const STATIC_ROUTES = [
     "/reviews",
     "/auctions",
     "/auctions/how-it-works",
-    "/compare",
     "/app-support",
     "/privacy-policy",
     "/terms",

@@ -29,6 +29,8 @@ on:
       - 'scripts/test-home-retail-inventory-truth.test.mjs'
       - 'scripts/test-seo-indexing-contract.test.mjs'
       - 'scripts/test-adsense-content-eligibility.test.mjs'
+      - 'scripts/test-dealer-break-even.test.mjs'
+      - 'scripts/test-public-vehicle-quality.test.mjs'
       - 'scripts/test-blog-discovery-refresh.test.mjs'
       - 'scripts/test-seo-trust-reviews.test.mjs'
       - 'scripts/test-public-contact-parity.test.mjs'
@@ -234,6 +236,8 @@ jobs:
         run: node --test scripts/test-home-retail-inventory-truth.test.mjs
       - name: Ensure SEO sitemap respects published article noindex and retail status
         run: node --test scripts/test-seo-indexing-contract.test.mjs scripts/test-adsense-content-eligibility.test.mjs
+      - name: Verify public calculators and vehicle data accuracy
+        run: node --test scripts/test-dealer-break-even.test.mjs scripts/test-public-vehicle-quality.test.mjs
       - name: Ensure customer reviews are genuine and accessible
         run: node --test scripts/test-seo-trust-reviews.test.mjs
       - name: Verify public contact enquiries and native contact detail parity
