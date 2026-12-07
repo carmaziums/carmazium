@@ -31,3 +31,11 @@ These figures precede tax, other products, FX, disputes, refunds, operating expe
 Sources are [UK Payments](https://stripe.com/gb/pricing), [UK Connect](https://stripe.com/gb/connect/pricing), [separate charges and transfers](https://docs.stripe.com/connect/separate-charges-and-transfers) and the [earlier review](STRIPE_FEE_REVIEW_2026-12-05.md).
 
 The account inspection is complete. Effective fee verification under #1053 remains open. Reconcile the intended model with Stripe and actual fee evidence when available. Keep live marketplace booking and payments disabled. No settings, terms or funds changed.
+
+## Admin planning tool
+
+In the development branch, open Trade Exchange services in the administration dashboard and expand Estimate CarMazium earnings and Stripe costs. The inputs stay in the browser component and reset on reload. Edit the public assumptions to compare offers. Changes never update agreements, bookings or Stripe.
+
+Each scenario represents one supplier in one month with identical bookings. Enter the cumulative service refund per booking, excluding the proportional customer charge. A processing credit reduces the original card cost. Before payout, deduct the retained fee once up to the remaining supplier balance. After bank payout, preserve the original payout cost and show the overpaid supplier share plus retained fee as recoverable. Only enter cleared separate recoveries, once per booking. Uncollected amounts remain excluded from contribution.
+
+Example using the default GBP 100 service and a GBP 40 service refund after bank payout. The customer receives GBP 41.20. The original supplier payout was GBP 91. The revised supplier share is GBP 54.60 before the retained GBP 1.75. The amount to recover is GBP 38.15. For a single booking the platform position moves from minus GBP 33.28 to plus GBP 4.87 only if all of that recovery clears. The tool cannot collect or authorise a payment.

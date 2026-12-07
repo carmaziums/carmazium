@@ -16,7 +16,7 @@ function breakdown(title: string, rows: [string, number][]) {
 export function ContributionPlanner() {
     const [plan,setPlan] = useState<Plan>(initialPlan)
     const r = planContribution(plan)
-    function field(key: keyof Plan, label: string) {
+    function field(key: Exclude<keyof Plan, 'alreadyPaid'>, label: string) {
         return <label className="block font-medium">{label}
             <input value={plan[key]} inputMode={key === 'bookings' || key === 'batch' ? 'numeric' : 'decimal'}
                 onChange={e => setPlan({...plan,[key]:e.target.value})}
@@ -30,9 +30,14 @@ export function ContributionPlanner() {
             <div className="grid gap-4 sm:grid-cols-3">
                 {field('price','Service price (GBP)')}{field('bookings','Monthly bookings')}{field('batch','Bookings per bank payout')}
             </div>
-            <details><summary className="cursor-pointer py-3 font-semibold">Model a refund before supplier payment{Number(plan.refund)>0 ? ' (applied to every booking)' : ''}</summary>
-                <p>Apply the same refund to each booking. Enter the total service amount refunded so far. The calculator returns the proportional customer charge and deducts the whole retained processing fee once from the supplier balance.</p>
-                <div className="mt-3 grid gap-4 sm:grid-cols-2">{field('refund','Service refund per booking (GBP)')}{field('credit','Stripe processing credit per booking (GBP)')}</div>
+            <details><summary className="cursor-pointer py-3 font-semibold">Model a refund and supplier recovery{plan.alreadyPaid ? ' (after bank payout)' : Number(plan.refund)>0 ? ' (before bank payout)' : ''}</summary>
+                <p>Apply the same refund to each booking. Enter the total service amount refunded so far. The calculator returns the proportional customer charge and assigns the whole retained processing fee to the supplier once.</p>
+                <label className="my-3 flex min-h-12 items-center gap-3">
+                    <input type="checkbox" className="h-5 w-5" checked={plan.alreadyPaid}
+                        onChange={e=>setPlan({...plan,alreadyPaid:e.target.checked,received:'0'})}/>
+                    The supplier already received the original bank payout in this month
+                </label>
+                <div className="mt-3 grid gap-4 sm:grid-cols-2">{field('refund','Service refund per booking (GBP)')}{field('credit','Stripe processing credit per booking (GBP)')}{field('received','Already recovered separately per booking (GBP)')}</div>
             </details>
             <details><summary className="cursor-pointer py-3 font-semibold">Adjust estimated Stripe rates{(['cardRate','cardFixed','payoutRate','payoutFixed','monthly'] as const).some(key=>plan[key]!==initialPlan[key]) ? ' (custom rates)' : ''}</summary>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -48,24 +53,23 @@ export function ContributionPlanner() {
                     <p>Estimated amount left for CarMazium after fees</p>
                     <p className="my-2 break-words text-2xl font-bold">{money(r.contribution)} per month</p>
                     <p>{money(r.average)} per booking on average</p>
-                    <p className="mt-3">{r.chargeBalance < 0
-                        ? 'After supplier deductions, the customer service charges fall short of monthly fees by '+money(-r.chargeBalance)+'.'
-                        : 'After supplier deductions, the customer service charges cover monthly fees with '+money(r.chargeBalance)+' left.'}</p>
+                    <p className="mt-3">{'Monthly commission '+money(r.commission*r.bookings)+'. Balance from customer charges after costs and supplier adjustments '+money(r.chargeBalance)+'.'}</p>
                 </div>
                 <div className="grid gap-6 lg:grid-cols-2">
                     {breakdown('Per booking',[
                         ['Original customer payment',r.paid],['Customer refund',r.returned],['Service charge included in refund',r.chargeRefund],
                         ['Customer pays after refund',r.paid-r.returned],['Remaining service charge',r.charge-r.chargeRefund],['Remaining commission',r.commission],
-                        ['Supplier share before deductions',r.share],['Retained fee deducted once',r.recovered],['Supplier receives',r.supplier],
+                        ['Supplier share before deductions',r.share],['Retained fee withheld from balance',r.withheld],[plan.alreadyPaid?'Original bank payout':'Supplier receives',r.supplier],
+                        ['Separate recovery due before receipts',r.due],['Already recovered separately',r.received],
                         ['Supplier amount still to recover',r.outstanding],
                     ])}
                     {breakdown('Monthly costs across '+r.payouts+' bank payout'+(r.payouts===1?'':'s'),[
                         ['Card fees after credits',r.retained*r.bookings],['Payout fees',r.payoutFees],['Active supplier fee',r.activeFee],
-                        ['Total estimated fees',r.costs],['Covered by supplier deductions',r.recovered*r.bookings],
-                        ['Cost to CarMazium',r.costs-r.recovered*r.bookings],
+                        ['Total estimated fees',r.costs],['Supplier deductions and receipts',r.recovered*r.bookings],
+                        ['Unrecovered supplier balance',r.outstanding*r.bookings],
                     ])}
                 </div>
-                {r.outstanding>0 && <p className="font-semibold">The supplier balance cannot cover the full retained fee. The estimate excludes any future recovery.</p>}
+                {r.outstanding>0 && <p className="font-semibold">The estimate excludes outstanding supplier amounts until recovered. It never initiates a deduction or bank debit.</p>}
             </>}
         </div>
     </details>

@@ -1,6 +1,6 @@
 // Planning only. Never use these public rate assumptions to settle a booking.
 export const initialPlan = {
-    price: '100', bookings: '1', batch: '1', refund: '0', credit: '0',
+    alreadyPaid: false, received: '0', price: '100', bookings: '1', batch: '1', refund: '0', credit: '0',
     cardRate: '1.50', cardFixed: '0.20', payoutRate: '0.25', payoutFixed: '0.10', monthly: '2',
 }
 export type Plan = typeof initialPlan
@@ -36,19 +36,26 @@ export function planContribution(p: Plan) {
     const commission = rounded(price-refund,900)
     const share = price-refund-commission
     const retained = card-credit
-    const recovered = refund ? Math.min(share,retained) : 0
-    const outstanding = refund ? retained-recovered : 0
-    const supplier = share-recovered
-    // Model pre-release refunds. Only amounts actually withheld count as recovered.
+    const originalShare = price-rounded(price,900)
+    const liability = refund ? retained : 0
+    const withheld = p.alreadyPaid ? 0 : Math.min(share,liability)
+    const due = p.alreadyPaid ? originalShare-share+liability : liability-withheld
+    const received = hundredths(p.received)
+    if (!Number.isFinite(received) || received > due)
+        return { error: 'Enter a cleared recovery from GBP 0 to GBP '+(due/100).toFixed(2)+' per booking.' } as const
+    const outstanding = due-received
+    // A later recovery does not undo a completed bank payout or its fee.
+    const supplier = p.alreadyPaid ? originalShare : share-withheld
+    const recovered = withheld+received
     const full = Math.floor(bookings/batch), remainder = bookings % batch
     const payoutCost = (size:number) => size && supplier ? rounded(size*supplier,payoutRate)+payoutFixed : 0
     const payouts = supplier ? Math.ceil(bookings/batch) : 0
     const payoutFees = full*payoutCost(batch)+payoutCost(remainder)
     const activeFee = payouts ? monthly : 0
     const costs = retained*bookings+payoutFees+activeFee
-    const chargeBalance = (charge-chargeRefund+recovered)*bookings-costs
-    const contribution = commission*bookings+chargeBalance
+    const contribution = (paid-returned-supplier+received)*bookings-costs
+    const chargeBalance = contribution-commission*bookings
     return { bookings, paid, charge, returned, chargeRefund, commission, share, retained, recovered, outstanding,
-        supplier, payouts, payoutFees, activeFee, costs, chargeBalance, contribution,
+        supplier, withheld, due, received, payouts, payoutFees, activeFee, costs, chargeBalance, contribution,
         average: Math.sign(contribution)*rounded(Math.abs(contribution),1,bookings) } as const
 }
