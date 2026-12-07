@@ -224,6 +224,20 @@ describe('Comparison ordering across the complete candidate set',()=>{
         expect(result.items[0].provider.id).toBe('20');
         expect(result.items).toHaveLength(20);
     });
+    it.each([
+        [{}, {nearPostcode:'B19 1ES'}, true],
+        [{nearPostcode:'SW1A 1AA'}, {nearPostcode:'SW1A 1AA'}, false],
+        [{latitude:'52.4',longitude:'-1.8'}, {latitude:'52.4',longitude:'-1.8'}, false],
+    ] as const)('uses the vehicle postcode only without a chosen centre %j',async(input,expected,fallback)=>{
+        const {service,route}=setup();
+        jest.spyOn((service as any).discovery,'parse').mockReturnValue({active:true,nearest:true});
+        const lookup=jest.spyOn(service as any,'eligibleRows').mockResolvedValue({eligible:[],page:1});
+        const result=await service.compare({...request(),...input,comparisonOrder:'nearest'});
+        expect(lookup.mock.calls[0][0]).toMatchObject({...expected,sort:'nearest'});
+        expect((lookup.mock.calls[0][0] as any).nearPostcode).toBe((expected as any).nearPostcode);
+        expect(result.message.includes('vehicle postcode')).toBe(fallback);
+        expect(route).not.toHaveBeenCalled();
+    });
     it('rejects an unavailable calendar or unknown ordering before requesting road mileage',async()=>{
         const {service,route}=setup();
         for (const comparisonOrder of ['earliest','other'])

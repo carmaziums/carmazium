@@ -13,7 +13,7 @@ function windowLabel(window: { startsAt: string; endsAt: string }) {
     return 'Provisional window from ' + format.format(new Date(window.startsAt)) + ' to ' + format.format(new Date(window.endsAt)) + ' (UK time)'
 }
 const field = 'mt-1 min-h-12 w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-3 text-[var(--text-primary)]'
-export function MarketplaceComparison({ query, selectedVehicle = {}, saved, savedOnly = false }: { query: URLSearchParams; selectedVehicle?: MarketplaceVehicle; saved?: SavedProvidersController; savedOnly?: boolean }) {
+export function MarketplaceComparison({ query, geographyEnabled = false, selectedVehicle = {}, saved, savedOnly = false }: { query: URLSearchParams; geographyEnabled?: boolean; selectedVehicle?: MarketplaceVehicle; saved?: SavedProvidersController; savedOnly?: boolean }) {
     const [category, setCategory] = useState<ServiceCategory>(() => serviceCategories.includes(query.get('category') as ServiceCategory) ? query.get('category') as ServiceCategory : 'delivery')
     const [order, setOrder] = useState<'price' | 'nearest' | 'earliest'>('price')
     const orderLabel = order === 'earliest' ? 'Earliest availability first' : order === 'nearest' ? 'Nearest first' : 'Lowest total first'
@@ -89,10 +89,10 @@ export function MarketplaceComparison({ query, selectedVehicle = {}, saved, save
             {category !== 'inspection' && <label className="text-sm font-semibold">Vehicle condition<select className={field} value={condition} onChange={e => setCondition(e.target.value)}><option value="RUNNING">Running and driveable</option><option value="NON_RUNNING">Non-running</option><option value="DAMAGED">Damaged</option></select></label>}
             <label className="text-sm font-semibold">Preferred service date (optional)<input type="date" className={field} value={date} onChange={e => setDate(e.target.value)} /></label>
             <label className="text-sm font-semibold">Compare by<select className={field} value={order} onChange={e => setOrder(e.target.value as typeof order)}>
-                <option value="price">Lowest total first</option><option value="nearest">Nearest first</option><option value="earliest">Earliest availability first</option>
+                <option value="price">Lowest total first</option>{geographyEnabled && <option value="nearest">Nearest first</option>}<option value="earliest">Earliest availability first</option>
             </select></label>
             {order === 'earliest' && <p>Choose a date to check that day, or leave it blank to search the next 30 days including today. Times are provisional.</p>}
-            {order === 'nearest' && <p>Apply a postcode or current location in provider filters. Distance is measured in a straight line.</p>}
+            {order === 'nearest' && <p>Nearest uses your chosen search location, or the vehicle postcode if none is selected. Straight-line distance is only for finding providers.</p>}
             <Button type="submit" disabled={busy || savedOnly && (!saved?.actorId || !saved.ready)} className="min-h-12 self-end bg-[#c91620] disabled:opacity-100 disabled:bg-[var(--bg-input)] disabled:text-[var(--text-primary)]">{busy ? 'Comparing prices…' : 'Compare published prices'}</Button>
         </form>
         <p ref={summary} tabIndex={-1} role="status" aria-atomic="true">{busy ? 'Calculating the same journey for eligible providers…' : result ? expired ? 'Comparison expired — calculate again' : `Page ${result.page}: ${result.total} ${result.details.category === 'inspection' ? 'package' : 'provider'} prices · ${orderLabel}` : ''}</p>

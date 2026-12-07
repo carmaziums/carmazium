@@ -415,7 +415,12 @@ export class MarketplaceCatalogueService {
         if (category !== 'inspection' && !isTransportVehicleCondition(body.vehicleCondition)) throw new BadRequestException('Choose a valid vehicle condition.');
         this.validateDate(body.preferredDate);
         const filters: Parameters<MarketplaceCatalogueService['eligibleRows']>[0] = { ...Object.fromEntries(DISCOVERY_KEYS.filter(key => body[key] !== undefined).map(key => [key, body[key]])), category, collectionPostcode, ...(destinationPostcode ? { destinationPostcode } : {}), vehicleType: body.vehicleType, ...(category !== 'inspection' ? { vehicleCondition: body.vehicleCondition } : {}), ...(body.name ? { name: body.name } : {}), ...(body.page ? { page: body.page } : {}) };
-        if (order==='nearest') filters.sort='nearest';
+        // Only an explicit nearest comparison can reuse the journey postcode.
+        // Preserve supplied centres and let discovery reject incomplete coordinates.
+        const useJourneyCentre = order === 'nearest' && !filters.nearPostcode &&
+            filters.latitude === undefined && filters.longitude === undefined;
+        if (order === 'nearest') filters.sort = 'nearest';
+        if (useJourneyCentre) filters.nearPostcode = collectionPostcode;
         if (order==='earliest' && body.preferredDate) requireReservationDate(body.preferredDate);
         const first = await this.eligibleRows(filters, savedByActorId);
         const works = (row: CatalogueRow) => this.worksOn(row.configuration, body.preferredDate);
@@ -512,7 +517,7 @@ export class MarketplaceCatalogueService {
             precision: 'POSTCODE_ESTIMATE', bookingAvailable: false, reservationAvailable: false,
             availability: order === 'earliest' ? 'PROVISIONAL_WINDOWS' : body.preferredDate ? 'WORKING_DAY_ONLY' : 'DATE_REQUIRED',
             message: (order==='earliest' ? 'Earliest provisional start first '+(body.preferredDate?'on the selected date.':'over the next 30 days including today.')+' Only options with a matching window are shown. No time is reserved.'
-                : order==='nearest' ? 'Nearest provider base first by straight-line distance from your search location.'
+                : order==='nearest' ? 'Nearest provider base first by straight-line distance from ' + (useJourneyCentre ? 'the vehicle postcode (' + collectionPostcode + ').' : 'your chosen search location.')
                 : 'Published prices for the same service details, lowest total first.') +
                 ' Full addresses, a fresh quotation and confirmed capacity are required before booking.' +
                 (items.some(item => item.provider.coverageRequiresAddress) ? ' Radius coverage requires full addresses and is not confirmed by this postcode comparison.' : '') +

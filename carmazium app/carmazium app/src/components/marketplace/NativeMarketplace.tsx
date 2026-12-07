@@ -160,7 +160,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
       <MarketButton label="Find providers" disabled={request.busy} onPress={() => browse()}/>
       <MarketChoice label="Compare by" value={order} options={[{value:'price',label:'Lowest total first'},...(geographyEnabled?[{value:'nearest',label:'Nearest first'}]:[]),{value:'earliest',label:'Earliest availability first'}]} onChange={value=>{invalidate();setOrder(value as typeof order);}}/>
       {order==='earliest' && <Text style={s.body}>Choose a date to check that day, or leave it blank to search the next 30 days including today. Times are provisional.</Text>}
-      {order==='nearest' && <Text style={s.body}>Enter a postcode or use your current location. Distance is measured in a straight line.</Text>}
+      {order==='nearest' && <Text style={s.body}>Nearest uses your chosen search location, or the vehicle postcode if none is selected. Straight-line distance is only for finding providers.</Text>}
       {signedIn ? <><MarketButton label="Compare journey prices" disabled={request.busy || !valid} onPress={() => compare()}/>{!valid && <Text style={s.body}>Enter the journey postcodes and vehicle type to compare calculated totals.</Text>}</> : <MarketButton label="Sign in to compare prices" onPress={() => onSignIn({ ...details, category })}/>}
     </View>
     {!!result?.discoveryAttribution && <Text style={s.body}>{result.discoveryAttribution}</Text>}
