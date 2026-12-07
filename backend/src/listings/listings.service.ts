@@ -1,4 +1,4 @@
-import { accountPartnerPermission, validListingPartnerReceipt, withdrawnPartnerPermission, PARTNER_PERMISSION_WITHDRAWN } from './account-partner-permission';
+import { relistingAccountNoticePermission, accountPartnerPermission, validListingPartnerReceipt, withdrawnPartnerPermission, PARTNER_PERMISSION_WITHDRAWN } from './account-partner-permission';
 import { capturePurchaseSnapshot } from '../dealers/purchase-listing-record';
 import { applyHistoryFilters } from './history-search';
 import { modelSearchWhere, makeSearchWhere } from './model-search';
@@ -173,6 +173,9 @@ export const PUBLIC_DETAIL_PRIVATE_FIELDS = [
     'partnerDisclosureVersion',
     'partnerDisclosureSha256',
     'partnerDisclosureChannel',
+    'partnerAccountNoticeId',
+    'partnerPermissionDerivedAt',
+    'partnerPermissionDerivedBy',
     'deletedAt',
 ] as const;
 
@@ -2385,6 +2388,9 @@ export class ListingsService {
                 partnerDisclosureVersion: _partnerDisclosureVersion,
                 partnerDisclosureSha256: _partnerDisclosureSha256,
                 partnerDisclosureChannel: _partnerDisclosureChannel,
+                partnerAccountNoticeId: _partnerAccountNoticeId,
+                partnerPermissionDerivedAt: _partnerPermissionDerivedAt,
+                partnerPermissionDerivedBy: _partnerPermissionDerivedBy,
                 deletedAt: _deletedAt,
                 bids: validBids,
                 ...safe
@@ -3210,7 +3216,7 @@ export class ListingsService {
                     ? await this.prisma.$transaction(async tx => {
                         const claimed = await tx.listing.updateMany({
                             where: { id, status: 'WITHDRAWN', deletedAt: null },
-                            data: { status: 'ACTIVE' },
+                            data: { status: 'ACTIVE', ...await relistingAccountNoticePermission(tx, listing.sellerId, userId, {}, listing, new Date(), true) },
                         });
                         if (claimed.count !== 1) {
                             throw new ConflictException('This listing changed. Refresh and try again.');
@@ -3340,7 +3346,7 @@ export class ListingsService {
         }
 
         const publicationPermission = async () => {
-            if (listing.sellerId !== userId || validListingPartnerReceipt(listing)) return {};
+            if (validListingPartnerReceipt(listing)) return {};
             const receipt = await accountPartnerPermission(
                 this.prisma, listing.sellerId, userId, {}, listing, new Date(), true,
             );

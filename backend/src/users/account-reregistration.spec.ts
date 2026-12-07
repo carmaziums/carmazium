@@ -15,7 +15,6 @@ function makeAuth(prisma: any, getUser: any, deleteUser = jest.fn().mockResolved
     const service = new AuthService(prisma, { sendWelcomeEmail: jest.fn().mockResolvedValue(undefined) } as any);
     (service as any).supabase = { auth: { getUser, admin: { deleteUser } } };
     jest.spyOn(service as any, 'verifyTokenLocally').mockResolvedValue(null);
-    jest.spyOn(service as any, 'processPendingInvitations').mockResolvedValue(undefined);
     jest.spyOn(service as any, 'sendNewAccountOnboarding').mockImplementation(() => undefined);
     return { service, deleteUser };
 }

@@ -23,11 +23,12 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
         facts: [
             'Dealer and buyer/seller dashboards expose their permitted tools as colourful cards. The updated website also has an All tools button in the mobile bottom bar, so hiding a card does not hide its navigation. All tools remains permission-filtered. Older installed apps may still rely on their dashboard cards.',
             'The updated website has one Dashboard menu entry and a Personal/Work selector for accounts with business or employee access. Personal buying and selling does not require becoming a dealer. Work selects an existing owned business or active employer without changing the registered account role; employee permissions and business verification still apply. A selected employer takes precedence over an unrelated incomplete owned dealer profile. Personal deep links remain personal.',
-            'Personal cards include My Auction Bids and Seller Delivery Requests as well as My Offers and Delivery & Inspections. Updated app builds use one personal dashboard for buyer and seller accounts, including seller tasks when a buyer also lists a car.',
+            'Personal uses one buying and selling dashboard. My Offers retains links to legacy auction bids and seller-arranged delivery requests; these are no longer duplicate home cards. My Service Requests opens customer service jobs. Purchases contains retail/auction and stage filters, so older Retail Purchases and Purchase History URLs redirect to those filters. Cancellation requests remains separate for requests awaiting action.',
             'Dealer and personal dashboard home pages show the navigation cards without the old Overview, period filters, statistic tiles or repeated shortcut panels below them. Open the relevant card for stock, purchases, earnings, saved cars or performance details.',
             'In the updated Android personal dashboard, sellers see Home, My cars, Offers Received and Messages shortcuts; buyer mode shows Home, My Offers, Purchases and Messages. The wider marketplace tabs remain available outside the account dashboard.',
-            'Open Dashboard, then Customise to show or hide cards, move them Earlier or Later, or Reset layout. Choose Done to leave customisation. Cards are shown by default and hiding a card never deletes the feature or account data.',
+            'On the updated website, Personal has compact colourful cards and Customise dashboard with colour, size, Earlier/Later, hide/remove, a card library, Reset to default, Save layout and Cancel. Personal saves are local to that browser and account; Cancel discards the draft. Older native builds can still use Customise and Done. Hiding a card never deletes a feature or account data. The grouped All tools menu remains available. Dealer finance display preferences are in Account Settings; the legacy finance URL remains valid and is not a loan calculator.',
             'The existing layout editor remembers preferences for each signed-in account and dashboard type in that browser or app device. The new business dashboard is behind a disabled-by-default rollout flag. Only where that new editor is enabled, Customise dashboard offers card colours, sizes, metric choices, add/remove, show/hide, Earlier/Later, Reset to default, and explicit Save layout or Cancel. Saved layouts are scoped to the signed-in user and shared business and synchronise through the account across supported updated clients. A conflicting save requires cancel and refresh; do not claim a save succeeded without its confirmation. Important verification, payment and dispute alerts stay outside customizable cards. Released service transfers are not confirmed bank payouts. Never promise this gated editor is available on a particular installed app or live account without checking.',
+            'Joining or leaving an employer does not change the person\'s account type or remove their independent business. After registering, accept a valid staff invitation through its email link or the app invite-code screen, then open Dashboard and choose the employer under Work. Registration alone does not consume the invitation. Personal buying and selling remains available. Expired invitations require a new invitation.',
             'Dealer staff see only tools their permissions allow. Restoring a hidden card cannot grant missing access. An older installed app may still show its previous navigation until the new app build is installed.',
             'MaziuM can explain these controls but cannot change a customer layout or confirm it was saved. If a save error is shown, use Retry save.'
         ].join(' '),
@@ -47,7 +48,10 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
             'Account/profile settings: /profile. It contains personal/business details, verification, notification choices, payouts, appearance and account/security controls.',
             'Only a successful authenticated account tool can establish recorded dealer approval and permissions. It cannot inspect passwords or private KYC documents.'
         ].join(' '),
-        sources: ['src/app/profile/page.tsx','src/app/dashboard/partner/page.tsx','src/app/pricing/traders/page.tsx','backend/src/dealers/dealer-access.ts','backend/src/admin/admin.controller.ts','src/app/dashboard/admin/auctions/page.tsx','src/app/dashboard/admin/users/page.tsx','src/components/dashboard/AccountFilters.tsx','backend/src/admin/admin-user-filters.ts']
+        sources: ['src/app/profile/page.tsx','src/app/dashboard/partner/page.tsx','src/app/pricing/traders/page.tsx','backend/src/dealers/dealer-access.ts',
+            'backend/src/dealers/dealer-invitations.ts',
+            'backend/src/auth/auth.service.ts',
+            'src/app/auth/accept-invite/page.tsx','backend/src/admin/admin.controller.ts','src/app/dashboard/admin/auctions/page.tsx','src/app/dashboard/admin/users/page.tsx','src/components/dashboard/AccountFilters.tsx','backend/src/admin/admin-user-filters.ts']
     },
     {
         id: 'create-new-listing',
@@ -317,7 +321,7 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
             'Some late bids extend an active auction, so the visible end time can change. A seller can close or cancel an auction only when the corresponding status and permissions allow it.',
             'Sellers manage auction results and offers from their auction dashboard. Do not claim that a reserve offer is accepted, a winner is final or a vehicle is collected without checking recorded transactions.'
         ].join(' '),
-        sources: ['src/app/dashboard/seller/auctions/page.tsx','src/components/auctions/AuctionResultsModal.tsx','src/app/auctions/live/[id]/page.tsx','backend/src/auctions/auctions.service.ts','src/app/dashboard/dealer/bids/page.tsx','src/components/dealer/BidsOffersSwitch.tsx']
+        sources: ['src/app/dashboard/seller/auctions/page.tsx','src/components/auctions/AuctionResultsModal.tsx','src/app/auctions/live/[id]/page.tsx','backend/src/auctions/auctions.service.ts','backend/src/auctions/auction-write-lock.ts','backend/src/bids/bids.service.ts','src/app/dashboard/dealer/bids/page.tsx','src/components/dealer/BidsOffersSwitch.tsx']
     },
     {
         id: 'checkout-and-platform-payments',
@@ -334,8 +338,8 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
         id: 'dealer-purchase-destinations',
         triggers: /\b(?:auction wins|retail purchases|all purchases|purchase history|where is my purchase|missing win|missing purchase|sales receipt|purchase receipt|purchase record|purchased car)\b/i,
         facts: [
-            'Dealer buy-side activity has four separate navigation views: Auction Wins (/dashboard/dealer/auctions/won), Retail Purchases (/dashboard/dealer/purchases/retail), All Purchases (/dashboard/dealer/purchases), and Purchase History (/dashboard/dealer/purchases/history).',
-            'Auction Wins is for auction-winning deals; Retail Purchases is for retail deals; All Purchases includes recorded activity still in progress; Purchase History focuses on completed or cancelled records.',
+            'The dealer menu has one Purchases entry (/dashboard/dealer/purchases), with In progress, Completed and Cancelled stages and retail/auction filters.',
+            'Older Auction Wins, Retail Purchases and Purchase History links remain valid destinations or filtered redirects. Do not describe them as four separate menu entries. Purchase History opens Completed with All channels; Retail Purchases opens In progress with Retail selected.',
             'A purchase record, buyer-fee checkout and collection confirmation represent different stages. A missing purchase or receipt requires an authenticated lookup by support, not a fabricated document or status.',
             'Only authorised dealership users with purchase permissions can access those views; dashboards and mobile UI labels can differ.'
         ].join(' '),

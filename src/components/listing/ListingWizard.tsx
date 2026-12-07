@@ -338,6 +338,17 @@ function HpiBaitSection({ isUnlocked, onUnlock }: { isUnlocked: boolean, onUnloc
 
 export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }) {
     const { user, profile, loading: authLoading } = useAuth()
+    const [accountNoticeState, setAccountNoticeState] = React.useState<{userId:string;accepted:boolean}|null>(null);
+    const accountNoticeRoute = accountNoticeState?.userId === user?.id && !!accountNoticeState;
+    React.useEffect(() => {
+        let active = true;
+        setAccountNoticeState(null);
+        if (user?.id) apiClient<{data:{accountNotice?:{accepted:boolean}|null}}>('/legal/terms/status')
+            .then(r => {if(active && r.data.accountNotice) setAccountNoticeState({userId:user.id,accepted:r.data.accountNotice.accepted});})
+            .catch(() => {});
+        return () => {active = false;};
+    }, [user?.id]);
+
     const { trackEvent } = useAnalytics()
     const router = useRouter()
 
@@ -1928,10 +1939,10 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 vin: formData.vin || (isCaravan ? '' : undefined),
                 images: formData.images,
                 listingType: formData.listingType,
-                partnerDistributionAccepted: formData.declarationAcknowledged,
-                partnerDisclosureVersion: formData.declarationVersion,
-                partnerDisclosureSha256: formData.declarationVersion === PARTNER_DISCLOSURE.version ? PARTNER_DISCLOSURE_SHA256 : undefined,
-                partnerDisclosureChannel: 'WEB',
+                partnerDistributionAccepted: accountNoticeRoute ? undefined : formData.declarationAcknowledged,
+                partnerDisclosureVersion: accountNoticeRoute ? undefined : formData.declarationVersion,
+                partnerDisclosureSha256: accountNoticeRoute ? undefined : formData.declarationVersion === PARTNER_DISCLOSURE.version ? PARTNER_DISCLOSURE_SHA256 : undefined,
+                partnerDisclosureChannel: accountNoticeRoute ? undefined : 'WEB',
                 make: formData.make || undefined,
                 model: formData.model || undefined,
                 description: formData.description || undefined,
@@ -4338,11 +4349,11 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                     </span>
                                     <span id="seller-declaration-help" className="text-sm sm:text-base font-medium leading-relaxed text-[var(--text-primary)]">
                                         <strong className="block mb-1 font-bold">I confirm these declarations *</strong>
-                                        {PARTNER_DISCLOSURE.text}
+                                        {accountNoticeRoute ? 'I confirm that the vehicle-specific declarations above are true and accurate to the best of my knowledge.' : PARTNER_DISCLOSURE.text}
                                         {!formData.declarationAcknowledged && <span className="block mt-2 text-xs sm:text-sm font-semibold text-[var(--text-secondary)]">Tick this box to continue.</span>}
                                     </span>
                                 </label>
-                                <p className="mt-2 text-sm">Disclosure {PARTNER_DISCLOSURE.version}. Read the <a href={PARTNER_DISCLOSURE.partnerPrivacyUrl} target="_blank" rel="noopener noreferrer" className="underline">SimpleDMS BuySmart privacy notice</a>, the <Link href="/terms-review" target="_blank" className="underline">Terms</Link> and <Link href="/privacy-policy" target="_blank" className="underline">Privacy Policy</Link>.</p>
+                                <p className="mt-2 text-sm">{accountNoticeRoute ? (accountNoticeState?.accepted ? "Your account BuySmart acknowledgement is saved; it is not repeated here. " : "Review the BuySmart notice once in Account Terms before partner sharing. ") : `Disclosure ${PARTNER_DISCLOSURE.version}. `}Read the <a href={PARTNER_DISCLOSURE.partnerPrivacyUrl} target="_blank" rel="noopener noreferrer" className="underline">SimpleDMS BuySmart privacy notice</a>, the <Link href="/terms-review" target="_blank" className="underline">Terms</Link> and <Link href="/privacy-policy" target="_blank" className="underline">Privacy Policy</Link>.</p>
 
                                 {declarationError && (
                                     <p id="seller-declaration-error" role="alert" className="flex items-start gap-2 rounded-lg border border-red-500/50 bg-red-50 px-3 py-2.5 text-sm font-semibold leading-relaxed text-red-800 dark:bg-red-500/15 dark:text-red-200">

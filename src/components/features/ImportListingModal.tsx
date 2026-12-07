@@ -5,7 +5,7 @@ import React, { useState } from "react"
 import { X, Link2, Loader2, CheckCircle, AlertTriangle, ExternalLink, Image as ImageIcon, Zap, Shield, Star } from "lucide-react"
 import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
-import { previewImport, importFromUrl, updateListing, createListingCheckout, type ScrapedListingPreview } from "@/lib/listingApi"
+import { previewImport, importFromUrl, createListingCheckout, type ScrapedListingPreview } from "@/lib/listingApi"
 
 // ─── Plan definitions ────────────────────────────────────────────────────────
 
@@ -86,7 +86,6 @@ export function ImportListingModal({ onClose, onImported }: Props) {
     // Done step
     const [importedListingId, setImportedListingId] = useState<string | null>(null)
     const [selectedTier, setSelectedTier] = useState<'BASIC' | 'STANDARD' | 'PREMIUM'>('BASIC')
-    const [tierUpdating, setTierUpdating] = useState(false)
 
     // Shared
     const [loading, setLoading] = useState(false)
@@ -135,20 +134,8 @@ export function ImportListingModal({ onClose, onImported }: Props) {
         }
     }
 
-    // Update the listing's badgeTier on the server whenever the user changes
-    // their selection — so "Do it later" always defers at the correct price.
-    const handleSelectTier = async (tier: 'BASIC' | 'STANDARD' | 'PREMIUM') => {
-        setSelectedTier(tier)
-        if (!importedListingId) return
-        setTierUpdating(true)
-        try {
-            await updateListing(importedListingId, { badgeTier: tier })
-        } catch {
-            // Non-fatal — the checkout will carry the correct tier in session metadata
-        } finally {
-            setTierUpdating(false)
-        }
-    }
+    // Package selection is applied only by the authorised checkout flow.
+    const handleSelectTier = (tier: 'BASIC' | 'STANDARD' | 'PREMIUM') => setSelectedTier(tier)
 
     const handleActivate = async () => {
         if (!importedListingId) return
@@ -172,7 +159,7 @@ export function ImportListingModal({ onClose, onImported }: Props) {
     // ── Render ────────────────────────────────────────────────────────────────
 
     return (
-        <AccessibleModal label="Import Listing" onClose={onClose} canClose={!loading && !checkoutLoading && !tierUpdating}>
+        <AccessibleModal label="Import Listing" onClose={onClose} canClose={!loading && !checkoutLoading}>
             <div
                 className="relative bg-[var(--bg-dropdown)] border border-[var(--border-default)] rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl"
                 onClick={e => e.stopPropagation()}
@@ -188,7 +175,7 @@ export function ImportListingModal({ onClose, onImported }: Props) {
                             <p className="text-xs text-[var(--text-muted)]">{stepLabels[step]}</p>
                         </div>
                     </div>
-                    <button type="button" aria-label="Close import listing" disabled={loading || checkoutLoading || tierUpdating} onClick={onClose} className="min-h-11 min-w-11 text-[var(--text-muted)] hover:text-primary dark:hover:text-white transition-colors">
+                    <button type="button" aria-label="Close import listing" disabled={loading || checkoutLoading} onClick={onClose} className="min-h-11 min-w-11 text-[var(--text-muted)] hover:text-primary dark:hover:text-white transition-colors">
                         <X size={20} />
                     </button>
                 </div>
@@ -359,7 +346,7 @@ export function ImportListingModal({ onClose, onImported }: Props) {
                                 </div>
                                 <div>
                                     <p className="text-sm font-semibold">Listing saved as draft</p>
-                                    <p className="text-xs text-[var(--text-muted)]">Now pick a plan to make it live. You can change this later from your inventory.</p>
+                                    <p className="text-xs text-[var(--text-muted)]">Choose a plan at checkout. If you defer payment, the listing remains a draft and you can select a plan later.</p>
                                 </div>
                             </div>
 
@@ -409,7 +396,7 @@ export function ImportListingModal({ onClose, onImported }: Props) {
                             {error && <ErrorBox message={error} />}
 
                             <div className="flex flex-col gap-3 pt-1">
-                                <Button onClick={handleActivate} disabled={checkoutLoading || tierUpdating} className="w-full shadow-neon">
+                                <Button onClick={handleActivate} disabled={checkoutLoading} className="w-full shadow-neon">
                                     {checkoutLoading
                                         ? <><Loader2 size={16} className="animate-spin mr-2" />Redirecting to payment…</>
                                         : <>Activate for £{PLANS.find(p => p.tier === selectedTier)?.price} <ExternalLink size={14} className="ml-2" /></>}

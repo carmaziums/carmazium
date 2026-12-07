@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -6,13 +6,14 @@ import {
   StatusBar,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@/components/BrandIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { apiClient } from '../../lib/apiClient';
 import { Colors, themeStatusBarStyle } from '../../constants/colors';
@@ -24,6 +25,9 @@ import { SaleCancellationSheet } from '../../components/SaleCancellationSheet';
 import { CompletePurchaseButton } from '../../components/purchases/CompletePurchaseButton';
 
 import { IconButton } from '../../components/IconButton';
+import { BottomSheet } from '../../components/BottomSheet';
+import { ErrorBanner } from '../../components/ui/ErrorBanner';
+import { dealerCounterState, validateDealerCounter } from '../../lib/dealerCounterResponse';
 import { HamburgerButton } from '../../components/HamburgerButton';
 type NavProp = NativeStackNavigationProp<MainStackParamList>;
 
@@ -69,7 +73,7 @@ interface MyOffersResponse {
 // ─────────────────────────── helpers ──────────────────────────────
 
 const formatPrice = (amount: number): string =>
-  `£${amount.toLocaleString('en-GB')}`;
+  new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(Number(amount));
 
 const timeAgo = (iso?: string): string => {
   if (!iso) return '';
@@ -147,27 +151,89 @@ export const DealerMyOffersScreen: React.FC = () => {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [counterOffer, setCounterOffer] = useState<Offer | null>(null);
+  const [counterAmount, setCounterAmount] = useState('');
+  const [counterError, setCounterError] = useState<string | null>(null);
+  const [counterBusy, setCounterBusy] = useState(false);
+  const counterLock = useRef(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const requestGeneration = useRef(0);
   const [cancelOffer, setCancelOffer] = useState<Offer | null>(null);
 
   const fetchData = useCallback(async () => {
+    const generation = ++requestGeneration.current;
+    setRefreshing(true);
     try {
-      const [res] = await Promise.allSettled([
-        apiClient<MyOffersResponse>('/offers/my'),
-      ]);
-      if (res.status === 'fulfilled' && res.value?.success) {
-        const raw = res.value.data;
-        setOffers(Array.isArray(raw) ? raw : []);
-      }
+      const res = await apiClient<MyOffersResponse>('/offers/my');
+      if (!res?.success || !Array.isArray(res.data)) throw new Error('Could not load offers.');
+      if (generation !== requestGeneration.current) return;
+      setOffers(res.data);
+      setFetchError(null);
     } catch {
-      // silently fail — show empty
+      if (generation === requestGeneration.current) setFetchError('Could not refresh offers. Please try again.');
     } finally {
-      setLoading(false);
+      if (generation === requestGeneration.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  useFocusEffect(useCallback(() => {
+    void fetchData();
+    return () => { requestGeneration.current++; };
+  }, [fetchData]));
+
+  const openCounter = useCallback((offer: Offer) => {
+    setCounterOffer(offer);
+    setCounterAmount('');
+    setCounterError(null);
+  }, []);
+
+  const submitCounter = async () => {
+    if (!counterOffer || counterLock.current) return;
+    try {
+      validateDealerCounter(counterOffer, counterAmount);
+    } catch (err) {
+      setCounterError(err instanceof Error ? err.message : 'Enter a valid amount.');
+      return;
+    }
+    counterLock.current = true;
+    setCounterBusy(true);
+    setActionLoading(counterOffer.id);
+    setCounterError(null);
+    try {
+      // Recheck after the form was opened: the seller may have changed/closed it.
+      requestGeneration.current++;
+      const latest = await apiClient<MyOffersResponse>('/offers/my');
+      if (!latest?.success || !Array.isArray(latest.data)) throw new Error('Could not verify this offer. Please try again.');
+      setOffers(latest.data);
+      const current = latest.data.find(offer => offer.id === counterOffer.id);
+      if (!current) throw new Error('This offer is no longer available.');
+      if (Number(current.sellerCounterAmount ?? current.counterAmount) !== Number(counterOffer.sellerCounterAmount ?? counterOffer.counterAmount)) {
+        throw new Error('The seller’s counter changed. Close this form and review the latest amount.');
+      }
+      const amount = validateDealerCounter(current, counterAmount);
+      const response = await apiClient<{ success: boolean; data: Offer }>(
+        `/offers/${encodeURIComponent(current.id)}/respond-counter`,
+        { method: 'PATCH', body: JSON.stringify({ status: 'COUNTERED', counterAmount: amount }) },
+      );
+      if (!response?.success || !response.data?.id) throw new Error('Could not confirm the counter was sent. Refresh your offers before trying again.');
+      // Keep the authoritative COUNTERED/BUYER state; do not change it to PENDING.
+      setOffers(previous => previous.map(offer => offer.id === current.id ? { ...offer, ...response.data } : offer));
+      setCounterOffer(null);
+      setCounterAmount('');
+      await fetchData();
+    } catch (err) {
+      setCounterError(err instanceof Error ? err.message : 'Could not send your counter. Please try again.');
+    } finally {
+      counterLock.current = false;
+      setCounterBusy(false);
+      setRefreshing(false);
+      setActionLoading(null);
+    }
+  };
 
   // ─────────────── actions ────────────────
   // Wrapped in useCallback (stable deps: fetchData/navigation only) so the
@@ -269,7 +335,7 @@ export const DealerMyOffersScreen: React.FC = () => {
 
   // ─────────────── computed ───────────────
 
-  const counteredPending = offers.filter((o) => o.status === 'COUNTERED').length;
+  const counteredPending = offers.filter((o) => dealerCounterState(o).canRespond).length;
 
   // ─────────────── render helpers ─────────────────────
 
@@ -300,6 +366,7 @@ export const DealerMyOffersScreen: React.FC = () => {
     const isActioning = actionLoading === offer.id;
     const listingTitle = offer.listing?.title ?? 'Vehicle listing';
     const isCountered = offer.status === 'COUNTERED';
+    const counterState = dealerCounterState(offer);
     const displayCounterAmount = offer.sellerCounterAmount ?? offer.counterAmount;
     const counterDiff =
       isCountered && displayCounterAmount != null
@@ -428,7 +495,7 @@ export const DealerMyOffersScreen: React.FC = () => {
         )}
 
         {/* Actions: COUNTERED — decline / accept counter */}
-        {isCountered && (
+        {counterState.canRespond && (
           <View style={styles.actionsRow}>
             <TouchableOpacity
               style={[styles.actionBtn, styles.actionBtnDeclineCounter]}
@@ -453,6 +520,26 @@ export const DealerMyOffersScreen: React.FC = () => {
           </View>
         )}
 
+        {counterState.canCounter && (
+          <TouchableOpacity
+            style={[styles.actionBtn, styles.counterBackButton]}
+            accessibilityRole="button"
+            onPress={() => openCounter(offer)}
+            disabled={isActioning}
+          >
+            <Text style={[styles.actionBtnText, { color: Colors.textPrimary }]}>Counter Back</Text>
+          </TouchableOpacity>
+        )}
+        {counterState.canRespond && counterState.limitReached && (
+          <Text style={styles.timeText}>Counter limit reached — Accept or Decline.</Text>
+        )}
+        {isCountered && offer.lastCounteredBy === 'BUYER' && !counterState.expired && (
+          <Text style={styles.timeText}>Awaiting seller’s response to your counter.</Text>
+        )}
+        {isCountered && counterState.expired && (
+          <Text style={styles.timeText}>Counter has expired. Refresh your offers.</Text>
+        )}
+
         {/* REJECTED / WITHDRAWN — terminal state, nothing above renders for
             it, which left the card ending on bare "Xh ago" text with no
             visual weight (matches the same gap fixed on BuyerOffersScreen). */}
@@ -465,7 +552,7 @@ export const DealerMyOffersScreen: React.FC = () => {
         )}
       </View>
     );
-  }, [actionLoading, handleWithdraw, handleCounterRespond, handleMessageSeller, fetchData]);
+  }, [actionLoading, handleWithdraw, handleCounterRespond, handleMessageSeller, fetchData, openCounter]);
 
   // ─────────────── main render ───────────────────────
 
@@ -480,6 +567,38 @@ export const DealerMyOffersScreen: React.FC = () => {
           onCreated={() => void fetchData()}
         />
       )}
+      <BottomSheet
+        visible={counterOffer != null}
+        onClose={() => { if (!counterLock.current) setCounterOffer(null); }}
+        title="Counter Back"
+        avoidKeyboard
+      >
+        <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 14 }}>
+          <Text style={styles.counterFormText}>
+            {counterOffer?.listing?.title ?? 'Vehicle'} — seller’s counter {formatPrice(Number(counterOffer?.sellerCounterAmount ?? counterOffer?.counterAmount ?? 0))}
+          </Text>
+          <Text style={styles.counterFormText}>Your counter amount (£)</Text>
+          <TextInput
+            accessibilityLabel="Your counter amount in pounds"
+            style={styles.counterInput}
+            value={counterAmount}
+            onChangeText={setCounterAmount}
+            keyboardType="decimal-pad"
+            placeholder="Enter amount"
+            placeholderTextColor={Colors.textMuted}
+            editable={!counterBusy}
+          />
+          {counterError && <Text accessibilityRole="alert" style={{ color: Colors.error }}>{counterError}</Text>}
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={[styles.actionBtn, styles.actionBtnAcceptCounter, { flex: 0, minHeight: 48 }]}
+            onPress={submitCounter}
+            disabled={counterBusy}
+          >
+            <Text style={[styles.actionBtnText, { color: Colors.onAccent }]}>{counterBusy ? 'Sending…' : 'Send Counter'}</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </BottomSheet>
       <StatusBar barStyle={themeStatusBarStyle} translucent backgroundColor="transparent" />
       <LinearGradient
         colors={[Colors.accentAlpha06, Colors.groundClear, Colors.bgPrimary]}
@@ -525,6 +644,7 @@ export const DealerMyOffersScreen: React.FC = () => {
         </View>
       )}
 
+      {fetchError && <ErrorBanner message={fetchError} onRetry={() => void fetchData()} />}
       {/* ── Content ── */}
       {loading ? (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -537,6 +657,8 @@ export const DealerMyOffersScreen: React.FC = () => {
         <FlatList
           style={styles.scroll}
           data={offers}
+          refreshing={refreshing}
+          onRefresh={() => void fetchData()}
           keyExtractor={(o) => o.id}
           renderItem={renderOfferCard}
           ListEmptyComponent={renderEmptyState}
@@ -552,6 +674,10 @@ export const DealerMyOffersScreen: React.FC = () => {
 // ═══════════════════════════ STYLES ════════════════════════════════
 
 const styles = StyleSheet.create({
+  counterBackButton: { minHeight: 44, marginTop: 10, borderWidth: 1, borderColor: Colors.border },
+  counterFormText: { color: Colors.textPrimary, fontSize: FontSize.base, lineHeight: 22 },
+  counterInput: { color: Colors.textPrimary, backgroundColor: Colors.inputBg, borderWidth: 1, borderColor: Colors.inputBorder, borderRadius: 12, padding: 14, fontSize: FontSize.base },
+
   bidsSwitch: { flexDirection: 'row', alignSelf: 'flex-start', marginHorizontal: 20, marginBottom: 10,
     padding: 4, borderRadius: 12, borderWidth: 1, borderColor: Colors.borderSubtle, backgroundColor: Colors.bgCard },
   bidsSwitchItem: { minHeight: 44, paddingHorizontal: 14, borderRadius: 9, justifyContent: 'center' },

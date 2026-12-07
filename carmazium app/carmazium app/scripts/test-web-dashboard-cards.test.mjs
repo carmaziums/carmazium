@@ -24,7 +24,9 @@ async function harness(mode = 'personal', permissions = []) {
     '@/components/ui/Button': { Button: 'button' }, '@/data/dashboardCards.json': catalog,
     '@/lib/dashboardPreferences': prefs,
   };
-  const { DashboardCards } = compile('src/components/dashboard/DashboardCards.tsx', modules, { localStorage: { getItem: key => saved.get(key), setItem: (key, value) => { if (fail) throw Error('storage'); saved.set(key, value); } } });
+  modules['./DashboardMetricCard'] = compile('src/components/dashboard/DashboardMetricCard.tsx', modules);
+  modules['./BusinessDashboardCards.module.css'] = { container:'container',grid:'grid',editing:'editing',wide:'wide' };
+  const { DashboardCards } = compile('src/components/dashboard/DashboardCards.tsx', modules, { window:{addEventListener(){},removeEventListener(){}},document:{addEventListener(){},removeEventListener(){}},requestAnimationFrame:fn=>fn(),localStorage: { getItem: key => saved.get(key), setItem: (key, value) => { if (fail) throw Error('storage'); saved.set(key, value); } } });
   let tree; await act(async () => { tree = create(React.createElement(DashboardCards, { mode })); });
   const button = label => tree.root.findAllByType('button').find(n => n.props['aria-label'] === label || n.props.children === label);
   const cards = () => tree.root.findAllByType('a').map(n => n.props['aria-label']);
@@ -32,10 +34,10 @@ async function harness(mode = 'personal', permissions = []) {
 }
 test('website cards preserve visibility/order per account and restore after a fresh mount', async () => {
   const h = await harness(); assert.equal(h.cards().length, catalog.personal.length);
-  await act(async () => h.button('Customise').props.onClick());
+  await act(async () => h.button('Customise dashboard').props.onClick());
   await act(async () => h.button('Show My Cars').props.onClick());
   await act(async () => h.button('Move Messages earlier').props.onClick());
-  await act(async () => h.button('Done').props.onClick());
+  await act(async () => h.button('Save layout').props.onClick());
   assert.ok(!h.cards().includes('My Cars')); const order = h.cards();
   await h.switch('buyer-b'); assert.ok(h.cards().includes('My Cars'));
   await h.switch('buyer-a'); assert.deepEqual(h.cards(), order);
@@ -50,10 +52,23 @@ test('website staff permission filtering matches native cards and offers-only fa
 });
 test('website failed preference writes remain visible and can be retried', async () => {
   const h = await harness(); h.fail(true);
-  await act(async () => h.button('Customise').props.onClick());
+  await act(async () => h.button('Customise dashboard').props.onClick());
   await act(async () => h.button('Show My Cars').props.onClick());
+  assert.equal(h.saved.size,0);
+  await act(async () => h.button('Save layout').props.onClick());
   assert.ok(h.tree.root.findAll(n => n.props.role === 'alert').length);
-  h.fail(false); await act(async () => h.button('Retry save').props.onClick());
+  assert.ok(h.button('Save layout'));
+  h.fail(false); await act(async () => h.button('Save layout').props.onClick());
   assert.ok(JSON.parse(h.saved.get('carmazium:dashboard:v1:buyer-a:personal')).hidden.includes('user-cars'));
   await act(async () => h.tree.unmount());
+});
+
+test('website Cancel discards edits and leaves persisted preferences unchanged',async()=>{
+ const h=await harness();const initial=h.cards();
+ await act(async()=>h.button('Customise dashboard').props.onClick());
+ await act(async()=>h.button('Show My Cars').props.onClick());
+ await act(async()=>h.button('Move Messages earlier').props.onClick());
+ await act(async()=>h.button('Cancel').props.onClick());
+ assert.deepEqual(h.cards(),initial);assert.equal(h.saved.size,0);
+ await act(async()=>h.tree.unmount());
 });

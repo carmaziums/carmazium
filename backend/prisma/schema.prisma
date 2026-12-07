@@ -377,6 +377,7 @@ model User {
   serviceOfferingRevisions ServiceOfferingRevision[]
   servicePublications ServiceOfferingPublication[]
   marketplaceQuotations MarketplaceQuotationSnapshot[]
+  partnerNotices AccountPartnerNotice[]
   termsAcceptances TermsAcceptance[]
   termsNotices TermsNoticeDelivery[]
   guestListingEnquiries GuestListingEnquiry[]
@@ -903,6 +904,10 @@ model Listing {
   partnerDisclosureVersion String?
   partnerDisclosureSha256 String?
   partnerDisclosureChannel String?
+  partnerAccountNoticeId String?
+  partnerPermissionDerivedAt DateTime?
+  partnerPermissionDerivedBy String?
+  partnerAccountNotice AccountPartnerNotice? @relation(fields: [sellerId, partnerAccountNoticeId], references: [userId, id], onDelete: NoAction, onUpdate: NoAction)
 
   // Admin review — set when status transitions to/from PENDING_REVIEW
   rejectionReason String?
@@ -1062,6 +1067,7 @@ enum HpiEmailDeliveryStatus {
 // ============================================================================
 
 model Auction {
+  simpleDmsObservationState SimpleDmsObservationState?
   id               String        @id @default(uuid())
   listingId        String        @unique
   startTime        DateTime
@@ -2643,4 +2649,38 @@ model MarketplaceQuotationSnapshot {
   @@index([customerId, createdAt], map: "marketplace_quotation_snapshots_customer_idx")
   @@index([revisionId], map: "marketplace_quotation_snapshots_revision_idx")
   @@map("marketplace_quotation_snapshots")
+}
+
+// Immutable original acknowledgement, with a separate irreversible withdrawal marker.
+model AccountPartnerNotice {
+ id String @id @default(uuid())
+ userId String
+ version String
+ documentSha256 String
+ acceptedAt DateTime @default(now())
+ channel String
+ withdrawnAt DateTime?
+ user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+ listings Listing[]
+ @@unique([userId, version])
+ @@unique([userId, id])
+ @@map("account_partner_notices")
+}
+
+model SimpleDmsObservationState {
+  auctionId String @id
+  runStart DateTime @db.Timestamp(3)
+  runListingId String
+  runId String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  observationId String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  currentBidGbp Decimal? @db.Decimal(12,2)
+  currentBidUpdatedAt DateTime? @db.Timestamp(3)
+  outcomeId String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  outcomeRevision BigInt @default(0)
+  outcomeSignature String @default("")
+  outcomeStatus String @default("UNKNOWN")
+  outcomeSourceUpdatedAt DateTime? @db.Timestamp(3)
+  outcomeEvidenceBasis String @default("NOT_SUPPLIED")
+  auction Auction @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  @@map("simpledms_observation_states")
 }

@@ -105,7 +105,9 @@ test("review fixes: editing, auction manager links, app car focus and load error
     // Edit links keep the dashboard editor instead of bouncing to /sell.
     assert.match(rd("src/app/dashboard/seller/add-listing/page.tsx"),
         /preserveWhen=\{\["editId", "editSlug", "sellMode", "v", "vrm"\]\}/)
-    // ?manage=1 links reach the auction manager; listingId is appended safely.
+    // Management opens the existing auction workspace; listingId is reserved for scheduling.
+    assert.ok(rd("src/components/dashboard/MyCarsAuctionPanel.tsx").includes('href="/dashboard/seller/auctions?manage=1"'));
+    assert.ok(!rd("src/components/dashboard/MyCarsAuctionPanel.tsx").includes("manage=1&listingId="));
     assert.match(rd("src/app/dashboard/seller/auctions/page.tsx"), /preserveWhen=\{\["listingId", "manage"\]\}/)
     const user = rd("src/app/dashboard/user/page.tsx")
     assert.ok(!user.includes("${auctionDashPath}?listingId="))

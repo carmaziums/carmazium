@@ -12,7 +12,9 @@ import { apiClient } from "@/lib/apiClient"
 function AcceptInviteContent() {
     const router = useRouter()
     const searchParams = useSearchParams()
-    const { user, profile, loading: authLoading } = useAuth()
+    const { user, loading: authLoading } = useAuth()
+
+    const acceptingToken = React.useRef<string | null>(null)
 
     const token = searchParams?.get("token") ?? ""
 
@@ -37,7 +39,8 @@ function AcceptInviteContent() {
         }
 
         // Logged in — auto-accept the invite
-        if (status === "idle") {
+        if (status === "idle" && acceptingToken.current !== token) {
+            acceptingToken.current = token
             setStatus("loading")
             apiClient<{ data: { message: string } }>("/dealers/invites/accept", {
                 method: "POST",
@@ -56,7 +59,7 @@ function AcceptInviteContent() {
     }, [authLoading, user, token, status, router])
 
     const handleGoToDashboard = () => {
-        router.push("/dashboard/dealer")
+        window.location.assign("/dashboard")
     }
 
     // While auth is resolving or we are about to redirect to login, show a spinner
@@ -85,6 +88,7 @@ function AcceptInviteContent() {
                 <div>
                     <h2 className="text-xl font-semibold text-gray-900">Invitation accepted</h2>
                     <p className="mt-1 text-sm text-[var(--text-muted)]">{message}</p>
+                    <p className="mt-2 text-sm text-[var(--text-muted)]">Open Dashboard and choose your employer under Work. Your Personal workspace stays available.</p>
                 </div>
                 <Button onClick={handleGoToDashboard} className="w-full">
                     Go to dashboard

@@ -36,3 +36,12 @@ test('a successful approved PR evaluation cannot deploy production',()=>{
  c.github.event_name='push';c.github.ref='refs/heads/main';assert.equal(evaluate(expression,c),true);
  c.needs['intelligence-evaluation'].result='failure';assert.equal(evaluate(expression,c),false);
 });
+
+test('synchronised PR evaluation compares the complete candidate with its target base',()=>{
+ const base=yaml.match(/BASE_SHA: \$\{\{ (.*?) \}\}/)[1];
+ const head=yaml.match(/HEAD_SHA: \$\{\{ (.*?) \}\}/)[1];
+ const c=context();c.github.event.before='previous-pr-head';c.github.event.pull_request.base={sha:'target-base'};c.github.sha='temporary-merge';
+ assert.equal(evaluate(base,c),'target-base');assert.equal(evaluate(head,c),'reviewed-head');
+ c.github.event_name='push';c.github.event.before='previous-main';c.github.sha='new-main';
+ assert.equal(evaluate(base,c),'previous-main');assert.equal(evaluate(head,c),'new-main');
+});

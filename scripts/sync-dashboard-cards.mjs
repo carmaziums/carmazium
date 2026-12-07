@@ -18,7 +18,7 @@ const destinations = {
   'dealer-customers': '/dashboard/dealer/crm', 'dealer-auctions': '/dashboard/dealer/auctions',
   'dealer-offers': '/dashboard/dealer/offers', 'dealer-live': '/auctions/browse', 'dealer-wishlist': '/dashboard/dealer/wishlist',
   'dealer-bids': '/dashboard/dealer/bids', 'dealer-offers-only': '/dashboard/dealer/my-offers',
-  'dealer-purchases': '/dashboard/dealer/purchases', 'dealer-messages': '/dashboard/dealer/messages',
+  'dealer-cancellations': '/dashboard/cancellations', 'dealer-purchases': '/dashboard/dealer/purchases', 'dealer-messages': '/dashboard/dealer/messages',
   'dealer-team': '/dashboard/dealer/team', 'dealer-settings': '/profile?section=business',
   'dealer-finance': '/dashboard/dealer/finance', 'dealer-analytics': '/dashboard/dealer/analytics',
   'dealer-earnings': '/dashboard/dealer/earnings', 'dealer-partner': '/dashboard/partner',
