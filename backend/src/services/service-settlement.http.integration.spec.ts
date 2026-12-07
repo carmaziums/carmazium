@@ -64,7 +64,7 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
         for (const sql of audit.split(';').filter(x => x.trim())) await db.$executeRawUnsafe(sql);
         const actor = (role: any) => db.user.create({ data: { email: 'settlement-http-' + randomUUID() + '@invalid.example', passwordHash: 'synthetic', role, isEmailVerified: true } });
         admin = await actor('ADMIN'); customer = await actor('BUYER'); providerUser = await actor('CONTRACTOR');
-        providerUser = await db.user.update({ where: { id: providerUser.id }, data: { stripeConnectAccountId: 'acct_synthetic_http', stripeConnectOnboardingComplete: true } });
+        providerUser = await db.user.update({ where: { id: providerUser.id }, data: { stripeConnectAccountId: 'acct_syntheticHttp', stripeConnectOnboardingComplete: true } });
         provider = await db.contractorProfile.create({ data: { userId: providerUser.id, businessName: 'Synthetic HTTP provider', serviceTypes: ['DELIVERY'], certifications: [] } });
         process.env.NOTIFICATION_EMAILS_ENABLED = 'false';
         for (const key of ['SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'SUPABASE_ANON_KEY', 'NEXT_PUBLIC_SUPABASE_ANON_KEY']) {
@@ -134,7 +134,9 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
         // current database role/account checks execute normally.
         (auth as any).supabase = { auth: { getUser: identity } };
         webhookSecret = randomUUID();
-        const webhook = new PaymentsService(db, { get: (key: string) => key === 'STRIPE_WEBHOOK_SECRET' ? webhookSecret : undefined } as any,
+        const config: Record<string,string> = { STRIPE_WEBHOOK_SECRET: webhookSecret, STRIPE_SECRET_KEY:'sk_test_local',
+            TRADEXCHANGE_PAYOUT_MONITOR_ENABLED:'true', TRADEXCHANGE_CONNECT_PAYOUT_WEBHOOK_SECRET:'whsec_'+webhookSecret };
+        const webhook = new PaymentsService(db, { get: (key: string) => config[key] } as any,
             {} as any, {} as any, {} as any, { get: (type: any) => type.name === 'ServicesService' ? services : { handleStripeEvent: async () => ({}) } } as any);
         (webhook as any).getStripe = async () => stripe;
         const client = new Proxy(db, { get: (target, key) => key === 'onModuleDestroy' ? async () => {} : Reflect.get(target, key) });
@@ -193,6 +195,33 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
                 source_transaction: chargeId, transfer_group: 'service-job-' + job.id, metadata, livemode: false, reversed: false, reversals: { data: [], has_more: false } } };
         return currentFixture;
     }
+    it('isolates signed connected payout alerts, concurrent replay and later failure from released booking money', async () => {
+        const f = await fixture();
+        const original = await snapshot(f.job.id);
+        const account = providerUser.stripeConnectAccountId;
+        const payout = {object:'payout', id:'po_'+randomUUID().replace(/-/g,''), amount:8000, currency:'gbp',
+            status:'paid', livemode:false, destination:'privateBankFixture'};
+        stripe.payouts = {retrieve:jest.fn().mockResolvedValue(payout)};
+        const payload = JSON.stringify({id:'evt_synthetic',object:'event',type:'payout.paid',account,livemode:false,data:{object:payout}});
+        const send = (secret='whsec_'+webhookSecret) => request(app.getHttpServer()).post('/payments/webhook/connect-payouts')
+            .set('Content-Type','application/json').set('stripe-signature',sdk.webhooks.generateTestHeaderString({payload,secret})).send(payload);
+        await send(webhookSecret).expect(400);
+        expect(stripe.payouts.retrieve).not.toHaveBeenCalled();
+        await Promise.all([send().expect(200),send().expect(200)]);
+        stripe.payouts.retrieve.mockRejectedValueOnce(Error('synthetic outage')).mockResolvedValue({...payout,status:'failed'});
+        await send().expect(503);
+        await Promise.all([send().expect(200),send().expect(200)]);
+        expect(stripe.payouts.retrieve).toHaveBeenCalledWith(payout.id,{},{stripeAccount:account});
+        const notes = await db.notification.findMany({where:{message:{contains:payout.id},userId:{in:[admin.id,customer.id,providerUser.id]}}});
+        expect(notes).toHaveLength(2);
+        expect(notes.every(note=>note.userId===admin.id)).toBe(true);
+        expect(notes.map(note=>(note.data as any).status).sort()).toEqual(['failed','paid']);
+        expect(JSON.stringify(notes)).not.toContain('privateBankFixture');
+        expect(await snapshot(f.job.id)).toEqual(original);
+        expect(stripe.transfers.create).not.toHaveBeenCalled();
+        expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
+        expect(stripe.refunds.create).not.toHaveBeenCalled();
+    });
     async function dispute(f: any) {
         await http(customer, 'post', '/services/jobs/' + f.job.id + '/dispute').send({ reason: 'Synthetic customer evidence for manual administrator decision' }).expect(201);
     }
