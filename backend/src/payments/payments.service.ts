@@ -1,3 +1,4 @@
+import { observeConnectPayout } from './connect-payout-monitor';
 import { assertServiceCheckoutReceipt } from './service-checkout-receipt';
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException, ConflictException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -269,6 +270,10 @@ export class PaymentsService {
         });
 
         return { ready, accountId };
+    }
+
+    observeConnectPayout(raw: Buffer, signature: string) {
+        return observeConnectPayout(this.prisma, this.config, () => this.getStripe(), raw, signature);
     }
 
     private async getStripe() {
