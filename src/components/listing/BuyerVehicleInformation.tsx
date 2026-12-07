@@ -3,6 +3,7 @@
 import * as React from "react"
 import { AlertTriangle, CalendarDays, CheckCircle2, ClipboardList, Gauge, History, Info, Settings2 } from "lucide-react"
 import type { Listing, ListingMotHistoryEntry } from "@/lib/listingApi"
+import { formatEngineDisplacement } from "@/lib/engineDisplacement"
 
 type Fact = { label: string; value: React.ReactNode }
 const present = (v: unknown): boolean =>
@@ -96,7 +97,7 @@ export function BuyerVehicleInformation({ listing }: { listing: Listing }) {
     const technicalFacts: Fact[] = [
         { label: "Fuel type", value: listing.fuelType ? humanize(listing.fuelType) : official?.dvla?.rawFuelType },
         { label: "Transmission", value: listing.transmission ? humanize(listing.transmission) : null },
-        { label: "Engine displacement", value: present(listing.engineSize) ? String(listing.engineSize) + " cc" : null },
+        { label: "Engine displacement", value: formatEngineDisplacement(listing.engineSize) },
         { label: "Power", value: present(listing.bhp) ? String(listing.bhp) + " bhp" : null },
         { label: "Drive", value: listing.driveType },
         { label: "Euro emission standard", value: listing.euroStandard ? humanize(listing.euroStandard) : official?.dvla?.rawEuroStatus },
@@ -256,6 +257,13 @@ export function BuyerVehicleInformation({ listing }: { listing: Listing }) {
                     className="mt-2 inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-blue-600 underline underline-offset-2 hover:text-blue-500 dark:text-blue-400">
                     Check current MOT history on GOV.UK
                 </a>
+                <p className="mt-3 text-xs leading-5 text-[var(--text-muted)]">
+                    A current MOT does not guarantee that a vehicle is safe to drive. Check its present condition before buying or driving it.{" "}
+                    <a href="https://www.gov.uk/check-vehicle-safe" target="_blank" rel="noopener noreferrer"
+                        className="font-semibold text-blue-600 underline underline-offset-2 hover:text-blue-500 dark:text-blue-400">
+                        GOV.UK vehicle safety checks
+                    </a>
+                </p>
             </section>
         </section>
     )

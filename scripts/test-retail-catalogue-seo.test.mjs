@@ -17,7 +17,8 @@ function load(path, mocks = {}) {
   vm.runInNewContext(code, { exports, URL, URLSearchParams, require: name => name in mocks ? mocks[name] : require(name) });
   return exports;
 }
-const seo = load('src/components/seo/RetailVehicleJsonLd.tsx');
+const engineDisplacement = load('src/lib/engineDisplacement.ts');
+const seo = load('src/components/seo/RetailVehicleJsonLd.tsx', { '@/lib/engineDisplacement': engineDisplacement });
 const car = (n, overrides = {}) => ({
   id: `id-${n}`, slug: `ford-focus-2020-${n}`, title: 'Ford Focus 2020', type: 'CLASSIFIED', status: 'ACTIVE',
   year: 2020, make: 'Ford', model: 'Focus', variant: 'ST-Line', transmission: 'AUTOMATIC', fuelType: 'PETROL',

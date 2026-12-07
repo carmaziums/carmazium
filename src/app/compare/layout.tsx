@@ -4,6 +4,8 @@ import styles from "./compare-responsive.module.css"
 
 export const metadata: Metadata = {
     title: "Compare Used Cars Side by Side UK",
+    // A personal selection workspace is useful to visitors but not a fixed result page.
+    robots: { index: false, follow: true },
     description:
         "Compare used cars side by side on CarMazium, including vehicle specifications, prices, mileage and features to help choose the right car.",
     keywords: [
