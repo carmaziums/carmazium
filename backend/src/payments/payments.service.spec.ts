@@ -41,6 +41,7 @@ import { FreeListingGrantsService } from '../free-listings/free-listing-grants.s
 
 function buildPrismaMock() {
     return {
+        servicePayment: { findUnique: jest.fn() },
         listing: {
             findUnique: jest.fn(),
             update: jest.fn(),
@@ -1420,7 +1421,7 @@ describe('PaymentsService — TradeXchange SERVICE_JOB webhook', () => {
             type: 'checkout.session.completed',
             data: {
                 object: {
-                    id: 'cs_service_1', payment_status: 'paid',
+                    id: 'cs_service_1', payment_status: 'paid', mode: 'payment', status: 'complete', amount_total: 20000, currency: 'gbp', livemode: false,
                     payment_intent: 'pi_service_1',
                     metadata: {
                         type: 'SERVICE_JOB',
@@ -1432,6 +1433,7 @@ describe('PaymentsService — TradeXchange SERVICE_JOB webhook', () => {
             },
         });
 
+        prisma.servicePayment.findUnique.mockResolvedValue({ id: 'payment-1', jobId: 'job-1', grossPence: 20000, stripeCheckoutSessionId: 'cs_service_1', job: { customerId: 'customer-1' } });
         await service.handleWebhook(Buffer.from('{}'), 'sig');
 
         expect(markServiceJobPaid).toHaveBeenCalledTimes(1);
@@ -1440,6 +1442,17 @@ describe('PaymentsService — TradeXchange SERVICE_JOB webhook', () => {
             'payment-1',
             'pi_service_1',
         );
+    });
+
+    it.each([{ amount_total: 100 }, { currency: 'usd' }, { id: 'cs_other' }, { livemode: true }])('does not settle a mismatched signed service receipt: %j', async (patch) => {
+        const settle = jest.spyOn(service as any, 'markServiceJobPaid').mockResolvedValue(undefined);
+        prisma.servicePayment.findUnique.mockResolvedValue({ id: 'payment-1', jobId: 'job-1', grossPence: 20000, stripeCheckoutSessionId: 'cs_service_1', job: { customerId: 'customer-1' } });
+        mockConstructEvent.mockReturnValue({ type: 'checkout.session.completed', data: { object: {
+            id: 'cs_service_1', payment_status: 'paid', mode: 'payment', status: 'complete', amount_total: 20000, currency: 'gbp', livemode: false,
+            payment_intent: 'pi_service_1', metadata: { type: 'SERVICE_JOB', jobId: 'job-1', paymentId: 'payment-1', userId: 'customer-1' }, ...patch,
+        } } });
+        await expect(service.handleWebhook(Buffer.from('{}'), 'sig')).rejects.toThrow('reconciliation');
+        expect(settle).not.toHaveBeenCalled();
     });
 
     it('propagates a service payment transition failure so Stripe can retry the webhook', async () => {
@@ -1451,17 +1464,18 @@ describe('PaymentsService — TradeXchange SERVICE_JOB webhook', () => {
             type: 'checkout.session.completed',
             data: {
                 object: {
-                    id: 'cs_service_retry', payment_status: 'paid',
+                    id: 'cs_service_retry', payment_status: 'paid', mode: 'payment', status: 'complete', amount_total: 20000, currency: 'gbp', livemode: false,
                     payment_intent: 'pi_service_retry',
                     metadata: {
                         type: 'SERVICE_JOB',
                         jobId: 'job-retry',
-                        paymentId: 'payment-retry',
+                        paymentId: 'payment-retry', userId: 'customer-1',
                     },
                 },
             },
         });
 
+        prisma.servicePayment.findUnique.mockResolvedValue({ id: 'payment-retry', jobId: 'job-retry', grossPence: 20000, stripeCheckoutSessionId: 'cs_service_retry', job: { customerId: 'customer-1' } });
         await expect(
             service.handleWebhook(Buffer.from('{}'), 'sig'),
         ).rejects.toThrow('temporary database failure');

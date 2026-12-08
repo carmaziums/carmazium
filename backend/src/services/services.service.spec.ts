@@ -51,6 +51,7 @@ const RELATIONS: Record<string, Record<string, (row: Row, db: FakeDb) => any>> =
         listing: () => null,
     },
     serviceCaseEntry: {},
+    marketplaceBooking: {},
     user: {},
     offer: {},
     auction: {},
@@ -211,6 +212,10 @@ class FakeDb {
         const p: Row = {
             $transaction: async (ops: any) => (typeof ops === 'function' ? ops(p) : Promise.all(ops)),
             $queryRaw: async (query: any) => {
+                if (query.strings?.join('').includes('FROM contractor_capabilities')) {
+                    return this.many('contractorCapability', { contractorId: query.values[0], serviceType: query.values[1] }).map(row => ({ id: row.id }));
+                }
+                if (query.strings?.join('').includes('FROM marketplace_capacity_holds')) return [];
                 const capabilityId = query?.values?.[0];
                 return this.many('serviceCaseEntry', {
                     scope: 'CAPABILITY',

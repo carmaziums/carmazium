@@ -653,7 +653,7 @@ function BuyerOffersPage() {
                                                         <tr className="bg-[var(--bg-input)]">
                                                             <td colSpan={5} className="px-6 py-3 border-t border-[var(--border-default)]">
                                                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                                                    <p className="text-xs text-[var(--text-muted)]">Need it moved? Approved transporters quote the route and you pay CarMazium, not the driver.</p>
+                                                                    <p className="text-xs text-[var(--text-muted)]">Need it moved? Find an approved transporter and review the route price before arranging the service.</p>
                                                                     <ArrangeDelivery offerId={offer.id} compact />
                                                                 </div>
                                                             </td>

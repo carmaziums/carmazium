@@ -1,4 +1,5 @@
 "use client"
+import { requestSearchLocation } from "@/lib/retailLocation"
 import { ResponsiveFilterPanel } from "@/components/ui/ResponsiveFilterPanel"
 
 import * as React from "react"
@@ -345,9 +346,7 @@ function SearchPageContent() {
         if (!navigator?.geolocation) return
         setDetectingLocation(true)
         try {
-            const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
-                navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000 })
-            )
+            const pos = await requestSearchLocation()
             const { latitude, longitude } = pos.coords
             const resp = await fetch(
                 `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`

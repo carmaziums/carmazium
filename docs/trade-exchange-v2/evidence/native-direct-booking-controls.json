@@ -1,0 +1,79 @@
+{
+  "date": "2026-12-03",
+  "scope": "Actual native components on Android emulator; isolated synthetic in-memory API; network disabled",
+  "sourceHashes": {
+    "src/components/DirectBookingPanel.tsx": "3b37192602eda959c3ff25f5261f0d9f18af0d42bd11244ee69220a4faadf654",
+    "src/components/Button.tsx": "f2599369fd09432f07dd19495c66b39e5850892bec6cda5727f801280a6a913e",
+    "src/constants/colors.ts": "b35407fa1351766bad39d441901b08b06a4b015f0f04cdd4e10c3cf23d665669",
+    "src/constants/typography.ts": "fe761e496dec701018665c87231dfb954aa3d92461ad99373b801c4ef295637b",
+    "src/lib/servicesApi.ts": "f10090a091397754d7d0981e43dbf0e4c5e79a7fb51ea9b364d89fbf368489e5"
+  },
+  "device": "BlueStacks emulator-5554",
+  "containerWidthDp": 390,
+  "screenshotPixels": [
+    900,
+    1600
+  ],
+  "fontScales": [
+    1,
+    1.3
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "checks": {
+    "providerConfirmation": true,
+    "awaitingPaymentTransition": true,
+    "checkoutFailurePreservedAfterRefresh": true,
+    "offlineActionsHidden": true,
+    "enlargedTextWraps": true,
+    "buttonLabelsWrap": true,
+    "minimumTextContrast": 4.5,
+    "minimumTouchTargetDp": 48
+  },
+  "screenshots": [
+    {
+      "file": "direct-booking-android-light-provider.png",
+      "sha256": "6a93a0c11eabe32256b3739c6e06273b33f6f2e05d0443f292d06d83e98b891a"
+    },
+    {
+      "file": "direct-booking-android-light-checkout-error.png",
+      "sha256": "761616bfb0cfa3c602d642dec1a3ae997ce9f88514551d8342f4891c4b0c67bc"
+    },
+    {
+      "file": "direct-booking-android-dark-provider.png",
+      "sha256": "06b16b4c1d1830a2f5be6fc3405016dbe2bb8f3f8bdffc54d3f7e4a2109e4710"
+    },
+    {
+      "file": "direct-booking-android-dark-large-provider.png",
+      "sha256": "2aec0c76a700a213ec42c783e5dcd61d729358bb7d9353442d39f8d4ac161c92"
+    },
+    {
+      "file": "direct-booking-android-dark-large-customer.png",
+      "sha256": "70bce084b103b6ca321b35e66804eaf0bab4725e12da4804eeceff3c19d561ca"
+    },
+    {
+      "file": "direct-booking-android-dark-large-offline.png",
+      "sha256": "8c95bf3ffaf6c6cd15fdaaa3438f160ff7f3ca9cdc01b44a481c8b4e2575ac1e"
+    }
+  ],
+  "cleanup": {
+    "fontScaleRestored": 1,
+    "ownedMetroStopped": true,
+    "ownedAdbReverseRemoved": true,
+    "installedApplicationUnchanged": "uk.carmazium.app"
+  },
+  "notEstablished": [
+    "authenticated native direct booking",
+    "real native Stripe Checkout/return",
+    "native marketplace comparison/calculator",
+    "physical device",
+    "actual staff sign-in",
+    "store binary"
+  ],
+  "weightedAcceptance": {
+    "complete": 47.95,
+    "remaining": 52.05
+  }
+}

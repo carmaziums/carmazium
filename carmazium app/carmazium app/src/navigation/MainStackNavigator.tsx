@@ -38,6 +38,7 @@ import { PartnerDashboardScreen } from '../screens/main/PartnerDashboardScreen';
 import { LegacyProviderRouteRedirectScreen } from '../screens/main/LegacyProviderRouteRedirectScreen';
 import { PartnerAgreementScreen } from '../screens/main/PartnerAgreementScreen';
 import { ProviderOverviewScreen } from '../screens/main/ProviderOverviewScreen';
+import { ProviderPricingScreen } from '../screens/main/ProviderPricingScreen';
 import { ProviderJobsScreen } from '../screens/main/ProviderJobsScreen';
 import { ProviderJobDetailScreen } from '../screens/main/ProviderJobDetailScreen';
 import { ProviderLeadsScreen } from '../screens/main/ProviderLeadsScreen';
@@ -164,8 +165,9 @@ export type MainStackParamList = {
   DealerEarnings: undefined;
   DealerFinance: undefined;
   FinancePreferences: undefined;
-  Services: undefined;
+  Services: { marketplace?: import('../components/marketplace/NativeMarketplace').NativeMarketplaceEntry } | undefined;
   CreateServiceJob: { serviceType: 'DELIVERY' | 'INSPECTION'; kind?: 'delivery' | 'collection' | 'recovery' | 'prepurchase' | 'mechanical' | 'cosmetic' | 'stock'; purchase?: {
+    sourceAuctionId?: string; sourceOfferId?: string;
     listingId: string; title: string; registration?: string | null;
     make?: string | null; model?: string | null; year?: number | null;
   } };
@@ -177,6 +179,7 @@ export type MainStackParamList = {
   ProviderVerification: { capabilityId: string };
   ProviderMatching: { capabilityId: string };
   ProviderOverview: undefined;
+  ProviderPricing: undefined;
   ProviderJobs: { initialTab?: 'open' | 'assigned' } | undefined;
   ProviderJobDetail: { jobId: string };
   ProviderLeads: undefined;
@@ -428,6 +431,7 @@ export const MainStackNavigator: React.FC = () => {
       <Stack.Screen name="ProviderVerification" component={LegacyProviderRouteRedirectScreen} options={{ animation: 'none' }} />
       <Stack.Screen name="ProviderMatching" component={LegacyProviderRouteRedirectScreen} options={{ animation: 'none' }} />
       <Stack.Screen name="ProviderOverview" component={ProviderOverviewScreen} />
+      <Stack.Screen name="ProviderPricing" component={ProviderPricingScreen} />
       <Stack.Screen name="ProviderJobs" component={ProviderJobsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="ProviderJobDetail" component={ProviderJobDetailScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="ProviderLeads" component={ProviderLeadsScreen} options={{ animation: 'slide_from_right' }} />

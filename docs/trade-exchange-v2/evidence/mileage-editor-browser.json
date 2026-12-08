@@ -1,0 +1,209 @@
+{
+  "mode": "isolated synthetic component fixture",
+  "checks": [
+    {
+      "pendingReplacementBlocksSave": true
+    },
+    {
+      "invalidRateRetainedAndBlocked": true
+    },
+    {
+      "methodSwitchRetainsDraft": true,
+      "cancelPreservesOriginal": true
+    },
+    {
+      "viewport": "320-dark-130",
+      "width": 320,
+      "scrollWidth": 314,
+      "background": "rgb(27, 37, 56)",
+      "color": "rgb(255, 255, 255)",
+      "overflow": [],
+      "controls": [
+        {
+          "label": "Pricing method",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "Upper mileage limit for rate 1",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "Price per mile for rate 1 (£)",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "Remove rate 1",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Price per mile for rate 2 (£)",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "Add mileage limit",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Apply replacement",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Cancel replacement",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Minimum booking charge (£)",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "Additional base / call-out (£)",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "Provider VAT treatment",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "VAT rate (%)",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "Save fixture only",
+          "height": 63.71875
+        }
+      ]
+    },
+    {
+      "viewport": "390-light",
+      "width": 390,
+      "scrollWidth": 384,
+      "background": "rgb(238, 245, 251)",
+      "color": "rgb(15, 23, 42)",
+      "overflow": [],
+      "controls": [
+        {
+          "label": "Pricing method",
+          "height": 44
+        },
+        {
+          "label": "Upper mileage limit for rate 1",
+          "height": 44
+        },
+        {
+          "label": "Price per mile for rate 1 (£)",
+          "height": 44
+        },
+        {
+          "label": "Remove rate 1",
+          "height": 52
+        },
+        {
+          "label": "Price per mile for rate 2 (£)",
+          "height": 44
+        },
+        {
+          "label": "Add mileage limit",
+          "height": 52
+        },
+        {
+          "label": "Apply replacement",
+          "height": 52
+        },
+        {
+          "label": "Cancel replacement",
+          "height": 52
+        },
+        {
+          "label": "Minimum booking charge (£)",
+          "height": 44
+        },
+        {
+          "label": "Additional base / call-out (£)",
+          "height": 44
+        },
+        {
+          "label": "Provider VAT treatment",
+          "height": 44
+        },
+        {
+          "label": "VAT rate (%)",
+          "height": 44
+        },
+        {
+          "label": "Save fixture only",
+          "height": 49.333335876464844
+        }
+      ]
+    },
+    {
+      "viewport": "1440-light",
+      "width": 1440,
+      "scrollWidth": 1434,
+      "background": "rgb(238, 245, 251)",
+      "color": "rgb(15, 23, 42)",
+      "overflow": [],
+      "controls": [
+        {
+          "label": "Pricing method",
+          "height": 44
+        },
+        {
+          "label": "Upper mileage limit for rate 1",
+          "height": 44
+        },
+        {
+          "label": "Price per mile for rate 1 (£)",
+          "height": 44
+        },
+        {
+          "label": "Remove rate 1",
+          "height": 52
+        },
+        {
+          "label": "Price per mile for rate 2 (£)",
+          "height": 44
+        },
+        {
+          "label": "Add mileage limit",
+          "height": 52
+        },
+        {
+          "label": "Apply replacement",
+          "height": 52
+        },
+        {
+          "label": "Cancel replacement",
+          "height": 52
+        },
+        {
+          "label": "Minimum booking charge (£)",
+          "height": 44
+        },
+        {
+          "label": "Additional base / call-out (£)",
+          "height": 44
+        },
+        {
+          "label": "Provider VAT treatment",
+          "height": 44
+        },
+        {
+          "label": "VAT rate (%)",
+          "height": 44
+        },
+        {
+          "label": "Save fixture only",
+          "height": 49.333335876464844
+        }
+      ]
+    },
+    {
+      "validReplacementAppliedOnce": true
+    }
+  ],
+  "screenshots": [
+    "mileage-editor-320-dark-130.png",
+    "mileage-editor-390-light.png",
+    "mileage-editor-1440-light.png"
+  ]
+}

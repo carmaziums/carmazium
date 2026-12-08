@@ -2,12 +2,15 @@ import { capabilityVerificationIsCurrent, verifiedCapabilityWhere } from '../ser
 import {
     BadRequestException,
     ForbiddenException,
+    ConflictException,
     Injectable,
     NotFoundException,
 } from '@nestjs/common';
 import {
     DeliveryStatus,
     ServiceJobStatus,
+    ServicePaymentStatus,
+    Prisma,
     ServiceType,
     UserRole,
 } from '@prisma/client';
@@ -353,10 +356,11 @@ export class ProfilesService {
         };
     }
 
-    private async hasCompletedInteraction(firstUserId: string, secondUserId: string) {
+    private async hasCompletedInteraction(firstUserId: string, secondUserId: string, listingId?: string) {
         const [sale, delivery, serviceJob, auction] = await Promise.all([
             this.prisma.sale.findFirst({
                 where: {
+                    ...(listingId ? { listingId } : {}),
                     OR: [
                         { sellerId: firstUserId, buyerId: secondUserId },
                         { sellerId: secondUserId, buyerId: firstUserId },
@@ -367,6 +371,7 @@ export class ProfilesService {
             this.prisma.deliveryRequest.findFirst({
                 where: {
                     status: DeliveryStatus.COMPLETED,
+                    ...(listingId ? { listingId } : {}),
                     OR: [
                         { buyerId: firstUserId, sellerId: secondUserId },
                         { buyerId: secondUserId, sellerId: firstUserId },
@@ -374,19 +379,22 @@ export class ProfilesService {
                 },
                 select: { listingId: true },
             }),
-            this.prisma.serviceJob.findFirst({
+            listingId ? Promise.resolve(null) : this.prisma.serviceJob.findFirst({
                 where: {
-                    status: { in: [ServiceJobStatus.COMPLETED, ServiceJobStatus.RELEASED] },
+                    status: ServiceJobStatus.RELEASED,
+                    payment: { is: { status: ServicePaymentStatus.RELEASED } },
                     OR: [
                         { customerId: firstUserId, contractor: { is: { userId: secondUserId } } },
                         { customerId: secondUserId, contractor: { is: { userId: firstUserId } } },
                     ],
                 },
-                select: { id: true },
+                select: { id: true, customerId: true, contractorId: true },
+                orderBy: [{ completedAt: 'desc' }, { id: 'asc' }],
             }),
             this.prisma.auction.findFirst({
                 where: {
                     handoverSubmittedAt: { not: null },
+                    ...(listingId ? { listingId } : {}),
                     OR: [
                         { winnerId: firstUserId, listing: { sellerId: secondUserId } },
                         { winnerId: secondUserId, listing: { sellerId: firstUserId } },
@@ -398,11 +406,12 @@ export class ProfilesService {
 
         return {
             eligible: !!(sale || delivery || serviceJob || auction),
+            serviceJob,
             listingId: sale?.listingId || delivery?.listingId || auction?.listingId || null,
         };
     }
 
-    async submitReview(reviewerId: string, targetUserId: string, dto: CreateProfileReviewDto) {
+    async submitReview(reviewerId: string, targetUserId: string, dto: CreateProfileReviewDto & { listingId?: string }) {
         if (reviewerId === targetUserId) {
             throw new BadRequestException('You cannot review your own profile.');
         }
@@ -413,7 +422,7 @@ export class ProfilesService {
         });
         if (!target) throw new NotFoundException('Profile not found');
 
-        const interaction = await this.hasCompletedInteraction(reviewerId, targetUserId);
+        const interaction = await this.hasCompletedInteraction(reviewerId, targetUserId, dto.listingId);
         if (!interaction.eligible) {
             throw new ForbiddenException(
                 'Reviews can only be left after a completed CarMazium vehicle transaction, handover, delivery or service job with this profile.',
@@ -421,8 +430,29 @@ export class ProfilesService {
         }
 
         const reviewProfile = await this.ensureReviewProfile(targetUserId);
+        // Both service review entry points write the same job receipt. The database
+        // projects it into the existing account reviews without double counting.
+        if (!interaction.listingId && interaction.serviceJob?.customerId === reviewerId) {
+            const job = interaction.serviceJob;
+            const review = await this.prisma.$transaction(async tx => {
+                const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+                    INSERT INTO service_reviews ("jobId", "customerId", "contractorId", rating, comment)
+                    VALUES (${job.id}, ${reviewerId}, ${job.contractorId}, ${dto.rating}, ${dto.comment?.trim() || null})
+                    ON CONFLICT ("jobId") DO UPDATE SET rating = EXCLUDED.rating,
+                        comment = EXCLUDED.comment, "updatedAt" = now()
+                    RETURNING id
+                `);
+                const canonical = await tx.sellerReview.findUnique({
+                    where: { id: `service-review:${rows[0].id}` },
+                });
+                if (!canonical) throw new ConflictException('Account review synchronisation is unavailable. Please retry later.');
+                return canonical;
+            });
+            await this.recalculateReliabilityScore(reviewProfile.id);
+            return review;
+        }
         const existing = await this.prisma.sellerReview.findFirst({
-            where: { sellerId: reviewProfile.id, reviewerId },
+            where: { sellerId: reviewProfile.id, reviewerId, ...(dto.listingId ? { listingId: dto.listingId } : {}), NOT: { id: { startsWith: 'service-review:' } } },
             orderBy: { createdAt: 'desc' },
         });
 

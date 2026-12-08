@@ -1,5 +1,16 @@
 import { apiClient } from './apiClient';
 
+/** Display only: never rewrite the saved address or immutable quotation. */
+export function formatServiceAddress(address?: string | null, postcode?: string | null): string {
+  const text = address?.trim() || '';
+  const code = postcode?.trim() || '';
+  if (!text) return code;
+  if (!code) return text;
+  const compact = (value: string) => value.replace(/\s/g, '').toUpperCase();
+  const existing = text.match(/\b(?:[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}|GIR\s*0AA)\b/gi) || [];
+  return existing.some(value => compact(value) === compact(code)) ? text : text + ', ' + code;
+}
+
 export type ServiceType = 'DELIVERY' | 'INSPECTION' | 'FINANCE' | 'WARRANTY';
 export type CapabilityStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
 
@@ -250,6 +261,7 @@ export interface ServiceReview {
 }
 
 export interface ServicePayment {
+  customerPricing?: { supplierPricePence: number; customerServiceChargePence: number } | null;
   refundAmountPence?: number;
   stripeRefundStatus?: string | null;
   externalDisputeStatus?: string | null;
@@ -273,6 +285,14 @@ export interface ServiceJobChange {
 }
 
 export interface ServiceJob {
+  refundReviewPending?: boolean;
+  customerRefundRows?: { label: string; pence: number }[];
+  supplierStatement?: { status: 'REVIEW' } | { status: 'VERIFIED'; checkedAt: string; rows: { label: string; pence: number }[] };
+  requiresCustomerConfirmation?: boolean;
+  directBooking?: boolean;
+  directBookingStatus?: 'AWAITING_PROVIDER' | 'AWAITING_PAYMENT';
+  requiresCompletionProof?: boolean;
+  customerPermissions?: { canBook: boolean; canPay: boolean };
   changeRequest?: ServiceJobChange | null;
   id: string;
   customerId?: string | null;
@@ -389,11 +409,15 @@ export function classifyServiceCheckoutTarget(
 /** Human-readable server payment state. A browser return URL is not evidence. */
 export function servicePaymentStatusText(
   status: ServicePayment['status'] | null | undefined,
+  refundStatus?: ServicePayment['stripeRefundStatus'],
 ): string {
+  if (refundStatus === 'failed') {
+    return 'Refund failed. CarMazium must review the payment. Recorded amounts do not confirm receipt of the refund.';
+  }
   switch (status) {
     case 'PENDING': return 'Payment is not yet confirmed. If you just paid, allow Stripe confirmation to arrive before trying another payment.';
     case 'PAID': return 'Customer payment is confirmed by CarMazium. Provider payout remains pending completion confirmation or the applicable release process.';
-    case 'RELEASED': return 'CarMazium has recorded the provider payout as released. Bank settlement may take additional time.';
+    case 'RELEASED': return 'CarMazium recorded payment release. Bank delivery is unconfirmed.';
     case 'REFUNDED': return 'This service payment has been recorded as refunded. Check your original payment method for receipt.';
     case 'FAILED': return 'Payment could not be confirmed. Check the latest job status or contact CarMazium before retrying.';
     default: return 'Payment status is unavailable. Refresh the job or contact CarMazium before relying on payment confirmation.';
@@ -404,14 +428,22 @@ export function servicePaymentStatusText(
  * Never derive a fresh price or display an inconsistent payment breakdown.
  */
 export function servicePaymentEvidence(
-  payment: Pick<ServicePayment, 'grossPence' | 'platformFeePence' | 'contractorPence' | 'refundAmountPence'> | null | undefined,
+  payment: Pick<ServicePayment, 'grossPence' | 'platformFeePence' | 'contractorPence' | 'refundAmountPence' | 'customerPricing'> | null | undefined,
   agreedAmountPence: number | null | undefined,
-): { grossPence: number; refundPence: number; netServicePence: number; platformFeePence: number; contractorPence: number } | null {
+): { grossPence: number; refundPence: number; customerServiceChargePence?: number; netServicePence: number; platformFeePence: number; contractorPence: number } | null {
   if (!payment || typeof agreedAmountPence !== 'number' || !Number.isSafeInteger(agreedAmountPence)) return null;
   const { grossPence, platformFeePence, contractorPence } = payment;
   const refundPence = payment.refundAmountPence ?? 0;
   if (![grossPence, platformFeePence, contractorPence, refundPence].every(Number.isSafeInteger)) return null;
   if (grossPence < 0 || grossPence !== agreedAmountPence || refundPence < 0 || refundPence > grossPence) return null;
+  if (payment.customerPricing !== undefined) {
+    if (!payment.customerPricing || refundPence !== 0 || grossPence > 2147483647) return null;
+    const { supplierPricePence: service, customerServiceChargePence: charge } = payment.customerPricing;
+    if (!Number.isSafeInteger(service) || service < 1 || service > grossPence || !Number.isSafeInteger(charge) ||
+        charge !== Math.floor((service * 3 + 50) / 100) || service + charge !== grossPence ||
+        platformFeePence !== Math.floor((service * 9 + 50) / 100) || contractorPence !== service - platformFeePence) return null;
+    return { grossPence, refundPence, customerServiceChargePence: charge, netServicePence: service, platformFeePence, contractorPence };
+  }
   // Admin-confirmed partial refunds recompute the 9%/91% split on the
   // remaining service amount, while grossPence stays the original card charge.
   const netServicePence = grossPence - refundPence;
@@ -661,7 +693,7 @@ export async function startProviderJob(id: string): Promise<void> {
 
 export async function completeProviderJob(
   id: string,
-  input?: { inspectionOutcome?: 'PASS' | 'FAULTS_FOUND'; inspectionSummary?: string },
+  input?: { inspectionOutcome?: 'PASS' | 'FAULTS_FOUND'; inspectionSummary?: string; completionCode?: string; completionSummary?: string; completionEvidenceIds?: string[] },
 ): Promise<void> {
   await apiClient(`/services/jobs/${id}/complete`, {
     method: 'POST',

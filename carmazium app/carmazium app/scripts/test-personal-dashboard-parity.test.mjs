@@ -126,6 +126,11 @@ test('dealer uses website priority, specific vehicle/deadline and correct handov
 });
 test('dealer staff cannot fetch forbidden collections and unread failure never renders an all-clear', async () => {
   const h = await dealerHarness({ permitted: false, failUnread: true });
+  for (const label of ["Provider Dashboard", "Retry checks"]) {
+    const button = h.tree.root.findAll(n => n.props.label === label)[0];
+    assert.equal(button.props.textStyle.width, "100%");
+    assert.ok(button.props.textStyle.minHeight >= 28);
+  }
   assert.deepEqual(h.collections, []); assert.ok(!h.endpoints.includes('/offers/pending-count'));
   assert.match(h.text(), /Some checks failed/); assert.doesNotMatch(h.text(), /all caught up/);
   await act(async () => h.tree.unmount());

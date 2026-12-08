@@ -1,9 +1,11 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import {
     ServiceOperationsService,
     TRADEXCHANGE_DOCUMENT_BUCKET,
     hasExpectedTradeXchangeDocumentSignature,
 } from './service-operations.service';
+
+import { capabilityEvidenceVersion } from './capability-evidence-version';
 
 describe('ServiceOperationsService', () => {
     let prisma: any;
@@ -18,6 +20,7 @@ describe('ServiceOperationsService', () => {
             $queryRaw: jest.fn(),
             $executeRaw: jest.fn().mockResolvedValue(0),
         };
+        prisma.$transaction = jest.fn(async (work: any) => work({ ...prisma, $queryRaw: jest.fn().mockResolvedValue([]), $executeRawUnsafe: jest.fn().mockResolvedValue(0) }));
         services = { adminResolveDispute: jest.fn().mockResolvedValue({ ok: true }) };
         notifications = { create: jest.fn().mockResolvedValue({}) };
         service = new ServiceOperationsService(prisma, services, notifications);
@@ -295,7 +298,10 @@ describe('ServiceOperationsService', () => {
             .mockResolvedValueOnce([])
             .mockResolvedValueOnce([{ id: 'settlement-1', status: 'STARTED' }])
             .mockResolvedValueOnce([{ id: 'resolution-1' }]);
-        services.adminResolveDispute.mockResolvedValue({ success: true, refundId: 're_1' });
+        services.adminResolveDispute.mockImplementation(async () => {
+            prisma.serviceJob.findUnique.mockResolvedValue({ id: 'job-1', status: 'CANCELLED', payment: { id: 'payment-1', jobId: 'job-1', status: 'REFUNDED', stripeRefundStatus: 'succeeded' } });
+            return { success: true, refundId: 're_1' };
+        });
 
         const result = await service.adminResolveDispute('admin-1', 'job-1', {
             outcome: 'REFUND',
@@ -323,7 +329,7 @@ describe('ServiceOperationsService', () => {
                 status: 'DISPUTED',
                 payment: { id: 'payment-1', status: 'PAID', stripeTransferId: null },
             })
-            .mockResolvedValueOnce({
+            .mockResolvedValue({
                 id: 'job-1',
                 status: 'DISPUTED',
                 payment: {
@@ -343,6 +349,32 @@ describe('ServiceOperationsService', () => {
 
         const values = prisma.$executeRaw.mock.calls.flatMap((call: any[]) => call[0]?.values ?? []);
         expect(values).toContain('REQUIRES_RECONCILIATION');
+    });
+
+
+    it.each(['REFUND', 'PARTIAL_REFUND', 'RELEASE'] as const)('does not report failed historical refund as already-resolved %s', async outcome => {
+        prisma.serviceJob.findUnique.mockResolvedValue({ id: 'job-1', status: outcome === 'REFUND' ? 'CANCELLED' : 'RELEASED',
+            payment: { id: 'payment-1', status: outcome === 'REFUND' ? 'REFUNDED' : 'RELEASED', refundedAt: new Date(),
+                stripeRefundStatus: 'failed', refundAmountPence: 2000, stripeTransferId: 'tr_1' } });
+        prisma.$queryRaw.mockResolvedValue([{ id: 'settlement-1', status: 'SUCCEEDED' }]);
+        await expect(service.adminResolveDispute('admin-1', 'job-1', { outcome, refundAmountPence: 2000 }))
+            .rejects.toThrow('manual Stripe reconciliation');
+        expect(prisma.$queryRaw).not.toHaveBeenCalled();
+        expect(prisma.$executeRaw).not.toHaveBeenCalled();
+        expect(services.adminResolveDispute).not.toHaveBeenCalled();
+    });
+    it.each(['REFUND', 'PARTIAL_REFUND', 'RELEASE'] as const)('records %s race with late refund failure as requiring reconciliation', async outcome => {
+        prisma.serviceJob.findUnique.mockResolvedValueOnce({ id: 'job-1', status: 'DISPUTED',
+            payment: { id: 'payment-1', status: 'PAID', stripeTransferId: null } })
+            .mockResolvedValue({ id: 'job-1', status: outcome === 'REFUND' ? 'CANCELLED' : 'RELEASED',
+                payment: { id: 'payment-1', status: outcome === 'REFUND' ? 'REFUNDED' : 'RELEASED', stripeTransferId: 'tr_1',
+                    refundedAt: new Date(), stripeRefundStatus: 'failed', refundAmountPence: 2000 } });
+        prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'settlement-1', status: 'STARTED' }]);
+        services.adminResolveDispute.mockRejectedValue(new Error('refund requires manual review'));
+        await expect(service.adminResolveDispute('admin-1', 'job-1', { outcome, refundAmountPence: 2000 })).rejects.toThrow('manual review');
+        const values = prisma.$executeRaw.mock.calls.flatMap((call: any[]) => call[0]?.values ?? []);
+        expect(values).toContain('REQUIRES_RECONCILIATION');
+        expect(values).not.toContain('SUCCEEDED');
     });
 
     it('does not allow dispute evidence deletion after the case is resolved', async () => {
@@ -368,4 +400,39 @@ describe('ServiceOperationsService', () => {
         expect(result.responseCount).toBe(1);
         expect(result.recipients[0].representativeApr).toBe(7.9);
     });
+
+    it.each([
+        { evidenceValidFrom: new Date(Date.now() + 86400000) },
+        { evidenceValidFrom: 'invalid' },
+        { evidenceExpiresAt: 'invalid' },
+    ])('rejects evidence approval outside a valid current window before any write: %j', async dates => {
+        prisma.contractorCapability.findUnique.mockResolvedValue({ id: 'cap-1', serviceType: 'INSPECTION', status: 'APPROVED' });
+        prisma.$queryRaw.mockResolvedValue([{ id: 'new-document', kind: 'DOCUMENT', evidenceType: 'INSPECTION_PUBLIC_LIABILITY', evidenceStatus: 'PENDING', evidenceExpiresAt: new Date(Date.now() + 365 * 86400000), ...dates }]);
+        prisma.$transaction = jest.fn();
+        const displayed = await prisma.$queryRaw();
+        await expect(service.adminReviewCapabilityEvidence('admin-1', 'cap-1', 'new-document', { status: 'APPROVED', expectedVersion: capabilityEvidenceVersion(displayed[0]) })).rejects.toBeInstanceOf(BadRequestException);
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.$executeRaw).not.toHaveBeenCalled();
+        expect(prisma.contractorCapability.update).not.toHaveBeenCalled();
+    });
+
+    it.each(['APPROVED', 'REJECTED'] as const)('requires the displayed evidence version before %s', async status => {
+        prisma.contractorCapability.findUnique.mockResolvedValue({ id: 'cap-1', serviceType: 'INSPECTION', status: 'APPROVED' });
+        prisma.$queryRaw.mockResolvedValue([{ id: 'doc', kind: 'DOCUMENT', evidenceType: 'INSPECTION_PUBLIC_LIABILITY', evidenceStatus: 'PENDING' }]);
+        prisma.$transaction = jest.fn();
+        await expect(service.adminReviewCapabilityEvidence('admin', 'cap-1', 'doc', { status } as any)).rejects.toBeInstanceOf(ConflictException);
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.contractorCapability.update).not.toHaveBeenCalled();
+    });
+    it('accepts advance renewal uploads as pending without replacing existing business approval', async () => {
+        prisma.contractorCapability.findUnique.mockResolvedValue({ id: 'cap-1', serviceType: 'DELIVERY', status: 'APPROVED', verificationStatus: 'VERIFIED', contractor: { userId: 'owner-1' } });
+        jest.spyOn(service as any, 'listCapabilityEvidence').mockResolvedValue([]);
+        const upload = jest.spyOn(service as any, 'uploadDocument').mockResolvedValue({ id: 'future-document' });
+        const validFrom = new Date(Date.now() + 86400000).toISOString();
+        const expiresAt = new Date(Date.now() + 365 * 86400000).toISOString();
+        await expect(service.uploadProviderCapabilityDocument('owner-1', 'cap-1', pdf, { evidenceType: 'DELIVERY_BUSINESS_INSURANCE', validFrom, expiresAt })).resolves.toEqual({ id: 'future-document' });
+        expect(upload.mock.calls[0][5]).toMatchObject({ status: 'PENDING', validFrom: new Date(validFrom), expiresAt: new Date(expiresAt) });
+        expect(prisma.contractorCapability.update).not.toHaveBeenCalled();
+    });
+
 });

@@ -72,3 +72,22 @@ test('website Cancel discards edits and leaves persisted preferences unchanged',
  assert.deepEqual(h.cards(),initial);assert.equal(h.saved.size,0);
  await act(async()=>h.tree.unmount());
 });
+
+test('website colour choice persists per account and reset restores category defaults', async () => {
+  const h = await harness();
+  const card = () => h.tree.root.findAllByType('a').find(n => n.props['aria-label'] === 'My Cars');
+  assert.equal(card().props.style.backgroundColor, prefs.dashboardThemeColors.rose);
+  await act(async () => h.button('Customise dashboard').props.onClick());
+  const article = h.tree.root.findAllByType('article').find(n => n.props['data-card-id'] === 'user-cars');
+  const select = article.findAllByType('select').find(n => n.props.value === 'rose');
+  await act(async () => select.props.onChange({target:{value:'teal'}}));
+  await act(async () => h.button('Save layout').props.onClick());
+  assert.equal(card().props.style.backgroundColor, prefs.dashboardThemeColors.teal);
+  await h.switch('buyer-b'); assert.equal(card().props.style.backgroundColor, prefs.dashboardThemeColors.rose);
+  await h.switch('buyer-a'); assert.equal(card().props.style.backgroundColor, prefs.dashboardThemeColors.teal);
+  await act(async () => h.button('Customise dashboard').props.onClick());
+  await act(async () => h.button('Reset to default').props.onClick());
+  await act(async () => h.button('Save layout').props.onClick());
+  assert.equal(card().props.style.backgroundColor, prefs.dashboardThemeColors.rose);
+  await act(async () => h.tree.unmount());
+});

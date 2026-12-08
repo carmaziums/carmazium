@@ -1,0 +1,452 @@
+{
+  "capturedAt": "2026-12-05T06:58:03.082Z",
+  "runner": "node scripts/qa/verify-saved-providers-browser.cjs",
+  "mode": "offline synthetic real Chrome component fixture",
+  "checks": [
+    {
+      "keyboardSaveUsesOneActorBoundPut": true,
+      "saveDoesNotNavigateCard": true,
+      "noNestedButtonInProfileLink": true
+    },
+    {
+      "twentyPerManagementPage": true,
+      "allOwnEntriesRemovable": true,
+      "neutralLabelsDoNotRevealHiddenIdentity": true
+    },
+    {
+      "uncertainWriteDisablesRetry": true,
+      "manualRefreshMakesNoMutation": true
+    },
+    {
+      "actorSwitchHidesPrivateEntries": true,
+      "signOutRestoresPublicDiscovery": true,
+      "noAutomaticSaveAfterIdentityChange": true
+    }
+  ],
+  "screens": [
+    {
+      "name": "saved-providers-manage-390-light",
+      "dark": false,
+      "scale": 1,
+      "width": 390,
+      "scrollWidth": 384,
+      "pageOverflow": [],
+      "controls": [
+        {
+          "label": "Saved providers",
+          "height": 52
+        },
+        {
+          "label": "Refresh saved providers",
+          "height": 52
+        },
+        {
+          "label": "Remove Example National Vehicle Transportation and Recovery Specialists",
+          "height": 52
+        },
+        {
+          "label": "Previous saved entries",
+          "height": 65.33333587646484
+        },
+        {
+          "label": "Next saved entries",
+          "height": 65.33333587646484
+        },
+        {
+          "label": "ServiceVehicle deliveryVehicle collectionVehicle recoveryVehicle inspection",
+          "height": 48
+        },
+        {
+          "label": "Collection postcode",
+          "height": 48
+        },
+        {
+          "label": "Destination postcode",
+          "height": 48
+        },
+        {
+          "label": "Vehicle typeChoose vehicle typecarsuvvanmotorcyclemotorhomelight commercialother",
+          "height": 48
+        },
+        {
+          "label": "Vehicle conditionRunning and driveableNon-runningDamaged",
+          "height": 48
+        },
+        {
+          "label": "Preferred service date (optional)",
+          "height": 48
+        },
+        {
+          "label": "Compare published prices",
+          "height": 48
+        },
+        {
+          "label": "Filters",
+          "height": 52
+        },
+        {
+          "label": "Grid view",
+          "height": 52
+        },
+        {
+          "label": "List view",
+          "height": 52
+        },
+        {
+          "label": "Remove Example National Vehicle Transportation and Recovery Specialists from saved providers",
+          "height": 52
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "saved-providers-manage-320-dark-130",
+      "dark": true,
+      "scale": 1.3,
+      "width": 320,
+      "scrollWidth": 314,
+      "pageOverflow": [],
+      "controls": [
+        {
+          "label": "Saved providers",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Refresh saved providers",
+          "height": 84.5
+        },
+        {
+          "label": "Remove Example National Vehicle Transportation and Recovery Specialists",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Previous saved entries",
+          "height": 110.48958587646484
+        },
+        {
+          "label": "Next saved entries",
+          "height": 110.48958587646484
+        },
+        {
+          "label": "ServiceVehicle deliveryVehicle collectionVehicle recoveryVehicle inspection",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Collection postcode",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Destination postcode",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Vehicle typeChoose vehicle typecarsuvvanmotorcyclemotorhomelight commercialother",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Vehicle conditionRunning and driveableNon-runningDamaged",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Preferred service date (optional)",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Compare published prices",
+          "height": 84.5
+        },
+        {
+          "label": "Filters",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Grid view",
+          "height": 52
+        },
+        {
+          "label": "List view",
+          "height": 52
+        },
+        {
+          "label": "Remove Example National Vehicle Transportation and Recovery Specialists from saved providers",
+          "height": 84.5
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "saved-providers-card-320-dark-130",
+      "dark": true,
+      "scale": 1.3,
+      "width": 320,
+      "scrollWidth": 314,
+      "pageOverflow": [],
+      "controls": [
+        {
+          "label": "Saved providers",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Refresh saved providers",
+          "height": 84.5
+        },
+        {
+          "label": "Remove Example National Vehicle Transportation and Recovery Specialists",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Previous saved entries",
+          "height": 110.48958587646484
+        },
+        {
+          "label": "Next saved entries",
+          "height": 110.48958587646484
+        },
+        {
+          "label": "ServiceVehicle deliveryVehicle collectionVehicle recoveryVehicle inspection",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Collection postcode",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Destination postcode",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Vehicle typeChoose vehicle typecarsuvvanmotorcyclemotorhomelight commercialother",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Vehicle conditionRunning and driveableNon-runningDamaged",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Preferred service date (optional)",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Compare published prices",
+          "height": 84.5
+        },
+        {
+          "label": "Filters",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Grid view",
+          "height": 52
+        },
+        {
+          "label": "List view",
+          "height": 52
+        },
+        {
+          "label": "Remove Example National Vehicle Transportation and Recovery Specialists from saved providers",
+          "height": 84.5
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "saved-providers-card-actions-320-dark-130",
+      "dark": true,
+      "scale": 1.3,
+      "width": 320,
+      "scrollWidth": 314,
+      "pageOverflow": [],
+      "controls": [
+        {
+          "label": "Saved providers",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Refresh saved providers",
+          "height": 84.5
+        },
+        {
+          "label": "Remove Example National Vehicle Transportation and Recovery Specialists",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Previous saved entries",
+          "height": 110.48958587646484
+        },
+        {
+          "label": "Next saved entries",
+          "height": 110.48958587646484
+        },
+        {
+          "label": "ServiceVehicle deliveryVehicle collectionVehicle recoveryVehicle inspection",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Collection postcode",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Destination postcode",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Vehicle typeChoose vehicle typecarsuvvanmotorcyclemotorhomelight commercialother",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Vehicle conditionRunning and driveableNon-runningDamaged",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Preferred service date (optional)",
+          "height": 62.395835876464844
+        },
+        {
+          "label": "Compare published prices",
+          "height": 84.5
+        },
+        {
+          "label": "Filters",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Grid view",
+          "height": 52
+        },
+        {
+          "label": "List view",
+          "height": 52
+        },
+        {
+          "label": "Remove Example National Vehicle Transportation and Recovery Specialists from saved providers",
+          "height": 84.5
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "saved-providers-manage-1440-light",
+      "dark": false,
+      "scale": 1,
+      "width": 1440,
+      "scrollWidth": 1434,
+      "pageOverflow": [],
+      "controls": [
+        {
+          "label": "Saved providers",
+          "height": 52
+        },
+        {
+          "label": "Refresh saved providers",
+          "height": 52
+        },
+        {
+          "label": "Remove Example National Vehicle Transportation and Recovery Specialists",
+          "height": 52
+        },
+        {
+          "label": "Previous saved entries",
+          "height": 52
+        },
+        {
+          "label": "Next saved entries",
+          "height": 52
+        },
+        {
+          "label": "ServiceVehicle deliveryVehicle collectionVehicle recoveryVehicle inspection",
+          "height": 48
+        },
+        {
+          "label": "Collection postcode",
+          "height": 48
+        },
+        {
+          "label": "Destination postcode",
+          "height": 48
+        },
+        {
+          "label": "Vehicle typeChoose vehicle typecarsuvvanmotorcyclemotorhomelight commercialother",
+          "height": 48
+        },
+        {
+          "label": "Vehicle conditionRunning and driveableNon-runningDamaged",
+          "height": 48
+        },
+        {
+          "label": "Preferred service date (optional)",
+          "height": 48
+        },
+        {
+          "label": "Compare published prices",
+          "height": 48
+        },
+        {
+          "label": "ServiceVehicle deliveryVehicle collectionVehicle recoveryVehicle inspection",
+          "height": 44
+        },
+        {
+          "label": "Business name",
+          "height": 45.333335876464844
+        },
+        {
+          "label": "Collection postcode",
+          "height": 45.333335876464844
+        },
+        {
+          "label": "Destination postcode",
+          "height": 45.333335876464844
+        },
+        {
+          "label": "Vehicle typeAny supported vehiclecarsuvvanmotorcyclemotorhomelight commercialother",
+          "height": 44
+        },
+        {
+          "label": "Vehicle conditionAny supported conditionRunning and driveableNon-runningDamaged",
+          "height": 44
+        },
+        {
+          "label": "Apply filters",
+          "height": 52
+        },
+        {
+          "label": "Clear filters",
+          "height": 52
+        },
+        {
+          "label": "Grid view",
+          "height": 52
+        },
+        {
+          "label": "List view",
+          "height": 52
+        },
+        {
+          "label": "Remove Example National Vehicle Transportation and Recovery Specialists from saved providers",
+          "height": 52
+        }
+      ],
+      "overflow": []
+    }
+  ],
+  "noApplicationOrProviderCalls": true,
+  "sourceHashes": {
+    "src/lib/tradeMarketplace.ts": "8a8f2ba35d358469ae13e9feadeaf14cb4bdc6bbe509c49f8307a10cc22311a7",
+    "src/lib/useSavedProviders.ts": "9951b5ee251570023d9305826cf556708cccf1a4cb7447f04e4a3beea04395da",
+    "src/components/tradexchange/marketplace/ProviderSaveButton.tsx": "a7f9e3e815225420a4e71f27af59bfb85fcf91f003139e702a3b059e2cbe6c3e",
+    "src/components/tradexchange/marketplace/SavedProvidersManager.tsx": "ce5134ea565777a0108cd6bb9656e21aad01ae38692a3919b603c76abb8cddcc",
+    "src/components/tradexchange/marketplace/ProviderCard.tsx": "0fd8ab5de8899491e3e6ffad2cabc944c4b41e8d5991f0220e730edf8459b37d",
+    "src/components/tradexchange/marketplace/ServiceMarketplace.tsx": "b3ea3143ce2a18976e4c3105f1a9488cc5a47014dc16af0ca235810fc63bcaf4",
+    "src/components/tradexchange/marketplace/MarketplaceComparison.tsx": "a04571e86202d1732066547f2e5901ce5a9a4a884b8e802b66d7c01ea3e7d4e1",
+    "scripts/qa/verify-saved-providers-browser.cjs": "44d44ecd1c8884c2039d66c3ce2647f1e10dcde89d2e2ed119874d18fe33d6ca"
+  },
+  "browser": {
+    "protocolVersion": "1.3",
+    "product": "Chrome/158.0.8127.89",
+    "revision": "@1de57fa19722fa6d6841d4f596c394d015580656",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "jsVersion": "15.8.62.31"
+  },
+  "sourceCommit": "d338c8b7b92e0edcaa6e3abe9de665d08b72a3bf",
+  "browserErrors": [],
+  "status": "passed"
+}

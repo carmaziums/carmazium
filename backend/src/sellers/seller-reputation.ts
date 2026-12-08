@@ -47,11 +47,7 @@ export function computeResponseStats(offers: OfferForResponse[], now = Date.now(
     };
 }
 
-/**
- * Reliability Score (0–5): avgRating*0.5 + responseRate*0.3 + salesRatio*0.2,
- * each part on a 0–5 scale. Unchanged formula; a seller with no offers yet
- * scores 0 on the response part, exactly as before.
- */
+/** Compatibility name: the single account review average, rounded to one decimal. */
 export function computeReliabilityScore(input: {
     ratings: number[];
     responseRate: number | null;
@@ -61,11 +57,7 @@ export function computeReliabilityScore(input: {
     const avgRating = input.ratings.length
         ? input.ratings.reduce((s, r) => s + r, 0) / input.ratings.length
         : 0;
-    const responseScore = ((input.responseRate ?? 0) / 100) * 5;
-    const salesRatio = input.totalListings > 0 ? input.totalSales / input.totalListings : 0;
-    const salesScore = Math.min(salesRatio, 1) * 5;
-    const raw = avgRating * 0.5 + responseScore * 0.3 + salesScore * 0.2;
-    return Math.min(Math.max(Math.round(raw * 10) / 10, 0), 5);
+    return Math.min(Math.max(Math.round(avgRating * 10) / 10, 0), 5);
 }
 
 /** Prisma-shaped loader: the last 200 offers on the seller's listings. */

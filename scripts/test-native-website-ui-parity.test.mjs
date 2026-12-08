@@ -46,7 +46,18 @@ test('web dealer bottom navigation and native route labels have the same informa
 });
 
 test('role switching and permissions retain secured routes and consumer deep links', () => {
-  assert.ok(tabs.includes("role === 'dealer' && accountRole === 'dealer'"));
+  const dealerModes = [...tabs.matchAll(/const dealerMode = ([^;]+);/g)];
+  assert.equal(dealerModes.length, 2, 'Check both navigator and rendered tab bar');
+  for (const [, expression] of dealerModes) {
+    const mode = new Function('role', 'accountRole', 'isDealerStaff', 'return (' + expression + ')');
+    for (const [role, accountRole, staff, expected] of [
+      ['dealer', 'dealer', false, true], ['dealer', 'buyer', true, true],
+      ['dealer', 'contractor', true, true], ['dealer', 'buyer', false, false],
+      ['buyer', 'dealer', false, false], ['buyer', 'buyer', true, false],
+      ['seller', 'dealer', true, false], ['buyer', 'buyer', false, false],
+    ]) assert.equal(mode(role, accountRole, staff), expected,
+      'Work presentation: ' + [role, accountRole, staff].join('/'));
+  }
   assert.ok(tabs.includes("key={dealerMode ? 'dealer-workspace' : 'marketplace-workspace'}"));
   for (const gate of ["hasPermission('VIEW_INVENTORY')","hasPermission('MANAGE_CRM')","hasPermission('VIEW_TRADE')"]) assert.ok(tabs.includes(gate),gate);
   for (const route of ['Home','Search','Live','Saved','Profile']) {
@@ -65,9 +76,11 @@ test('native shared header follows actual website logo, notification, account an
   assert.ok(bar.includes('<HamburgerButton websiteStyle />'));
   // Themed: bgElevated is #1E293B in the dark palette, white in light.
   assert.ok(bar.includes('backgroundColor: Colors.bgElevated'));
-  assert.ok(bar.includes("role === 'dealer' && <TouchableOpacity"));
+  assert.ok(bar.includes('<NativeWorkspaceSelector scroll={false}'));
+  assert.ok(app('components/NativeWorkspaceSelector.tsx').includes('const choose = useAuthStore(s => s.chooseWorkspace)') && app('components/NativeWorkspaceSelector.tsx').includes('choose(choice.id)'));
   assert.ok(bar.includes("const role = useAuthStore(s => s.accountRole)"));
-  assert.ok(bar.includes("setRole(viewRole === 'dealer' ? 'buyer' : 'dealer')"));
+  assert.ok(app('lib/nativeWorkspace.ts').includes("id: 'personal'"));
+  assert.ok(!bar.includes('setRole('));
   assert.ok(!bar.includes("setAccountRole"));
   for (const screen of [
     'DealerProfileScreen.tsx',

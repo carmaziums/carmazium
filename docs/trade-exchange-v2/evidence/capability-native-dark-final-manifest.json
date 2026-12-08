@@ -1,0 +1,12 @@
+{
+  "theme": "dark",
+  "hashes": {
+    "components/tradexchange/ProviderDocumentsSection.tsx": "d56ef78374e5b8de08858f49fd25ed712118dfd8994185fe5484451e0c3b81cc",
+    "components/Button.tsx": "c5146055aa5b21d7873d0b78016f6b0483cf67468b7cb1e3986c6ea3e168472a",
+    "constants/colors.ts": "9c92f8544d89aac46e0ea2ad93ab04e0d6ad97fbc2ff6bb076ee1a06e2a38532",
+    "constants/typography.ts": "31d7ebe35dbb1259041e83846ff052a2c52c61269c6a61f63d89bcf331b2911c",
+    "lib/servicesApi.ts": "f10090a091397754d7d0981e43dbf0e4c5e79a7fb51ea9b364d89fbf368489e5",
+    "lib/serviceOperationsApi.ts": "1a7bde38d71a57ef9325d4de1b6cc0b2df81279d03f7310353e2dd79a0a44153"
+  },
+  "scope": "Actual native ProviderDocumentsSection, serviceOperationsApi and Android picker; isolated real-login HTTP adapter"
+}

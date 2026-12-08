@@ -84,7 +84,7 @@ test('only paid accepted providers receive full customer contacts and street add
   assert.match(getJob, /const isAccepted = .*job\.contractorId === viewer\.contractorProfileId/);
   assert.match(getJob, /const canSeeCustomerContact = isCustomer \|\| isAdmin \|\| \(isAccepted && contactsUnlocked\)/);
   assert.match(getJob, /const canSeeContractorContact = isAdmin \|\| isAccepted \|\| \(isCustomer && contactsUnlocked\)/);
-  assert.match(getJob, /this\.redact\(\{ \.\.\.job, quotes \}, canSeeCustomerContact\)/);
+  assert.match(getJob, /this\.redact\(\{ \.\.\.job, payment: job.payment \? publicPayment : null, quotes \}, canSeeCustomerContact\)/);
   assert.match(redact, /status === ServicePaymentStatus\.PAID/);
   assert.match(redact, /pickupAddress: null/);
   assert.match(redact, /deliveryAddress: null/);

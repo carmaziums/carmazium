@@ -1,5 +1,10 @@
+import { MarketplaceRoutingBudgetService } from './marketplace-routing-budget.service';
+import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
+import { ServiceCustomerPermissionsController } from './service-customer-permissions.controller';
 import { ServiceJobAlertsService } from './service-job-alerts.service';
 import { Module } from '@nestjs/common';
+import { DealersModule } from '../dealers/dealers.module';
+import { BusinessOperatingBaseService } from './business-operating-base.service';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
@@ -21,8 +26,14 @@ import { TradeTeamService } from './trade-team.service';
 import { TradeTeamController } from './trade-team.controller';
 import { MarketplaceOfferingsController } from './marketplace-offerings.controller';
 import { MarketplaceCatalogueController } from './marketplace-catalogue.controller';
+import { MarketplaceSavedProvidersController } from './marketplace-saved-providers.controller';
+import { MarketplaceSavedProvidersService } from './marketplace-saved-providers.service';
+import { MarketplaceBookingsService } from './marketplace-bookings.service';
+import { MarketplaceReservationsService } from './marketplace-reservations.service';
 import { MarketplaceCatalogueService } from './marketplace-catalogue.service';
 import { MarketplaceOfferingsService } from './marketplace-offerings.service';
+import { ProviderFeePolicyService } from './provider-fee-policy.service';
+import { ProviderFeePolicyController } from './provider-fee-policy.controller';
 
 /**
  * Trade Exchange service marketplace.
@@ -33,6 +44,7 @@ import { MarketplaceOfferingsService } from './marketplace-offerings.service';
  */
 @Module({
     imports: [
+        DealersModule,
         PrismaModule,
         ConfigModule,
         AuthModule,
@@ -52,18 +64,28 @@ import { MarketplaceOfferingsService } from './marketplace-offerings.service';
         ServiceOperationsController,
         AdminServiceOperationsController,
         TradeTeamController,
+        ServiceCustomerPermissionsController,
         MarketplaceOfferingsController,
         MarketplaceCatalogueController,
+        MarketplaceSavedProvidersController,
+        ProviderFeePolicyController,
     ],
     providers: [
+        BusinessOperatingBaseService,
         ServicesService,
         ServiceLeadsService,
         ServiceOperationsService,
         ServicesLifecycleService,
         ServiceJobAlertsService,
         TradeTeamService,
+        ServiceCustomerPermissionsService,
         MarketplaceOfferingsService,
         MarketplaceCatalogueService,
+        MarketplaceSavedProvidersService,
+        ProviderFeePolicyService,
+        MarketplaceRoutingBudgetService,
+        MarketplaceReservationsService,
+        MarketplaceBookingsService,
         ContractorGuard,
     ],
     exports: [ServicesService, ServiceLeadsService, ServiceOperationsService, TradeTeamService],

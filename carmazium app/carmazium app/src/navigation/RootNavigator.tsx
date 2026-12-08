@@ -1,3 +1,4 @@
+import { useNativeWorkspace } from '../lib/useNativeWorkspace';
 import React, { useEffect, useRef, useState } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { NavigatorScreenParams } from '@react-navigation/native';
@@ -25,7 +26,8 @@ export const RootNavigator: React.FC = () => {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const accountRole = useAuthStore(s => s.accountRole);
   const actorId = useAuthStore(s => s.user?.id);
-  const isPartner = accountRole === 'dealer' || accountRole === 'contractor';
+  const workspace = useNativeWorkspace();
+  const isPartner = workspace.selected === 'personal' ? false : workspace.selected?.startsWith('dealer:') || accountRole === 'dealer' || accountRole === 'contractor';
   const [agreementState, setAgreementState] = useState<'checking' | 'accepted' | 'required'>('checking');
   const hasCompletedOnboarding = useAuthStore((s) => s.hasCompletedOnboarding);
   const requiresAgreementCheck = isAuthenticated && hasCompletedOnboarding && isPartner;
@@ -72,7 +74,7 @@ export const RootNavigator: React.FC = () => {
       .then(status => {if(active) setAgreementState(status.accepted ? 'accepted' : 'required')})
       .catch(() => {if(active) setAgreementState('required')});
     return () => {active = false};
-  }, [requiresAgreementCheck, actorId]);
+  }, [requiresAgreementCheck, actorId, workspace.version]);
 
   const canRestore = isAuthenticated && hasCompletedOnboarding && (!isPartner || agreementState === 'accepted') && !!postLoginRedirect;
   useEffect(() => {
@@ -98,9 +100,8 @@ export const RootNavigator: React.FC = () => {
 
   return (
     <Stack.Navigator
-      // Remount once when the intro finishes, so the guest app opens on Main
-      // instead of keeping the intro's Auth route on top.
-      key={!isAuthenticated && !hasSeenIntro && !pendingEmailVerification ? 'intro' : 'app'}
+      // Reset navigation on account/workspace changes and when the intro finishes.
+      key={!isAuthenticated && !hasSeenIntro && !pendingEmailVerification ? 'intro' : 'app-' + workspace.version}
       screenOptions={{
         headerShown: false,
         animation: 'fade',

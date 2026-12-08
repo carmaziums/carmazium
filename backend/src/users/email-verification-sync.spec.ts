@@ -54,7 +54,7 @@ describe('trusted email verification during first account sync', () => {
 
     it('rejects a forged or expired access token before writing a profile', async () => {
         const { controller, getUser, prisma } = setup(true);
-        getUser.mockResolvedValue({ data: { user: null }, error: { message: 'Invalid JWT' } });
+        getUser.mockResolvedValue({ data: { user: null }, error: { name: 'AuthApiError', status: 401, message: 'Invalid JWT' } });
         await expect(controller.sync({ email, isEmailVerified: true }, 'Bearer forged')).rejects.toThrow('valid Supabase session');
         expect(prisma.user.create).not.toHaveBeenCalled();
         expect(prisma.user.update).not.toHaveBeenCalled();

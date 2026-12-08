@@ -15,8 +15,12 @@ test('native greeting uses the real website mascot, copy, green status and speec
   assert.match(native, /<Image source=\{MAZIUM_MASCOT\} style=\{styles\.greetingAvatarImage\}/);
   assert.match(native, /greetingOnlineDot:[\s\S]*?backgroundColor: Colors\.success/);
   assert.match(native, /greetingArrow:[\s\S]*?rotate: '45deg'/);
-  assert.match(native, /width: Math\.min\(260, windowWidth - 32\)/);
-  assert.match(native, /bottom: MAZIUM_TRIGGER_SIZE \+ 16/);
+  assert.match(native, /width: Math\.min\(Platform\.OS === "android" \? 324 : 260, windowWidth - 32\)/);
+  // Android ignores touches outside an ancestor's measured bounds: the greeting must participate in layout.
+  const bubble = native.slice(native.indexOf('  greetingBubble: {'), native.indexOf('  greetingAvatar:'));
+  assert.match(bubble, /position: 'relative', marginBottom: 16/);
+  assert.doesNotMatch(bubble, /position: 'absolute'|bottom:/);
+  assert.match(native, /greetingClose: \{ minWidth: 44, minHeight: 44/);
 });
 
 test('native 20-second cadence is fully suspended after per-account permanent dismissal', () => {
@@ -61,5 +65,11 @@ test('greeting never sends an AI request or bypasses mandatory consent', () => {
   // The greeting effect and dismissal are presentation-only and storage-only.
   assert.doesNotMatch(native.slice(pos, end > pos ? end : pos + 500), /sendAiChatMessage|aiConsentAcknowledged/);
   assert.match(native, /if \(!trimmed \|\| isThinking \|\| hasAiConsent !== true\) return;/);
+  assert.match(native, /accessibilityLabel="Open MaziuM AI assistant"/);
+});
+
+test('Services keeps the assistant launcher without covering comparison and quote controls with the greeting', () => {
+  const greeting = native.slice(native.indexOf('{isForeground && !isKeyboardVisible'), native.indexOf('accessibilityLabel="Mazium greeting'));
+  assert.match(greeting, /!\[[^\]]*'Services'[^\]]*\]\.includes\(activeRoute\)/);
   assert.match(native, /accessibilityLabel="Open MaziuM AI assistant"/);
 });

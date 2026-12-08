@@ -1,0 +1,15 @@
+{
+  "checkedAt": "2026-12-02T21:42:51.306Z",
+  "scope": "Live API, authorised business test account",
+  "merge": "297f3851f27d2b6be4a126093c4d40831a86b1ff",
+  "results": [
+    {
+      "path": "/services/marketplace/providers?category=DELIVERY",
+      "status": 404
+    },
+    {
+      "path": "/services/offerings/my",
+      "status": 404
+    }
+  ]
+}

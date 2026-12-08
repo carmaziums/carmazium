@@ -1,0 +1,37 @@
+{
+  "verifiedAt": "2026-12-03T13:46:31.517Z",
+  "mode": "full",
+  "sandboxAccount": "acct_1RbThB2ffgrHICc5",
+  "jobId": "6dcdb8a5-bfc4-434d-8c36-430661fcf332",
+  "paymentId": "ba1a497c-b5bc-4f89-8a74-756f2970608d",
+  "paymentIntentId": "pi_3UiaL72ffgrHICc50Nh39sA5",
+  "chargeId": "ch_3UiaL72ffgrHICc50rwQUO14",
+  "refundId": "re_3UiaL72ffgrHICc50zAzeRLv",
+  "eventId": "evt_3UiaL72ffgrHICc50uNo0Wgt",
+  "transferId": null,
+  "scope": "Real sandbox refund, canonical API reads and signed HTTP delivery into PaymentsService; synthetic local identities, eligibility, routes, paid-state setup and admin service invocation; deliberate response loss and delivery ordering",
+  "initialClaimRetained": true,
+  "signedHttpRecoveredSettlement": true,
+  "duplicateHttpUnchanged": true,
+  "tamperedHttpRejected": true,
+  "refundCreateCalls": 1,
+  "canonicalRefundCount": 1,
+  "transferCount": 0,
+  "refundPence": 5000,
+  "originalQuoteAndAgreedPriceUnchanged": true,
+  "paymentStatus": "REFUNDED",
+  "httpStatuses": [
+    200,
+    200,
+    200,
+    400
+  ],
+  "notVerified": [
+    "authenticated admin browser",
+    "natural network outage",
+    "chargebacks",
+    "bank payout",
+    "commercial terms"
+  ],
+  "productionWrites": 0
+}

@@ -1,0 +1,68 @@
+{
+  "checkedAt": "2026-12-03T21:52:20.475Z",
+  "scope": "Final actual-component visual hosts; synthetic API and blocked external traffic",
+  "runs": [
+    {
+      "theme": "light",
+      "phone": true,
+      "port": 8090,
+      "http": false,
+      "hashes": {
+        "src/components/marketplace/NativeMarketplace.tsx": "a5e7eab25c8d71546929ec23913b61f522d8b7325e3464763a3e2df38ce38fd7",
+        "src/components/marketplace/NativeQuotation.tsx": "d6794ba1083b647b19fe5f6e82d272ee88a3c82897e6da458f54636d5c296d2f",
+        "src/components/marketplace/MarketplaceFields.tsx": "365b6822ad9a1c5f0db41f7e506ef12d309951bc3a4a884970832591471fb5fe",
+        "src/components/Button.tsx": "f2599369fd09432f07dd19495c66b39e5850892bec6cda5727f801280a6a913e",
+        "src/components/filters/ListPickerSheet.tsx": "f36fd4ff528b102bf26906da3b053e01a08a077507b94235a51bfdb698a8e1cf",
+        "src/components/BrandIcon.tsx": "16fb14d1d2bbc3478b4682e29ceb490f0e54da5515bc01402eb5c91ab04640b7",
+        "src/components/ProfileImagePresentation.tsx": "f737f9c7baeaf47028c1e19104761fa0e2fe0ccce75de2495275b2d096df4716",
+        "src/components/profile/ProfileReviewForm.tsx": "62b635b7ebc2cedefc2527f6c796dd1533eebe0117d725d37f7783c54f1f44fe",
+        "src/components/SignInRequired.tsx": "b85c89bddad59bdd7cef466618520bcabbd177b5e47d903c62e45966d7d3b3dc",
+        "src/constants/colors.ts": "b35407fa1351766bad39d441901b08b06a4b015f0f04cdd4e10c3cf23d665669",
+        "src/constants/spacing.ts": "eed09331b482300cdb18120d93618fd07c90e0149bb68868c7ffd2cdbc3dcd23",
+        "src/constants/typography.ts": "fe761e496dec701018665c87231dfb954aa3d92461ad99373b801c4ef295637b",
+        "src/lib/profileImagePresentation.ts": "375ca8f423eb0bfde7c19ce947db2c5cb813b8eb1579a8b361b76ebfdb237cd5",
+        "src/lib/tradeMarketplace.ts": "8c589e4bb876108bff034d982fcc42827d11d7698aee778e7288b6a021be79e8"
+      }
+    },
+    {
+      "theme": "dark",
+      "phone": true,
+      "port": 8090,
+      "http": false,
+      "hashes": {
+        "src/components/marketplace/NativeMarketplace.tsx": "a5e7eab25c8d71546929ec23913b61f522d8b7325e3464763a3e2df38ce38fd7",
+        "src/components/marketplace/NativeQuotation.tsx": "d6794ba1083b647b19fe5f6e82d272ee88a3c82897e6da458f54636d5c296d2f",
+        "src/components/marketplace/MarketplaceFields.tsx": "365b6822ad9a1c5f0db41f7e506ef12d309951bc3a4a884970832591471fb5fe",
+        "src/components/Button.tsx": "f2599369fd09432f07dd19495c66b39e5850892bec6cda5727f801280a6a913e",
+        "src/components/filters/ListPickerSheet.tsx": "f36fd4ff528b102bf26906da3b053e01a08a077507b94235a51bfdb698a8e1cf",
+        "src/components/BrandIcon.tsx": "16fb14d1d2bbc3478b4682e29ceb490f0e54da5515bc01402eb5c91ab04640b7",
+        "src/components/ProfileImagePresentation.tsx": "f737f9c7baeaf47028c1e19104761fa0e2fe0ccce75de2495275b2d096df4716",
+        "src/components/profile/ProfileReviewForm.tsx": "62b635b7ebc2cedefc2527f6c796dd1533eebe0117d725d37f7783c54f1f44fe",
+        "src/components/SignInRequired.tsx": "b85c89bddad59bdd7cef466618520bcabbd177b5e47d903c62e45966d7d3b3dc",
+        "src/constants/colors.ts": "b35407fa1351766bad39d441901b08b06a4b015f0f04cdd4e10c3cf23d665669",
+        "src/constants/spacing.ts": "eed09331b482300cdb18120d93618fd07c90e0149bb68868c7ffd2cdbc3dcd23",
+        "src/constants/typography.ts": "fe761e496dec701018665c87231dfb954aa3d92461ad99373b801c4ef295637b",
+        "src/lib/profileImagePresentation.ts": "375ca8f423eb0bfde7c19ce947db2c5cb813b8eb1579a8b361b76ebfdb237cd5",
+        "src/lib/tradeMarketplace.ts": "8c589e4bb876108bff034d982fcc42827d11d7698aee778e7288b6a021be79e8"
+      }
+    }
+  ],
+  "cleanup": {
+    "removedFixtureDirectories": [
+      "carmazium-marketplace-emulator-8dDwmh",
+      "carmazium-marketplace-emulator-9jaqdf",
+      "carmazium-marketplace-emulator-IvjUtn",
+      "carmazium-marketplace-emulator-6h5V5h"
+    ],
+    "fontScaleRestored": 1,
+    "ownedPorts": [
+      8090,
+      8091,
+      3106
+    ],
+    "ownedServersStopped": true,
+    "ownedAdbReverseRemoved": true,
+    "nativeAuthCleared": true,
+    "preservedQaDatabase": "carmazium_native_marketplace_qa"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "baseCommit": "102ed95101f611d07b30708d4e0fc6fbabba4111",
+  "files": {
+    "src/components/dealer/TradeExchangeTeamAccess.tsx": "de9523f1916194b33541ef89f65b352cb5ec63ba817cf264e0f75b44f064d6c5",
+    "src/components/tradexchange/ProviderSettingsSections.tsx": "1ce58246e655054f98c441bf8d1fdfaa998f920984b928760296634b80e16317",
+    "src/components/tradexchange/ProviderDocumentsSection.tsx": "c887fee38ff6818ddfb7abdb5077b4c1a3fba75fa9542858d53fd61b2ce8e16b",
+    "src/app/dashboard/admin/services/providers/[id]/page.tsx": "c933cf6c5af009599a15d715c2f72e7945cdc49d303b889c0971b6c6fceff999",
+    "carmazium app/carmazium app/src/components/tradexchange/ProviderDocumentsSection.tsx": "d56ef78374e5b8de08858f49fd25ed712118dfd8994185fe5484451e0c3b81cc",
+    "backend/src/services/services.service.ts": "7c0af540fde4f6d2429f9c3fcfc241d83681ca5af9ccb5823a42f8116d17ccfc",
+    "backend/src/services/trade-team.service.ts": "b0ee143c6d8de70b9153cd8c154fd7981e14c30b7095dd080d73e69a17fa273f",
+    "backend/src/services/service-operations.service.ts": "22d590361528373b9e613ad16bd688bacbc2a5d544c80fbb1095783905eed83f",
+    "backend/src/payments/payments.service.ts": "9ced78ef8e9399e05fb62d88e28143b6e54168fcd86f85b0d6830e9d5c2934f2"
+  }
+}

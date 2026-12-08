@@ -145,3 +145,12 @@ test('new company-owned OTA runtime rejects old version, unsafe channel and miss
   assert.equal(check({},sha,unscoped).ok,false);
   assert.equal(check({CARMAZIUM_ANDROID_CANDIDATE_VERSION_CODE:'127'}).ok,true);
 });
+
+test('customer release rejects local normal-app QA push suppression in CI or the production profile',()=>{
+  const expected='Local normal-app QA push suppression must not enter a customer release';
+  assert.ok(check({EXPO_PUBLIC_NORMAL_APP_QA_DISABLE_PUSH:'1'}).errors.includes(expected));
+  const changed=structuredClone(eas);
+  changed.build.production.env.EXPO_PUBLIC_NORMAL_APP_QA_DISABLE_PUSH='1';
+  assert.ok(check({},sha,app,changed).errors.includes(expected));
+  assert.equal(check({EXPO_PUBLIC_NORMAL_APP_QA_DISABLE_PUSH:'0'}).ok,true);
+});

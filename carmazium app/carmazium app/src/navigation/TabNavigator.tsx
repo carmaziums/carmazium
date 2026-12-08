@@ -1,3 +1,4 @@
+import { useNativeWorkspace } from '../lib/useNativeWorkspace';
 import React, { useEffect, useMemo } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
@@ -50,6 +51,10 @@ const ProfileTabScreen: React.FC<any> = React.memo((props) => {
   // Buyers and sellers share the website's personal dashboard, including
   // seller tasks for accounts originally registered as BUYER. Operational
   // business roles retain their own permission-protected workspaces.
+  const isDealerStaff = useAuthStore(s => s.user?.isDealerStaff);
+  const workspace = useNativeWorkspace();
+  if (workspace.selected === 'personal') return <BuyerDashboardScreen {...props} />;
+  if (role === 'dealer' && isDealerStaff) return <DealerProfileScreen {...props} />;
   if (accountRole === 'contractor') {
     return <ProviderOverviewScreen {...props} />;
   }
@@ -183,7 +188,8 @@ const CustomTabBar = ({ state, descriptors, navigation }: any) => {
   const { fontScale } = useWindowDimensions();
   const role = useAuthStore((s) => s.role);
   const accountRole = useAuthStore((s) => s.accountRole);
-  const dealerMode = role === 'dealer' && accountRole === 'dealer';
+  const isDealerStaff = useAuthStore(s => s.user?.isDealerStaff);
+  const dealerMode = role === 'dealer' && (accountRole === 'dealer' || !!isDealerStaff);
   const { loading: dealerAccessLoading, hasPermission } = useDealerAccess(dealerMode);
   const visibleRoutes = state.routes.filter((route: { name: string }) => {
     if (!dealerMode) return !route.name.startsWith('Dealer');
@@ -260,7 +266,7 @@ const CustomTabBar = ({ state, descriptors, navigation }: any) => {
                   focused={isFocused}
                   iconName={isFocused ? config.iconActive : config.icon}
                   iconType={config.iconType}
-                  color={isFocused ? Colors.accent : Colors.tabInactive}
+                  color={isFocused ? Colors.tabActive : Colors.tabInactive}
                   size={config.iconType === 'material-community' ? 22 : 20}
                 />
               </View>
@@ -286,7 +292,8 @@ const CustomTabBar = ({ state, descriptors, navigation }: any) => {
 export const TabNavigator: React.FC = () => {
   const role = useAuthStore((s) => s.role);
   const accountRole = useAuthStore((s) => s.accountRole);
-  const dealerMode = role === 'dealer' && accountRole === 'dealer';
+  const isDealerStaff = useAuthStore(s => s.user?.isDealerStaff);
+  const dealerMode = role === 'dealer' && (accountRole === 'dealer' || !!isDealerStaff);
   return (
     <Tab.Navigator
       key={dealerMode ? 'dealer-workspace' : 'marketplace-workspace'}
@@ -358,13 +365,16 @@ const styles = StyleSheet.create({
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: Colors.accent,
+    backgroundColor: Colors.tabActive,
     position: 'absolute',
     top: -4,
     alignSelf: 'center',
   },
   tabLabel: {
     ...TextPresets.tabLabel,
+    // Android can retain the old measured text width when system text grows.
+    // Give the label the whole tab even while the new metrics propagate.
+    width: '100%',
     // Title Case like the website's mobile bottom bar, not all caps.
     textTransform: 'none',
     letterSpacing: 0.2,
@@ -372,7 +382,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   tabLabelActive: {
-    color: Colors.accent,
+    color: Colors.tabActive,
   },
   tabLabelInactive: {
     color: Colors.tabInactive,

@@ -98,6 +98,7 @@ describe('ServicesService TradeXchange hardening regressions', () => {
         };
 
         prisma = {
+            marketplaceBooking: { findMany: jest.fn().mockResolvedValue([]), findUnique: jest.fn().mockResolvedValue(null) },
             serviceJob: {
                 findUnique: jest.fn(),
                 findMany: jest.fn(),
@@ -141,7 +142,7 @@ describe('ServicesService TradeXchange hardening regressions', () => {
                 findMany: jest.fn().mockResolvedValue([]),
             },
             $transaction: jest.fn(async (work: any) => typeof work === 'function' ? work(prisma) : Promise.all(work)),
-            $queryRaw: jest.fn().mockResolvedValue([]),
+            $queryRaw: jest.fn().mockImplementation(async (query: any) => query.strings?.join('').includes('FROM contractor_capabilities') ? [{ id: 'cap-1' }] : []),
             $executeRaw: jest.fn().mockResolvedValue(1),
         };
 

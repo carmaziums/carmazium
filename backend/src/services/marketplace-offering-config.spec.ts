@@ -1,6 +1,6 @@
 import { draftFixture } from './marketplace-offering.test-fixture';
 import { BadRequestException } from '@nestjs/common';
-import { offeringMissingFields, parseOfferingConfiguration } from './marketplace-offering-config';
+import { offeringMissingFields, parseOfferingConfiguration, parseTransportSettings } from './marketplace-offering-config';
 
 describe('Private provider service configuration validation', () => {
     it('keeps collection and destination separate without accepting arbitrary coordinates', () => {
@@ -60,5 +60,60 @@ describe('Private provider service configuration validation', () => {
         input.pricing!.minimumPence = 1;
         expect(copy.pricing!.minimumPence).toBe(5000);
         expect(() => parseOfferingConfiguration('delivery', { ...input, description: 'x'.repeat(65537) })).toThrow(BadRequestException);
+    });
+});
+
+describe('Opt-in adjustment applicability in immutable provider configuration', () => {
+    function configured() {
+        const input = draftFixture(), pricing = input.pricing!;
+        pricing.charges = [{ id: 'van', label: 'Van supplement', amountPence: 1000, minimumIncludes: true }];
+        pricing.discounts = [{ id: 'running', label: 'Running vehicle discount', kind: 'FIXED', amountPence: 100 }];
+        pricing.adjustmentApplicability = {
+            schemaVersion: 1,
+            charges: [{ id: 'van', when: { kind: 'MATCH', vehicleTypes: ['VAN'] } }],
+            discounts: [{ id: 'running', when: { kind: 'MATCH', vehicleConditions: ['RUNNING'] } }],
+        };
+        return input;
+    }
+    it('keeps both legacy unadjusted and legacy adjusted draft JSON unchanged', () => {
+        for (const input of [draftFixture(), configured()]) {
+            delete input.pricing!.adjustmentApplicability;
+            const parsed = parseOfferingConfiguration('delivery', input);
+            expect(parsed).toEqual(input);
+            expect(parsed.pricing).not.toHaveProperty('adjustmentApplicability');
+        }
+    });
+    it('preserves explicit policies without retaining caller references', () => {
+        const input = configured(), parsed = parseOfferingConfiguration('delivery', input);
+        expect(parsed).toEqual(input);
+        input.pricing!.adjustmentApplicability!.charges[0].when = { kind: 'ALWAYS' };
+        expect(parsed.pricing!.adjustmentApplicability!.charges[0].when).toEqual({ kind: 'MATCH', vehicleTypes: ['VAN'] });
+    });
+    it.each([
+        null, { schemaVersion: 2, charges: [], discounts: [] },
+        { schemaVersion: 1, charges: [], discounts: [] },
+        { schemaVersion: 1, charges: [{ id: 'van', when: { kind: 'MATCH', vehicleTypes: [] } }], discounts: [] },
+    ])('rejects invalid opt-in policies through the HTTP configuration parser', policy => {
+        const input = configured();
+        (input.pricing as any).adjustmentApplicability = policy;
+        expect(() => parseOfferingConfiguration('delivery', input)).toThrow(BadRequestException);
+    });
+    it('preserves per-rule applicability through shared defaults and explicit category overrides', () => {
+        const defaults = configured(), replacement = configured().pricing!;
+        replacement.adjustmentApplicability!.charges[0].when = { kind: 'ALWAYS' };
+        const settings = parseTransportSettings({ defaults, overrides: { recovery: { pricing: replacement } } });
+        expect(settings.defaults.pricing!.adjustmentApplicability!.charges[0].when.kind).toBe('MATCH');
+        expect(settings.overrides.recovery!.pricing!.adjustmentApplicability!.charges[0].when.kind).toBe('ALWAYS');
+        replacement.adjustmentApplicability!.charges[0].when = { kind: 'MATCH', vehicleTypes: ['CAR'] };
+        expect(settings.overrides.recovery!.pricing!.adjustmentApplicability!.charges[0].when.kind).toBe('ALWAYS');
+    });
+    it('stores applicability separately for each fixed-price inspection package', () => {
+        const input = configured(), pricing = input.pricing!;
+        pricing.model = { kind: 'FIXED', pricePence: 15000 }; pricing.billableLegs = [];
+        input.inspectionPackages = [{ id: 'standard', name: 'Standard', description: '', includedChecks: ['Mechanical checks'],
+            durationMinutes: 90, vehicleTypes: ['CAR'], pricing }];
+        input.pricing = null; input.destinationCoverage = null;
+        expect(parseOfferingConfiguration('inspection', input).inspectionPackages[0].pricing.adjustmentApplicability)
+            .toEqual(pricing.adjustmentApplicability);
     });
 });

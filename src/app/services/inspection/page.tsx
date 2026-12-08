@@ -1,4 +1,4 @@
-import { ServiceMarketplace } from "@/components/tradexchange/marketplace/ServiceMarketplace"
+import { MarketplaceEntry } from "@/components/tradexchange/marketplace/MarketplaceEntry"
 import { marketplaceExperienceEnabled } from "@/lib/tradeMarketplace"
 import Link from "next/link"
 import { ArrowLeft, ArrowRight, ClipboardCheck, Wrench, Paintbrush, CarFront, ShieldCheck } from "lucide-react"
@@ -16,7 +16,7 @@ const panel = "rounded-2xl border border-[var(--border-default)] bg-[var(--bg-ca
 
 export default function InspectionLandingPage() {
     if (!inspectionServiceEnabled) return <ServiceTemporarilyUnavailable serviceName="Vehicle Inspections" />
-    if (marketplaceExperienceEnabled) return <ServiceMarketplace initialCategory="inspection" />
+    if (marketplaceExperienceEnabled) return <MarketplaceEntry service="inspection" />
     return <div className="min-h-screen bg-[var(--bg-body)]">
         <section className="border-b border-[var(--border-default)] bg-[var(--bg-card)]">
             <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8 sm:py-14">
@@ -40,7 +40,7 @@ export default function InspectionLandingPage() {
                     ["Describe the work", "Enter the vehicle details, inspection location and preferred checks."],
                     ["Compare quotes", "Approved providers can quote for the requested scope. Posting does not book or charge you."],
                     ["Choose and pay", "Review the provider's scope and price, accept a quote and pay through CarMazium."],
-                    ["Review the findings", "Review the inspection outcome and agreed report. Completion and payout follow the service terms, including the 48-hour review period."],
+                    ["Review the findings", "Review the inspection outcome and agreed report. Check your booking for the payment release terms. If something is wrong, raise a dispute promptly."],
                 ].map(([title,detail],i) => <li key={title} className={panel}><span className="flex size-10 items-center justify-center rounded-full bg-[var(--bg-input)] font-bold">{i+1}</span><h3 className="mt-3 text-lg font-bold">{title}</h3><p className="mt-2 text-base leading-7 text-[var(--text-secondary)]">{detail}</p></li>)}</ol>
             </section>
             <section className={panel}><h2 className="text-xl font-bold">Inspections for CarMazium purchases</h2><p className="mt-2 text-base leading-7 text-[var(--text-secondary)]">Use the inspection option on an active retail advert to carry vehicle details into your request. If you have won an auction, use the linked inspection option on your won-auction page after buyer-fee clearance and before approved handover. A general inspection request does not qualify for the auction-specific refusal and buyer-fee refund process.</p></section>

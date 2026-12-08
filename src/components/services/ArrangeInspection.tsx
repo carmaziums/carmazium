@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { marketplaceExperienceEnabled } from "@/lib/tradeMarketplace"
+import { PurchaseServiceButton } from "@/components/tradexchange/marketplace/PurchaseServiceButton"
 import { useRouter } from "next/navigation"
 import { SearchCheck, Loader2 } from "lucide-react"
 import { createInspectionFromAuction } from "@/lib/servicesApi"
@@ -25,6 +27,7 @@ export function ArrangeInspection({ auctionId }: { auctionId: string }) {
     }
 
     if (!inspectionServiceEnabled) return null
+    if (marketplaceExperienceEnabled) return <PurchaseServiceButton category="inspection" source={{ sourceAuctionId: auctionId }} />
 
     return (
         <div className="flex flex-col items-stretch sm:items-end gap-2">

@@ -3,6 +3,35 @@ name: Mobile Listing CI
 on:
   pull_request:
     paths:
+      - "carmazium app/carmazium app/scripts/test-operating-base-panels.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-marketplace-radius-disclosure.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-routing-attribution.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-native-operating-base.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-admin-evidence-review.test.mjs"
+      - "src/components/tradexchange/ProviderOperatingBasePanel.tsx"
+      - "src/components/tradexchange/AdminOperatingBasePanel.tsx"
+      - "src/components/tradexchange/ProviderSettingsSections.tsx"
+      - "src/lib/serviceOperationsApi.ts"
+      - "src/app/dashboard/admin/services/providers/**"
+      - "scripts/test-trade-mileage-editor.test.mjs"
+      - "src/lib/tradeMarketplaceMileageEditing.ts"
+      - "carmazium app/carmazium app/src/lib/tradeMarketplaceMileageEditing.ts"
+      - "carmazium app/carmazium app/src/components/tradexchange/NativeMileagePricing.tsx"
+      - "carmazium app/carmazium app/src/lib/nativeWorkspace.ts"
+      - "carmazium app/carmazium app/src/lib/nativeWorkspaceCompatibility.ts"
+      - "carmazium app/carmazium app/src/lib/useNativeWorkspace.ts"
+      - "carmazium app/carmazium app/src/lib/apiClient.ts"
+      - "carmazium app/carmazium app/src/lib/dealerAccessApi.ts"
+      - "carmazium app/carmazium app/src/hooks/useDealerAccess.ts"
+      - "carmazium app/carmazium app/src/components/NativeWorkspaceSelector.tsx"
+      - "carmazium app/carmazium app/src/components/WebsiteTopBar.tsx"
+      - "carmazium app/carmazium app/src/components/GlobalDrawer.tsx"
+      - "carmazium app/carmazium app/src/components/DealerGate.tsx"
+      - "carmazium app/carmazium app/src/navigation/TabNavigator.tsx"
+      - "carmazium app/carmazium app/src/navigation/RootNavigator.tsx"
+      - "carmazium app/carmazium app/scripts/test-native-workspace.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-chat-workspace.test.mjs"
+      - "carmazium app/carmazium app/scripts/workspace-emulator-fixture.mjs"
       - "carmazium app/carmazium app/src/screens/sell/SellCarFlowScreen.tsx"
       - "scripts/test-native-web-vehicle-parity-20261015.test.mjs"
       - "carmazium app/carmazium app/src/screens/seller/SellerAuctionsScreen.tsx"
@@ -20,6 +49,8 @@ on:
       - "carmazium app/carmazium app/src/lib/sellerFaultDeclaration.ts"
       - "carmazium app/carmazium app/src/lib/nativeAuctionDraft.ts"
       - "carmazium app/carmazium app/src/store/authStore.ts"
+      - "carmazium app/carmazium app/src/lib/pushNotifications.ts"
+      - "carmazium app/carmazium app/scripts/test-normal-app-qa-push.test.mjs"
       - "carmazium app/carmazium app/scripts/test-seller-edit-payload.test.mjs"
       - "src/components/features/ImportListingModal.tsx"
       - "carmazium app/carmazium app/scripts/test-seller-vehicle-specs.test.mjs"
@@ -51,12 +82,115 @@ on:
       - "carmazium app/carmazium app/src/screens/main/ProviderOverviewScreen.tsx"
       - "carmazium app/carmazium app/src/screens/main/ServicesScreen.tsx"
       - "carmazium app/carmazium app/src/lib/nativeContentLinks.ts"
+      - "carmazium app/carmazium app/src/components/marketplace/**"
+      - "carmazium app/carmazium app/src/components/filters/ListPickerSheet.tsx"
+      - "carmazium app/carmazium app/src/components/profile/ProfileReviewForm.tsx"
+      - "carmazium app/carmazium app/src/lib/tradeMarketplace.ts"
+      - "src/lib/tradeMarketplace.ts"
+      - "src/lib/retailLocation.ts"
+      - "src/components/tradexchange/marketplace/**"
+      - "src/lib/marketplaceVehicle.ts"
+      - "src/app/services/delivery/**"
+      - "src/app/services/inspection/**"
+      - "carmazium app/carmazium app/scripts/test-web-marketplace-vehicle.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-purchase-service-entry.test.mjs"
+      - "carmazium app/carmazium app/src/components/marketplace/AcceptedOfferTransport.tsx"
+      - "carmazium app/carmazium app/src/screens/buyer/BuyerOffersScreen.tsx"
+      - "src/components/services/ArrangeDelivery.tsx"
+      - "src/components/services/ArrangeInspection.tsx"
+      - "src/components/tradexchange/marketplace/PurchaseServiceButton.tsx"
+      - "carmazium app/carmazium app/scripts/test-provider-completed-stats.test.mjs"
+      - "scripts/sync-native-trade-marketplace.mjs"
+      - "scripts/sync-native-pricing-editing.mjs"
+      - "src/lib/tradeMarketplaceApplicability.ts"
+      - "src/lib/tradeMarketplaceEditing.ts"
+      - "carmazium app/carmazium app/src/lib/providerPricing*.ts"
+      - "carmazium app/carmazium app/src/lib/tradeMarketplaceApplicability.ts"
+      - "carmazium app/carmazium app/src/lib/tradeMarketplaceEditing.ts"
+      - "carmazium app/carmazium app/src/screens/main/ProviderPricingScreen.tsx"
+      - "carmazium app/carmazium app/src/components/tradexchange/ProviderPricingEntry.tsx"
+      - "carmazium app/carmazium app/src/components/tradexchange/NativePriceRuleEditor.tsx"
+      - "carmazium app/carmazium app/scripts/test-provider-pricing.test.mjs"
+      - "carmazium app/carmazium app/src/components/tradexchange/NativePriceAdjustments.tsx"
+      - "carmazium app/carmazium app/src/components/tradexchange/NativeVatEditor.tsx"
+      - "carmazium app/carmazium app/src/lib/tradeMarketplaceAdjustmentEditing.ts"
+      - "src/lib/tradeMarketplaceAdjustmentEditing.ts"
+      - "scripts/test-trade-marketplace-adjustments.test.mjs"
+      - "scripts/test-trade-pricing-legs.test.mjs"
+      - "carmazium app/carmazium app/src/components/tradexchange/NativeBillableLegs.tsx"
+      - "carmazium app/carmazium app/scripts/test-admin-service-settlement-review.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-transport-vehicle-conditions.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-marketplace-accessibility.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-marketplace-condition-filters.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-provider-publication.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-provider-fee-acceptance.test.mjs"
+      - "carmazium app/carmazium app/src/components/tradexchange/NativeProviderFeeAcceptance.tsx"
+      - "src/components/tradexchange/marketplace/ProviderFeeAcceptance.tsx"
+      - "carmazium app/carmazium app/scripts/test-profile-review-return.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-web-saved-providers.test.mjs"
+      - "src/lib/useSavedProviders.ts"
+      - "src/components/tradexchange/marketplace/ProviderSaveButton.tsx"
+      - "src/components/tradexchange/marketplace/SavedProvidersManager.tsx"
+      - ".github/workflows/carmazium-android-offline-qa-apk.yml"
+      - "scripts/prepare-normal-app-qa.mjs"
+      - "scripts/verify-normal-app-qa-apk.mjs"
+      - "scripts/test-normal-app-qa-build.test.mjs"
+      - "carmazium app/carmazium app/plugins/withAndroidNormalAppQa.js"
+      - "carmazium app/carmazium app/src/components/tradexchange/NativeTransportVehicleConditions.tsx"
+      - "carmazium app/carmazium app/scripts/test-native-marketplace-routing-deadline.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-service-refund-review.test.mjs"
+      - "carmazium app/carmazium app/scripts/provider-pricing-emulator-fixture.mjs"
+      - "backend/scripts/team-onboarding-qa-host.cjs"
+      - "backend/scripts/test-team-onboarding-qa-host.test.mjs"
+      - "scripts/team-onboarding-browser-fixture.cjs"
+      - "backend/scripts/native-marketplace-qa-host.cjs"
+      - "backend/scripts/test-native-marketplace-qa-host.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-native-marketplace-journey.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-dealer-self-collection.test.mjs"
+      - "carmazium app/carmazium app/scripts/marketplace-emulator-fixture.mjs"
       - "carmazium app/carmazium app/assets/images/live-auction-hero.webp"
       - "carmazium app/carmazium app/scripts/test-tradexchange-directory-parity.test.mjs"
       - "carmazium app/carmazium app/src/screens/main/CustomerServiceJobDetailScreen.tsx"
       - "carmazium app/carmazium app/src/lib/serviceJobJourney.ts"
       - "carmazium app/carmazium app/src/lib/servicesApi.ts"
       - "carmazium app/carmazium app/src/components/ServiceJobChanges.tsx"
+      - "carmazium app/carmazium app/src/components/DirectBookingPanel.tsx"
+      - "carmazium app/carmazium app/scripts/test-native-direct-booking.test.mjs"
+      - "carmazium app/carmazium app/scripts/direct-booking-emulator-fixture.mjs"
+      - "carmazium app/carmazium app/src/components/CompletionEvidencePanel.tsx"
+      - "carmazium app/carmazium app/src/screens/main/ProviderJobDetailScreen.tsx"
+      - "carmazium app/carmazium app/src/constants/colors.ts"
+      - "carmazium app/carmazium app/scripts/test-completion-readability.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-completion-request-lifecycle.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-team-request-lifecycle.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-customer-purchase-permissions.test.mjs"
+      - "carmazium app/carmazium app/scripts/team-onboarding-emulator-fixture.mjs"
+      - "carmazium app/carmazium app/scripts/test-team-emulator-fixture.test.mjs"
+      - "carmazium app/carmazium app/scripts/capability-documents-emulator-fixture.mjs"
+      - "carmazium app/carmazium app/scripts/test-capability-emulator-fixture.test.mjs"
+      - "carmazium app/carmazium app/src/components/tradexchange/ProviderDocumentsSection.tsx"
+      - "carmazium app/carmazium app/src/screens/main/DealerTeamScreen.tsx"
+      - "carmazium app/carmazium app/src/lib/tradeTeamResponses.ts"
+      - "src/components/dealer/TradeExchangeTeamAccess.tsx"
+      - "src/lib/tradeTeamResponses.ts"
+      - "carmazium app/carmazium app/scripts/test-marketplace-comparison.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-marketplace-price-breakdown.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-marketplace-geography.test.mjs"
+      - "src/components/tradexchange/marketplace/ProviderLocationFilters.tsx"
+      - "src/components/tradexchange/marketplace/ServiceMarketplace.tsx"
+      - "src/components/tradexchange/marketplace/MarketplaceComparison.tsx"
+      - "src/components/tradexchange/marketplace/BusinessServices.tsx"
+      - "src/components/tradexchange/marketplace/AddressQuotationForm.tsx"
+      - "src/components/tradexchange/marketplace/QuotationAvailability.tsx"
+      - "carmazium app/carmazium app/scripts/test-quotation-lifecycle.test.mjs"
+      - "carmazium app/carmazium app/scripts/test-dashboard-solid-colours.test.mjs"
+      - "carmazium app/carmazium app/src/components/*DashboardCards.tsx"
+      - "carmazium app/carmazium app/src/lib/dashboardPreferences.ts"
+      - "src/components/dashboard/**"
+      - "src/data/businessDashboardCards.json"
+      - "src/components/tradexchange/marketplace/CompletionEvidencePanel.tsx"
+      - "src/app/dashboard/service/jobs/[id]/page.tsx"
+      - "carmazium app/carmazium app/scripts/completion-emulator-fixture.mjs"
       - "carmazium app/carmazium app/scripts/test-customer-service-lifecycle.test.mjs"
       - "carmazium app/carmazium app/scripts/test-partner-service-parity.test.mjs"
       - "carmazium app/carmazium app/src/screens/main/CreateServiceJobScreen.tsx"
@@ -93,11 +227,45 @@ jobs:
       - name: Protected listing edit regression suite
         run: node --test scripts/test-seller-edit-payload.test.mjs
 
+      - name: Local normal-app QA push isolation
+        run: node --test scripts/test-normal-app-qa-push.test.mjs
+
+      - name: Verify personal saved-provider identity and filter lifecycle
+        run: node --test scripts/test-web-saved-providers.test.mjs scripts/test-native-saved-providers.test.mjs
+
+      - name: Isolated signed QA build and artifact guards
+        run: node --test ../../scripts/test-normal-app-qa-build.test.mjs
+
       - name: Native seller gearbox and body-type regression suite
         run: npm run test:seller-specs
 
       - name: Dashboard customisation and native service flows
-        run: node --test scripts/test-dashboard-cards.test.mjs scripts/test-web-dashboard-cards.test.mjs scripts/test-native-service-completion.test.mjs scripts/test-partner-service-parity.test.mjs scripts/test-customer-service-lifecycle.test.mjs scripts/test-tradexchange-directory-parity.test.mjs scripts/test-tradexchange-entry-links.test.mjs
+        run: node --test scripts/test-chat-workspace.test.mjs scripts/test-native-workspace.test.mjs scripts/test-purchase-service-entry.test.mjs scripts/test-capability-emulator-fixture.test.mjs scripts/test-team-emulator-fixture.test.mjs scripts/test-team-request-lifecycle.test.mjs scripts/test-customer-purchase-permissions.test.mjs scripts/test-marketplace-geography.test.mjs scripts/test-provider-completed-stats.test.mjs scripts/test-dealer-self-collection.test.mjs scripts/test-native-marketplace-journey.test.mjs scripts/test-quotation-lifecycle.test.mjs scripts/test-web-marketplace-vehicle.test.mjs scripts/test-native-direct-booking.test.mjs scripts/test-marketplace-comparison.test.mjs scripts/test-marketplace-accessibility.test.mjs scripts/test-marketplace-condition-filters.test.mjs scripts/test-native-marketplace-routing-deadline.test.mjs scripts/test-service-refund-review.test.mjs scripts/test-admin-service-settlement-review.test.mjs scripts/test-marketplace-price-breakdown.test.mjs scripts/test-dashboard-solid-colours.test.mjs scripts/test-dashboard-cards.test.mjs scripts/test-web-dashboard-cards.test.mjs scripts/test-native-service-completion.test.mjs scripts/test-partner-service-parity.test.mjs scripts/test-provider-pricing.test.mjs scripts/test-provider-publication.test.mjs scripts/test-provider-fee-acceptance.test.mjs scripts/test-profile-review-return.test.mjs scripts/test-transport-vehicle-conditions.test.mjs scripts/test-customer-service-lifecycle.test.mjs scripts/test-completion-readability.test.mjs scripts/test-completion-request-lifecycle.test.mjs scripts/test-tradexchange-directory-parity.test.mjs scripts/test-tradexchange-entry-links.test.mjs
+
+      - name: Operating-base evidence and mileage editor regressions
+        run: |
+          node --test scripts/test-operating-base-panels.test.mjs scripts/test-admin-evidence-review.test.mjs scripts/test-marketplace-radius-disclosure.test.mjs scripts/test-routing-attribution.test.mjs scripts/test-native-operating-base.test.mjs
+          node --test ../../scripts/test-trade-mileage-editor.test.mjs ../../scripts/test-trade-marketplace-adjustments.test.mjs ../../scripts/test-trade-pricing-legs.test.mjs
+
+      - name: Shared marketplace contract parity
+        run: |
+          node ../../scripts/sync-native-trade-marketplace.mjs --check
+          node ../../scripts/sync-native-pricing-editing.mjs --check
+
+      - name: Full native typecheck for Trade Exchange
+        run: npx tsc --noEmit
+
+      - name: Isolated completion fixture syntax
+        run: |
+          node --check scripts/provider-pricing-emulator-fixture.mjs
+          node --check scripts/workspace-emulator-fixture.mjs
+          node --check scripts/completion-emulator-fixture.mjs
+          node --check scripts/direct-booking-emulator-fixture.mjs
+          node --check scripts/marketplace-emulator-fixture.mjs
+          node --check ../../backend/scripts/native-marketplace-qa-host.cjs
+          node --check ../../backend/scripts/team-onboarding-qa-host.cjs
+          node --check ../../scripts/team-onboarding-browser-fixture.cjs
+          node --test ../../backend/scripts/test-native-marketplace-qa-host.test.mjs ../../backend/scripts/test-team-onboarding-qa-host.test.mjs
 
       - name: Original Android update and TradeXchange menu navigation
         run: node --test scripts/test-app-updater.test.mjs scripts/test-app-update-prompt.test.mjs scripts/test-play-updater.test.mjs scripts/test-site-menu-auction.test.mjs

@@ -79,7 +79,7 @@ interface Review {
 
 async function getSellerProfile(userId: string): Promise<SellerData | null> {
     try {
-        const res = await serverBackendFetch(`/sellers/${userId}`, { next: { revalidate: 60 } })
+        const res = await serverBackendFetch(`/sellers/${userId}`, { cache: 'no-store' })
         if (res.status === 404) return null
         if (!res.ok) throw new Error("Failed to fetch seller profile")
         const json = await res.json()
@@ -92,7 +92,7 @@ async function getSellerProfile(userId: string): Promise<SellerData | null> {
 async function getSellerListings(userId: string): Promise<{ data: Listing[]; total: number }> {
     try {
         // Fetch up to 6 listings for the grid display
-        const res = await serverBackendFetch(`/sellers/${userId}/listings?limit=6`, { next: { revalidate: 60 } })
+        const res = await serverBackendFetch(`/sellers/${userId}/listings?limit=6`, { cache: 'no-store' })
         if (!res.ok) return { data: [], total: 0 }
         const json = await res.json()
         // API may return pagination.total or just total at root level
@@ -110,7 +110,7 @@ async function getSellerListings(userId: string): Promise<{ data: Listing[]; tot
 async function getSellerActiveCount(userId: string): Promise<number> {
     try {
         // limit=1 is enough — we only care about pagination.total
-        const res = await serverBackendFetch(`/sellers/${userId}/listings?limit=1&status=ACTIVE`, { next: { revalidate: 60 } })
+        const res = await serverBackendFetch(`/sellers/${userId}/listings?limit=1&status=ACTIVE`, { cache: 'no-store' })
         if (!res.ok) return 0
         const json = await res.json()
         return json.pagination?.total ?? json.total ?? 0
@@ -122,7 +122,7 @@ async function getSellerActiveCount(userId: string): Promise<number> {
 /** Fetch the count of SOLD listings for this seller */
 async function getSellerSoldCount(userId: string): Promise<number> {
     try {
-        const res = await serverBackendFetch(`/sellers/${userId}/listings?limit=1&status=SOLD`, { next: { revalidate: 60 } })
+        const res = await serverBackendFetch(`/sellers/${userId}/listings?limit=1&status=SOLD`, { cache: 'no-store' })
         if (!res.ok) return 0
         const json = await res.json()
         return json.pagination?.total ?? json.total ?? 0
@@ -133,7 +133,7 @@ async function getSellerSoldCount(userId: string): Promise<number> {
 
 async function getSellerReviews(sellerProfileId: string): Promise<{ data: Review[]; total: number }> {
     try {
-        const res = await serverBackendFetch(`/sellers/${sellerProfileId}/reviews?limit=5`, { next: { revalidate: 60 } })
+        const res = await serverBackendFetch(`/sellers/${sellerProfileId}/reviews?limit=5`, { cache: 'no-store' })
         if (!res.ok) return { data: [], total: 0 }
         const json = await res.json()
         return { data: json.data ?? [], total: json.pagination?.total ?? 0 }
@@ -151,7 +151,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     const name = [seller.user.firstName, seller.user.lastName].filter(Boolean).join(" ") || "Seller"
     return {
         title: `${name} — Seller Profile`,
-        description: `View ${name}'s listings, reliability score of ${seller.profile.reliabilityScore.toFixed(1)}/5, and ${seller.reviewCount} reviews on CarMazium.`,
+        description: `View ${name}'s listings, overall account rating of ${seller.averageRating.toFixed(1)}/5, and ${seller.reviewCount} reviews on CarMazium.`,
         alternates: { canonical: `/seller/${encodeURIComponent(id)}` },
     }
 }
@@ -217,7 +217,7 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
     const totalSales = soldCount || profile.totalSales
     const { data: reviews, total: totalReviews } = reviewsResult
 
-    const tier = getTier(profile.reliabilityScore)
+    const tier = getTier(averageRating)
     const displayName = [user.firstName, user.lastName].filter(Boolean).join(" ") || "Seller"
     const memberSince = new Date(user.createdAt).getFullYear()
 
@@ -259,20 +259,11 @@ export default async function SellerProfilePage({ params }: { params: Promise<{ 
                             </p>
 
                             <div className="mt-4 flex flex-wrap items-center gap-4">
-                                {/* Reliability Score */}
-                                <div className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 ${tier.border} bg-[var(--bg-card)]`}>
-                                    <ShieldCheck size={18} className={tier.color} />
-                                    <div>
-                                        <p className="text-[10px] uppercase tracking-widest text-[var(--text-muted)]">Reliability</p>
-                                        <p className={`text-xl font-black ${tier.color}`}>{profile.reliabilityScore.toFixed(1)}<span className="text-sm font-normal text-[var(--text-muted)]">/5</span></p>
-                                    </div>
-                                </div>
-
-                                {/* Average rating */}
+                                {/* One overall account rating */}
                                 {reviewCount > 0 && (
                                     <div className="flex items-center gap-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-4 py-2.5">
                                         <StarRating rating={averageRating} size={13} />
-                                        <span className="text-sm font-semibold">{averageRating.toFixed(1)}</span>
+                                        <span className="text-sm font-semibold">{averageRating.toFixed(1)}/5 overall</span>
                                         <span className="text-xs text-[var(--text-muted)]">({reviewCount} reviews)</span>
                                     </div>
                                 )}

@@ -149,4 +149,37 @@ describe('TradeXchange provider verification standard', () => {
             assertCapabilityVerificationReady(prisma, 'cap-1', ServiceType.WARRANTY),
         ).rejects.toThrow(BadRequestException);
     });
+
+    describe.each([ServiceType.DELIVERY, ServiceType.INSPECTION])('%s evidence validity window', serviceType => {
+        it.each([
+            { evidenceValidFrom: new Date('2026-09-20T00:00:00Z') },
+            { evidenceValidFrom: 'not-a-date' },
+            { evidenceExpiresAt: 'not-a-date' },
+        ])('rejects future or invalid dates: %j', async dates => {
+            const evidence = capabilityRequirements(serviceType).map(r => ({
+                ...approved(r.type, new Date('2027-01-01T00:00:00Z')), ...dates,
+            }));
+            const summary = await getCapabilityVerificationSummary(prismaFor(serviceType, evidence), 'cap-1', now);
+            expect(summary.ready).toBe(false);
+            expect(summary.recommendedExpiresAt).toBeNull();
+            await expect(assertCapabilityVerificationReady(prismaFor(serviceType, evidence), 'cap-1', serviceType)).rejects.toBeInstanceOf(BadRequestException);
+        });
+        it('accepts cover starting exactly now and rejects expiry exactly now', async () => {
+            const evidence = capabilityRequirements(serviceType).map(r => ({
+                ...approved(r.type, new Date(now.getTime() + 86400000)), evidenceValidFrom: now,
+            }));
+            expect((await getCapabilityVerificationSummary(prismaFor(serviceType, evidence), 'cap-1', now)).ready).toBe(true);
+            evidence[0].evidenceExpiresAt = now;
+            expect((await getCapabilityVerificationSummary(prismaFor(serviceType, evidence), 'cap-1', now)).ready).toBe(false);
+        });
+    });
+    it('retains current cover when a newer future-dated approved row exists', async () => {
+        const current = { ...approved('INSPECTION_PUBLIC_LIABILITY', new Date('2026-10-01')), id: 'current' };
+        const future = { ...approved('INSPECTION_PUBLIC_LIABILITY', new Date('2027-10-01')), id: 'future', evidenceValidFrom: new Date('2026-10-01') };
+        const summary = await getCapabilityVerificationSummary(prismaFor(ServiceType.INSPECTION, [future, current]), 'cap-1', now);
+        expect(summary.ready).toBe(true);
+        expect(summary.requirements[0].approvedEvidenceId).toBe('current');
+        expect(summary.recommendedExpiresAt).toEqual(current.evidenceExpiresAt);
+    });
+
 });

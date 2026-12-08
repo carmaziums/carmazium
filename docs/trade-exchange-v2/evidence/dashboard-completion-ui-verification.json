@@ -1,0 +1,34 @@
+{
+  "verifiedAt": "2026-12-03T12:59:34.510Z",
+  "startingHead": "d72691d5409b30693c2f843f4f8e212d916752d1",
+  "regression": {
+    "passed": 84,
+    "failed": 0,
+    "skipped": 0
+  },
+  "webTypeScript": "passed",
+  "nativeTypeScript": "passed",
+  "catalogSync": "passed",
+  "knowledgeSources": 118,
+  "weightedAcceptance": 47.95,
+  "fullAuthenticatedUIAcceptance": false,
+  "productionDeployment": false,
+  "hashes": {
+    "src/components/dashboard/DashboardMetricCard.tsx": "e936b2d4f6df3d189ee44c80feb4e65b72e191a45bcbb3ed17aea525dc2dd138",
+    "src/components/dashboard/DashboardCards.tsx": "929f0d20d87392eb95954216fe715ac465a44e372856b27baa23ec55f0167953",
+    "src/components/dashboard/BusinessDashboardCards.tsx": "97eea8243794b3395a0899ac2c69fd1a4ae3f4c2baa938594054adfe62a397f9",
+    "src/lib/dashboardPreferences.ts": "ec5ce32859128a43ecd1c5506a7abb0a80e39b2c78cadd011b01213abda4cee2",
+    "src/data/businessDashboardCards.json": "a762abc6f2a1ae9656a63a83724eed2d3b1989c1860c435c1f4de3396c6178f7",
+    "carmazium app/carmazium app/src/components/BusinessDashboardCards.tsx": "73ee8a1c7d995f30fa8ce70b12e7a1b9534dfb1ff4543cf9aaeed5ab5e17b161",
+    "carmazium app/carmazium app/src/components/DashboardCards.tsx": "fb9dce64662b6d39169a5aa0af9ca847ed5ccfe6a2793ce923f2567aaa383193",
+    "carmazium app/carmazium app/src/constants/colors.ts": "b35407fa1351766bad39d441901b08b06a4b015f0f04cdd4e10c3cf23d665669",
+    "src/components/tradexchange/marketplace/CompletionEvidencePanel.tsx": "8c2db2e24b81c32f661df8cffaed022cc09cea8477f187d49dcf5cc18f906e20",
+    "carmazium app/carmazium app/src/components/CompletionEvidencePanel.tsx": "e1dc428b1340cc5cab664c7f69b9752f3f24ec545c9a991b8972b78e893b6d54",
+    "docs/trade-exchange-v2/evidence/dashboard-solid-light-390.png": "9dad4e4fbfd352963c2032ea6b56761313a9d704ae70ddba144df8075761cfb0",
+    "docs/trade-exchange-v2/evidence/dashboard-solid-dark-390.png": "f107f26796d1b3232b354c66fef3457a646c92bbf96a03c2ef7529c700046793",
+    "docs/trade-exchange-v2/evidence/dashboard-solid-light-1440.png": "4ad888c1732240059e53edd9999498d902a9d362e8c7931ff3c11b2910c7789e",
+    "docs/trade-exchange-v2/evidence/dashboard-solid-dark-1440.png": "7988e0de30d951d72b54dc311bad6b92e0559cca5d8ea3a61df2f7c7de834c54",
+    "docs/trade-exchange-v2/evidence/completion-request-safety-android-provider.png": "e0a5ef8e918979a30c7893a7b746c5c17091b5c6e959c3addb4f3718a18abfd0",
+    "docs/trade-exchange-v2/evidence/dashboard-solid-browser.json": "dc74ae92b99d4e0f7fed94638a63a0d38a5f031c81dc0305e6da0c2c92e9b25b"
+  }
+}

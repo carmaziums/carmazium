@@ -1,0 +1,1 @@
+﻿{"qa":{"users":4,"jobs":2,"holds":2,"permissions":[{"canBook":false,"canPay":false,"revision":3,"ownerGranted":true}],"events":[{"canBook":true,"canPay":false,"revision":1,"ownerActed":true},{"canBook":true,"canPay":true,"revision":2,"ownerActed":true},{"canBook":false,"canPay":false,"revision":3,"ownerActed":true}]},"original":{"users":5443,"jobs":1805}}

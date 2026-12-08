@@ -35,6 +35,7 @@ import {
 import { WebsiteTopBar } from '../../components/WebsiteTopBar';
 import { ProviderDocumentsSection } from '../../components/tradexchange/ProviderDocumentsSection';
 import { ContractorServicesInline } from '../../components/tradexchange/ContractorServicesInline';
+import { ProviderPricingEntry } from '../../components/tradexchange/ProviderPricingEntry';
 import { ProviderBusinessPaymentsSection, ProviderJobPreferencesSection } from '../../components/tradexchange/ProviderSettingsSections';
 import type { ContractorCapability } from '../../lib/servicesApi';
 
@@ -217,6 +218,7 @@ export const PartnerDashboardScreen: React.FC<Props> = ({ navigation, route }) =
 
           {(isPartnerRole || profile?.role === 'CONTRACTOR') && <Button label="Provider Dashboard" variant="outline" onPress={() => navigation.navigate('ProviderOverview')} />}
 
+          <ProviderPricingEntry onOpen={() => navigation.navigate('ProviderPricing')}/>
           {error ? (
             <View style={styles.errorCard}>
               <Ionicons name="alert-circle-outline" size={16} color={Colors.accent} />

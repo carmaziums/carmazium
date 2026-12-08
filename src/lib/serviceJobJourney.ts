@@ -15,12 +15,12 @@ export function customerServiceNextStep(job: Pick<ServiceJob, 'status' | 'paymen
       ? { title: 'Arrange the service', description: 'Payment is confirmed. Contact your provider to arrange the work; the provider will record when it starts.' }
       : { title: 'Check payment status', description: 'The job and payment records need checking. Refresh or contact support before work starts.' };
     case 'IN_PROGRESS': return { title: 'Work in progress', description: 'Your provider has recorded the work as started. Use the job conversation for updates or open support if plans change.' };
-    case 'COMPLETED': return { title: 'Review the completed work', description: 'Check the work and any inspection result before confirming completion. Confirmation authorises provider payout; raise a dispute if something is wrong.' };
+    case 'COMPLETED': return { title: 'Review the completed work', description: 'Check the work and any inspection result before confirming completion. Confirmation authorises payment release. Raise a dispute if something is wrong.' };
     case 'DISPUTED': return { title: 'Dispute under review', description: job.payment?.status === 'RELEASED'
-      ? 'This is a post-payout review. Opening the case does not automatically reverse the provider transfer. Add information and evidence in support below.'
-      : 'The normal provider payout is paused while CarMazium reviews the case. Add information, evidence or respond to a proposed date in support below.' };
+      ? 'This is a post-release review. Opening the case does not automatically reverse the provider transfer. Add information and evidence in support below.'
+      : 'The payment release is paused while CarMazium reviews the case. Add information, evidence or respond to a proposed date in support below.' };
     case 'RELEASED': return { title: 'Service complete', description: job.payment?.status === 'RELEASED'
-      ? 'CarMazium has recorded the provider payout. You can leave a verified review if you have not already reviewed this service.'
+      ? 'CarMazium recorded payment release. Bank delivery is unconfirmed. You can leave a verified review if you have not already reviewed this service.'
       : 'Check the recorded payment and any refund below. Contact support if you need help with the completed service.' };
     case 'CANCELLED': return { title: 'Request cancelled', description: 'This request is closed. Any recorded payment or refund is shown below; you can return to My Service Requests to arrange another service.' };
     case 'EXPIRED': return { title: 'Request expired', description: 'This request is no longer open for quotes. Return to My Service Requests if you still need a service.' };

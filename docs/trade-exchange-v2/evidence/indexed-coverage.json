@@ -1,0 +1,67 @@
+{
+  "checkedAt": "2026-12-04T00:04:41.809Z",
+  "baseCommit": "f280bca6f1cc1309ba4f8c7986bf82e209ff4ffb",
+  "scope": "Real disposable PostgreSQL, synthetic providers/configuration/routes; no browser/native or physical-device journey",
+  "database": "carmazium_damage_qa",
+  "tests": {
+    "focusedPassed": 90,
+    "postgresPassed": 89,
+    "externalSkipped": 11,
+    "newPostgresCases": 3,
+    "backendTypeScript": "passed",
+    "prismaSchema": "valid",
+    "knowledgeFingerprints": 118
+  },
+  "scale": {
+    "syntheticProviders": 532,
+    "unrelatedProviders": 501,
+    "matchingTransportOffers": 26,
+    "pages": [
+      20,
+      6
+    ],
+    "duplicateOrMissingOffers": false,
+    "globalPriceOrder": true,
+    "quotationWrites": 0,
+    "fixtureRollbackVerified": true
+  },
+  "index": {
+    "type": "GIN jsonb_path_ops",
+    "revisionFixtureCount": 6000,
+    "selectivePredicatePlanUsedIndex": true,
+    "forcedPlannerSettings": false,
+    "pendingListFlushedBeforeAnalyze": true,
+    "productionBenchmark": false
+  },
+  "security": {
+    "boundSqlParameters": true,
+    "privateAddressDisclosed": false,
+    "rlsEnabled": true,
+    "publicPolicies": 0,
+    "publicGrants": 0,
+    "appendOnlyRejectionVerified": true
+  },
+  "corrections": [
+    "Fixed-price fixtures no longer retain mileage legs",
+    "Bulk-load index maintenance precedes planner inspection",
+    "Malformed Checkout/transfer fixtures have unique identifiers across reruns"
+  ],
+  "boundaries": {
+    "productionMigration": false,
+    "productionDeployment": false,
+    "googleRequests": 0,
+    "stripeRequests": 0,
+    "livePaymentActivation": false,
+    "storeRelease": false,
+    "radiusRegionAcceptance": false,
+    "weightedProgress": 52.12,
+    "remaining": 47.88
+  },
+  "sourceHashes": {
+    "backend/src/services/marketplace-catalogue-filters.ts": "b2301690ef85678006fe2fc21fef1f2be09152cb3b7d205799ad3cd478594510",
+    "backend/src/services/marketplace-catalogue.service.ts": "2acc7455d5593ddbfc1624e24c89597b4381a1427e8ff84eb4626822050d75c4",
+    "backend/src/services/marketplace-offerings.integration.spec.ts": "05f3eabe5db099e94157eed410245693d0aed4326c36bbebb640f054288136af",
+    "backend/prisma/schema.prisma": "f71ff053338bd2549e3dff35d96887f2a69ba2a706bea3686bde383e20410092",
+    "backend/prisma/migrations/20261203235000_marketplace_coverage_index/migration.sql": "ac1c9628adc0a46a9964250ed4558773818eaa487f0a649734ecd1a5a5a06d2a"
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "verifiedAt": "2026-12-03T12:16:25.221Z",
+  "cases": [
+    {
+      "category": "delivery",
+      "file": "private-completion-storage-delivery.json",
+      "verifiedAt": "2026-12-03T12:15:22.334Z",
+      "jobId": "125ea94f-8ec7-4b98-b2d0-a927c92f63cf",
+      "sha256": "bea18d6483351e3b0b234bac20bcf04b77dbf4f5e4fb3b60ff55d94a456bb1b5"
+    },
+    {
+      "category": "collection",
+      "file": "private-completion-storage-collection.json",
+      "verifiedAt": "2026-12-03T12:15:30.360Z",
+      "jobId": "81eebba7-2ddb-4584-ac63-baa6d1dd1411",
+      "sha256": "33c3fcc9f9cb02bf0c41f17bb32cff07d5f711190ce22e9786f7eec47ab0cf78"
+    },
+    {
+      "category": "recovery",
+      "file": "private-completion-storage-recovery.json",
+      "verifiedAt": "2026-12-03T12:15:37.617Z",
+      "jobId": "0e9d412f-d513-429c-a44e-e08ebb28f73b",
+      "sha256": "29cceacbde14358cb4e7b679524fdf5e2e215c28ccd5b01770e5817df89899a5"
+    },
+    {
+      "category": "inspection",
+      "file": "private-completion-storage-inspection.json",
+      "verifiedAt": "2026-12-03T12:15:45.008Z",
+      "jobId": "7acf2c5f-4a2f-4e7b-9a6f-d8d63bd92640",
+      "sha256": "b1179b59755068d9badf6d39a5efba20b102cd27f812997bbc283f214fa2c132"
+    }
+  ],
+  "sourceFiles": [
+    {
+      "file": "backend/src/services/marketplace-offerings.integration.spec.ts",
+      "sha256": "b0ab8197b5beafffb08d024a15c01b0f02d5d989cbbac228769e2685ef8c90ca"
+    },
+    {
+      "file": "backend/src/services/marketplace-private-storage.network-fixture.ts",
+      "sha256": "e8163f272cab96f0669c7951608ebc0368ea6199603be6e6f50d714ac080cf8f"
+    }
+  ],
+  "result": "4 opt-in network cases passed; 86 other cases skipped",
+  "providerCustomerAuthentication": "Actual existing Supabase test-account password logins and application bearer verification",
+  "staffAuthentication": "Synthetic signed-cookie sessions against local PostgreSQL",
+  "externalStorage": "Real private bucket; 8 owned final-run objects uploaded, downloaded, removed and cleanup verified",
+  "productionDatabaseWrites": false,
+  "productionConfigurationChanged": false,
+  "stripeTraffic": false,
+  "liveMoneyMovement": false,
+  "commercialAcceptance": false,
+  "fixtureValidation": {
+    "png": {
+      "sha256": "59c2170bcd3fd35b6493598c0db328e289c3234e8da4635f38a834800e3653e3",
+      "dimensions": [
+        2,
+        2
+      ],
+      "chunkCrcsVerified": true,
+      "pillowDecodedAndVerified": true
+    },
+    "pdf": {
+      "sha256": "09487d772f17c87b3e4b0b2f770a8eb372a163f4d5dde00c6cb08896e9201d63",
+      "strictParserPassed": true,
+      "pages": 1,
+      "headingExtracted": "SYNTHETIC QA REPORT"
+    }
+  }
+}

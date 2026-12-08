@@ -1,0 +1,775 @@
+{
+  "verifiedAt": "2026-12-03T12:56:50.379Z",
+  "scope": "Actual local Chrome rendering of existing card component; isolated fixture with external network blocked; no authenticated dashboard or production writes",
+  "customerChoiceOverridesDefault": true,
+  "results": [
+    {
+      "mode": "light",
+      "width": 320,
+      "cards": [
+        {
+          "theme": "ocean",
+          "background": "rgb(30, 64, 175)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            64,
+            92,
+            187
+          ],
+          "textContrast": 8.722410784954462,
+          "iconContrast": 6.058110351892338
+        },
+        {
+          "theme": "teal",
+          "background": "rgb(15, 118, 110)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            51,
+            138,
+            132
+          ],
+          "textContrast": 5.473250081210842,
+          "iconContrast": 4.110118566864784
+        },
+        {
+          "theme": "emerald",
+          "background": "rgb(22, 101, 52)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            57,
+            124,
+            82
+          ],
+          "textContrast": 7.130310076434003,
+          "iconContrast": 5.025280365658921
+        },
+        {
+          "theme": "amber",
+          "background": "rgb(146, 64, 14)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            162,
+            92,
+            50
+          ],
+          "textContrast": 7.090048300172369,
+          "iconContrast": 5.105522936286033
+        },
+        {
+          "theme": "violet",
+          "background": "rgb(107, 33, 168)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            129,
+            66,
+            181
+          ],
+          "textContrast": 8.720447908771723,
+          "iconContrast": 6.213108810319466
+        },
+        {
+          "theme": "rose",
+          "background": "rgb(157, 23, 77)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            172,
+            58,
+            104
+          ],
+          "textContrast": 7.88482877584797,
+          "iconContrast": 5.900121293359886
+        }
+      ]
+    },
+    {
+      "mode": "light",
+      "width": 390,
+      "cards": [
+        {
+          "theme": "ocean",
+          "background": "rgb(30, 64, 175)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            64,
+            92,
+            187
+          ],
+          "textContrast": 8.722410784954462,
+          "iconContrast": 6.058110351892338
+        },
+        {
+          "theme": "teal",
+          "background": "rgb(15, 118, 110)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            51,
+            138,
+            132
+          ],
+          "textContrast": 5.473250081210842,
+          "iconContrast": 4.110118566864784
+        },
+        {
+          "theme": "emerald",
+          "background": "rgb(22, 101, 52)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            57,
+            124,
+            82
+          ],
+          "textContrast": 7.130310076434003,
+          "iconContrast": 5.025280365658921
+        },
+        {
+          "theme": "amber",
+          "background": "rgb(146, 64, 14)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            162,
+            92,
+            50
+          ],
+          "textContrast": 7.090048300172369,
+          "iconContrast": 5.105522936286033
+        },
+        {
+          "theme": "violet",
+          "background": "rgb(107, 33, 168)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            129,
+            66,
+            181
+          ],
+          "textContrast": 8.720447908771723,
+          "iconContrast": 6.213108810319466
+        },
+        {
+          "theme": "rose",
+          "background": "rgb(157, 23, 77)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            172,
+            58,
+            104
+          ],
+          "textContrast": 7.88482877584797,
+          "iconContrast": 5.900121293359886
+        }
+      ]
+    },
+    {
+      "mode": "light",
+      "width": 768,
+      "cards": [
+        {
+          "theme": "ocean",
+          "background": "rgb(30, 64, 175)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            64,
+            92,
+            187
+          ],
+          "textContrast": 8.722410784954462,
+          "iconContrast": 6.058110351892338
+        },
+        {
+          "theme": "teal",
+          "background": "rgb(15, 118, 110)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            51,
+            138,
+            132
+          ],
+          "textContrast": 5.473250081210842,
+          "iconContrast": 4.110118566864784
+        },
+        {
+          "theme": "emerald",
+          "background": "rgb(22, 101, 52)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            57,
+            124,
+            82
+          ],
+          "textContrast": 7.130310076434003,
+          "iconContrast": 5.025280365658921
+        },
+        {
+          "theme": "amber",
+          "background": "rgb(146, 64, 14)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            162,
+            92,
+            50
+          ],
+          "textContrast": 7.090048300172369,
+          "iconContrast": 5.105522936286033
+        },
+        {
+          "theme": "violet",
+          "background": "rgb(107, 33, 168)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            129,
+            66,
+            181
+          ],
+          "textContrast": 8.720447908771723,
+          "iconContrast": 6.213108810319466
+        },
+        {
+          "theme": "rose",
+          "background": "rgb(157, 23, 77)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            172,
+            58,
+            104
+          ],
+          "textContrast": 7.88482877584797,
+          "iconContrast": 5.900121293359886
+        }
+      ]
+    },
+    {
+      "mode": "light",
+      "width": 1440,
+      "cards": [
+        {
+          "theme": "ocean",
+          "background": "rgb(30, 64, 175)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            64,
+            92,
+            187
+          ],
+          "textContrast": 8.722410784954462,
+          "iconContrast": 6.058110351892338
+        },
+        {
+          "theme": "teal",
+          "background": "rgb(15, 118, 110)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            51,
+            138,
+            132
+          ],
+          "textContrast": 5.473250081210842,
+          "iconContrast": 4.110118566864784
+        },
+        {
+          "theme": "emerald",
+          "background": "rgb(22, 101, 52)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            57,
+            124,
+            82
+          ],
+          "textContrast": 7.130310076434003,
+          "iconContrast": 5.025280365658921
+        },
+        {
+          "theme": "amber",
+          "background": "rgb(146, 64, 14)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            162,
+            92,
+            50
+          ],
+          "textContrast": 7.090048300172369,
+          "iconContrast": 5.105522936286033
+        },
+        {
+          "theme": "violet",
+          "background": "rgb(107, 33, 168)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            129,
+            66,
+            181
+          ],
+          "textContrast": 8.720447908771723,
+          "iconContrast": 6.213108810319466
+        },
+        {
+          "theme": "rose",
+          "background": "rgb(157, 23, 77)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            172,
+            58,
+            104
+          ],
+          "textContrast": 7.88482877584797,
+          "iconContrast": 5.900121293359886
+        }
+      ]
+    },
+    {
+      "mode": "dark",
+      "width": 320,
+      "cards": [
+        {
+          "theme": "ocean",
+          "background": "rgb(30, 64, 175)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            64,
+            92,
+            187
+          ],
+          "textContrast": 8.722410784954462,
+          "iconContrast": 6.058110351892338
+        },
+        {
+          "theme": "teal",
+          "background": "rgb(15, 118, 110)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            51,
+            138,
+            132
+          ],
+          "textContrast": 5.473250081210842,
+          "iconContrast": 4.110118566864784
+        },
+        {
+          "theme": "emerald",
+          "background": "rgb(22, 101, 52)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            57,
+            124,
+            82
+          ],
+          "textContrast": 7.130310076434003,
+          "iconContrast": 5.025280365658921
+        },
+        {
+          "theme": "amber",
+          "background": "rgb(146, 64, 14)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            162,
+            92,
+            50
+          ],
+          "textContrast": 7.090048300172369,
+          "iconContrast": 5.105522936286033
+        },
+        {
+          "theme": "violet",
+          "background": "rgb(107, 33, 168)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            129,
+            66,
+            181
+          ],
+          "textContrast": 8.720447908771723,
+          "iconContrast": 6.213108810319466
+        },
+        {
+          "theme": "rose",
+          "background": "rgb(157, 23, 77)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            172,
+            58,
+            104
+          ],
+          "textContrast": 7.88482877584797,
+          "iconContrast": 5.900121293359886
+        }
+      ]
+    },
+    {
+      "mode": "dark",
+      "width": 390,
+      "cards": [
+        {
+          "theme": "ocean",
+          "background": "rgb(30, 64, 175)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            64,
+            92,
+            187
+          ],
+          "textContrast": 8.722410784954462,
+          "iconContrast": 6.058110351892338
+        },
+        {
+          "theme": "teal",
+          "background": "rgb(15, 118, 110)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            51,
+            138,
+            132
+          ],
+          "textContrast": 5.473250081210842,
+          "iconContrast": 4.110118566864784
+        },
+        {
+          "theme": "emerald",
+          "background": "rgb(22, 101, 52)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            57,
+            124,
+            82
+          ],
+          "textContrast": 7.130310076434003,
+          "iconContrast": 5.025280365658921
+        },
+        {
+          "theme": "amber",
+          "background": "rgb(146, 64, 14)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            162,
+            92,
+            50
+          ],
+          "textContrast": 7.090048300172369,
+          "iconContrast": 5.105522936286033
+        },
+        {
+          "theme": "violet",
+          "background": "rgb(107, 33, 168)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            129,
+            66,
+            181
+          ],
+          "textContrast": 8.720447908771723,
+          "iconContrast": 6.213108810319466
+        },
+        {
+          "theme": "rose",
+          "background": "rgb(157, 23, 77)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            172,
+            58,
+            104
+          ],
+          "textContrast": 7.88482877584797,
+          "iconContrast": 5.900121293359886
+        }
+      ]
+    },
+    {
+      "mode": "dark",
+      "width": 768,
+      "cards": [
+        {
+          "theme": "ocean",
+          "background": "rgb(30, 64, 175)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            64,
+            92,
+            187
+          ],
+          "textContrast": 8.722410784954462,
+          "iconContrast": 6.058110351892338
+        },
+        {
+          "theme": "teal",
+          "background": "rgb(15, 118, 110)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            51,
+            138,
+            132
+          ],
+          "textContrast": 5.473250081210842,
+          "iconContrast": 4.110118566864784
+        },
+        {
+          "theme": "emerald",
+          "background": "rgb(22, 101, 52)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            57,
+            124,
+            82
+          ],
+          "textContrast": 7.130310076434003,
+          "iconContrast": 5.025280365658921
+        },
+        {
+          "theme": "amber",
+          "background": "rgb(146, 64, 14)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            162,
+            92,
+            50
+          ],
+          "textContrast": 7.090048300172369,
+          "iconContrast": 5.105522936286033
+        },
+        {
+          "theme": "violet",
+          "background": "rgb(107, 33, 168)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            129,
+            66,
+            181
+          ],
+          "textContrast": 8.720447908771723,
+          "iconContrast": 6.213108810319466
+        },
+        {
+          "theme": "rose",
+          "background": "rgb(157, 23, 77)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            172,
+            58,
+            104
+          ],
+          "textContrast": 7.88482877584797,
+          "iconContrast": 5.900121293359886
+        }
+      ]
+    },
+    {
+      "mode": "dark",
+      "width": 1440,
+      "cards": [
+        {
+          "theme": "ocean",
+          "background": "rgb(30, 64, 175)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            64,
+            92,
+            187
+          ],
+          "textContrast": 8.722410784954462,
+          "iconContrast": 6.058110351892338
+        },
+        {
+          "theme": "teal",
+          "background": "rgb(15, 118, 110)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            51,
+            138,
+            132
+          ],
+          "textContrast": 5.473250081210842,
+          "iconContrast": 4.110118566864784
+        },
+        {
+          "theme": "emerald",
+          "background": "rgb(22, 101, 52)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            57,
+            124,
+            82
+          ],
+          "textContrast": 7.130310076434003,
+          "iconContrast": 5.025280365658921
+        },
+        {
+          "theme": "amber",
+          "background": "rgb(146, 64, 14)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            162,
+            92,
+            50
+          ],
+          "textContrast": 7.090048300172369,
+          "iconContrast": 5.105522936286033
+        },
+        {
+          "theme": "violet",
+          "background": "rgb(107, 33, 168)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            129,
+            66,
+            181
+          ],
+          "textContrast": 8.720447908771723,
+          "iconContrast": 6.213108810319466
+        },
+        {
+          "theme": "rose",
+          "background": "rgb(157, 23, 77)",
+          "foreground": "rgb(255, 255, 255)",
+          "gradient": "none",
+          "icon": "rgb(255, 255, 255)",
+          "chip": "oklab(0.999994 0.0000455678 0.0000200868 / 0.15)",
+          "compositedChip": [
+            172,
+            58,
+            104
+          ],
+          "textContrast": 7.88482877584797,
+          "iconContrast": 5.900121293359886
+        }
+      ]
+    }
+  ]
+}

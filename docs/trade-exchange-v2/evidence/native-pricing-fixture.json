@@ -1,0 +1,19 @@
+{
+  "theme": "dark",
+  "hashes": {
+    "screens/main/ProviderPricingScreen.tsx": "37f0b9b370681683a949bf3dc68643aaca8e7802f1eba6cd8448ab84cde0d0b7",
+    "components/marketplace/MarketplaceFields.tsx": "365b6822ad9a1c5f0db41f7e506ef12d309951bc3a4a884970832591471fb5fe",
+    "components/Button.tsx": "c5146055aa5b21d7873d0b78016f6b0483cf67468b7cb1e3986c6ea3e168472a",
+    "constants/colors.ts": "9c92f8544d89aac46e0ea2ad93ab04e0d6ad97fbc2ff6bb076ee1a06e2a38532",
+    "constants/typography.ts": "31d7ebe35dbb1259041e83846ff052a2c52c61269c6a61f63d89bcf331b2911c",
+    "components/filters/ListPickerSheet.tsx": "f36fd4ff528b102bf26906da3b053e01a08a077507b94235a51bfdb698a8e1cf",
+    "components/BrandIcon.tsx": "6e85ad08da53e70eb2aa1bf144d00805caf868fdc35300e401209f049b721a13",
+    "constants/spacing.ts": "290dd66f44f50498455a5f73c4d3741e1a64e084447ff31eb447f5250e039bd6",
+    "lib/tradeMarketplace.ts": "cfc984c4e1055bf213228a56f0a0b2aaf14eebf0b4a74431080635df66975848",
+    "components/tradexchange/NativePriceRuleEditor.tsx": "2fb60f54bf887b3740b353ad6f6211d3e83cbeae8b549a29a87385b29a762331",
+    "lib/tradeMarketplaceApplicability.ts": "8f8e40864b1fea8dbd01fae5770443eb7b38d7a8af0c02fdf60d6fdc57e22455",
+    "lib/providerPricingEditing.ts": "920fffb893a741305080dfe6977f74b69e1d353cb47e117af04d474777737002",
+    "lib/tradeMarketplaceEditing.ts": "7fb191a81cc796b2f498e7797ec4954de99ab26c7880408f57e16cd0af055a3b"
+  },
+  "scope": "Real native pricing screen/controls/shared helpers; offline synthetic owner and API"
+}

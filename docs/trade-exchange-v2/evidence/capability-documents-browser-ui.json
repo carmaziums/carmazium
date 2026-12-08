@@ -1,0 +1,76 @@
+{
+  "verifiedAt": "2026-12-04T12:05:05.872Z",
+  "sourceHashFormat": "SHA-256 UTF-8 LF normalized",
+  "sourceHashes": {
+    "src/components/tradexchange/ProviderDocumentsSection.tsx": "c887fee38ff6818ddfb7abdb5077b4c1a3fba75fa9542858d53fd61b2ce8e16b",
+    "src/app/dashboard/admin/services/providers/[id]/page.tsx": "c933cf6c5af009599a15d715c2f72e7945cdc49d303b889c0971b6c6fceff999",
+    "src/lib/serviceOperationsApi.ts": "7f7db5cf6cfbf414c7349988c40796b58e65b653aa102dac9f47bd5101641086",
+    "scripts/capability-documents-browser-fixture.cjs": "6c3a586990380e88c8abbce0ff69773d5a05cccdd1459df83bcc1ad0a3f52651",
+    "backend/scripts/capability-documents-qa-host.cjs": "4d65ed3fcfa00b1b5133973b2c25504a02e3f91676bbb6108ff1f41656763548",
+    "src/app/globals.css": "2976d4683af94c38853368caea4c237355d0abaa20520bf93b76d5283a38b690"
+  },
+  "actualBrowser": true,
+  "actualAccounts": true,
+  "isolatedAdapter": true,
+  "widths": [
+    390,
+    1440
+  ],
+  "enlargedText": {
+    "width": 320,
+    "rootFontPercent": 130
+  },
+  "contrast": {
+    "provider": {
+      "light": 5.8,
+      "dark": 5.66
+    },
+    "administrator": {
+      "light": 5.39,
+      "dark": 5.29
+    },
+    "sampledFailures": 0,
+    "disabledControlsExcluded": true
+  },
+  "horizontalOverflow": false,
+  "documentActionHeights": {
+    "normal": 48,
+    "enlarged": 62.4
+  },
+  "signedBrowserDownloads": [
+    {
+      "evidenceType": "INSPECTION_PUBLIC_LIABILITY",
+      "status": 200,
+      "bytes": 675,
+      "sha256": "09487d772f17c87b3e4b0b2f770a8eb372a163f4d5dde00c6cb08896e9201d63"
+    },
+    {
+      "evidenceType": "DELIVERY_BUSINESS_INSURANCE",
+      "status": 200,
+      "bytes": 675,
+      "sha256": "09487d772f17c87b3e4b0b2f770a8eb372a163f4d5dde00c6cb08896e9201d63"
+    },
+    {
+      "evidenceType": "DELIVERY_PUBLIC_LIABILITY",
+      "status": 200,
+      "bytes": 75,
+      "sha256": "59c2170bcd3fd35b6493598c0db328e289c3234e8da4635f38a834800e3653e3"
+    }
+  ],
+  "providerSawApprovedRequirements": {
+    "DELIVERY": 2,
+    "INSPECTION": 1
+  },
+  "finalActivationDisabled": true,
+  "localValidation": {
+    "hostRejectionTests": 6,
+    "existingRenderedInteractionTests": 11,
+    "webTypeScript": "passed",
+    "fixtureAndHostSyntax": "passed",
+    "sourceCssAndBundle": "passed"
+  },
+  "limits": [
+    "Sampled text contrast, not full accessibility certification",
+    "No final capability activation, full app navigation, native document or physical-device acceptance"
+  ]
+}

@@ -27,6 +27,7 @@ export interface ListPickerSheetProps {
   selected: string[];
   multi?: boolean;
   allowCustom?: boolean;
+  preserveOrder?: boolean;
   /** Optional counts keyed by lower-case option label. */
   counts?: Record<string, number>;
   allLabel?: string;
@@ -49,6 +50,7 @@ export const ListPickerSheet: React.FC<ListPickerSheetProps> = ({
   selected,
   multi = false,
   allowCustom = false,
+  preserveOrder = false,
   counts,
   allLabel = 'All',
   searchPlaceholder = 'Search',
@@ -62,9 +64,9 @@ export const ListPickerSheet: React.FC<ListPickerSheetProps> = ({
 
   const sections = useMemo<Section[]>(() => {
     const q = query.trim().toLowerCase();
-    const filtered = options
-      .filter((o) => !q || o.toLowerCase().includes(q))
-      .sort((a, b) => a.localeCompare(b, 'en-GB'));
+    const filtered = options.filter(o => !q || o.toLowerCase().includes(q));
+    if (preserveOrder) return filtered.length ? [{ title: '', data: filtered }] : [];
+    filtered.sort((a, b) => a.localeCompare(b, 'en-GB'));
     const groups = new Map<string, string[]>();
     for (const o of filtered) {
       const k = sectionKey(o);
@@ -74,7 +76,7 @@ export const ListPickerSheet: React.FC<ListPickerSheetProps> = ({
     return Array.from(groups.entries())
       .sort(([a], [b]) => (a === '#' ? 1 : b === '#' ? -1 : a.localeCompare(b)))
       .map(([k, data]) => ({ title: k, data }));
-  }, [options, query]);
+  }, [options, query, preserveOrder]);
 
   const letters = sections.map((sct) => sct.title);
 
@@ -125,7 +127,7 @@ export const ListPickerSheet: React.FC<ListPickerSheetProps> = ({
             returnKeyType="search"
           />
           {query.length > 0 && (
-            <TouchableOpacity onPress={() => setQuery('')} accessibilityLabel="Clear search">
+            <TouchableOpacity style={styles.headerBtn} onPress={() => setQuery('')} accessibilityLabel="Clear search">
               <Ionicons name="close-circle" size={16} color={Colors.iconMuted} />
             </TouchableOpacity>
           )}
@@ -157,7 +159,7 @@ export const ListPickerSheet: React.FC<ListPickerSheetProps> = ({
               </TouchableOpacity>
             ) : null}
             ListEmptyComponent={<Text style={styles.empty}>No matches for “{query.trim()}”</Text>}
-            renderSectionHeader={({ section }) => (
+            renderSectionHeader={({ section }) => !section.title ? null : (
               <View style={styles.sectionHeader}><Text style={styles.sectionHeaderText}>{section.title}</Text></View>
             )}
             renderItem={({ item }) => {
@@ -170,7 +172,7 @@ export const ListPickerSheet: React.FC<ListPickerSheetProps> = ({
                   accessibilityRole={multi ? 'checkbox' : 'button'}
                   accessibilityState={multi ? { checked: on } : { selected: on }}
                 >
-                  <Text style={[styles.rowLabel, on && styles.rowLabelOn]} numberOfLines={1}>{item}</Text>
+                  <Text style={[styles.rowLabel, on && styles.rowLabelOn]}>{item}</Text>
                   {count != null && <Text style={styles.count}>{count.toLocaleString('en-GB')}</Text>}
                   {on && <Ionicons name="checkmark" size={18} color={Colors.accent} />}
                 </TouchableOpacity>
@@ -199,26 +201,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16, paddingVertical: 10,
     borderBottomWidth: 1, borderBottomColor: Colors.borderSubtle,
   },
-  headerBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  doneBtn: { minWidth: 40, height: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  doneText: { fontFamily: FontFamily.bold, fontSize: FontSize.base, color: Colors.accent },
+  headerBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  doneBtn: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  doneText: { fontFamily: FontFamily.bold, fontSize: FontSize.base, color: Colors.textPrimary },
   title: { flex: 1, textAlign: 'center', fontFamily: FontFamily.bold, fontSize: FontSize.lg, color: Colors.textPrimary },
   searchBox: {
     flexDirection: 'row', alignItems: 'center', gap: 10, margin: 16,
-    paddingHorizontal: 14, minHeight: 46, borderRadius: Radius.inline,
+    paddingHorizontal: 14, minHeight: 48, borderRadius: Radius.inline,
     borderWidth: 1, borderColor: Colors.borderSubtle, backgroundColor: Colors.bgSecondary,
   },
-  searchInput: { flex: 1, fontFamily: FontFamily.regular, fontSize: FontSize.base, color: Colors.textPrimary },
+  searchInput: { flex: 1, minHeight: 48, fontFamily: FontFamily.regular, fontSize: FontSize.base, color: Colors.textPrimary },
   body: { flex: 1, flexDirection: 'row' },
   sectionHeader: { backgroundColor: Colors.bgSurface, paddingHorizontal: 20, paddingVertical: 6 },
   sectionHeaderText: { fontFamily: FontFamily.bold, fontSize: FontSize.sm, color: Colors.textPrimary },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52,
-    paddingLeft: 20, paddingRight: 36,
+    paddingLeft: 20, paddingRight: 36, paddingVertical: 10,
     borderBottomWidth: 1, borderBottomColor: Colors.borderSubtle,
   },
   rowLabel: { flex: 1, fontFamily: FontFamily.semiBold, fontSize: FontSize.base, color: Colors.textPrimary },
-  rowLabelOn: { color: Colors.accent },
+  rowLabelOn: { color: Colors.textPrimary, fontFamily: FontFamily.bold },
   count: { fontFamily: FontFamily.medium, fontSize: FontSize.sm, color: Colors.textMuted },
   empty: { padding: 24, textAlign: 'center', fontFamily: FontFamily.regular, fontSize: FontSize.base, color: Colors.textMuted },
   index: {

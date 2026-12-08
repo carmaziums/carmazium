@@ -1,5 +1,6 @@
+import { NativeWorkspaceSelector } from './NativeWorkspaceSelector';
 import React, { useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@/components/BrandIcon';
@@ -23,7 +24,7 @@ import { getThemePreference, promptThemeChange, resolveThemeMode } from '../lib/
 export const WebsiteTopBar: React.FC = () => {
   const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   // Web Header.tsx renders a ~160px logo on mobile. Keep that footprint
   // except where a narrow device needs room for the theme toggle plus three
   // 44dp action targets.
@@ -41,7 +42,6 @@ export const WebsiteTopBar: React.FC = () => {
     || (role === 'dealer' ? 'D' : 'C')).toUpperCase();
   const viewRole = useAuthStore(s => s.role);
   const logout = useAuthStore(s => s.logout);
-  const setRole = useAuthStore(s => s.setRole);
   const { setSiteMenuTop, closeDrawer } = useDrawer();
   const [accountOpen, setAccountOpen] = useState(false);
   const [headerBottom, setHeaderBottom] = useState(0);
@@ -52,7 +52,7 @@ export const WebsiteTopBar: React.FC = () => {
   const goAccount = (fn: () => void) => { setAccountOpen(false); closeDrawer(); setTimeout(fn, 120); };
   const openDashboard = () => goAccount(() => navigation.navigate('Main', {
     screen: 'Tabs',
-    params: { screen: viewRole === 'dealer' && role === 'dealer' ? 'DealerHome' : 'Profile' },
+    params: { screen: viewRole === 'dealer' && (role === 'dealer' || user?.isDealerStaff) ? 'DealerHome' : 'Profile' },
   }));
   const confirmSignOut = () => {
     setAccountOpen(false);
@@ -131,6 +131,7 @@ export const WebsiteTopBar: React.FC = () => {
         <Modal visible={accountOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setAccountOpen(false)}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setAccountOpen(false)} accessibilityLabel="Close account menu" />
           <View style={[styles.dropdown, { top: headerBottom + 4, width: Math.min(360, windowWidth - 24) }]}>
+            <ScrollView style={{ maxHeight: Math.max(0, windowHeight - headerBottom - insets.bottom - 20) }} keyboardShouldPersistTaps="handled">
             {/* ── User card ── */}
             <View style={styles.dropdownHead}>
               <Text style={styles.dropdownEyebrow}>SIGNED IN AS</Text>
@@ -142,11 +143,7 @@ export const WebsiteTopBar: React.FC = () => {
               <Ionicons name="car-outline" size={19} color={Colors.textSecondary} />
               <Text style={styles.dropdownText}>Dashboard</Text>
             </TouchableOpacity>
-            {role === 'dealer' && <TouchableOpacity style={styles.dropdownRow}
-              onPress={() => goAccount(() => setRole(viewRole === 'dealer' ? 'buyer' : 'dealer'))} accessibilityRole="button">
-              <Ionicons name="swap-horizontal-outline" size={19} color={Colors.textSecondary} />
-              <Text style={styles.dropdownText}>{viewRole === 'dealer' ? 'Switch to personal view' : 'Switch to dealer view'}</Text>
-            </TouchableOpacity>}
+            <NativeWorkspaceSelector scroll={false} onSelected={() => { setAccountOpen(false); closeDrawer(); }} />
             <TouchableOpacity
               style={styles.dropdownRow}
               onPress={() => goAccount(() => navigation.navigate('Settings'))}
@@ -179,6 +176,7 @@ export const WebsiteTopBar: React.FC = () => {
               <Ionicons name="log-out-outline" size={19} color={Colors.accent} />
               <Text style={[styles.dropdownText, { color: Colors.accent }]}>Sign Out</Text>
             </TouchableOpacity>
+            </ScrollView>
           </View>
         </Modal>
         </>)}

@@ -1,5 +1,5 @@
 import {
-    Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, UseGuards, Req, HttpCode, HttpStatus,
+    Controller, Get, Post, Put, Patch, Delete, Header, Body, Param, Query, UseGuards, Req, HttpCode, HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiCookieAuth, ApiQuery } from '@nestjs/swagger';
 import { ServiceType } from '@prisma/client';
@@ -199,9 +199,9 @@ export class ServicesController {
     @Post('jobs/:id/complete')
     @UseGuards(ContractorGuard)
     @ApiOperation({ summary: 'Mark a job complete on behalf of the provider business' })
-    async complete(@Req() req: any, @Param('id') id: string, @Body() dto: CompleteJobDto) {
+    async complete(@Req() req: any, @CurrentUser() user: any, @Param('id') id: string, @Body() dto: CompleteJobDto) {
         if (req.tradeActor) await this.tradeTeam.assertJobPermission(req.tradeActor, id, 'complete');
-        const result = await this.services.completeJob(req.contractorProfileId, id, dto);
+        const result = await this.services.completeJob(req.contractorProfileId, id, dto, user.id);
         if (req.tradeActor) await this.tradeTeam.logAction(req.tradeActor, id, 'JOB_COMPLETED');
         return new StandardResponse(result);
     }
@@ -209,6 +209,7 @@ export class ServicesController {
     // ── Shared / customer actions on a job ─────────────────────────────────
 
     @Get('jobs/:id')
+    @Header('Cache-Control', 'private, no-store')
     @ApiOperation({ summary: 'A job, shaped for whoever is asking' })
     async getOne(@Req() req: any, @CurrentUser() user: any, @Param('id') id: string) {
         const actor = user.role === 'ADMIN' ? null : await this.tradeTeam.tryResolveActor(user.id);
@@ -216,13 +217,14 @@ export class ServicesController {
             ? null
             : await this.tradeTeam.contractorProfileForJob(user.id, id);
         const result = await this.services.getJob({
+            includeSupplierStatement: !!actor && !actor.isStaff && actor.businessOwnerUserId === user.id,
             userId: user.id,
             role: user.role,
             contractorProfileId,
             quoteAllowedByActor: actor ? (!actor.isStaff || actor.canQuote) : false,
             businessOwnerUserId: actor?.businessOwnerUserId ?? null,
         }, id);
-        if (actor?.isStaff && contractorProfileId) {
+        if (actor?.isStaff && contractorProfileId && result.viewerRole !== 'customer') {
             await this.tradeTeam.logAction(actor, id, 'JOB_VIEWED');
         }
         return new StandardResponse(result);
@@ -238,6 +240,13 @@ export class ServicesController {
     @ApiOperation({ summary: 'Accept a quote → Stripe Checkout URL' })
     async accept(@CurrentUser() user: any, @Param('id') id: string, @Param('quoteId') quoteId: string) {
         return new StandardResponse(await this.services.acceptQuote(user.id, id, quoteId));
+    }
+
+    @Post('jobs/:id/completion-code')
+    @Throttle({ default: { limit: 3, ttl: 60_000 } })
+    @Header('Cache-Control', 'private, no-store')
+    async completionCode(@CurrentUser() user: any, @Param('id') id: string) {
+        return new StandardResponse(await this.services.issueCompletionCode(user.id, id));
     }
 
     @Post('jobs/:id/confirm')
@@ -256,7 +265,7 @@ export class ServicesController {
     async requestChange(@CurrentUser() user: any, @Param('id') id: string, @Body() dto: ServiceJobChangeDto) {
         const actor = await this.tradeTeam.tryResolveActor(user.id);
         const job = await this.services.getJob({ userId: user.id, role: user.role, contractorProfileId: actor?.contractorProfileId }, id);
-        if (job.customerId !== user.id && actor) await this.tradeTeam.assertJobPermission(actor, id, 'manage');
+        if (job.viewerRole !== 'customer' && actor) await this.tradeTeam.assertJobPermission(actor, id, 'manage');
         return new StandardResponse(await this.services.requestJobChange(user.id, actor?.contractorProfileId ?? null, id, dto));
     }
 
@@ -264,7 +273,7 @@ export class ServicesController {
     async acceptReschedule(@CurrentUser() user: any, @Param('id') id: string) {
         const actor = await this.tradeTeam.tryResolveActor(user.id);
         const job = await this.services.getJob({ userId: user.id, role: user.role, contractorProfileId: actor?.contractorProfileId }, id);
-        if (job.customerId !== user.id && actor) await this.tradeTeam.assertJobPermission(actor, id, 'manage');
+        if (job.viewerRole !== 'customer' && actor) await this.tradeTeam.assertJobPermission(actor, id, 'manage');
         return new StandardResponse(await this.services.acceptReschedule(user.id, actor?.contractorProfileId ?? null, id));
     }
 

@@ -1,0 +1,581 @@
+{
+  "mode": "offline synthetic actual Chrome component fixture",
+  "status": "passed",
+  "checks": [
+    {
+      "requiredAddressesVisibleBeforeAnyRequest": true
+    },
+    {
+      "partialSubmissionBlockedByActualBrowserForm": true
+    },
+    {
+      "firstFullAddressPostOnly": true,
+      "fullPrecisionAndAvailability": true,
+      "noDuplicateAddressForm": true,
+      "noPrivateStorageOrUrl": true
+    },
+    {
+      "addressEditRemovesAvailability": true
+    },
+    {
+      "ordinaryPostcodeThenAddressFlow": true
+    },
+    {
+      "nationwideProviderLegsFirstFullAddress": true
+    }
+  ],
+  "screens": [
+    {
+      "name": "first-address-390-light",
+      "dark": false,
+      "scale": 1,
+      "section": "form",
+      "width": 390,
+      "scrollWidth": 384,
+      "controls": [
+        {
+          "label": "Point A · collection postcode",
+          "width": 326.66668701171875,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Point B · destination postcode",
+          "width": 326.66668701171875,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Full collection address",
+          "width": 326.66668701171875,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Full destination address",
+          "width": 326.66668701171875,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Vehicle type",
+          "width": 326.66668701171875,
+          "height": 44,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Vehicle condition",
+          "width": 326.66668701171875,
+          "height": 44,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Preferred service date (optional for a price)",
+          "width": 326.66668701171875,
+          "height": 45.333335876464844,
+          "fontSize": "14px",
+          "minimumDateWidth": 192
+        },
+        {
+          "label": "Calculate price",
+          "width": 326.66668701171875,
+          "height": 48,
+          "fontSize": "14px"
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "first-address-320-dark-130",
+      "dark": true,
+      "scale": 1.3,
+      "section": "form",
+      "width": 320,
+      "scrollWidth": 314,
+      "controls": [
+        {
+          "label": "Point A · collection postcode",
+          "width": 247.08334350585938,
+          "height": 58.51041793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Point B · destination postcode",
+          "width": 247.08334350585938,
+          "height": 58.51041793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Full collection address",
+          "width": 247.08334350585938,
+          "height": 58.51041793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Full destination address",
+          "width": 247.08334350585938,
+          "height": 58.51041793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Vehicle type",
+          "width": 247.08334350585938,
+          "height": 57.19791793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Vehicle condition",
+          "width": 247.08334350585938,
+          "height": 57.19791793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Preferred service date (optional for a price)",
+          "width": 247.08334350585938,
+          "height": 58.51041793823242,
+          "fontSize": "18.2px",
+          "minimumDateWidth": 247.08334350585938
+        },
+        {
+          "label": "Calculate price",
+          "width": 247.08334350585938,
+          "height": 62.395835876464844,
+          "fontSize": "18.2px"
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "first-address-1440-light",
+      "dark": false,
+      "scale": 1,
+      "section": "form",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "controls": [
+        {
+          "label": "Point A · collection postcode",
+          "width": 548.6666870117188,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Point B · destination postcode",
+          "width": 548.6666870117188,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Full collection address",
+          "width": 548.6666870117188,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Full destination address",
+          "width": 548.6666870117188,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Vehicle type",
+          "width": 548.6666870117188,
+          "height": 44,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Vehicle condition",
+          "width": 548.6666870117188,
+          "height": 44,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Preferred service date (optional for a price)",
+          "width": 548.6666870117188,
+          "height": 45.333335876464844,
+          "fontSize": "14px",
+          "minimumDateWidth": 192
+        },
+        {
+          "label": "Calculate price",
+          "width": 548.6666870117188,
+          "height": 48,
+          "fontSize": "14px"
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "first-address-result-390-light",
+      "dark": false,
+      "scale": 1,
+      "section": "quote",
+      "width": 390,
+      "scrollWidth": 384,
+      "controls": [
+        {
+          "label": "Point A · collection postcode",
+          "width": 326.66668701171875,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Point B · destination postcode",
+          "width": 326.66668701171875,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Full collection address",
+          "width": 326.66668701171875,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Full destination address",
+          "width": 326.66668701171875,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Vehicle type",
+          "width": 326.66668701171875,
+          "height": 44,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Vehicle condition",
+          "width": 326.66668701171875,
+          "height": 44,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Preferred service date (optional for a price)",
+          "width": 326.66668701171875,
+          "height": 45.333335876464844,
+          "fontSize": "14px",
+          "minimumDateWidth": 192
+        },
+        {
+          "label": "Calculate price",
+          "width": 326.66668701171875,
+          "height": 48,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Preferred service date",
+          "width": 286.66668701171875,
+          "height": 49.333335876464844,
+          "fontSize": "16px",
+          "minimumDateWidth": 192
+        },
+        {
+          "label": "Check availability",
+          "width": 158.84375,
+          "height": 48,
+          "fontSize": "14px"
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "first-address-result-320-dark-130",
+      "dark": true,
+      "scale": 1.3,
+      "section": "quote",
+      "width": 320,
+      "scrollWidth": 314,
+      "controls": [
+        {
+          "label": "Point A · collection postcode",
+          "width": 247.08334350585938,
+          "height": 58.51041793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Point B · destination postcode",
+          "width": 247.08334350585938,
+          "height": 58.51041793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Full collection address",
+          "width": 247.08334350585938,
+          "height": 58.51041793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Full destination address",
+          "width": 247.08334350585938,
+          "height": 58.51041793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Vehicle type",
+          "width": 247.08334350585938,
+          "height": 57.19791793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Vehicle condition",
+          "width": 247.08334350585938,
+          "height": 57.19791793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Preferred service date (optional for a price)",
+          "width": 247.08334350585938,
+          "height": 58.51041793823242,
+          "fontSize": "18.2px",
+          "minimumDateWidth": 247.08334350585938
+        },
+        {
+          "label": "Calculate price",
+          "width": 247.08334350585938,
+          "height": 62.395835876464844,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Preferred service date",
+          "width": 195.08334350585938,
+          "height": 63.71875,
+          "fontSize": "20.8px",
+          "minimumDateWidth": 195.08334350585938
+        },
+        {
+          "label": "Check availability",
+          "width": 195.08334350585938,
+          "height": 84.5,
+          "fontSize": "18.2px"
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "first-address-result-1440-light",
+      "dark": false,
+      "scale": 1,
+      "section": "quote",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "controls": [
+        {
+          "label": "Point A · collection postcode",
+          "width": 548.6666870117188,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Point B · destination postcode",
+          "width": 548.6666870117188,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Full collection address",
+          "width": 548.6666870117188,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Full destination address",
+          "width": 548.6666870117188,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Vehicle type",
+          "width": 548.6666870117188,
+          "height": 44,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Vehicle condition",
+          "width": 548.6666870117188,
+          "height": 44,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Preferred service date (optional for a price)",
+          "width": 548.6666870117188,
+          "height": 45.333335876464844,
+          "fontSize": "14px",
+          "minimumDateWidth": 192
+        },
+        {
+          "label": "Calculate price",
+          "width": 548.6666870117188,
+          "height": 48,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Preferred service date",
+          "width": 337.82293701171875,
+          "height": 49.333335876464844,
+          "fontSize": "16px",
+          "minimumDateWidth": 192
+        },
+        {
+          "label": "Check availability",
+          "width": 158.84375,
+          "height": 48,
+          "fontSize": "14px"
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "first-address-capacity-390-light",
+      "dark": false,
+      "scale": 1,
+      "section": "capacity",
+      "width": 390,
+      "scrollWidth": 384,
+      "controls": [
+        {
+          "label": "Point A · collection postcode",
+          "width": 326.66668701171875,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Point B · destination postcode",
+          "width": 326.66668701171875,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Full collection address",
+          "width": 326.66668701171875,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Full destination address",
+          "width": 326.66668701171875,
+          "height": 45.333335876464844,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Vehicle type",
+          "width": 326.66668701171875,
+          "height": 44,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Vehicle condition",
+          "width": 326.66668701171875,
+          "height": 44,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Preferred service date (optional for a price)",
+          "width": 326.66668701171875,
+          "height": 45.333335876464844,
+          "fontSize": "14px",
+          "minimumDateWidth": 192
+        },
+        {
+          "label": "Calculate price",
+          "width": 326.66668701171875,
+          "height": 48,
+          "fontSize": "14px"
+        },
+        {
+          "label": "Preferred service date",
+          "width": 286.66668701171875,
+          "height": 49.333335876464844,
+          "fontSize": "16px",
+          "minimumDateWidth": 192
+        },
+        {
+          "label": "Check availability",
+          "width": 158.84375,
+          "height": 48,
+          "fontSize": "14px"
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "first-address-capacity-320-dark-130",
+      "dark": true,
+      "scale": 1.3,
+      "section": "capacity",
+      "width": 320,
+      "scrollWidth": 314,
+      "controls": [
+        {
+          "label": "Point A · collection postcode",
+          "width": 247.08334350585938,
+          "height": 58.51041793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Point B · destination postcode",
+          "width": 247.08334350585938,
+          "height": 58.51041793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Full collection address",
+          "width": 247.08334350585938,
+          "height": 58.51041793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Full destination address",
+          "width": 247.08334350585938,
+          "height": 58.51041793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Vehicle type",
+          "width": 247.08334350585938,
+          "height": 57.19791793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Vehicle condition",
+          "width": 247.08334350585938,
+          "height": 57.19791793823242,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Preferred service date (optional for a price)",
+          "width": 247.08334350585938,
+          "height": 58.51041793823242,
+          "fontSize": "18.2px",
+          "minimumDateWidth": 247.08334350585938
+        },
+        {
+          "label": "Calculate price",
+          "width": 247.08334350585938,
+          "height": 62.395835876464844,
+          "fontSize": "18.2px"
+        },
+        {
+          "label": "Preferred service date",
+          "width": 195.08334350585938,
+          "height": 63.71875,
+          "fontSize": "20.8px",
+          "minimumDateWidth": 195.08334350585938
+        },
+        {
+          "label": "Check availability",
+          "width": 195.08334350585938,
+          "height": 84.5,
+          "fontSize": "18.2px"
+        }
+      ],
+      "overflow": []
+    }
+  ],
+  "browserErrors": [],
+  "blockedRequests": [],
+  "cleanup": {
+    "ownedTabClosed": true,
+    "ownedServerClosed": true,
+    "temporaryBuildRemoved": true
+  }
+}

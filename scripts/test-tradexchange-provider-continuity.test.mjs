@@ -97,3 +97,31 @@ test("customer and provider pages use independent access and payment status chec
     assert.match(customerPage, /checkoutPaymentNotice\(params\.get\("paid"\), job\.payment\?\.status\)/)
     assert.doesNotMatch(customerPage, /\? "Payment received\./)
 })
+
+test("provider guidance follows the marketplace switch and keeps assigned work available", async () => {
+    const React = await import("react")
+    const { renderToStaticMarkup } = await import("react-dom/server")
+    const source = readFileSync(new URL("../src/app/dashboard/service/jobs/page.tsx", import.meta.url), "utf8")
+    const code = ts.transpileModule(source, { compilerOptions: {
+        module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React
+    }}).outputText
+    function render(enabled, tab) {
+        const exports = {}, empty = () => null
+        const mocks = {
+            react: React, "next/link": {default:"a"},
+            "next/navigation": {useSearchParams:()=>new URLSearchParams({tab}),useRouter:()=>({})},
+            "@/lib/tradeMarketplace": {marketplaceExperienceEnabled:enabled},
+            "@/context/AuthContext": {useAuth:()=>({user:{id:"provider"}})},
+            "@/components/dashboard/DashboardSidebar": {DashboardSidebar:empty},
+            "@/components/ui/AsyncState": {LoadingState:empty},
+            "lucide-react": {ArrowLeft:empty}
+        }
+        runInNewContext(code, {exports,require:name=>mocks[name]??{}})
+        return renderToStaticMarkup(React.createElement(exports.default))
+    }
+    const current = render(true, "open")
+    assert.match(current,/Compare published service prices/)
+    assert.doesNotMatch(current,/post a job here|compete for/)
+    assert.match(render(true,"mine"),/Open a service booking/)
+    assert.match(render(false,"open"),/post a job here/)
+})

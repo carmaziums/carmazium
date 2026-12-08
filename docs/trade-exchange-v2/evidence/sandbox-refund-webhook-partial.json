@@ -1,0 +1,37 @@
+{
+  "verifiedAt": "2026-12-03T13:46:39.919Z",
+  "mode": "partial",
+  "sandboxAccount": "acct_1RbThB2ffgrHICc5",
+  "jobId": "2b7abc39-368d-4a45-9d61-ea3b13e1c738",
+  "paymentId": "004e9d5f-a08c-4a82-93cb-da61bfa9b06d",
+  "paymentIntentId": "pi_3UiaLF2ffgrHICc51Tqt5rAB",
+  "chargeId": "ch_3UiaLF2ffgrHICc51PQ1UzFc",
+  "refundId": "re_3UiaLF2ffgrHICc51vFIyLeE",
+  "eventId": "evt_3UiaLF2ffgrHICc51nIeuN7d",
+  "transferId": "tr_3UiaLF2ffgrHICc51hf5YqgT",
+  "scope": "Real sandbox refund, canonical API reads and signed HTTP delivery into PaymentsService; synthetic local identities, eligibility, routes, paid-state setup and admin service invocation; deliberate response loss and delivery ordering",
+  "initialClaimRetained": true,
+  "signedHttpRecoveredSettlement": true,
+  "duplicateHttpUnchanged": true,
+  "tamperedHttpRejected": true,
+  "refundCreateCalls": 1,
+  "canonicalRefundCount": 1,
+  "transferCount": 1,
+  "refundPence": 2000,
+  "originalQuoteAndAgreedPriceUnchanged": true,
+  "paymentStatus": "RELEASED",
+  "httpStatuses": [
+    200,
+    200,
+    200,
+    400
+  ],
+  "notVerified": [
+    "authenticated admin browser",
+    "natural network outage",
+    "chargebacks",
+    "bank payout",
+    "commercial terms"
+  ],
+  "productionWrites": 0
+}

@@ -1,0 +1,359 @@
+# Production dashboard and progress — 2 December 2026
+
+## Released
+PR #1059 pricing previously merged at 99d82a6491570bd8594fdb3a2d9178c74c12c08b. Named competitor figures still require equivalent VAT/mandatory-fee confirmation.
+
+PR #1057 merged at 297f3851f27d2b6be4a126093c4d40831a86b1ff, preserving SEO parent 022e39b4b1cdb6203967bf4113616f944814b504.
+[Main workflow 46975029456](https://github.com/carmaziums/carmazium/actions/runs/46975029456) succeeded. Fly image registry.fly.io/carmazium-hjoh9w:deployment-01M8WB14H21X5T7TD0PWH1TVZB, digest sha256:2f06ecd4b28e92de688d0c6115d787931f788734e98bee86c2476253075453e4.
+
+Dashboard-enabled Vercel deployment dpl_9KMDRgQ2cv7FRLknXWTcTb2i8d2G is READY on carmazium.com and www.carmazium.com, at the exact merge above. BUSINESS_DASHBOARD_ENABLED and NEXT_PUBLIC_BUSINESS_DASHBOARD_ENABLED are enabled. Marketplace/provider/routing/booking/payment activation remains separate and disabled. No production migration, account merge, deletion or store submission occurred.
+
+## Evidence
+Main: 2,528 backend tests passed (123 skipped); 119 real PostgreSQL tests in 16 suites passed; runtime-image security/compatibility and synthetic backup/restore passed.
+Paid pre-merge evaluation initially failed without its summary; retry passed 155/155 unique synthetic cases. Main independently passed 155/155. Key permissions, fees, private-data and payment-state answers were manually reviewed. Legacy service guidance remains while the replacement is disabled.
+Release-only paid approval variables were cleared/reset after successful deployment. Necessary expense authorisation persists. Paid usage occurred; actual billed total remains unreconciled, so this is not described as zero-cost.
+
+The live authenticated API returned 200, 11 cards, no metric errors and the genuine insurance alert. Marketplace catalogue/private offering endpoints still return 404. Retention verification was dry-run with zero deletions. Terms notices remained 1,941 before/after, pending zero.
+
+Actual production Chrome at 320/360/390/430/768/1024/1440px: 2/2/2/2/3/3/4 columns within the existing shell, no horizontal overflow, 11 cards and essential alert present. A colour change saved through the real API and survived reload; original ocean colour restored. The initial automation clicked during a refresh while Customise was temporarily disabled; the corrected check waited for enabled controls. No application fix was necessary.
+
+[Live checks](evidence/dashboard-production-checks.json) · [390px](evidence/dashboard-production-390.png) · [1440px](evidence/dashboard-production-1440.png) · [Disabled marketplace](evidence/dashboard-production-marketplace-gates.json)
+
+Viewport testing does not establish physical Android/iPhone acceptance.
+
+## Weighted component assessment
+
+[5 December reconciliation of all 15 remaining criteria and the new refund exercise](PROPORTIONAL_REFUNDS_2026-12-05.md).
+This reconciles demonstrated component acceptance using existing issue checklists and the director's weights. It is not a percentage of live customer journeys or commercial readiness. Earlier 0% complete-journey reports used a different measure: the new Find → Compare → Calculate → Book → Pay → Complete journey still has not passed final acceptance.
+
+The table is the current assessment; dated checkpoints below retain their historical percentages. Partial compound criteria earn no credit. Evidence includes explicitly scoped staging and integration tests. Procedural constraints (no unauthorised paid activation; do not equate compilation with acceptance) are not scored deliverables. P2 remains tracked separately in #1056 with no separate weight in the existing register.
+
+| Area | Weight | Verified component items | Weighted points |
+|---|---:|---:|---:|
+| Audit/navigation #1047 | 5 | 3/5 | 3.00 |
+| Marketplace/storefront #1048 | 15 | 6/6 | 15.00 |
+| Geography/routing #1049 | 10 | 4/6 | 6.67 |
+| Pricing/quotations #1050 | 15 | 4/5 | 12.00 |
+| Dashboard/service management #1051 | 10 | 7/7 | 10.00 |
+| Booking/completion #1052 | 10 | 4/7 | 5.71 |
+| Payments/payouts #1053 | 15 | 0/2 | 0.00 |
+| Web/native integration #1054 | 10 | 3/4 | 7.50 |
+| Security/release #1055 | 10 | 2/6 | 3.33 |
+| Total | 100 | | **63.21** |
+
+Director update (5 December, original-scope deterministic-pricing reconciliation): **63.21% component acceptance; 36.79% remains**. The first #1050 criterion is accepted under the existing component-evidence standard, adding three points; universal comparison remains open. This is development acceptance, not certification that 63.21% of the marketplace is live. Dealer pricing is outside these Trade Exchange weights; its named comparison remains pending.
+
+### Credited items and boundaries
+- #1047: source/navigation inventory, shared profile/KYC authority, historical preservation. Full role/device audit and complete click measurement remain open.
+- #1048: reused routes/logos/profile, eligible unique catalogue, grid/list/search, service anchors, privacy restrictions. Genuine statistics acceptance is now supported by the existing canonical review aggregate, a read-only production source check and the tested settled-job counter. Catalogue eligibility evidence uses isolated fixtures, not published production providers. See GENUINE_PROVIDER_STATISTICS_VERIFICATION.md.
+- #1049: separate collection/destination coverage; fail-closed routing; actual UK postcode/property road-routing acceptance through the current Google integration. Indexed postcode coverage plus radius/region discovery now has real PostgreSQL scale/query-plan/privacy and public-source ingestion evidence. Full geography, verified operating-base coverage and retention/cost terms remain open. See CURRENT_ROUTES_NETWORK_VERIFICATION.md and INDEXED_DISCOVERY_VERIFICATION.md. Full application geography/quotation continuity is not claimed.
+- #1050: deterministic fixed/per-mile/tiered pricing, minimums, supplements/discounts, route-leg deduplication, explicit VAT and exact 9%/91% penny allocation; authoritative expiring immutable snapshots; inspection packages; tampering rejection. Universal comparison remains open. The original criterion does not require hourly billing; this remains an optional unscored direction. Real-geography, normal/signed-app lifecycle, commercial and release requirements retain their separate gates. See the exact evidence reconciliation below.
+- #1051: existing workspace, independent eligibility, shared identity/logo/KYC, routine draft controls, advanced grouping, incomplete providers unpublished. Authorised add-capability reuse now has integrated real-authenticated UI/controller/private-storage/Stripe-sandbox acceptance through final approval, with Android document visibility and unchanged shared core KYC. See AUTHENTICATED_CAPABILITY_ACTIVATION_VERIFICATION.md. Normal installed-app navigation and production publication are not credited here. Extra customization gates still include staff, financial and native-device acceptance.
+- #1052 (updated 3 December): legacy obligation/self-collection preservation, instant/provider-confirmed booking, transactional capacity and idempotency are verified in development. Real PostgreSQL lock/concurrency/duplicate tests and the signed-in four-category sandbox checkout/completion/transfer journeys support this credit. Instant mode has PostgreSQL acceptance; provider-confirmed mode has browser acceptance. Full real-address routing/repricing acceptance, completion codes/evidence and complete cancellation/dispute requirements remain open.
+- #1053: neither compound commercial/payment gate has fully passed. The existing Mazium sandbox is accessible and all four hosted checkout-to-transfer happy paths are verified. Actual live fees, VAT/liability/net contribution and the complete failure/refund/chargeback/payout/reconciliation matrix remain open. No live payment was made or activated.
+- #1054: legacy entry-point inventory, historical retention/backward app compatibility, and the current read-only store-status inventory. Real HTTP/PostgreSQL checks preserve seven historical states for unscoped older clients; installed Android 1.0.2 (145) navigation and account continuity were checked. Official public store availability is recorded; Apple review and Microsoft pending submissions still need authenticated confirmation before release. This credit is the status check, not release approval. Full cross-market/native journeys and signed-build/emulator/push acceptance remain open. See HISTORY_APP_COMPATIBILITY_VERIFICATION.md and STORE_STATUS_CHECK_2026-12-05.md.
+- #1055: ownership/staff/eligibility/privacy tests; additive migration/backup/restore rehearsal. Complete new payment/concurrency/routing integration, signed-device journeys, accessibility/performance/SEO and marketplace cutover monitoring remain open.
+
+Supporting evidence: [release verification](release-verification-2026-12-02.md), [compact correction](COMPACT_DASHBOARD_CORRECTION.md), [navigation inventory](navigation-plan.csv), [pricing implementation](UPDATED_DESIGN_PRICING_IMPLEMENTATION.md), CI and live checks above.
+
+## Rollback / remaining work
+Pre-merge Vercel rollback: dpl_75bhvN7RME6Ma87iQCmcrNY8cEFt. Merged code with dashboard off: dpl_4Kjhv2P2E68XFM7VXdNgv2A5UCJF. Disable/rebuild the web flag or restore that deployment; disable backend dashboard flag if necessary. Preserve preferences and all history/financial records.
+
+Remaining: geographical matching, universal comparison, eligible provider publication, reservations/bookings/capacity, completion, approved tax/payment/refund/payout arrangements, sandbox reconciliation, controlled marketplace migration, device verification and legacy cutover. Advanced return journeys/multi-vehicle optimisation/new categories remain outstanding. **Trade Exchange 2.0 is not commercially operational.**
+
+Post-activation signed-in checks passed: dealer and provider routes display the shared dashboard; auction and retail routes remain available with successful APIs and no 404/sign-in loop. See [post-activation smoke](evidence/dashboard-postactivation-smoke.json).
+
+## 3 December acceptance reconciliation
+
+[Hosted checkout verification](HOSTED_CHECKOUT_VERIFICATION.md) adds three fully evidenced development booking criteria to #1052, increasing its count from 1/7 to 4/7. Calculation uses the existing weights and unrounded fractions: 43.6666667 + 3 × (10/7) = **47.95% credited**, **52.05% remaining**. No payment/commercial weight was added. This is verified component acceptance, not production or commercial availability. Browser evidence still uses synthetic local eligibility/road routes; native physical-device acceptance remains open.
+
+## 3 December routing continuation
+
+Resumed the existing clean branch at 1b12de71; all nine workflows passed. PR #1061 remains draft. Hardened actual routing code to verify UK endpoint identity and property-level full-address resolution before pricing; fixed duplicate provider postcode display using the existing helper. [Implementation, test counts and remaining dependencies](ROUTING_ADDRESS_VERIFICATION.md).
+
+These changes have mocked-HTTP regression coverage; no real Maps credential was available in the checkout and no genuine road journey is claimed. Weighted acceptance remains **47.95% credited / 52.05% remaining**. No new production deployment, migration, payment activation or store release.
+
+## 3 December payment failure continuation
+
+The existing signed webhook now reconciles direct-booking Checkout expiry and delayed failure, checks fresh Stripe state, preserves uncertain/paid reservations, and atomically expires verified unpaid bookings without erasing financial history. [Implementation and evidence](DIRECT_BOOKING_FAILURE_RECONCILIATION.md).
+
+Targeted payment checks and 52 real PostgreSQL cases passed, including signed duplicate/tamper and capacity races. New failure scenarios use mocked Stripe API responses; they do not establish network-delivered sandbox failure acceptance. #1053 remains uncredited. Weighted acceptance remains **47.95% / 52.05% remaining**. Production and store release states are unchanged.
+
+## 3 December secure completion continuation
+
+New direct bookings now require a customer-generated expiring code, private completion files and provider summary. Code consumption, provider completion and retained proof share one database transaction; concurrent guesses/uploads are bounded. Existing bookings, confirmation/dispute/release rules, shared account identity and overall rating remain intact. Web and native screens reuse the existing job pages.
+
+[Implementation, 70 PostgreSQL cases and Chrome component evidence](SECURE_COMPLETION_VERIFICATION.md). Actual authenticated private-storage and physical-device acceptance remains open, so #1052 stays 4/7 and weighted acceptance stays **47.95% / 52.05% remaining**. No production deployment, migration, live payment activation or store release.
+
+Inspection address-specific quotations now verify the property before reservation, without adding a transport leg or changing the fixed package price. Targeted address/routing/catalogue checks: 99 passed; PostgreSQL marketplace checks: 70 passed. See the inspection continuation in [routing evidence](ROUTING_ADDRESS_VERIFICATION.md). Actual configured Google/network acceptance remains outstanding.
+
+
+### 3 December — network expiry verification
+
+Inspection-address head bd6773e34f91b12ae666d82f94325a209707e85a passed all ten GitHub workflows. The next opt-in expiry test passed with actual Stripe sandbox Checkout, canonical API retrieval and CLI-forwarded signed HTTP delivery. Capacity released once; duplicate delivery was unchanged; altered payload was rejected; immutable money and quotation were preserved. [Scoped evidence](DIRECT_BOOKING_FAILURE_RECONCILIATION.md).
+
+No additional acceptance criterion is credited: 47.95% verified weighted component acceptance remains. Secure completion still needs authenticated private-storage and physical-device journeys; routing, broader payment/commercial and release gates remain open. No production deployment or live-payment activation.
+
+
+### 3 December — refund settlement and main-branch preservation
+
+The existing development branch now includes main commit 22bbf6ec (#1065), preserving the Personal dashboard and menu corrections. The single knowledge-fingerprint conflict retained both the completion evidence source and updated dashboard catalogue; 45 dashboard/navigation regressions passed.
+
+Three additional actual Stripe sandbox application-service refund cases passed: full held refund, partial held refund, and partial refund after a source-linked provider transfer with proportional reversal. Original quotations/agreements remain unchanged, duplicate resolutions do not create further refunds, and canonical Stripe objects confirm the amounts. Paid-state setup and local eligibility are synthetic; browser/admin authorization, chargebacks, refund-webhook recovery, bank payouts and commercial terms remain unverified. [Scoped evidence](DIRECT_BOOKING_FAILURE_RECONCILIATION.md).
+
+Weighted acceptance remains **47.95% credited / 52.05% remaining**. The next authenticated completion/storage test requires the existing Supabase account sign-in; physical-device testing requires an attached authorised device. No production migration, marketplace activation or store release was performed.
+
+
+### 3 December — Android emulator and readability continuation
+
+The existing Android build 142 and authorised accounts were exercised on the connected BlueStacks emulator. Current native source also bundled and signed in through separate Expo Go with production writes guarded. The Personal view and compact dashboard were visible. An isolated actual-native completion-panel fixture exercised Android file selection, input/selection, code expiry, completion display and failure/oversize handling.
+
+The director identified unreadable text in the first fixture's mismatched background. Corrected the host and component surfaces, enlarged completion text, strengthened input outlines, preserved readable disabled labels, and fixed touch targets/focused-input tap handling. Light/dark and 130% text/390 dp component-layout screenshots were visually checked. Eight rendered readability regressions were added to existing mobile CI; 32 targeted native tests and native TypeScript passed. [Scope, reproduction and evidence](ANDROID_EMULATOR_VERIFICATION.md).
+
+This is emulator/component evidence with synthetic completion API responses, not authenticated private storage, physical-device or store-release acceptance. No production deployment or live payment activation. Weighted acceptance remains **47.95% credited / 52.05% remaining**.
+
+## 3 December continuation: Android recheck and Checkout recovery
+
+Completed the interrupted light-mode Android fixture/status-bar recheck at 130% text; provider and disabled customer controls are readable. Saved screenshots and hashes are in ANDROID_EMULATOR_VERIFICATION.md. Restored the emulator's original font scale and removed owned test connections.
+
+Implemented bounded recovery of a missing initial sandbox Checkout reference after a lost response or local write failure. One verified canonical session can be reattached without another creation; ambiguous or conflicting states retain the reservation. A paid redirect also requires a persisted local paid state. Added 24 discovery cases, 11 PostgreSQL recovery cases and four paid-state cases; affected runs and full-CI references are recorded in DIRECT_BOOKING_FAILURE_RECONCILIATION.md and PR #1061. External responses in these new cases are simulated.
+
+No production deployment/migration, store release, live payment activation or change to immutable prices/accounts/ratings. Weighted component acceptance remains 47.95%; the compound native/storage/payment/commercial criteria stay open.
+
+## Real private completion storage — 3 December
+
+Four category-specific network cases passed through the actual local HTTP controllers/guards and real private Supabase storage, using actual authorised provider/customer bearer logins and synthetic staff sessions. Tests cover PNG/PDF upload/download, public/unsigned/tampered/expired preview denial, multipart limits, staff permissions, code/proof completion and unchanged held payment. Cleanup of eight final-run test files was verified. [Evidence and exact limits](PRIVATE_STORAGE_VERIFICATION.md). The Supabase sign-in/storage credential blocker is resolved. Browser/native integration, real staff sign-in, physical devices and combined policy-1 Stripe lifecycle remain unaccepted. Weighted acceptance stays 47.95%; no production release.
+
+## 3 December: solid dashboard defaults and completion request safety
+
+Applied the director's reference colours to existing dashboard cards: burgundy Sell, blue Buy, purple Business/Account and teal Services, with readable white text in light and dark modes. Saved customer choices remain authoritative. Corrected native editor contrast and added personal-native colour controls. Also fixed completion-panel duplicate taps, out-of-order replies, stale code/input and native file-picker/account-switch races on existing web/native pages.
+
+The final affected regression run passed 84 tests; web/native TypeScript and generated catalogue checks passed. Actual Chrome component checks cover light/dark at four widths; native rendered-component contrast checks cover editing and busy states. [Evidence and limits](DASHBOARD_COLOURS_AND_COMPLETION_UI_VERIFICATION.md). These do not complete the authenticated UI, actual staff, physical-device or combined policy-1 payment acceptance gates. Weighted acceptance remains **47.95% credited / 52.05% remaining**; #1052 remains 4/7 and #1053 remains uncredited. No production deployment or store release.
+
+## 3 December: authenticated policy-1 UI and refund recovery
+
+Four combined authenticated browser journeys now pass the newer policy-1 lifecycle: actual hosted sandbox Checkout, signed HTTP payment webhook, real private PNG/PDF upload and exact-byte previews, customer-only code, immutable proof, customer confirmation and exactly one source-linked transfer. A fifth delivery case adds actual Android provider login/start/file-picker uploads/code/completion and customer login/evidence/confirmation. Its booking, Checkout and customer code generation remain browser steps. The full native app uses Expo Go on the emulator; physical devices and store binaries remain unverified. The requested solid dashboard defaults were visually checked in actual native light/dark views.
+
+Real full/partial refund-webhook recovery also passed after fixing a late-write settlement race exposed by the network test. Two deterministic PostgreSQL race regressions protect the finalized payment row. Ten owned private test objects were removed, and preserved historical database hashes matched. [Evidence, counts, synthetic setup and remaining limits](POLICY1_AUTHENTICATED_JOURNEYS.md).
+
+This supersedes earlier statements that the combined policy-1 browser journey and all authenticated native completion interaction were still untested. Actual staff-account permission journeys, full native booking/Checkout-return/code generation, all native categories, physical devices, real road routing and the compound commercial/payment/release gates remain open. #1052 remains **4/7**, #1053 remains uncredited; weighted component acceptance stays **47.95% / 52.05% remaining**. No production deployment, live payment activation or store release occurred.
+
+## 3 December: shared journey price comparison
+
+The existing web marketplace now compares server-calculated totals for the same journey across eligible published providers, globally sorts prices before pagination, shows inspection package scopes, and carries chosen inputs into the existing shared-profile quotation flow. Comparison creates no quotation, reservation or payment. Current publication/eligibility is rechecked after routing. Light/dark Chrome checks caught and corrected action-button contrast; final measured text contrast is at least 5.80:1 across four widths.
+
+[Implementation, PostgreSQL and UI evidence](SHARED_JOURNEY_COMPARISON_VERIFICATION.md). Road responses/test eligibility and the browser API fixture are synthetic; real road-network, authenticated end-to-end comparison and native comparison acceptance remain open. The compound #1050 criterion is not yet closed. Weighted acceptance remains **47.95% complete / 52.05% remaining**. No production deployment, activation, migration or store release.
+
+
+## Native direct-booking controls — 3 December continuation
+
+Existing draft #1061 now includes native provider confirmation/decline, unpaid customer cancellation and explicitly sandbox-only Checkout on the existing job screens. Historical quote jobs remain supported, while direct jobs hide legacy quote/reopening/change-request instructions. Read/confirmation/Checkout lifetime guards and same-job refresh recovery are tested. Actual Android light/dark and 130% text screenshots passed scoped fixture checks. See [implementation, tests and acceptance limits](NATIVE_DIRECT_BOOKING_VERIFICATION.md). This does not complete authenticated native comparison/calculation/booking/Checkout acceptance or the staff/physical-device gates. **47.95% complete / 52.05% remaining; #1052 4/7; #1053 uncredited.** No production/store activation.
+
+
+## 3 December: authenticated native discovery-to-booking
+
+The existing native Services screen now supports all four categories through discovery, shared-journey price comparison, canonical business profile, postcode/full-address quotation, availability, capacity hold and direct booking. One shared account rating and profile are reused. The separate native marketplace flag defaults off; legacy routes remain preserved until coordinated cutover.
+
+Four actual authenticated Android component journeys passed real Supabase sign-in, application bearer authorization, Nest HTTP controllers and local PostgreSQL transactions. Each saved an address-specific policy-1 booking at the exact quoted price, awaiting provider confirmation with no payment record. Shared capacity correctly blocked a third transport booking on the occupied date; recovery succeeded on a different date. Routes, eligibility and addresses were synthetic. The separate Expo Go host used actual components with a small login/HTTP adapter; full application navigation, Checkout/completion continuity, physical devices and store binaries are not claimed.
+
+Final local validation: 182 related rendered/navigation tests, five host isolation guards, native TypeScript, backend build, shared-contract parity and 118 knowledge fingerprints passed. Light/dark emulator checks at 130% text passed, with a 390 dp content column and controls at least 48 dp in the measured picker/review surfaces. [Detailed scope, evidence and reproduction](NATIVE_MARKETPLACE_BOOKING_VERIFICATION.md).
+
+This supersedes statements that native comparison/calculation/booking had no authenticated category evidence. The broader compound gates remain open: **47.95% verified weighted acceptance / 52.05% remaining; #1052 4/7; #1053 uncredited.** No production deployment, migration, live-payment activation or store release.
+
+
+## 3 December: genuine provider statistics acceptance
+
+Completed the remaining statistics component in #1048. Web/native provider cards now display one account-wide count of completed paid service jobs using recorded job/payment facts, alongside the existing overall account rating. Sandbox/unknown payment modes, incomplete/cancelled/self-customer jobs, mismatched payment ownership/prices, refunds and disputes are excluded. A multi-vehicle job counts once; missing/invalid API values show unavailable rather than fabricated zero.
+
+A read-only production check found 10 job rows, zero payment rows and zero qualifying jobs; the authorised provider's canonical review aggregate has no reviews. No production write or configuration change was made. Positive count/exclusion tests use explicit synthetic local records. Local verification: 79 catalogue/comparison tests, 86 marketplace PostgreSQL tests (11 external skipped), 40 web/native rendered tests, backend/web/native TypeScript, shared-contract parity and 118 knowledge fingerprints passed. Overlapping totals are not added.
+
+[Definition, source evidence and limitations](GENUINE_PROVIDER_STATISTICS_VERIFICATION.md). Marketplace/storefront moves from 5/6 to 6/6, adding 15/6 = 2.50 weighted points. **Verified component acceptance: 50.45%; remaining: 49.55%.** All other compound gates are unchanged: #1052 4/7; #1053 uncredited. No production deployment, migration, live-payment activation or store release. Google Cloud owner re-verification remains pending for the separate real-routing dependency.
+
+## 3 December actual Google road-routing checkpoint
+
+The current Routes API adapter passed four actual network cases: postcode driving route, full-property driving route, inspection property verification and wrong-postcode rejection. A one-metre discrepancy observed between the route and its single leg was corrected without changing the authoritative price input; 161 focused tests and backend TypeScript passed. Google confirmed 27 bounded calls across diagnosis and final runs. The restricted temporary key was deleted and the two newly enabled APIs restored disabled; production configuration and historical data were untouched.
+
+The existing real-road-routing criterion in #1049 now passes (3/6): +10/6 weighted points. **52.12% verified component acceptance / 47.88% remaining**. No extra credit for caching/commercial terms, full application road/address quotations, native/staff/physical-device or payment/release gates. [Evidence and precise limits](CURRENT_ROUTES_NETWORK_VERIFICATION.md).
+
+
+## Indexed postcode coverage candidate search
+
+Continuation from `f280bca6` in draft #1061: collection/destination postcode coverage, vehicle matching and the relevant business service switch now filter database candidates before the 500-offering safety cap. An additive GIN configuration index supports these predicates; no production migration was applied.
+
+Actual disposable PostgreSQL acceptance includes 532 synthetic providers, all 26 local matching offers across pages, global comparison ordering, exact B/BA/GIR boundaries and a 6,000-revision index plan. The large fixtures were rolled back; no real routing/payment request occurred. [Verification and scope](INDEXED_COVERAGE_VERIFICATION.md).
+
+**52.12% verified / 47.88% remaining**, unchanged. This is a completed search correction and postcode-index implementation, not full radius/region/spatial-index acceptance. No partial compound gate earns extra credit; #1049 stays 3/6. No production deployment, migration, live activation or store release.
+
+
+## 4 December: reuse retail location for geographical provider discovery
+
+The existing web/native retail LocationContext uses Postcodes.io, and the existing backend distance helper is reusable. Provider discovery now supports postcode/current/saved location, 5–100 mile radius, nearest-first, region and county/council-area matching. Geographical restrictions survive pagination and price comparison; discovery never replaces road mileage or booking eligibility.
+
+129 focused backend tests, 89 local PostgreSQL tests (11 external skipped), an actual public Postcodes.io network case and 220 rendered/component regressions passed. Chrome light/dark and Android light/enlarged dark component evidence is saved. [Implementation, evidence and limitations](RETAIL_GEOGRAPHY_DISCOVERY_VERIFICATION.md).
+
+**52.12% verified / 47.88% remaining**, unchanged. GB discovery is implemented and tested; Northern Ireland commercial data, operational-base coverage, full spatial indexing/scale and retention/cost acceptance remain open. The new flags default off, no partial compound gate is credited, and production/store activation remains disabled.
+
+
+## Indexed discovery checkpoint — 4 December 2026
+
+The optional database path now narrows radius/region/county candidates before the 500-match guard. Existing retail bounds/haversine and Postcodes.io are reused in a private shared-profile cache, with source-change/expiry guards and explicitly bounded refresh. No new profile, rating, KYC or operating-depot authority was created.
+
+139 focused tests passed. The final real PostgreSQL/public-network run passed 92 tests with 11 unrelated external cases skipped: 532-provider catalogue continuity, 6,000-location unforced index plans, stale/missing/address-race rejection, privacy/RLS, and an actual B19 1ES lookup stored and queried only in a rolled-back QA transaction. Backend TypeScript, Prisma validation and 118 reviewed knowledge fingerprints passed. See [evidence and operating limits](INDEXED_DISCOVERY_VERIFICATION.md).
+
+The **geo indexes** criterion is now accepted: #1049 **4/6**, adding 10/6 weighted points using unrounded fractions. **53.79% verified component acceptance / 46.21% remaining**. Full geographical scope/operating-base coverage and routing retention/cost gates remain open. #1052 remains 4/7 and #1053 uncredited. Flags default off; no production deployment/migration, live activation or store release.
+
+
+## Capability application safety checkpoint — 4 December 2026
+
+Both existing provider-application paths now share a conditional state/version transition. Suspended services cannot self-reactivate, simultaneous applications retain one capability, and stale reapplication requests cannot overwrite concurrent administrator decisions. Legitimate reapplication clears service-verification expiry while retaining the same account, shared business and core KYC. No new identity or automatic approval is introduced.
+
+93 focused tests and 97 actual PostgreSQL tests passed (12 external skipped), including six new concurrency/preservation cases. Backend TypeScript and 118 reviewed knowledge fingerprints passed. [Evidence and exact scope](CAPABILITY_APPLICATION_VERIFICATION.md). Notifications were replaced in tests; no real messages or production writes occurred.
+
+Full authenticated browser/native capability onboarding and real staff/device acceptance remain open. #1051 stays 6/7 and weighted acceptance remains **53.79% verified / 46.21% remaining**. No deployment, migration, live activation or store release.
+
+
+## 4 December: actual account authentication for capability/staff HTTP acceptance
+
+Three HTTP scenarios passed with two distinct existing Supabase sign-ins, real application bearer verification, Nest controllers/guards/workspace middleware/DTO validation and disposable PostgreSQL. They verify capability ownership/shared identity, staff action permissions and employer scope, pending/suspended and disallowed-category denial, audit identity, immediate permission/membership revocation, and the existing unsigned-agreement guard. All scenario writes rolled back; temporary login sessions signed out locally. No external messages, money or production changes.
+
+The same scenarios run with synthetic sessions in ordinary PostgreSQL CI. [Evidence and precise limits](AUTHENTICATED_TEAM_HTTP_VERIFICATION.md). Real account authentication is now established for this staff HTTP scope; business membership/permissions/job states remain local synthetic fixtures. Browser/native staff onboarding/completion and physical-device journeys remain open. #1051 stays 6/7, #1052 4/7, #1053 uncredited: **53.79% verified / 46.21% remaining**. No production/store release or marketplace activation.
+
+The associated staff-access panel now has theme-aware status/errors, readable disabled controls with prerequisites, larger labels, wrapped headers and 48 px controls. Historical quote permissions are explicitly labelled Legacy quotes. Twelve actual Chrome component-state checks passed light/dark at 320/390/1440 px, including 130% text at 320 px: minimum sampled text contrast 5.28:1, no faded text, undersized controls or horizontal overflow. Four screenshots are retained. Web TypeScript and four existing dashboard guards passed. These visual fixtures do not replace authenticated interactive or physical-device acceptance; the percentage is unchanged.
+
+
+## 4 December: team onboarding request lifecycle
+
+The existing web/native team screens now prevent immediate duplicate applications/saves, reject stale refreshes and malformed/mismatched responses, and require a fresh read after an unverified write. Native blur/unmount invalidates pending UI updates. Historical quote permissions remain explicitly labelled Legacy quotes, with accessible native control states and 48 dp row/save heights.
+
+All 238 current dashboard/service rendered regressions passed, including 18 new lifecycle/contract tests. Web/native TypeScript and 118 reviewed knowledge fingerprints passed. [Verification and limits](TEAM_REQUEST_LIFECYCLE_VERIFICATION.md). This synthetic rendered interaction run does not replace authenticated browser/native or physical-device journeys. **53.79% verified / 46.21% remaining**, unchanged; #1051 6/7, #1052 4/7, #1053 uncredited. No production deployment, migration, live activation or store release.
+
+
+## 4 December: actual authenticated browser team setup
+
+Two existing authorised Supabase accounts exercised the actual web team component against Nest authentication/guards/controllers and disposable PostgreSQL. The owner submitted delivery and inspection applications, saved precise staff permissions and verified them after refresh. The staff projection was denied owner-only setup. Both applications stayed pending; one shared profile and unchanged core KYC were independently verified.
+
+The denied-read journey exposed misleading default capability/Connect labels. The panel now shows only error/Refresh when authoritative team data is unavailable. A second authenticated run verified that correction, with actual light/dark 390 px evidence. Both transactions rolled back and all five temporary sign-in sessions were signed out locally. Seven host isolation guards and 462 rendered regressions passed; overlapping totals are not added. [Evidence and precise limits](AUTHENTICATED_TEAM_BROWSER_VERIFICATION.md).
+
+These are real browser component-to-HTTP journeys with synthetic local membership/KYC and an isolated login adapter. Full capability approval, native/staff job journeys, physical devices and commercial/release acceptance remain open. **53.79% verified / 46.21% remaining**, unchanged; #1051 6/7, #1052 4/7, #1053 uncredited. No production/store release or live activation.
+
+## 4 December authenticated native team continuation
+
+Actual owner/staff Supabase sign-in now covers the native Team component, real staff-list and TradeXchange controllers, pending applications, permission save/refresh and owner-only access denial. The emulator exposed a false empty-team state after a denied read; the correction was verified in dark mode at 130% text. Light/dark screenshots, HTTP/SQL results, source manifests and cleanup evidence are retained. 467 native-directory regression tests, 13 browser/native isolated-host guards, native TypeScript, backend build and 118 knowledge fingerprints passed; subsets overlap. Both disposable transactions rolled back and six temporary sessions were signed out locally. [Evidence and limits](AUTHENTICATED_TEAM_NATIVE_VERIFICATION.md).
+
+Complete capability activation, full authenticated app navigation/job completion and physical-device acceptance remain open. **53.79% credited / 46.21% remaining; #1051 6/7, #1052 4/7, #1053 uncredited.** No production deployment, migration, live payment activation or store release.
+
+
+## 4 December: capability evidence approval safeguards
+
+[Capability evidence verification](CAPABILITY_EVIDENCE_VERIFICATION.md) records future/invalid-date rejection, pending advance renewals, stale-review rollback and the missing Public Liability constraint correction. Final local backend regression: 2,956 passed / 269 skipped; separate PostgreSQL: 9 passed. All database fixtures and DDL rolled back. Migration is development-only and not applied to production. This is synthetic metadata/service acceptance, not complete authenticated activation. **53.79% verified / 46.21% remaining; #1051 stays 6/7.**
+
+
+## 4 December: displayed evidence review versions
+
+The existing admin review screen now sends the displayed certificate revision and cannot silently restore an obsolete expiry. [Evidence](CAPABILITY_EVIDENCE_VERIFICATION.md) records the two reproduced PostgreSQL failures and correction, 11 passing database cases, 2,974 backend passes / 271 skipped and 471 rendered regression passes (overlapping subsets not added). Complete authenticated document activation remains open. **53.79% verified / 46.21% remaining; #1051 stays 6/7.** No production/store release or live payment activation.
+
+
+## Authenticated browser capability documents — 4 December 2026
+
+Actual provider, administrator and unrelated-user sign-ins exercised the existing upload/review screens, real bearer-authenticated Nest controllers, private Supabase PNG/PDF storage and rollback-only PostgreSQL. Three documents were uploaded and reviewed; signed browser downloads matched exact bytes. The provider saw approved/current evidence after signing in again. Unrelated reads/admin reads/uploads returned 403; anonymous reads returned 401. Both capabilities remained PENDING with payout readiness incomplete. Shared provider identity/core KYC stayed unchanged.
+
+Browser checks exposed and corrected light/dark status/action contrast and small evidence actions. Final 320 px/130%, 390 px and 1440 px checks passed both themes; minimum sampled contrast 5.29:1 and document actions at least 48 px. Six host rejection guards and eleven existing rendered interaction cases passed; web TypeScript and source CSS/bundle builds passed. The two runs removed their six owned objects, rolled back both transactions and locally signed out their twelve temporary sessions. No production account/profile/schema/configuration/payment or release change.
+
+This closes the real browser upload/document-review subtask, not full capability activation, normal app navigation or native/physical-device acceptance. **53.79% verified / 46.21% remaining**; #1051 6/7, #1052 4/7, #1053 uncredited. [Evidence and exact limits](AUTHENTICATED_CAPABILITY_DOCUMENTS_BROWSER_VERIFICATION.md).
+
+
+## Authenticated native capability documents — 4 December 2026
+
+Actual Android picker uploads now cover delivery Motor Trade, delivery Public Liability and inspection Public Liability. Real administrator sign-in/review and signed exact-byte downloads were followed by approved/current native displays. Actual unrelated native access was denied; separate outsider read/admin/upload probes returned 403 and anonymous reads 401. The same shared profile and core KYC were preserved; both capabilities stayed PENDING because payout readiness remained incomplete.
+
+Emulator checks corrected inputs below 48 dp, clipped date hints and faded disabled upload text. Final light and dark/130% forms passed visual inspection with measured controls. Three private test objects, three picker-cache copies and two owned Downloads files were removed; the local transaction rolled back and eight temporary login sessions signed out locally. Original app identity, font scale 1.0 and no owned reverse/Metro connections were verified. [Evidence and exact limits](AUTHENTICATED_CAPABILITY_DOCUMENTS_NATIVE_VERIFICATION.md).
+
+This verifies the native document subtask, not complete activation, normal application navigation or physical devices. **53.79% verified / 46.21% remaining; #1051 6/7, #1052 4/7, #1053 uncredited.** No production configuration/deployment/migration, live activation or store release.
+
+## Bank-dispute replay and concurrency — 4 December
+
+Four reproduced PostgreSQL defects are corrected: duplicate audit/alert writes, duplicate won events reopening a locally resolved job, delayed canonical responses overwriting newer bank state, and loss of the customer's dispute explanation. The handler now locks the job, refreshes canonical Stripe state with a bounded request, checks identity and skips unchanged status. Ten database cases passed, including a real two-connection row-lock check; 203 focused services/payment unit tests and backend TypeScript passed.
+
+Two actual Stripe sandbox API cases also passed (won/lost). Real events were retrieved, locally signed and posted through the actual Nest payment controller and reconciliation services. Duplicate/stale delivery preserved records, altered bytes returned 400, original allocations and customer reasons were retained, and no provider transfer was created. Windows application control blocked the existing CLI, so these cases do not claim Stripe-origin webhook delivery. Local fixtures were removed; tagged non-live Stripe histories are retained as test evidence.
+
+[Verification, evidence and remaining limits](BANK_DISPUTE_RECONCILIATION_VERIFICATION.md). #1053 remains open and uncredited; **53.79% verified / 46.21% remaining**. Full chargeback handling, post-transfer recovery, payouts and commercial/VAT/fee approval remain outstanding. No production deployment, migration, account change, live activation or store release. Exact-head CI is recorded in existing PR #1061.
+
+
+## 4 December: preserve newer final capability decisions
+
+Resumed existing draft #1061 from `eb47cb69f0ae7142474e2e6a5b3cecb6010efd0e`. Six PostgreSQL interleavings reproduced an in-flight approval overwriting a newer suspension/rejection/pending review during payout verification. The final write now atomically checks the original status/version and returns a reload conflict before any approval notification when the application changed. Two positive activation controls and all previous evidence cases passed: 19 database tests. [Evidence and precise limits](CAPABILITY_EVIDENCE_VERIFICATION.md).
+
+No compound gate receives additional credit: **53.79% verified component acceptance / 46.21% remaining**. Complete activation, normal app/native continuity, advanced pricing/geography, full payment reconciliation/commercial decisions and release remain open. The connected Android emulator is available; this backend-only correction does not establish another native UI acceptance. Production bookings/payments and store release remain disabled.
+
+Android continuation follows the director's instruction to use the laptop emulator without requiring a physical phone. Lack of an attached Android handset is an evidence limitation, not a reason to stop emulator testing. Complete normal-app journeys on that emulator remain required; earlier component-only evidence does not establish them. iOS/Windows/store acceptance remains separately scoped.
+
+
+## 4 December: integrated authenticated capability activation
+
+Both delivery and inspection now pass the real-authenticated source-UI journey from add-service, declarations, coverage and private documents through administrator approval and actual Stripe sandbox readiness. Both ended APPROVED / VERIFIED with bounded expiry. Android displayed approved/current insurance for both services. Same-ID repeat application, one shared profile and unchanged paid core KYC were verified. Owner/outsider/anonymous administrator writes were denied; incomplete insurance blocked final approval despite ready payouts.
+
+Three owned storage objects were removed, four successful temporary sessions signed out, the local transaction rolled back, and its pre-existing sandbox account link restored. Business/paid KYC eligibility is synthetic; navigation/login adapters are isolated. No production provider activation, new Stripe account, money movement, deployment or store release occurred. Approval notices now direct providers to shared service settings without obsolete quoting language.
+
+[Evidence, reproducible host and precise boundaries](AUTHENTICATED_CAPABILITY_ACTIVATION_VERIFICATION.md). #1051 is now 7/7 scored components: **55.21% verified / 44.79% remaining** using unrounded weights. Full app/emulator continuity, other geography/pricing/booking/payment/commercial gates and release remain open. Additional dashboard addendum requirements remain separately tracked.
+
+
+## 4 December — website selected-vehicle handoff
+
+The gated delivery/inspection entry pages now preserve the selected vehicle through browse/compare, provider quotation, address confirmation, capacity and direct booking. Four actual-component Chrome journeys and nine layout cases passed using synthetic in-memory APIs; 271 dashboard/service tests passed. [Evidence and limits](WEB_VEHICLE_HANDOFF_VERIFICATION.md).
+
+Purchase-specific ArrangeDelivery/ArrangeInspection routes require source-aware server validation before redirect. NAV-241/NAV-242 are corrected in the inventory to identify new-job creation/recovery, while preserving existing job details. In particular, generic listingId linkage does not establish sourceAuctionId or auction inspection/refusal eligibility. Full authenticated/native handoff and saved-provider/review scope remain open. #1054 stays 1/4; **55.21% component acceptance / 44.79% remaining**. No production, payment, store or merge action.
+
+
+## 4 December: purchase-linked service handoff
+
+The source-aware server check, gated website purchase actions, native purchase-detail delivery and auction inspection now preserve auction/accepted-offer identity through direct booking. Existing requests reopen, ownership and eligibility are rechecked, and source-changing retries fail closed. 296 dashboard/service tests, 36 purchase/legacy backend unit cases, three Chrome purchase journeys and existing-request recovery passed with the documented synthetic boundaries. [Evidence and outstanding scope](PURCHASE_SERVICE_HANDOFF_VERIFICATION.md). Exact-head database CI is recorded on PR #1061.
+
+Delegated staff purchases, native accepted-offer provider entry before Sale, full authenticated installed-app continuity and actual completion/refusal/cancellation remain open. #1054 is still 1/4; **55.21% verified / 44.79% remaining**. No production, live payment, store or main-merge action.
+
+
+## 4 December: native accepted offers and emergency service switches
+
+Accepted retail offers now enter independent-provider comparison before a Sale record exists, retaining their validated source through booking. New marketplace holds/conversion respect the existing delivery/inspection pause switches, while existing-job recovery and cancellation remain available. 308 dashboard/service and 84 focused backend cases passed. Android emulator completed the source-aware journey at 390 dp and 130% text using actual components with synthetic API/auth/navigation; light entry was also inspected. [Evidence, staff access audit and remaining scope](ACCEPTED_OFFER_NATIVE_VERIFICATION.md).
+
+No extra compound credit: **55.21% verified / 44.79% remaining; #1054 remains 1/4**. Delegated customer permissions need coherent quote/hold/job/payment/audit access; existing provider permissions do not establish that authority. Full authenticated normal-app acceptance and release remain open. No production switches, live money, store identities or accounts changed.
+
+
+## 5 December — 60% milestone
+
+The same weights now credit two complete #1054 component items: historical retention/backward app compatibility and the read-only store-status inventory. #1054 moves from 1/4 to 3/4. Calculation: 55.2142857143 + 2 × (10/4) = **60.2142857143%**, displayed **60.21% verified / 39.79% remaining**. No reweighting or partial compound credit. The Personal-purchase privacy fix is necessary supporting work and receives no separate added percentage.
+
+[History/app compatibility evidence](HISTORY_APP_COMPATIBILITY_VERIFICATION.md): real authenticated-session HTTP against rolled-back PostgreSQL records preserves seven legacy states, old response contracts, immutable history and owner access. Android's existing installed app retains identity/session and provider/dealer/Personal navigation. These independent checks do not claim the installed production APK ran against the draft backend or that the complete new native journey passed.
+
+[Store-status inventory](STORE_STATUS_CHECK_2026-12-05.md): Google Play and Microsoft public UK listings are available; refreshed Google publishing overview reports 3 December publication. Apple's UK listing is unavailable; its current review/build status and Microsoft's pending developer submissions remain unconfirmed behind sign-in. The status inventory is complete with those explicit release blockers; no Apple approval or marketplace release is credited. Recheck immediately before release.
+
+[Privacy correction](STAFF_PURCHASE_PRIVACY_VERIFICATION.md): server-authored immutable quotation scope prevents business grants exposing Personal or unclassified historical purchases, including chat. Staff execution stays default off; no historical ownership backfill or rewriting.
+
+Source `4bc515473` passed 3,065 backend tests and 349 PostgreSQL checks (331 + 18), with 373 gated backend cases and 12 external database cases skipped. All 13 checked tables restored with matching rows/checksums/RLS. Exact workflow evidence is in the companion report. No main merge, production migration/deployment, store release or live booking/payment activation. Full new staff/native journeys, physical devices, routing/pricing, commercial/payment and controlled cutover gates remain open.
+
+
+## 5 December: staff source privacy, automatic adjustments and shared routing limit
+
+Closed newly found delegated personal-vehicle source access in both marketplace and legacy auction-service entry points. Standalone explicitly granted business purchases and existing business-scoped recovery remain intact. New service conversations now subscribe already-connected authorised staff with fresh per-socket workspace checks. Actual local HTTP/PostgreSQL and loopback Socket.IO tests cover grants, isolation, revocation and retries.
+
+Added explicit provider-owned applicability for the supported automatic charge/discount subset, a shared comparison/quotation selector and per-offer price-failure isolation. Existing hourly, base-leg, non-running and verified operating-radius requirements remain separate. A shared Redis request ceiling blocks potentially billable road calls when unconfigured, exhausted or unavailable; it does not establish actual cost or data-retention rights.
+
+[Implementation and scoped verification](STAFF_PRICING_ROUTING_VERIFICATION_2026-12-05.md) and [remaining acceptance map](REMAINING_ACCEPTANCE_2026-12-05.md) record the exact boundaries. No additional compound criterion is complete: **60.21% verified weighted component acceptance / 39.79% remains**. The approved laptop Android emulator is the Android test environment; normal-app, signed-build, commercial and release evidence remain required. No production migration, deployment, store release or marketplace/payment activation.
+
+
+## 5 December: original-scope deterministic-pricing acceptance
+
+The first [#1050 acceptance item](https://github.com/carmaziums/carmazium/issues/1050) explicitly requires fixed/per-mile/tiered prices, minimums, supplements/discounts, route-leg deduplication, explicit VAT and exact 9%/91% penny allocation. The director scope in [#1046](https://github.com/carmaziums/carmazium/issues/1046), including its existing comments, adds no hourly-billing requirement to that item. The early hourly arithmetic primitive is not a reason to withhold this completed P0 criterion; billable duration/rounding/overrun policy remains an optional, unscored future direction.
+
+| Named requirement | Verified evidence |
+| --- | --- |
+| Fixed, per-mile, tiered/banded prices and minimums | `backend/src/services/marketplace-pricing.spec.ts` exercises the director's £1.25/mile and £50 minimum examples, separate base charges, incremental tiers and whole-journey bands. |
+| Explicit supplements/discounts and VAT | The same suite checks included/excluded minimum charges, before/after-minimum discounts and NONE/INCLUSIVE/EXCLUSIVE tax treatment. [Adjustment-editor evidence](ADJUSTMENT_EDITOR_VERIFICATION.md) additionally exercises backend totals £144.00 and £134.99, with explicit owner controls on web/native. |
+| Route versus billable miles; deduplication; integrated arithmetic | [Base-leg consumer verification](BASE_LEG_PRICING_VERIFICATION.md): 172 focused unit tests across four suites and 22 real PostgreSQL cases. All 500 candidates are priced before global pagination; shared-base route work is deduplicated without charging another offer's selected leg. Comparison/property quotation parity includes 80 aggregate miles, a £7 base, £140 minimum, £10 included supplement and automatic 10% discount, producing exact tiered/banded totals £126.00/£159.30. PostgreSQL verifies publication, private immutable persistence, admission authority and accepted-booking continuity. Routing remains synthetic in these tests. |
+| Exact penny allocation | `marketplace-pricing.spec.ts` verifies £200 gives £18 platform/£182 provider, and exact conservation/half-up fee rounding across 10,002 boundary amounts. Provider VAT tests retain the agreed gross allocation. This accepts arithmetic, not live fees, VAT registration or commercial terms. |
+| Usable explicit provider configuration | [Leg-editor verification](BASE_LEG_EDITOR_VERIFICATION.md), checkpoint `c1c6505e23aa8d7b8bd50113cae28c93e1cc5e98`: 61 web/shared and 55 native rendered tests, all seven nonempty leg subsets across three mileage models, preserved unrelated settings, explicit choices and actual Chrome interactions. The existing pricing/condition checkpoint `54c0e47f4e66f09b8213e41b274abdfad1ebc258` passed all 13 CI workflows. Component renders are not authenticated persistence or signed-device evidence. |
+
+These counts overlap other suites and are not added. Source inspection and independent review found no remaining defect in the named supported pricing contract. #1050 moves from 3/5 to **4/5** under the established component-evidence standard. Calculation: 60.2142857143 + (15/5) = **63.2142857143%**, displayed **63.21% verified / 36.79% remaining**. No weights, denominator or historical dated score changed.
+
+The issue checkboxes are reconciled with the register: #1047 items 2/3/5, #1050 items 1/2/3/4, and #1055 items 1/5. #1047's complete role audit/click measurement, #1050 universal comparison and all other open criteria remain open. The procedural lines in #1049/#1055 remain unweighted, and #1051's later separate customization checklist is unchanged.
+
+Real-route/provider eligibility, normal-app owner persistence, signed-binary and complete pricing-to-payment continuity still require their own evidence. This reconciliation does not approve production publication, routing retention/cost terms, live payments, commercial allocation, deployment or cutover. Earlier dated paragraphs retain their historical 60.21% and prior values.

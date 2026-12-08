@@ -1,5 +1,6 @@
 import {
     Controller,
+    HttpCode,
     Get,
     Post,
     Body,
@@ -199,6 +200,12 @@ export class PaymentsController {
     async getHistory(@CurrentUser() user: any) {
         const history = await this.paymentsService.getPaymentHistory(user.id);
         return new StandardResponse(history);
+    }
+
+    @Post('webhook/connect-payouts')
+    @HttpCode(200)
+    async observeConnectPayout(@Headers('stripe-signature') signature: string, @Req() req: any) {
+        return this.paymentsService.observeConnectPayout(req.rawBody, signature);
     }
 
     @Post('webhook')

@@ -15,6 +15,7 @@ const { extractPathFromURL } = require(join(native, 'extractPathFromURL.js'));
 const read = p => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
 const plain = value => JSON.parse(JSON.stringify(value));
 function compile(path, modules) {
+  modules={'./tradeMarketplace':{marketplaceExperienceEnabled:false,serviceCategories:['delivery','collection','recovery','inspection']},...modules};
   const exports = {};
   const code = ts.transpileModule(read(path), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true, target: ts.ScriptTarget.ES2022 },
@@ -138,7 +139,8 @@ test('profile hydration keeps staff membership and own pending dealer profile in
       zustand: { create(factory) { state = factory(update => Object.assign(state, typeof update === 'function' ? update(state) : update), () => state); return { getState: () => state }; } },
       '../lib/supabase': { supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 'fixture-session', user: { id: profile.id, email_confirmed_at: '2026-01-01' } } } }), signInWithPassword: async () => ({ data: { user: { id: profile.id, email_confirmed_at: '2026-01-01' }, session: { access_token: 'fixture-session' } } }) } }, hybridStorageAdapter: {} },
       '../lib/authSubscription': { subscribeDeferredAuthChanges() {} },
-      '../lib/apiClient': { apiClient: async path => path === '/users/me' ? { success: true, data: profile } : { success: true } },
+      '../lib/nativeWorkspace': { clearWorkspace() {}, suspendWorkspace() {}, assertWorkspaceVersion() {}, hydrateWorkspaceProfile() {}, getWorkspaceSnapshot: () => ({selected:null}), selectPreviewWorkspace() {}, selectWorkspace() {} },
+    '../lib/apiClient': { apiClient: async path => path === '/users/me' ? { success: true, data: profile } : { success: true } },
       'expo-secure-store': { getItemAsync: async () => '1' }, '../lib/authEvents': { setAuthRedirectHandler() {}, resetAuthRedirectLatch() {} },
       '../lib/navigationRef': { navigationRef: {} }, '../lib/sellWizardStore': { detachSellWizardDraft() {} },
     });
@@ -181,4 +183,36 @@ test('every advertised exact app-link entry resolves natively while unsupported 
       assert.equal(fromURL(href), undefined, 'unknown URL is not a valid native route');
     }
   }
+});
+
+test('enabled marketplace cold and warm links retain category and bounded inputs without trusting money or private addresses',()=>{
+ const content=compile('lib/nativeContentLinks.ts',{'../data/dashboardCards.json':JSON.parse(read('data/dashboardCards.json')),'./tradeMarketplace':{marketplaceExperienceEnabled:true,serviceCategories:['delivery','collection','recovery','inspection']}});
+ const {linking:enabled}=compile('navigation/linking.ts',{'@react-navigation/native':{getStateFromPath},'expo-linking':{createURL:()=> 'exp://127.0.0.1:8081/--/'},'../lib/nativeContentLinks':content});
+ for(const [path,category,businessUserId] of [
+  ['/services/delivery/new?kind=collection&collectionPostcode=B19%201ES&grossPence=1&collectionAddress=Private&paymentStatus=PAID','collection',undefined],
+  ['/services/inspection/new?collectionPostcode=B19%201ES&packageId=full','inspection',undefined],
+  ['/profile/business-owner?collectionPostcode=B19%201ES#service-recovery','recovery','business-owner'],
+ ]){
+  const state=enabled.getStateFromPath(path,enabled.config),route=focused(state);
+  assert.equal(route.name,'Services');assert.equal(route.params.marketplace.category,category);assert.equal(route.params.marketplace.businessUserId,businessUserId);
+  assert.equal(route.params.marketplace.collectionPostcode,'B19 1ES');assert.equal(route.params.marketplace.grossPence,undefined);assert.equal(route.params.marketplace.collectionAddress,undefined);assert.equal(route.params.marketplace.paymentStatus,undefined);
+  const action=getActionFromState(state,enabled.config);assert.equal(action.payload.params.screen,'Services');assert.deepEqual(plain(action.payload.params.params),plain(route.params));
+ }
+ assert.equal(content.nativeContentTarget('/profile/business-owner#service-unknown'),null);
+});
+
+test('enabled marketplace links keep bounded selected vehicle context through cold and warm navigation',()=>{
+ const enabledContent=compile('lib/nativeContentLinks.ts',{'../data/dashboardCards.json':JSON.parse(read('data/dashboardCards.json')),'./tradeMarketplace':{marketplaceExperienceEnabled:true,serviceCategories:['delivery','collection','recovery','inspection']}});
+ const {linking:enabled}=compile('navigation/linking.ts',{'@react-navigation/native':{getStateFromPath},'expo-linking':{createURL:()=> 'exp://127.0.0.1:8081/--/'},'../lib/nativeContentLinks':enabledContent});
+ for(const path of ['/services/delivery/new?kind=collection','/services/inspection/new?kind=mechanical','/profile/provider?category=ignored']){
+  const href=path+'&listingId=11111111-1111-4111-8111-111111111111&registration=ab12%20cde&vehicleTitle=Example%20car&collectionAddress=Private&grossPence=1'+(path.startsWith('/profile')?'#service-recovery':'');
+  const state=enabled.getStateFromPath(href,enabled.config),route=focused(state);
+  assert.equal(route.name,'Services');
+  assert.equal(route.params.marketplace.listingId,'11111111-1111-4111-8111-111111111111');
+  assert.equal(route.params.marketplace.vehicleRegistration,'AB12CDE');
+  assert.equal(route.params.marketplace.vehicleDetails,'Example car');
+  assert.equal(route.params.marketplace.collectionAddress,undefined);
+  assert.equal(route.params.marketplace.grossPence,undefined);
+  assert.deepEqual(plain(getActionFromState(state,enabled.config).payload.params.params),plain(route.params));
+ }
 });
