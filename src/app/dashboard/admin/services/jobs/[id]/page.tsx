@@ -13,6 +13,7 @@ import { formatPence, SERVICE_LABELS } from "@/lib/servicesApi"
 import {
     adminAddDisputeCaseEntry,
     adminGetJobDetail,
+    adminMatchPayout,
     adminUploadDisputeCaseEntry,
     adminResolveDisputeWithCase,
     type AdminJobDetail,
@@ -152,7 +153,7 @@ function AdminServiceJobDetail({ id, userName }: { id: string; userName: string 
 
                 <div className="grid lg:grid-cols-2 gap-6">
                     <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-6"><h2 className="font-heading font-bold text-lg mb-4">Customer & provider</h2><div className="space-y-5 text-sm"><div><p className="text-[10px] uppercase tracking-widest font-black text-[var(--text-muted)] mb-1">Customer</p><p className="font-bold">{[job.customer?.firstName,job.customer?.lastName].filter(Boolean).join(" ") || "Customer"}</p><p className="text-[var(--text-muted)]">{job.customer?.email || "—"}</p><p className="text-[var(--text-muted)]">{job.customer?.phone || "—"}</p></div><div><p className="text-[10px] uppercase tracking-widest font-black text-[var(--text-muted)] mb-1">Accepted provider</p>{job.contractor ? <><p className="font-bold">{job.contractor.businessName || job.contractor.user.firstName || "Provider"}</p><p className="text-[var(--text-muted)]">{job.contractor.user.email || "—"}</p><p className="text-[var(--text-muted)]">{job.contractor.phone || job.contractor.user.phone || "—"}</p></> : <p className="text-[var(--text-muted)]">Not assigned yet.</p>}</div></div></section>
-                    <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-6"><h2 className="font-heading font-bold text-lg mb-4">Payment</h2>{job.payment ? <div className="grid grid-cols-2 gap-4 text-sm"><div><p className="text-[var(--text-muted)] text-xs">Customer paid</p><p className="font-bold text-lg">{formatPence(job.payment.grossPence)}</p></div><div><p className="text-[var(--text-muted)] text-xs">Original provider share before processing</p><p className="font-bold text-lg">{formatPence(job.payment.contractorPence)}</p></div><div><p className="text-[var(--text-muted)] text-xs">Original CarMazium commission</p><p className="font-bold">{formatPence(job.payment.platformFeePence)}</p></div><div><p className="text-[var(--text-muted)] text-xs">Payment status</p><p className="font-bold">{job.payment.status}</p></div></div> : <p className="text-sm text-[var(--text-muted)]">No service payment has been created.</p>}{job.payment && !detailsStale && !busy && <PaymentAllocation key={JSON.stringify([id,job.payment])} id={id} reload={()=>load()}
+                    <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-6"><h2 className="font-heading font-bold text-lg mb-4">Payment</h2>{job.payment ? <div className="grid grid-cols-2 gap-4 text-sm"><div><p className="text-[var(--text-muted)] text-xs">Customer paid</p><p className="font-bold text-lg">{formatPence(job.payment.grossPence)}</p></div><div><p className="text-[var(--text-muted)] text-xs">Original provider share before processing</p><p className="font-bold text-lg">{formatPence(job.payment.contractorPence)}</p></div><div><p className="text-[var(--text-muted)] text-xs">Original CarMazium commission</p><p className="font-bold">{formatPence(job.payment.platformFeePence)}</p></div><div><p className="text-[var(--text-muted)] text-xs">Payment status</p><p className="font-bold">{job.payment.status}</p></div></div> : <p className="text-sm text-[var(--text-muted)]">No service payment has been created.</p>}{job.payoutLookupAvailable && !detailsStale && !busy && <PayoutLookup key={JSON.stringify(['payout',id,job.payment])} id={id}/>}{job.payment && !detailsStale && !busy && <PaymentAllocation key={JSON.stringify([id,job.payment])} id={id} reload={()=>load()}
                         pending={pendingRefund?.externalReference ? {reference:pendingRefund.externalReference,writeUntil:job.refundWriteUntil,note:[pendingRefund.note,pendingRefund.error].filter(Boolean).join(" ") || "Check the original refund details."} : undefined} />}</section>
                 </div>
 
@@ -171,4 +172,49 @@ function AdminServiceJobDetail({ id, userName }: { id: string; userName: string 
             </>}
         </div>
     </div></div>
+}
+
+function PayoutLookup({id}:{id:string}) {
+    const [reference,setReference]=React.useState('')
+    const [result,setResult]=React.useState<Awaited<ReturnType<typeof adminMatchPayout>> | null>(null)
+    const [message,setMessage]=React.useState('')
+    const [checking,setChecking]=React.useState(false)
+    const ticket=React.useRef(0)
+    React.useEffect(()=>()=>{ticket.current++},[])
+    async function check() {
+        const current=++ticket.current
+        const requested=reference.trim()
+        setChecking(true)
+        setResult(null)
+        setMessage('')
+        try {
+            const match=await adminMatchPayout(id,requested)
+            if (match.payoutId!==requested || typeof match.live!=='boolean' ||
+                !['pending','in_transit','paid','failed','canceled'].includes(match.status) ||
+                !Number.isSafeInteger(match.creditPence) || match.creditPence<=0 ||
+                !Number.isFinite(Date.parse(match.checkedAt))) throw Error()
+            if (current===ticket.current) setResult(match)
+        } catch {
+            if (current===ticket.current) setMessage('Could not verify inclusion. Check the reference and connected account in Stripe. Manual payouts and incomplete records need separate review.')
+        } finally {
+            if (current===ticket.current) setChecking(false)
+        }
+    }
+    return <details className="my-5 rounded-xl border border-[var(--border-default)] p-4">
+        <summary className="cursor-pointer py-2 font-semibold">Check a supplier bank payout</summary>
+        <p>Use the Stripe automatic payout reference. This checks up to 500 entries and cannot send money.</p>
+        <label className="mt-3 block font-semibold">Payout reference
+            <input className={inputCls} value={reference} placeholder="po_..." autoComplete="off" maxLength={123}
+                onChange={e=>{ticket.current++;setReference(e.target.value);setChecking(false);setMessage('');setResult(null)}}/>
+        </label>
+        <Button type="button" className="mt-3" disabled={checking || !/^po_[a-zA-Z0-9]{1,120}$/.test(reference.trim())}
+            onClick={()=>void check()}>{checking?'Checking Stripe...':'Check inclusion'}</Button>
+        {message && <p role="alert" className="mt-3">{message}</p>}
+        {result && <div role="status" className="mt-3 space-y-2">
+            <p className="font-bold">{result.live?'Live':'Test'} payout status at check time was {result.status.replace('_',' ')}.</p>
+            <p>Stripe listed the original {formatPence(result.creditPence)} transfer credit in this payout. Other entries or reversals can change the net amount. Bank receipt remains unconfirmed.</p>
+            {['failed','canceled'].includes(result.status) && <p className="font-bold">Review the failed or cancelled payout in Stripe. Do not repeat the booking transfer.</p>}
+            <p>Checked {new Date(result.checkedAt).toLocaleString('en-GB')}. Check again for subsequent changes.</p>
+        </div>}
+    </details>
 }

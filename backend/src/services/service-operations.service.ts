@@ -1059,6 +1059,9 @@ export class ServiceOperationsService {
         const refundWriteUntil=pendingRefund && refundExecutionEnabled(this.config)
             ? refundWriteDeadline(new Date(pendingRefund.createdAt)).toISOString() : null;
         return { ...job, payment:job.payment ? payment : null,refundWriteUntil,
+            ...(this.config.get('TRADEXCHANGE_PAYOUT_MATCH_ENABLED') === 'true' && job.payment &&
+                [job.payment.stripeTransferId,job.payment.originalTransferId,job.payment.settlementTransferId].some(id=>id?.startsWith('tr_'))
+                ? { payoutLookupAvailable: true } : {}),
             customerChargeReviewOnly:feePolicy?.allocationVersion === CUSTOMER_CHARGE_POLICY,
             caseEntries, settlementOperations, paymentAuditEvents };
     }
@@ -1246,6 +1249,10 @@ export class ServiceOperationsService {
 
     refundCustomerChargeSandbox(jobId:string,adminId:string,body:unknown) {
         return this.services.refundCustomerChargeSandbox(jobId,adminId,body);
+    }
+
+    adminPayoutMatch(jobId: string, body: unknown) {
+        return this.services.adminPayoutMatch(jobId, body);
     }
 
     adminPaymentAllocation(jobId: string, amount?: string) {

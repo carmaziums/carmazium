@@ -358,3 +358,23 @@ test('private commission previews use the reviewed balance, show linked credits 
   assert.equal(button('Prepare test documents'),undefined);
   assert.doesNotMatch(h.text(),/TEST-original/);
 });
+
+test('a changed payout reference discards stale evidence and reports a later failure without settlement', async t => {
+  const pending=gate();
+  const h=await harness(t,async call=>{
+    if(call.method==='GET') return reply({...job(),payoutLookupAvailable:true});
+    assert.ok(call.url.endsWith('/payout-match'));
+    const {payoutId}=JSON.parse(call.options.body);
+    return payoutId==='po_first' ? pending.promise : reply({payoutId,status:'failed',live:false,creditPence:4550,checkedAt:'2026-12-08T01:00:00Z'});
+  });
+  const change=value=>act(async()=>h.tree.root.findAllByType('input').find(n=>n.props.placeholder==='po_...').props.onChange({target:{value}}));
+  await change('po_first');
+  await act(async()=>{h.button('Check inclusion').props.onClick()});
+  await change('po_second');
+  await act(async()=>pending.resolve(reply({payoutId:'po_first',status:'paid',live:false,creditPence:4550,checkedAt:'2026-12-08T01:00:00Z'})));
+  assert.doesNotMatch(h.text(),/Bank receipt remains unconfirmed/);
+  await act(async()=>{h.button('Check inclusion').props.onClick()});
+  assert.match(h.text(),/Do not repeat the booking transfer/);
+  assert.match(h.text(),/Bank receipt remains unconfirmed/);
+  assert.equal(h.calls.filter(c=>c.method==='POST').length,2);
+});

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Inject, Param, Query, Patch, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Param, Query, Patch, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
@@ -333,6 +333,15 @@ export class AdminServiceOperationsController {
     @ApiOperation({ summary: 'Run or reconcile one confirmed customer refund in the isolated sandbox' })
     async refundCustomerChargeSandbox(@Param('id') id:string,@CurrentUser() admin:any,@Body() body:unknown) {
         return new StandardResponse(await this.operations.refundCustomerChargeSandbox(id,admin.id,body));
+    }
+
+    @Post('jobs/:id/payout-match')
+    @HttpCode(200)
+    @Header('Cache-Control', 'private, no-store')
+    @Throttle({ default: { limit: 5, ttl: 60000 } })
+    @ApiOperation({ summary: 'Check whether a supplier transfer credit appears in an automatic payout' })
+    async payoutMatch(@Param('id') id: string, @Body() body: unknown) {
+        return new StandardResponse(await this.operations.adminPayoutMatch(id, body));
     }
 
     @Get('jobs/:id/payment-allocation')

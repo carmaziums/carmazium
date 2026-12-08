@@ -164,6 +164,7 @@ export interface ServicePaymentAuditEvent {
 }
 
 export interface AdminJobDetail extends ServiceJob {
+  payoutLookupAvailable?: boolean;
   customerChargeReviewOnly?: boolean;
   refundWriteUntil?: string | null;
   caseEntries: ServiceCaseEntry[];
@@ -299,6 +300,13 @@ export async function adminReviewCapabilityEvidence(
     `/admin/services/operations/capabilities/${capabilityId}/evidence/${entryId}`,
     { method: 'PATCH', body: JSON.stringify(input) },
   );
+  return r.data;
+}
+
+export async function adminMatchPayout(id: string, payoutId: string) {
+  const r = await apiClient<{data:{payoutId:string;status:string;live:boolean;creditPence:number;checkedAt:string}}>(
+    '/admin/services/operations/jobs/'+encodeURIComponent(id)+'/payout-match',
+    {method:'POST',body:JSON.stringify({payoutId})});
   return r.data;
 }
 

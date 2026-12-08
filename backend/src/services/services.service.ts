@@ -1,3 +1,4 @@
+import { matchConnectPayout } from '../payments/connect-payout-match';
 import { refundWriteDeadline } from '../payments/sandbox-customer-refund';
 import { refundExecutionEnabled } from '../payments/service-payment-fee-accounting';
 import { commissionPreviews, prepareCommissionPreviews, supplierReceipts, recordSupplierReceipt, reviewPaymentAdjustments, reconcileServicePaymentFeeEvidence } from '../payments/service-payment-fee-accounting';
@@ -3061,6 +3062,12 @@ export class ServicesService {
     }
 
     // Display only. Keep the existing settlement and receipt authorisation paths separate.
+    async adminPayoutMatch(jobId: string, body: unknown) {
+        if (this.config.get('TRADEXCHANGE_PAYOUT_MATCH_ENABLED') !== 'true') throw new NotFoundException();
+        return matchConnectPayout(this.prisma, await this.payments.getStripeClient(),
+            this.config.get<string>('STRIPE_SECRET_KEY'), jobId, body);
+    }
+
     async adminPaymentDisplay(jobId: string, amount?: string) {
         if (amount !== undefined && (typeof amount !== 'string' || !/^[1-9][0-9]{0,9}$/.test(amount)))
             throw new BadRequestException('Enter a positive whole number of pence.');

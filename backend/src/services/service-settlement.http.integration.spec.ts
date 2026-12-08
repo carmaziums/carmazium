@@ -32,6 +32,7 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
     let notifications: NotificationsService, identity: jest.Mock, gateway: any;
     let cookies: Record<string, string>, webhookSecret: string;
     let currentFixture: any;
+    let payoutLookup = false;
     const sdk = new Stripe('sk_test_synthetic_local_signatures_only');
     const email = { sendBrandedEmail: jest.fn().mockResolvedValue({}) };
     const priorIdentityEnvironment: Record<string, string | undefined> = {};
@@ -76,6 +77,7 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
 
     beforeEach(async () => {
         currentFixture = undefined;
+        payoutLookup = false;
         jest.spyOn(global, 'fetch').mockRejectedValue(new Error('External fetch is prohibited in the synthetic HTTP fixture'));
         gateway = { sendNotification: jest.fn(), isUserConnected: () => true };
         notifications = new NotificationsService(db, { get: () => gateway } as any, email as any);
@@ -123,8 +125,11 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
             },
         };
         const payments = { getStripeClient: async () => stripe, isStripeInTestMode: () => true };
-        services = new ServicesService(db, notifications, email as any, payments as any, { get: () => undefined } as any);
-        operations = new ServiceOperationsService(db, services, notifications);
+        const lookupConfig = {get:(key:string)=>payoutLookup ? ({
+            TRADEXCHANGE_PAYOUT_MATCH_ENABLED:'true',STRIPE_SECRET_KEY:'sk_test_local',
+        } as Record<string,string>)[key] : undefined} as any;
+        services = new ServicesService(db, notifications, email as any, payments as any, lookupConfig);
+        operations = new ServiceOperationsService(db, services, notifications, lookupConfig);
         const auth = new AuthService(db, email as any);
         identity = jest.fn(async (token: string) => {
             const actor = token === 'synthetic-admin-current' ? admin : token === 'synthetic-customer-current' ? customer : null;
@@ -195,6 +200,59 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
                 source_transaction: chargeId, transfer_group: 'service-job-' + job.id, metadata, livemode: false, reversed: false, reversals: { data: [], has_more: false } } };
         return currentFixture;
     }
+    async function payoutFixture() {
+        const f=await fixture(), before=await snapshot(f.job.id);
+        const path=adminPath(f.job.id)+'/payout-match';
+        const body={payoutId:'po_fixture'};
+        const post=(actor=admin,input:object=body)=>http(actor,'post',path).send(input);
+        Object.assign(f.transfer,{object:'transfer',destination_payment:'py_credit'});
+        const payout={object:'payout',id:body.payoutId,automatic:true,reconciliation_status:'completed',
+            currency:'gbp',livemode:false,status:'paid',amount:8300,destination:'privateBank'};
+        stripe.payouts={retrieve:jest.fn().mockResolvedValue(payout)};
+        const row={id:'txn_match',object:'balance_transaction',type:'payment',source:'py_credit',amount:4550,currency:'gbp',status:'available'};
+        stripe.balanceTransactions={list:jest.fn(async(params:any)=>params.starting_after
+            ? {object:'list',data:[row],has_more:false}
+            : {object:'list',data:[{...row,id:'txn_other',source:'py_other'}],has_more:true})};
+        return {f,before,body,post,payout,row};
+    }
+    it('limits connected payout checks to administrators and rejects caller account overrides',async()=>{
+        const {f,post,body}=await payoutFixture();
+        await post().expect(404);
+        payoutLookup=true;
+        expect((await detail(f)).payoutLookupAvailable).toBe(true);
+        await post(customer).expect(403);
+        await post(providerUser).expect(403);
+        await post(admin,{...body,account:'acct_other'}).expect(400);
+        expect(stripe.transfers.retrieve).not.toHaveBeenCalled();
+    });
+    it('checks paginated payout inclusion and rechecks the latest outcome without changing the job',async()=>{
+        const {f,before,body,post,payout}=await payoutFixture();
+        payoutLookup=true;
+        stripe.payouts.retrieve.mockResolvedValueOnce(payout).mockResolvedValueOnce({...payout,status:'failed'});
+        const match=(await post().expect(200)).body.data;
+        expect(match).toEqual({payoutId:body.payoutId,live:false,status:'failed',creditPence:4550,checkedAt:expect.any(String)});
+        expect(stripe.balanceTransactions.list).toHaveBeenLastCalledWith({payout:body.payoutId,limit:100,starting_after:'txn_other'},
+            expect.objectContaining({stripeAccount:providerUser.stripeConnectAccountId}));
+        expect(await snapshot(f.job.id)).toEqual(before);
+        noNewMoney();
+    });
+    it('rejects manual, unavailable, unrelated and mismatched payout evidence',async()=>{
+        const {f,before,post,payout,row}=await payoutFixture();
+        payoutLookup=true;
+        stripe.payouts.retrieve.mockResolvedValueOnce({...payout,automatic:false});
+        await post().expect(409);
+        stripe.payouts.retrieve.mockRejectedValueOnce(Error('private outage'));
+        await post().expect(503);
+        row.amount++;
+        await post().expect(409);
+        row.amount--;
+        row.source='py_unrelated';
+        await post().expect(409);
+        f.transfer.destination='acct_other';
+        await post().expect(409);
+        expect(await snapshot(f.job.id)).toEqual(before);
+        noNewMoney();
+    });
     it('isolates signed connected payout alerts, concurrent replay and later failure from released booking money', async () => {
         const f = await fixture();
         const original = await snapshot(f.job.id);

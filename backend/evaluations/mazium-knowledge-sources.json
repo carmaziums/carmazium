@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-12-07",
+  "reviewedAt": "2026-12-08",
   "sources": {
     "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
     "backend/prisma/migrations/20261204210000_service_customer_permissions/migration.sql": "aebe43a7b8cb04dec222d79ea0643e06cf426198a8f60cc62bc36252a3a226c8",
@@ -32,6 +32,7 @@
     "backend/src/listings/guest-enquiry.service.ts": "f4fd3ae029424b5d7259d7b0b8c348394061fb558d0274b8087f9fe9b7801ce6",
     "backend/src/listings/listings.service.ts": "858838c560703a3dc62fa9356a24bf4823d205875152cc7f9978d1374a8b844a",
     "backend/src/listings/retail-collections.controller.ts": "909aac38f009ded748ab1745ac3c499b597365fff28e582e5f3a751de2b00620",
+    "backend/src/payments/connect-payout-match.ts": "6022fba60a824985b0609c12958801106b7ad356076f8fd276e241fced801d52",
     "backend/src/payments/payments.service.ts": "a92e85c3ba3760c22be079f9a9da35ea553596c18840165ba2c4e936e684542b",
     "backend/src/payments/service-adjustment-review.ts": "153aa2d45102e3eb5ecf7f40ce04e9f52a55fd193d966fcf2e619d2fb03490ab",
     "backend/src/payments/service-commission-preview.ts": "578f0384a5ac38aa31bc9e435be4ec2669123a55e7ab60c7027b3b54960c6ad3",
@@ -47,7 +48,7 @@
     "backend/src/services/service-customer-permissions.controller.ts": "2aa903a1f32739fdc20ecfaa065181d82ce981a8b1403b24994b4e7ab22c862e",
     "backend/src/services/service-customer-permissions.service.ts": "1a75c83f0dbec38e636e507240032b51868fc5024a087c6259fb35c9cd904df1",
     "backend/src/services/service-job-vehicles.ts": "e84bf046a8a6b846312e4531506a9c1667ff55dac231b80c25e0a0b2a248bcc9",
-    "backend/src/services/services.service.ts": "90ee0515e235d51bae0e7ad95cc27d08d9c0dde41e412782b81d9ceb39f26850",
+    "backend/src/services/services.service.ts": "1ade2bf546a674ed62cd062415ca3f6684330e7bd7ed596ee9cc2abdedea41ec",
     "backend/src/services/warranty-retail-tariff.ts": "f61a609b1a5fdaea532e92b4b9f0da0b17fd91f0d5ae1f4153ed39765aedbf10",
     "backend/src/tasks/unverified-account-cleanup.service.ts": "d56627c60be6ed21159fbdf6180f4417d2e67fd3b0d0f0a19646940b6d0f9318",
     "carmazium app/carmazium app/src/components/BusinessDashboardCards.tsx": "b838f3704fa3610793568d67ed911b38931b969bab98a4bfcc65ecb37da5c111",
