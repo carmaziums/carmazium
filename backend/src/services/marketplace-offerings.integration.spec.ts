@@ -3290,6 +3290,45 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         }
     }
 
+    it('HTTP survives a routing outage, revocation during routing, a stale total and concurrent hold retries', async () => {
+        await staffHttpFixture(async f => {
+            const grant = (canBook:boolean,expectedRevision:number) => f.http(0,'put',f.grantPath)
+                .send({canBook,canPay:false,expectedRevision}).expect(200);
+            const quote = () => f.http(1,'post',f.quotePath).send(f.quotationBody);
+            const count = () => db.marketplaceQuotationSnapshot.count({where:{customerId:outsider,revisionId:f.revision.id}});
+            await grant(true,0);
+            const route = f.market.routing.addressRoute;
+            route.mockRejectedValueOnce(new ServiceUnavailableException('Synthetic road outage'));
+            await quote().expect(503);
+            expect(await count()).toBe(0);
+
+            // The owner removes access after the initial permission check but
+            // before the road response returns. No private quote may be saved.
+            route.mockImplementationOnce(async()=>{
+                await grant(false,1);
+                return {distanceMillimetres:2*1609344,attribution:'Synthetic route'};
+            });
+            await quote().expect(403);
+            await quote().expect(403);
+            expect(route).toHaveBeenCalledTimes(2);
+            expect(await count()).toBe(0);
+
+            await grant(true,2);
+            const q = (await quote().expect(201)).body.data;
+            expect(await count()).toBe(1);
+            const path = '/services/marketplace/quotations/'+q.id+'/holds';
+            const reserve = (body=f.request) => f.http(1,'post',path).send(body);
+            await reserve({...f.request,acceptedGrossPence:f.request.acceptedGrossPence-1}).expect(409);
+            expect(await db.marketplaceCapacityHold.count({where:{quotationId:q.id}})).toBe(0);
+            const [a,b] = await Promise.all([reserve().expect(201),reserve().expect(201)]);
+            expect(a.body.data.id).toBeTruthy();
+            expect(b.body.data.id).toBe(a.body.data.id);
+            expect(await db.marketplaceCapacityHold.count({where:{quotationId:q.id}})).toBe(1);
+            expect(await db.marketplaceBooking.count({where:{holdId:a.body.data.id}})).toBe(0);
+            expect(f.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+        });
+    });
+
     it('HTTP staff purchases require explicit owner BOOK and PAY grants through quote, hold, booking and sandbox checkout', async () => {
         await staffHttpFixture(async f => {
             const grant = { canBook: true, canPay: false, expectedRevision: 0 };
