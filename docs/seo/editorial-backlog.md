@@ -35,7 +35,7 @@ The dealer handover article and the two-wheel-set buyer article are both PUBLISH
 ## Morning — UK dealers (50 candidates)
 | Order | Working topic | Primary search intent | Status | Production slug/date |
 |---:|---|---|---|---|
-| 1 | Stock purchasing authority limits and dual approval | dealer auction buying approval limits | Proposed | — |
+| 1 | Stock purchasing authority limits and dual approval | dealer auction buying approval limits | STAGED OFF-CMS — manuscript 8 Dec; publication blocked by access | proposed: car-dealer-auction-buying-approval-limits-uk |
 | 2 | Retail versus wholesale exit decision for aged cars | dealer wholesale exit decision | Proposed | — |
 | 3 | Gross margin return on inventory investment by vehicle segment | used car dealer GMROI | Proposed | — |
 | 4 | How to reconcile auction invoices against supplier statements | dealer auction invoice reconciliation | Proposed | — |
@@ -229,3 +229,199 @@ Two singleton report exceptions were inspected individually and their current pu
 - The one additional “Indexed, though blocked by robots.txt” warning is `https://www.carmazium.com/dashboard/warranties`, last crawled 26 November. Its current unauthenticated HTML returns HTTP 200 with `noindex, nofollow`, and the site's robots.txt blocks `/dashboard`. Preserve account authentication and the intended exclusion. Review this stale indexed dashboard entry separately; do not make protected routes indexable to clear a report count.
 
 No unsupported “fix validated” action was submitted for either unresolved historical exception. Evidence retained on DESKTOP-LPIB4R3: `gsc-coverage-20261207/Chart.csv`, `Critical issues.csv`, `Non-critical issues.csv`, `Metadata.csv`, `seo-gsc-404-20261207.txt`, `seo-gsc-indexed-blocked-20261207.txt` and `seo-gsc-exceptions-20261207.json`. These follow-ups remain in this existing campaign file; no separate queue was created.
+
+
+### 8 December 2026 — dealer article staged off-CMS (not published)
+Read-only production inventory: 124 non-deleted PUBLISHED records, 124 distinct slugs, zero DRAFT. Primary laptop offline (last seen about six hours before check); fallback normal admin route redirected to /auth/login?redirect=%2Fdashboard%2Fadmin%2Fblog. No administrator session, CMS draft/save, image creation/upload or publish attempted. Google Search Console fallback read timed out; previous accepted requests remain pending verification, no repeat requests. Prior 7 Dec aggregate 951/992 (95.87%) is not a fresh measurement.
+
+Dealer row 1 selected provisionally for next successful run. All active titles/slugs screened; corpus-wide targeted heading/phrase search returned no explicit dual approval/purchasing-authority phrase hits. Closest substantive matches read: pre-bid checklist (vehicle appraisal), 13-week cash flow (liquidity forecast), supplier scorecard (source performance), stock mix and stock finance (selection/funding), plus related approval headings flagged for recheck. Distinct intent: who may commit dealership funds, cross-buyer simultaneous commitments, auditable second approval, expiry and exception escalation. Recheck active corpus and current terms before CMS save. No GSC demand claim; dealer operational priority from existing queue. Pricing, terms and government source pages read on 8 Dec. Do not create another draft for this topic; use this staged manuscript if still unique. Cover not commissioned because no authenticated draft/preview is available. No queue consumption or publication credit.
+
+**Staged metadata (not persisted in CMS)**
+
+- Title: Car Dealer Auction Buying Approval Limits: UK Guide
+- SEO title: Car Dealer Auction Buying Approval Limits (43 chars before brand suffix)
+- Slug: car-dealer-auction-buying-approval-limits-uk
+- Meta description: Set car dealer auction buying approval limits, manage simultaneous bids and use a second approval to protect working capital and prevent overspending.
+- Excerpt: Create clear purchase authority, a shared commitments ledger and second approvals before staff commit dealership money to used-car auctions.
+- Author: CarMazium Team
+- Tags (four): dealer auction buying approval; stock purchasing; dealer profitability; auction buying
+- noIndex: false
+- Word count (whitespace, Markdown tokens included): 2586; CMS count not measured.
+- Cover brief for next successful CMS run: original editorial photograph, 1600 × 900, two dealership staff reviewing a non-identifying stock approval sheet and laptop in a bright UK used-car office overlooking a small forecourt; restrained CarMazium branding, no fabricated customer or vehicle data.
+
+<details>
+<summary>Staged article manuscript — internal editorial work only</summary>
+
+A successful motor trader does not just need someone who knows which cars to buy. The business also needs to know who can commit its money, how much they can commit and when another person must review the decision. Without these boundaries, two perfectly sensible individual purchases can combine into a cash shortage.
+
+A written dealer auction buying approval policy protects working capital without requiring the owner to supervise every click. It is particularly useful when an independent dealership grows from one buyer to several staff, when buying takes place across different auctions, or when an owner is away from the forecourt.
+
+This guide explains how to design purchasing authority limits, document a second approval and monitor commitments. The limits and worked figures below are illustrative internal controls, not industry standards or legal requirements. They should be adapted to the business and its contracts.
+
+## Separate the vehicle bid from the authority to buy
+
+A ceiling bid answers one question: what is the most this particular car is worth to our business? Purchasing authority answers another: who can commit the business to that amount, given everything else already committed?
+
+For example, your buyer might calculate that £5,200 is a defensible maximum bid for a hatchback. If their authority is limited to £4,500 of total acquisition exposure, they cannot simply bid £5,200 because the vehicle looks profitable.
+
+Use our [auction pre-bid checklist](https://www.carmazium.com/blog/used-car-auction-pre-bid-checklist-uk-dealers-2026) for the vehicle appraisal and ceiling calculation. This article adds the decision rights, shared commitment register and exception approval that sit above that calculation.
+
+An internal spending limit does not necessarily alter a contract made with an external seller. Do not assume that exceeding a staff member's limit makes a winning bid unenforceable. Establish clear authority arrangements, communicate restrictions where needed and take appropriate legal advice if a contract is disputed.
+
+## Define four limits rather than just one
+
+### 1. Individual vehicle exposure
+
+Set each buyer's maximum permitted exposure for one acquisition. Include the proposed vehicle payment, applicable platform fees, transport, known acquisition costs and a conservative preparation allowance. If funding charges are unavoidable before the vehicle can be sold, include an allowance for those too.
+
+This is a management risk measure, not the accounting purchase price. Use a consistent definition across your team, including how recoverable VAT is handled for budgeting. For immediate cash commitments, the gross amounts due matter even where tax may be recoverable later.
+
+### 2. Total open commitments
+
+A buyer who can approve one £5,000 purchase should not automatically be free to win six at once. Set a separate cap for the combined exposure of outstanding offers, live auction bids, purchases awaiting payment and approved acquisitions whose costs have not yet been reconciled.
+
+For a conservative approach, assume each outstanding potentially binding bid could win. Release the reservation only when the result or cancellation is confirmed under the marketplace rules. Do not treat a hoped-for losing bid as available money.
+
+### 3. Dealership-wide buying capacity
+
+A central limit should apply across staff, locations and sourcing platforms. Begin with cleared business cash or demonstrably available finance, then deduct obligations that must be covered, including payroll, tax, existing suppliers, refunds and the minimum operating reserve.
+
+The [13-week dealer cash flow forecast](https://www.carmazium.com/blog/13-week-cash-flow-forecast-uk-used-car-dealers) helps identify the weeks in which payments are due. Do not add expected customer receipts to the commitment budget merely because a vehicle is reserved.
+
+### 4. Operational capacity
+
+Buying also commits space, workshop time and attention. Agree a maximum number of vehicles awaiting inspection or preparation and a realistic cap for incoming vehicles of each category. A buyer who has sufficient financial authority still needs a place for the car and a route to retail readiness.
+
+A dealership with ten parking spaces and three vehicles awaiting workshop parts may have less usable buying capacity than its bank balance suggests. Record these limits explicitly instead of leaving them to informal conversations.
+
+## Build a practical authority matrix
+
+Here is an example for a small UK dealership with an owner, a stock buyer and a workshop lead. The numbers are hypothetical and should not be copied without assessing your own cash flow and stock profile.
+
+| Decision | Routine authority | When another approval is required |
+| --- | --- | --- |
+| Acquisition up to £4,500 total exposure | Named trained buyer, subject to all other limits | Any material unresolved risk or unusual vehicle |
+| Acquisition above £4,500 and up to £8,000 | Owner or designated senior approver | Second reviewer confirms appraisal and available capacity |
+| Acquisition above £8,000 | Owner decision with documented independent review | Always review cash and exposure before commitment |
+| Concurrent open commitments | £9,000 per buyer in this illustration | Any increase requires owner approval before bidding |
+| Additional preparation above estimate | Workshop lead provides revised quote | Owner approves extra expenditure where agreed threshold is exceeded |
+
+These thresholds are separate tests. A car below the individual limit can still fail because of the concurrent or dealership-wide cap. If no second reviewer is available, postpone an exceptional purchase instead of pretending an informal telephone conversation has satisfied the control.
+
+For an owner-operated dealership without employees, a second person could review an exceptional acquisition where appropriate. A trusted external specialist may review a technical appraisal without being given access to bid or make payments. If genuine dual approval is not practical, use a dated decision sheet and a mandatory cooling-off review for unusual purchases; do not call that independent approval.
+
+## Create a pre-commitment decision record
+
+A short approval request should identify the stock opportunity without exposing unnecessary personal information. Include the registration or VIN where available, source, listing reference, current appraisal date, estimated achievable retail price, proposed bid ceiling and cost allowances.
+
+Record the expected contribution after attributable costs, the likely preparation completion date and the intended customer segment. Include the evidence for these estimates, not just the totals. A buyer may have recent invoices for comparable cars, a workshop quotation and actual achieved selling prices.
+
+Confirm that the [official used-vehicle checks](https://www.gov.uk/checks-when-buying-a-used-car) have been considered at the appropriate stage. Document identity, provenance, relevant inspection findings and remaining uncertainty. A valid MOT is not proof of satisfactory overall condition or clear title.
+
+Every request needs an identified buyer, decision maker, maximum authorised commitment, expiry time and record of approval. Record whether approval covers a particular lot only, or a defined opportunity subject to specified conditions. A message approving one car should not silently be reused for another.
+
+If material information changes, the old decision must be reviewed. A new repair quote, altered vehicle description, change of seller or increased fee can affect both contribution and authority.
+
+## Worked example: three auctions and one shared budget
+
+Imagine a Midlands independent trader with £24,000 of cleared cash. It has £9,000 of unavoidable near-term payments and an agreed £6,000 operating reserve. Its illustrative discretionary buying envelope is therefore £9,000. Assume no other reliable funding is available.
+
+Two employees are considering separate vehicles. The following estimates represent total acquisition and preparation cash exposure, not the amount each will pay the seller.
+
+| Opportunity | Maximum vehicle bid | Other budgeted costs | Total reserved |
+| --- | ---: | ---: | ---: |
+| Petrol hatchback A | £3,850 | £550 | £4,400 |
+| Automatic hatchback B | £3,400 | £600 | £4,000 |
+| Estate C | £2,900 | £650 | £3,550 |
+
+If A and B both remain live, £8,400 is already reserved. Only £600 remains. An apparently attractive estate at £3,550 cannot be added simply because the third auction ends later.
+
+If B is conclusively unsuccessful, its £4,000 reservation can be released. The business then has £4,600 available. C could fit the combined budget, but only after its own vehicle, buyer and operational checks pass. The ledger prevents two staff from spending the same money.
+
+If A wins at £3,500 instead of £3,850, replace the original bid estimate with the confirmed amount but retain the other £550 allowance. Release only the genuine £350 difference, subject to checking other charges.
+
+The forecast also needs to show when each obligation falls due. Even a purchase within the £9,000 aggregate may be unsuitable if it creates a shortage before a supplier invoice is paid. Reconcile both the budget and timing gates.
+
+## Design a genuine second approval
+
+### Review the assumptions, not just the total
+
+A second approver should independently examine the critical evidence. Is the retail price based on a comparable model, trim and condition? Does the transport quote include the collection location and actual vehicle condition? Is the workshop estimate still valid? Has a previous purchase already occupied the available capacity?
+
+An approver should be able to reject a purchase or reduce its authority. A routine rubber stamp is not a useful control. For unfamiliar vehicles, request input from someone with relevant technical competence rather than increasing the allowance by an arbitrary amount.
+
+The approver must not confuse a high expected selling price with reliable cash. Use the slower-sale scenario where appropriate and compare the planned stock turn with actual results.
+
+### Make the approval expire
+
+An approval may be appropriate for a specified auction, date and maximum amount. If the lot relists, the description changes or the market moves, revalidate the approval. Set an expiry that makes sense for the opportunity, rather than an indefinite permission to buy similar cars.
+
+A buyer may lower their bid within the original authority without seeking another approval, provided the facts remain unchanged. Raising the ceiling or substituting a different vehicle should require a fresh decision.
+
+## Maintain a single commitments ledger
+
+A spreadsheet can work for a small dealership if it has a clear owner and is updated before commitments are made. For larger teams, use a dealer management system or another shared record with appropriate access controls and an audit trail.
+
+Use one unique opportunity reference and track statuses such as proposed, reserved, bid submitted, won, awaiting payment, collected, closed unsuccessful and reconciled. Keep the approved exposure separate from the actual invoiced cost. Record timestamps and who made each change.
+
+The business should reserve capacity before submitting a potentially binding offer. Where two buyers work simultaneously, arrange a shared approval process that prevents both from allocating the same available balance. An ordinary spreadsheet may need a single controller for reservations to avoid simultaneous editing conflicts.
+
+A separate bank payment permission can provide another useful check. The person who can bid does not necessarily need permission to pay any invoice or change supplier bank details. Verify any requested change using trusted contact information obtained independently.
+
+UK limited companies must maintain adequate accounting records. The [government company records guidance](https://www.gov.uk/running-a-limited-company/company-and-accounting-records) describes requirements covering receipts, expenditure, assets, liabilities and stock. Your approval ledger supports management oversight but does not replace the statutory accounts or invoices.
+
+For eligible VAT-registered dealers using the second-hand vehicle margin scheme, maintain the required stockbook and purchase and sales evidence. See [HMRC's vehicle margin scheme guidance](https://www.gov.uk/guidance/buying-and-selling-second-hand-motor-vehicles-using-the-vat-margin-scheme), updated 2 November 2026, and its [record-keeping rules](https://www.gov.uk/vat-margin-schemes/keeping-records). The internal risk allowance is not the VAT margin scheme purchase price. Ask your accountant about actual transaction treatment.
+
+## Apply the policy to CarMazium auctions
+
+CarMazium is one possible route for sourcing trade stock. Verified traders use a Partner Account for auction bidding. The [trader pricing page](https://www.carmazium.com/pricing/traders) currently states a standard £125 auction buyer fee for a winning verified dealer, payable within 72 hours of winning, subject to the account's applicable terms and grants. Budget that charge separately from the vehicle price.
+
+After the fee is paid, seller contact and deal details become available. The agreed vehicle payment goes directly to the seller. CarMazium does not hold the vehicle purchase funds. The [terms](https://www.carmazium.com/terms) govern winning obligations, inspection, material discrepancies, collection and fee treatment.
+
+The free seller auction listing and conditional £100 seller reward do not reduce the buyer's agreed purchase payment. Do not use the reward as part of your buying discount calculation.
+
+Your own authority matrix must be in place before bidding. This article is a suggested internal management workflow, not a claim that CarMazium provides a native dual-approval feature. Use only account permissions actually available to you and do not share login credentials to extend staff access.
+
+When the purchased car is ready for retail, [CarMazium Basic retail advertising](https://www.carmazium.com/pricing) currently costs £1 one-off until sold, with optional paid packages. The absence of a CarMazium retail buyer fee and the low listing charge may help manage selling costs, but do not establish that a vehicle will sell faster or at a particular price.
+
+Compare advertising channels using actual costs and completed sales. Our [advertising ROI guide](https://www.carmazium.com/blog/used-car-advertising-roi-cost-per-sale-uk-dealers-2026) explains how to measure that separately from acquisition controls.
+
+## Monitor exceptions and change the limits deliberately
+
+Review commitments at least weekly and more frequently during busy auction periods. Look for retrospective approvals, purchases outside agreed stock categories, repeated requests to raise ceilings and differences between estimated and actual landed cost.
+
+Record the reason behind each exception. A profitable opportunity outside normal limits may justify a genuine policy adjustment; repeated overspending or preparation overruns may justify reducing authority. Neither decision should rely on a single lucky sale.
+
+Review the realised contribution, holding days and unsold inventory alongside each buyer's acquisition outcomes. Avoid rewarding staff purely for how many auctions they win. A disciplined buyer who passes on unsuitable stock may protect more capital than one who acquires the largest number of vehicles.
+
+Where a mistake has already resulted in a commitment, preserve the record, establish the contractual position and escalate promptly. Do not erase the entry, misrepresent a condition problem or refuse payment merely because an internal approval was missed.
+
+## Frequently asked questions
+
+### Is dual approval legally required for UK car dealers?
+
+There is no universal requirement asserted here that every ordinary vehicle purchase must have two internal approvers. Appropriate controls depend on the business, legal structure, authority arrangements and applicable contracts. The process described is a management recommendation.
+
+### Should approval limits be based on the winning bid alone?
+
+No. For cash planning, use the full expected exposure, including the relevant fees, transport and preparation allowance. Separately record the accounting and VAT treatment based on actual evidence.
+
+### Can an employee exceed the limit when an auction is about to close?
+
+Not under a properly applied internal policy unless a genuine authorised exception is obtained before commitment. An expiring auction is not evidence that a vehicle is worth exceeding the limit.
+
+### How do I prevent two buyers from using the same funds?
+
+Maintain one shared commitments ledger and reserve the expected exposure before either places a potentially binding bid. Reconcile completed and unsuccessful opportunities promptly, and apply a common dealership-wide cash cap.
+
+### How often should a dealer update the policy?
+
+Review it when cash reserves, stocking finance, staffing or workshop capacity change materially. A regular monthly review is sensible, with a weekly operational check of outstanding commitments. An unusually large transaction may require an immediate review.
+
+## Conclusion: protect the right to say no
+
+A purchasing authority policy should make routine decisions faster and exceptional decisions more carefully considered. Use a vehicle-level appraisal, combined commitment limit, shared cash check and documented escalation. Follow auction terms and preserve evidence for every approval.
+
+The aim is not to win every auction or spend the whole budget. It is to secure stock that your dealership can afford to prepare, advertise and sell to real customers, without placing its other obligations at risk.
+
+</details>
