@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Modal, StyleSheet, Text, View } from 'react-native';
+import { AppState, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Updates from 'expo-updates';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@/components/BrandIcon';
 import { Button } from './Button';
-import { AvailableUpdate, checkForUpdateStatus, downloadAndInstall } from '../lib/appUpdater';
+import { AvailableUpdate, checkForUpdateStatus, openGooglePlay } from '../lib/appUpdater';
 import { Colors } from '../constants/colors';
 import { Elevation, Radius } from '../constants/spacing';
 import { FontFamily, FontSize } from '../constants/typography';
@@ -16,7 +17,7 @@ const FOREGROUND_POLL_MS = 60_000;
 const SNOOZE_KEY = 'carmazium:app-update:later:v1';
 
 type Candidate =
-  | { kind: 'apk'; key: string; release: AvailableUpdate }
+  | { kind: 'play'; key: string; release: AvailableUpdate }
   | { kind: 'ota'; key: string };
 type Snooze = { key: string; until: number };
 
@@ -41,10 +42,11 @@ function readSnooze(raw: string | null): Snooze | null {
  * Scan on launch, on foreground resume and periodically WHILE OPEN. A user
  * decides whether to install. This is not an OS background-update service.
  *
- * Native Android APK upgrades use the approved carmazium.com signed release;
- * compatible EAS JS/asset updates are also opt-in (Android/iOS) when enabled.
+ * All Android update actions open the official Google Play listing.
+ * iOS retains its existing optional compatible EAS update flow.
  */
 export const AppUpdatePrompt: React.FC = () => {
+  const insets = useSafeAreaInsets();
   const [candidate, setCandidate] = useState<Candidate | null>(null);
   const [snooze, setSnooze] = useState<Snooze | null>(null);
   const [snoozeReady, setSnoozeReady] = useState(false);
@@ -62,17 +64,20 @@ export const AppUpdatePrompt: React.FC = () => {
     lastCheck.current = Date.now();
     let failed = false;
     try {
-      const result = await checkForUpdateStatus();
-      if (!mounted.current) return;
-      if (result.status === 'available') {
-        const release = result.update;
-        setCandidate({ kind: 'apk', key: `apk:${release.versionCode}`, release });
-        return; // Never hide a newer signed APK behind a compatible OTA.
+      if (Platform.OS === 'android') {
+        const result = await checkForUpdateStatus();
+        if (!mounted.current) return;
+        if (result.status === 'available') {
+          const release = result.update;
+          setCandidate({ kind: 'play', key: `play:${release.versionCode}`, release });
+          return;
+        }
+        failed = result.status === 'error';
+        setCandidate(null); // Never keep an unverified or withdrawn Play offer visible.
+        return; // Android never falls through to Expo OTA, including failed checks.
       }
-      if (result.status === 'error') failed = true;
-      // EAS OTA must be runtime-compatible, enabled in the signed binary and
-      // optional. App.tsx deliberately does not fetch/reload in the background.
-      if (Updates.isEnabled) {
+      // iOS retains runtime-compatible, optional updates after the user's tap.
+      if (Platform.OS === 'ios' && Updates.isEnabled) {
         try {
           const available = await Updates.checkForUpdateAsync();
           if (!mounted.current) return;
@@ -85,6 +90,7 @@ export const AppUpdatePrompt: React.FC = () => {
       if (!failed && mounted.current) setCandidate(null);
     } catch {
       failed = true;
+      if (Platform.OS === 'android' && mounted.current) setCandidate(null);
     } finally {
       if (failed) lastCheck.current = Date.now() - CHECK_EVERY_MS + RETRY_AFTER_FAILURE_MS;
       checkInFlight.current = false;
@@ -123,14 +129,12 @@ export const AppUpdatePrompt: React.FC = () => {
     setError(null);
     setProgress(0);
     try {
-      if (candidate.kind === 'apk') {
-        await downloadAndInstall(candidate.release, value => {
-          if (mounted.current) setProgress(value);
-        });
-        // Opening Android's installer is NOT proof the user accepted/installled.
-        await dismissAfterInstaller(candidate.key);
+      if (candidate.kind === 'play') {
+        await openGooglePlay();
+        // Opening Google Play is not proof that the user installed the update.
+        await dismissAfterStore(candidate.key);
       } else {
-        if (!Updates.isEnabled) throw new Error('Compatible updates are not enabled in this build.');
+        if (Platform.OS !== 'ios' || !Updates.isEnabled) throw new Error('Compatible updates are not enabled in this build.');
         await Updates.fetchUpdateAsync();
         await Updates.reloadAsync(); // Only after an explicit Update now tap.
       }
@@ -144,9 +148,8 @@ export const AppUpdatePrompt: React.FC = () => {
     }
   };
 
-  const dismissAfterInstaller = async (key: string) => {
-    // If the user cancels the system installer, show another reminder later,
-    // not immediately as soon as the app returns to the foreground.
+  const dismissAfterStore = async (key: string) => {
+    // Returning from Google Play should not immediately show the same reminder.
     const next = { key, until: Date.now() + 60 * 60_000 };
     if (mounted.current) setSnooze(next);
     try { await AsyncStorage.setItem(SNOOZE_KEY, JSON.stringify(next)); } catch { /* best effort */ }
@@ -155,34 +158,36 @@ export const AppUpdatePrompt: React.FC = () => {
   const visible = !!candidate && snoozeReady &&
     !isUpdateSnoozed(candidate.key, snooze, Date.now());
   const downloading = progress != null;
-  const isApk = candidate?.kind === 'apk';
+  const isPlay = candidate?.kind === 'play';
 
   return (
     <Modal visible={visible} transparent animationType="fade"
       onRequestClose={() => { if (!downloading) void dismiss(); }}>
       <View style={styles.backdrop}>
+        <ScrollView style={styles.scroll} bounces={false} contentContainerStyle={[styles.scrollContent, {
+          paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24,
+          paddingLeft: insets.left + 24, paddingRight: insets.right + 24,
+        }]}>
         <View style={styles.card}>
           <View style={styles.icon}><Ionicons name="arrow-down-circle" size={34} color={Colors.accent} /></View>
           <Text style={styles.title} accessibilityRole="header">New version available</Text>
           <Text style={styles.body}>
-            {candidate?.kind === 'apk'
-              ? `CarMazium build ${candidate.release.versionCode} is available with the latest fixes and features. Would you like to update?`
+            {candidate?.kind === 'play'
+              ? 'A new version of CarMazium is available on Google Play. Open Google Play to update.'
               : 'Compatible CarMazium improvements are available. Would you like to apply them now?'}
           </Text>
-          {downloading && (
+          {downloading && !isPlay && (
             <View style={styles.progressWrap} accessibilityLabel={`Downloading ${Math.round((progress ?? 0) * 100)} percent`}>
               <View style={styles.progressTrack}>
                 <View style={[styles.progressFill, { width: `${Math.round((progress ?? 0) * 100)}%` }]} />
               </View>
               <Text style={styles.progressText}>
-                {candidate?.kind === 'ota'
-                  ? 'Preparing the compatible update…'
-                  : progress === 1 ? 'Opening installer…' : `Downloading… ${Math.round((progress ?? 0) * 100)}%`}
+                Preparing the compatible update…
               </Text>
             </View>
           )}
           {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-          <Button label={downloading ? 'Updating…' : 'Update now'} variant="primary" size="lg"
+          <Button label={downloading ? (isPlay ? 'Opening Google Play…' : 'Updating…') : (isPlay ? 'Update in Google Play' : 'Update now')} variant="primary" size="lg"
             fullWidth onPress={() => { void start(); }} disabled={downloading}
             loading={downloading && progress !== 1} />
           {!downloading && (
@@ -190,18 +195,21 @@ export const AppUpdatePrompt: React.FC = () => {
               onPress={() => { void dismiss(); }} style={{ marginTop: 8 }} />
           )}
           <Text style={styles.hint}>
-            {isApk
-              ? 'Android will ask you to confirm Install. Your account and data stay as they are.'
+            {isPlay
+              ? 'Continue in Google Play to update CarMazium.'
               : 'If you choose Update now, CarMazium downloads the improvements and restarts the app.'}
           </Text>
         </View>
+        </ScrollView>
       </View>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: Colors.blackAlpha75, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  backdrop: { flex: 1, backgroundColor: Colors.blackAlpha75 },
+  scroll: { flex: 1 },
+  scrollContent: { flexGrow: 1, alignItems: 'center', justifyContent: 'center' },
   card: {
     width: '100%', maxWidth: 420, alignItems: 'center', padding: 24, borderRadius: Radius.card,
     backgroundColor: Colors.bgCard, borderWidth: 1, borderColor: Colors.border, ...Elevation.cardHi,

@@ -42,3 +42,10 @@ Downloads/
 scratch_apk_work/
 scratch_bundle_out/
 *.docx
+
+# Local Expo module source is required; only the top-level Android app is generated.
+!modules/carmazium-play-store/android/
+!modules/carmazium-play-store/android/build.gradle
+!modules/carmazium-play-store/android/src/
+!modules/carmazium-play-store/android/src/**
+modules/carmazium-play-store/android/build/
