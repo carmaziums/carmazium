@@ -1,38 +1,32 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../constants/colors';
 import { FontFamily, FontSize } from '../constants/typography';
 import {
-  canSelfUpdate,
-  isGooglePlayDistribution,
+  canCheckForUpdates,
   checkForUpdateStatus,
   currentVersionCode,
-  downloadAndInstall,
+  openGooglePlay,
   type AvailableUpdate,
 } from '../lib/appUpdater';
 
-/**
- * Original CarMazium Android APK only. This does not create an iPhone-only
- * screen or install a second app; it checks the same signed release advertised
- * on carmazium.com and opens Android's normal installation confirmation.
- */
+/** The same Google Play update controls for every customer Android installation. */
 export const AndroidUpdateSettings: React.FC = () => {
   const [checking, setChecking] = useState(false);
-  const [installing, setInstalling] = useState(false);
-  const [progress, setProgress] = useState<number | null>(null);
+  const [opening, setOpening] = useState(false);
   const [available, setAvailable] = useState<AvailableUpdate | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const supported = canSelfUpdate();
+  const supported = canCheckForUpdates();
 
   const check = async () => {
-    if (!supported || checking || installing) return;
+    if (!supported || checking || opening) return;
     setChecking(true);
     setMessage(null);
     try {
       const result = await checkForUpdateStatus();
       if (result.status === 'available') {
         setAvailable(result.update);
-        setMessage(`Build ${result.update.versionCode} is available.`);
+        setMessage(`Build ${result.update.versionCode} is available on Google Play.`);
       } else {
         setAvailable(null);
         setMessage(result.status === 'up-to-date'
@@ -42,73 +36,50 @@ export const AndroidUpdateSettings: React.FC = () => {
             : 'Update checks are not available for this installation.');
       }
     } catch {
-      setMessage('Unable to check for updates. Please try again.');
+      setAvailable(null);
+      setMessage('Unable to check for updates. Try again or open Google Play.');
     } finally {
       setChecking(false);
     }
   };
 
-  const install = async () => {
-    if (!supported || !available || installing) return;
-    setInstalling(true);
+  const openStore = async () => {
+    if (!supported || opening || checking) return;
+    setOpening(true);
     setMessage(null);
-    setProgress(0);
     try {
-      await downloadAndInstall(available, setProgress);
-      // Invoking the Android installer does not itself mean it was installed.
-      setMessage('Android installer opened. Confirm Install to finish updating.');
+      await openGooglePlay();
+      setMessage('Google Play opened. Choose Update there when it is available for your device.');
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not download the update. Please try again.');
+      setMessage(error instanceof Error ? error.message : 'Could not open Google Play. Please try again.');
     } finally {
-      setProgress(null);
-      setInstalling(false);
+      setOpening(false);
     }
   };
 
-  if (isGooglePlayDistribution()) return (
-    <View style={styles.container} accessibilityLabel="Android app version and updates">
-      <Text style={styles.title}>APP UPDATES</Text>
-      <Text style={styles.body}>Installed CarMazium build {currentVersionCode()}. Updates are managed by Google Play.</Text>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Open Google Play"
-        style={[styles.button, styles.checkButton]}
-        onPress={() => { void Linking.openURL('https://play.google.com/store/apps/details?id=uk.carmazium.app')
-          .catch(() => setMessage('Could not open Google Play. Please open the Play Store app to check for updates.')); }}>
-        <Text style={styles.checkText}>Open Google Play</Text>
-      </TouchableOpacity>
-      {!!message && <Text accessibilityLiveRegion="polite" style={styles.feedback}>{message}</Text>}
-    </View>
-  );
   if (!supported) return null;
 
   return (
     <View style={styles.container} accessibilityLabel="Android app version and updates">
       <Text style={styles.title}>APP UPDATES</Text>
       <Text style={styles.body}>
-        Installed CarMazium build {currentVersionCode()}. Check for a newer signed release.
+        Installed CarMazium build {currentVersionCode()}. Updates are managed by Google Play.
       </Text>
       <View style={styles.actions}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Check for updates"
-          disabled={checking || installing} style={[styles.button, styles.checkButton]}
+          disabled={checking || opening} style={[styles.button, styles.checkButton]}
           onPress={() => { void check(); }}>
           {checking ? <ActivityIndicator size="small" color={Colors.textPrimary} /> : null}
           <Text style={styles.checkText}>{checking ? 'Checking…' : 'Check for updates'}</Text>
         </TouchableOpacity>
-        {available && !checking && (
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Download and install update"
-            disabled={installing} style={[styles.button, styles.installButton]}
-            onPress={() => { void install(); }}>
-            <Text style={styles.installText}>{installing ? 'Downloading…' : `Update to ${available.versionCode}`}</Text>
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={available ? 'Update in Google Play' : 'Open Google Play'}
+          disabled={checking || opening} style={[styles.button, styles.playButton]}
+          onPress={() => { void openStore(); }}>
+          {opening ? <ActivityIndicator size="small" color={Colors.onAccent} /> : null}
+          <Text style={styles.playText}>{opening ? 'Opening Google Play…' : available ? 'Update in Google Play' : 'Open Google Play'}</Text>
+        </TouchableOpacity>
       </View>
-      {progress !== null &&
-        <Text style={styles.body} accessibilityLiveRegion="polite">
-          Downloading signed APK… {Math.round(progress * 100)}%
-        </Text>}
       {!!message && <Text accessibilityLiveRegion="polite" style={styles.feedback}>{message}</Text>}
-      <Text style={styles.note}>
-        Android will ask you to confirm installation. Your existing app and account are retained.
-      </Text>
     </View>
   );
 };
@@ -120,13 +91,12 @@ const styles = StyleSheet.create({
   },
   title: { color: Colors.textPrimary, fontFamily: FontFamily.bold, fontSize: FontSize.sm, letterSpacing: 0.5 },
   body: { color: Colors.textSecondary, fontFamily: FontFamily.regular, fontSize: FontSize.sm, lineHeight: 20 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  button: { minHeight: 48, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12, justifyContent: 'center',
-    alignItems: 'center', flexDirection: 'row', gap: 8, flexGrow: 1 },
+  actions: { gap: 10 },
+  button: { minHeight: 48, width: '100%', minWidth: 0, paddingHorizontal: 14, paddingVertical: 9,
+    borderRadius: 12, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 8 },
   checkButton: { borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.bgElevated },
-  installButton: { backgroundColor: Colors.accent },
-  checkText: { color: Colors.textPrimary, fontFamily: FontFamily.bold, fontSize: FontSize.sm },
-  installText: { color: Colors.onAccent, fontFamily: FontFamily.bold, fontSize: FontSize.sm },
+  playButton: { backgroundColor: Colors.accent },
+  checkText: { color: Colors.textPrimary, fontFamily: FontFamily.bold, fontSize: FontSize.sm, flexShrink: 1, textAlign: 'center' },
+  playText: { color: Colors.onAccent, fontFamily: FontFamily.bold, fontSize: FontSize.sm, flexShrink: 1, textAlign: 'center' },
   feedback: { color: Colors.textPrimary, fontFamily: FontFamily.medium, fontSize: FontSize.sm },
-  note: { color: Colors.textMuted, fontFamily: FontFamily.regular, fontSize: FontSize.xs, lineHeight: 17 },
 });

@@ -8,160 +8,138 @@ const source = readFileSync(new URL('../src/lib/appUpdater.ts', import.meta.url)
 const code = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
 }).outputText;
+const playUrl = 'https://play.google.com/store/apps/details?id=uk.carmazium.app';
+const playRelease = versionCode => ({ versionName: '1.0.2', versionCode, url: playUrl });
+const apkRelease = versionCode => ({ versionName: '1.0.2', versionCode, url: `https://www.carmazium.com/downloads/CarMazium-1.0.2-v${versionCode}.apk` });
 
-function loadUpdater({ nativeBuildVersion = '125', manifestVersion = 111, platform = 'android', response = null,
-  nativePackage = null, httpOk = true, fetchError = false } = {}) {
-  const calls = { downloads: [], installed: [] };
+function loadUpdater({ nativeVersion = 145, manifestVersion = 140, platform = 'android', response = null,
+  nativePackage = 'uk.carmazium.app', manifestPackage = 'uk.carmazium.app', httpOk = true,
+  fetchError = false, jsonError = false, nativeStore = 'available', browserFails = false } = {}) {
+  const calls = { fetches: [], modules: [], playOpens: 0, urls: [] };
   const constants = {
-    nativeBuildVersion,
-    platform: nativePackage === null ? undefined : { android: { package: nativePackage } },
-    expoConfig: { android: { package: 'uk.carmazium.app', versionCode: manifestVersion } },
+    expoConfig: { android: { package: manifestPackage, versionCode: manifestVersion } },
   };
   const modules = {
-    'react-native': { Platform: { OS: platform } },
+    'react-native': { Platform: { OS: platform }, Linking: { openURL: async url => {
+      calls.urls.push(url);
+      if (browserFails) throw Error('No handler');
+    } } },
     'expo-constants': constants,
-    'expo-file-system/legacy': {
-      cacheDirectory: 'file:///tmp/',
-      deleteAsync: async () => {},
-      createDownloadResumable: (url, path) => {
-        calls.downloads.push({ url, path });
-        return { downloadAsync: async () => ({ status: 200, uri: path }) };
-      },
-      getContentUriAsync: async uri => uri,
-    },
-    'expo-intent-launcher': {
-      startActivityAsync: async (action, details) => { calls.installed.push({ action, details }); },
-    },
+    'expo-modules-core': { requireOptionalNativeModule: name => {
+      calls.modules.push(name);
+      if (nativeStore === 'missing') return null;
+      return { packageName: nativePackage, versionCode: nativeVersion, openCarMaziumPage: async () => {
+        calls.playOpens++;
+        if (nativeStore === 'fails') throw Error('Google Play is disabled');
+      } };
+    } },
   };
   const exports = {};
   runInNewContext(code, {
     exports,
-    require: name => {
-      if (!(name in modules)) throw Error('Unmocked module: ' + name);
-      return modules[name];
-    },
-    fetch: async () => {
+    require: name => { assert.ok(name in modules, 'Unexpected updater dependency: ' + name); return modules[name]; },
+    fetch: async (url, options) => {
+      calls.fetches.push({ url, options });
       if (fetchError) throw Error('Offline');
-      return { ok: httpOk, json: async () => ({ android: response }) };
+      return { ok: httpOk, json: async () => { if (jsonError) throw Error('Invalid JSON'); return response; } };
     },
     AbortController, setTimeout, clearTimeout,
   });
   return { api: exports, calls };
 }
 
-const version = (n, code = n, host = 'www.carmazium.com') => ({
-  versionName: '1.0.1',
-  versionCode: code,
-  url: `https://${host}/downloads/CarMazium-1.0.1-v${n}.apk`,
+test('installed Android version outranks stale Expo metadata and never proposes a downgrade', async () => {
+  for (const version of [144, 145]) {
+    const current = loadUpdater({ response: { androidPlay: playRelease(version) } });
+    assert.equal(current.api.currentVersionCode(), 145);
+    assert.equal((await current.api.checkForUpdateStatus()).status, 'up-to-date');
+  }
+  const newer = loadUpdater({ response: { androidPlay: playRelease(146) } });
+  assert.equal((await newer.api.checkForUpdate()).versionCode, 146);
+  const staleIdentity = loadUpdater({manifestVersion:999,manifestPackage:'uk.carmazium.qa',response:{androidPlay:playRelease(146)}});
+  assert.equal(staleIdentity.api.canCheckForUpdates(), true);
+  assert.equal(staleIdentity.api.currentVersionCode(), 145);
+  assert.equal((await staleIdentity.api.checkForUpdateStatus()).status, 'available');
 });
 
-test('installed Android build 125 outranks stale Expo 111 metadata', async () => {
-  const previous = loadUpdater({ response: version(125) });
-  assert.equal(previous.api.currentVersionCode(), 125);
-  assert.equal(await previous.api.checkForUpdate(), null);
-
-  const newer = loadUpdater({ response: version(126) });
-  const available = await newer.api.checkForUpdate();
-  assert.equal(available?.versionCode, 126);
-  assert.equal(available?.versionName, '1.0.1');
+test('missing build metadata is reported honestly and does not prevent opening Google Play', async () => {
+  assert.equal(loadUpdater({ nativeVersion: null, manifestVersion: 140 }).api.currentVersionCode(), 0);
+  const unknown = loadUpdater({ nativeVersion: null, manifestVersion: 145 });
+  assert.equal((await unknown.api.checkForUpdateStatus()).status, 'error');
+  assert.equal(unknown.calls.fetches.length, 0);
+  await unknown.api.openGooglePlay();
+  assert.equal(unknown.calls.playOpens, 1);
 });
 
-test('a missing native version uses the bundled manifest without inventing a build', () => {
-  assert.equal(loadUpdater({ nativeBuildVersion: null, manifestVersion: 111 }).api.currentVersionCode(), 111);
-  assert.equal(loadUpdater({ nativeBuildVersion: '', manifestVersion: 0 }).api.currentVersionCode(), 0);
+test('only verified Google Play metadata can announce an Android update', async () => {
+  const legacy = loadUpdater({ response: { android: apkRelease(146) } });
+  assert.equal((await legacy.api.checkForUpdateStatus()).status, 'error');
+  const candidateAhead = loadUpdater({ response: { android: apkRelease(147), androidPlay: playRelease(145) } });
+  assert.equal((await candidateAhead.api.checkForUpdateStatus()).status, 'up-to-date');
+  const published = loadUpdater({ response: { android: apkRelease(145), androidPlay: playRelease(146) } });
+  assert.equal((await published.api.checkForUpdateStatus()).status, 'available');
+  assert.equal(published.calls.fetches[0].url, 'https://www.carmazium.com/api/app-version');
 });
 
-test('first-party update URL and declared version must agree exactly', async () => {
+test('untrusted version metadata cannot change the fixed official Play destination', () => {
   const { api } = loadUpdater();
   for (const candidate of [
-    version(126, 127),
-    version(126, 126, 'other.example'),
-    { ...version(126), versionCode: 125.5 },
-    { ...version(126), versionName: '1.0.2' },
-    { ...version(126), url: 'https://www.carmazium.com/downloads/../CarMazium-1.0.1-v126.apk' },
-    { ...version(126), url: 'http://www.carmazium.com/downloads/CarMazium-1.0.1-v126.apk' },
-    { ...version(126), url: 'https://www.carmazium.com/downloads/CarMazium-1.0.1-v126.apk?file=other' },
-    { ...version(126), versionCode: 2147483648 },
-  ]) {
-    assert.equal(api.isTrustedAndroidUpdate(candidate), false, JSON.stringify(candidate));
+    null, [], apkRelease(146),
+    { ...playRelease(146), versionCode: 0 },
+    { ...playRelease(146), versionCode: 145.5 },
+    { ...playRelease(146), versionCode: 2147483648 },
+    { ...playRelease(146), versionName: 'unknown' },
+    { ...playRelease(146), url: 'market://details?id=uk.carmazium.app' },
+    { ...playRelease(146), url: 'https://other.example/uk.carmazium.app' },
+    { ...playRelease(146), url: playUrl + '.different' },
+    { ...playRelease(146), url: playUrl + '&redirect=other' },
+  ]) assert.equal(api.isTrustedAndroidPlayRelease(candidate), false, JSON.stringify(candidate));
+  assert.equal(api.isTrustedAndroidPlayRelease(playRelease(146)), true);
+});
+
+test('iOS, Expo Go and differently identified preview apps never check or open Android updates', async () => {
+  for (const options of [{platform:'ios'}, {nativeStore:'missing'}, {nativePackage:'host.exp.exponent'}, {nativePackage:'uk.carmazium.qa'}]) {
+    const h = loadUpdater({ ...options, response: { androidPlay: playRelease(146) } });
+    assert.equal(h.api.canCheckForUpdates(), false);
+    assert.equal((await h.api.checkForUpdateStatus()).status, 'unsupported');
+    assert.equal(await h.api.checkForUpdate(), null);
+    await assert.rejects(h.api.openGooglePlay());
+    assert.equal(h.calls.fetches.length, 0);
+    assert.equal(h.calls.playOpens, 0);
+    assert.equal(h.calls.urls.length, 0);
   }
-  assert.equal(api.isTrustedAndroidUpdate(version(126)), true);
 });
 
-test('the installer cannot be launched with a stale, mismatched, or non-Android update', async () => {
-  const { api, calls } = loadUpdater();
-  await assert.rejects(api.downloadAndInstall(version(125), () => {}));
-  await assert.rejects(api.downloadAndInstall(version(126, 127), () => {}));
-  assert.equal(calls.downloads.length, 0);
-  assert.equal(calls.installed.length, 0);
-
-  const ios = loadUpdater({ platform: 'ios', response: version(126) });
-  assert.equal(await ios.api.checkForUpdate(), null);
-  await assert.rejects(ios.api.downloadAndInstall(version(126), () => {}));
-  assert.equal(ios.calls.downloads.length, 0);
+test('network, server and missing or invalid Play metadata remain retryable errors', async () => {
+  for (const options of [
+    {fetchError:true}, {httpOk:false}, {jsonError:true}, {response:null},
+    {response:{androidPlay:apkRelease(146)}}, {response:{androidPlay:{versionCode:146}}},
+  ]) {
+    const h = loadUpdater(options);
+    assert.equal((await h.api.checkForUpdateStatus()).status, 'error');
+    await h.api.openGooglePlay();
+    assert.equal(h.calls.playOpens, 1, 'manual Play access remains available after a failed check');
+  }
 });
 
-test('approved later Android release opens only the Android package installer', async () => {
-  const { api, calls } = loadUpdater();
-  await api.downloadAndInstall(version(126), () => {});
-  assert.equal(calls.downloads.length, 1);
-  assert.equal(calls.downloads[0].url, version(126).url);
-  assert.equal(calls.installed.length, 1);
-  assert.equal(calls.installed[0].action, 'android.intent.action.VIEW');
-  assert.equal(calls.installed[0].details.type, 'application/vnd.android.package-archive');
-  assert.equal(calls.installed[0].details.flags, 1);
+test('Google Play native helper is preferred and never receives a caller-controlled URI', async () => {
+  const h = loadUpdater();
+  await h.api.openGooglePlay();
+  assert.ok(h.calls.modules.length > 0);
+  assert.ok(h.calls.modules.every(name => name === 'CarMaziumPlayStore'));
+  assert.equal(h.calls.playOpens, 1);
+  assert.deepEqual(h.calls.urls, []);
 });
 
-
-test('native Android package identity overrides the stale JavaScript manifest', async () => {
-  assert.equal(loadUpdater({ nativePackage: 'uk.carmazium.app' }).api.canSelfUpdate(), true);
-  const foreign = loadUpdater({ nativePackage: 'uk.carmazium.qa', response: version(126) });
-  assert.equal(foreign.api.canSelfUpdate(), false);
-  assert.equal((await foreign.api.checkForUpdateStatus()).status, 'unsupported');
+test('missing or disabled Play app falls back only to the official HTTPS listing', async () => {
+  const h = loadUpdater({nativeStore:'fails'});
+  await h.api.openGooglePlay();
+  assert.deepEqual(h.calls.urls, [playUrl]);
 });
 
-test('manual checks report available, up-to-date, offline and untrusted responses', async () => {
-  const available = await loadUpdater({ response: version(126) }).api.checkForUpdateStatus();
-  assert.equal(available.status, 'available');
-  assert.equal(available.update?.versionCode, 126);
-
-  const current = await loadUpdater({ nativeBuildVersion: '126', response: version(126) }).api.checkForUpdateStatus();
-  assert.equal(current.status, 'up-to-date');
-  assert.equal(current.versionCode, 126);
-
-  const offline = await loadUpdater({ fetchError: true }).api.checkForUpdateStatus();
-  assert.equal(offline.status, 'error');
-  assert.match(offline.message, /connection/i);
-  const failed = await loadUpdater({ httpOk: false }).api.checkForUpdateStatus();
-  assert.equal(failed.status, 'error');
-  const untrusted = await loadUpdater({ response: version(127, 126) }).api.checkForUpdateStatus();
-  assert.equal(untrusted.status, 'error');
-});
-
-
-test('app detects signed APK updates on launch and resume with short retry on failure', () => {
-  const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
-  const prompt = readFileSync(new URL('../src/components/AppUpdatePrompt.tsx', import.meta.url), 'utf8');
-  const settings = readFileSync(new URL('../src/screens/main/SettingsScreen.tsx', import.meta.url), 'utf8');
-  const control = readFileSync(new URL('../src/components/AndroidUpdateSettings.tsx', import.meta.url), 'utf8');
-  assert.ok(!app.includes('Updates.fetchUpdateAsync()'));
-  assert.ok(!app.includes('Updates.reloadAsync()'));
-  assert.match(app, /<AppUpdatePrompt \/>/);
-  assert.match(prompt, /CHECK_EVERY_MS = 15 \* 60_000/);
-  assert.match(prompt, /RETRY_AFTER_FAILURE_MS = 60_000/);
-  assert.match(prompt, /busy\.current \|\| checkInFlight\.current \|\|/);
-  assert.match(prompt, /AppState\.addEventListener\('change'/);
-  assert.match(prompt, /setInterval\(\(\) => \{ void check\(\); \}, FOREGROUND_POLL_MS\)/);
-  assert.match(prompt, /REMIND_AFTER_MS/);
-  assert.match(prompt, /SNOOZE_KEY = 'carmazium:app-update:later:v1'/);
-  assert.match(prompt, /label="Later"/);
-  assert.match(prompt, /label=\{downloading \? 'Updating…' : 'Update now'\}/);
-  assert.match(prompt, /Updates\.fetchUpdateAsync\(\)/);
-  assert.match(prompt, /Updates\.reloadAsync\(\)/);
-  const appConfig = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8')).expo;
-  assert.equal(appConfig.updates.checkAutomatically, 'NEVER');
-  assert.match(settings, /<AndroidUpdateSettings \/>/);
-  assert.match(control, /accessibilityLabel="Check for updates"/);
-  assert.match(control, /Android installer opened\. Confirm Install/);
-  assert.match(control, /if \(!supported\) return null/);
+test('failure of both store and official web fallback is surfaced for retry', async () => {
+  const h = loadUpdater({nativeStore:'fails',browserFails:true});
+  await assert.rejects(h.api.openGooglePlay(), /Could not open Google Play/);
+  assert.deepEqual(h.calls.urls, [playUrl]);
+  assert.equal(h.calls.playOpens, 1);
 });
