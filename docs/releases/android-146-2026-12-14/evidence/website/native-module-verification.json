@@ -1,0 +1,186 @@
+{
+  "artifact": "C:\\Users\\Dell\\CarMazium-QA-Tools\\photo-counter-20261214\\candidate146-play-only\\apk\\CarMazium-Android-REVIEW-ONLY.apk",
+  "artifactSha256": "b1aebc55a0a3e2a7b17edd444791d4c4d7acd3b7ea5aa90f90de8610d49e4840",
+  "inspectedAt": "2026-12-14T11:31:43.821Z",
+  "dexdump": "C:/Users/Dell/CarMazium-QA-Tools/android-build-tools/36.0.0/android-16/dexdump.exe",
+  "moduleDescriptor": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule;",
+  "officialUrl": "https://play.google.com/store/apps/details?id=uk.carmazium.app",
+  "dexEntries": [
+    {
+      "zipEntry": "classes.dex",
+      "size": 7244540,
+      "sha256": "cf96bb44f97c51ce5621306779f01eaabb9cf7025791ca73b4bdf91b11c7a391",
+      "extractedFile": "C:\\Users\\Dell\\CarMazium-QA-Tools\\play-module-verification-20261214\\website146-apk-module-verified-dex\\classes.dex",
+      "dexdumpExitCode": 0
+    },
+    {
+      "zipEntry": "classes2.dex",
+      "size": 7696104,
+      "sha256": "aaa3d6ed9a87403a096b04abf6b6f697f89f93fa1684ea92044d6d05c27df11c",
+      "extractedFile": "C:\\Users\\Dell\\CarMazium-QA-Tools\\play-module-verification-20261214\\website146-apk-module-verified-dex\\classes2.dex",
+      "dexdumpExitCode": 0
+    },
+    {
+      "zipEntry": "classes3.dex",
+      "size": 8005784,
+      "sha256": "5c5ca10f7bd9fb9c5ff985b19b29a057b0b4dbe558580b72afaee832e3d70818",
+      "extractedFile": "C:\\Users\\Dell\\CarMazium-QA-Tools\\play-module-verification-20261214\\website146-apk-module-verified-dex\\classes3.dex",
+      "dexdumpExitCode": 0
+    },
+    {
+      "zipEntry": "classes4.dex",
+      "size": 3299624,
+      "sha256": "6b2d3a1dbd07cccd883d81452624b7df9e81147da02fd3b5c25725fed2a9f94b",
+      "extractedFile": "C:\\Users\\Dell\\CarMazium-QA-Tools\\play-module-verification-20261214\\website146-apk-module-verified-dex\\classes4.dex",
+      "dexdumpExitCode": 0
+    }
+  ],
+  "checks": {
+    "moduleClassDefined": [
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule;",
+        "instruction": "Class descriptor  : 'Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule;'"
+      }
+    ],
+    "moduleRegisteredInPackageList": [
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/ExpoModulesPackageList$LazyHolder;",
+        "instruction": "3f4c18: 1c01 df23                              |0072: const-class v1, Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule; // type@23df"
+      }
+    ],
+    "exportedModuleName": [
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule;",
+        "instruction": "40b278: 1a01 0016                              |0038: const-string v1, \"CarMaziumPlayStore\" // string@1600"
+      }
+    ],
+    "exportedOpenMethod": [
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule;",
+        "instruction": "40b292: 1a01 f18a                              |0045: const-string v1, \"openCarMaziumPage\" // string@8af1"
+      }
+    ],
+    "nativePackageNameKey": [
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule$definition$1$1;",
+        "instruction": "40b0f8: 1a03 5d8b                              |002c: const-string v3, \"packageName\" // string@8b5d"
+      }
+    ],
+    "nativeVersionCodeKey": [
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule$definition$1$1;",
+        "instruction": "40b10c: 1a03 1397                              |0036: const-string v3, \"versionCode\" // string@9713"
+      }
+    ],
+    "installedPackageNameRead": [
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule$definition$1$1;",
+        "instruction": "40b0ca: 6e10 4650 0000                         |0015: invoke-virtual {v0}, Landroid/content/Context;.getPackageName:()Ljava/lang/String; // method@5046"
+      },
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule$definition$1$1;",
+        "instruction": "40b0fc: 6e10 4650 0000                         |002e: invoke-virtual {v0}, Landroid/content/Context;.getPackageName:()Ljava/lang/String; // method@5046"
+      }
+    ],
+    "packageManagerVersionRead": [
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule$definition$1$1;",
+        "instruction": "40b0d4: 6e30 9050 2103                         |001a: invoke-virtual {v1, v2, v3}, Landroid/content/pm/PackageManager;.getPackageInfo:(Ljava/lang/String;I)Landroid/content/pm/PackageInfo; // method@5090"
+      }
+    ],
+    "legacyVersionCodeRead": [
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule$definition$1$1;",
+        "instruction": "40b0f2: 5211 892d                              |0029: iget v1, v1, Landroid/content/pm/PackageInfo;.versionCode:I // field@2d89"
+      }
+    ],
+    "longVersionCodeRead": [
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/application/a;",
+        "methodName": "a",
+        "methodType": "(Landroid/content/pm/PackageInfo;)J",
+        "instruction": "3faed4: 6e10 8950 0200                         |0000: invoke-virtual {v2}, Landroid/content/pm/PackageInfo;.getLongVersionCode:()J // method@5089",
+        "reachedFrom": {
+          "dex": "classes3.dex",
+          "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule$definition$1$1;",
+          "instruction": "40b0e8: 7110 9da5 0100                         |0024: invoke-static {v1}, Lexpo/modules/application/a;.a:(Landroid/content/pm/PackageInfo;)J // method@a59d",
+          "targetClass": "Lexpo/modules/application/a;",
+          "targetMethod": "a"
+        }
+      }
+    ],
+    "viewAction": [
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule$definition$lambda$1$$inlined$AsyncFunctionWithoutArgs$1;",
+        "instruction": "40b19a: 1a01 7c6a                              |000d: const-string v1, \"android.intent.action.VIEW\" // string@6a7c"
+      }
+    ],
+    "fixedPlayHttpsUrl": [
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule$definition$lambda$1$$inlined$AsyncFunctionWithoutArgs$1;",
+        "instruction": "40b18e: 1a00 8782                              |0007: const-string v0, \"https://play.google.com/store/apps/details?id=uk.carmazium.app\" // string@8287"
+      }
+    ],
+    "fixedGooglePlayPackage": [
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule$definition$lambda$1$$inlined$AsyncFunctionWithoutArgs$1;",
+        "instruction": "40b1a4: 1a00 096e                              |0012: const-string v0, \"com.android.vending\" // string@6e09"
+      }
+    ],
+    "intentPackagePin": [
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule$definition$lambda$1$$inlined$AsyncFunctionWithoutArgs$1;",
+        "instruction": "40b1a8: 6e20 7850 0300                         |0014: invoke-virtual {v3, v0}, Landroid/content/Intent;.setPackage:(Ljava/lang/String;)Landroid/content/Intent; // method@5078"
+      }
+    ],
+    "activityLaunch": [
+      {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule$definition$lambda$1$$inlined$AsyncFunctionWithoutArgs$1;",
+        "instruction": "40b1ce: 6e20 0b50 3000                         |0027: invoke-virtual {v0, v3}, Landroid/app/Activity;.startActivity:(Landroid/content/Intent;)V // method@500b"
+      }
+    ]
+  },
+  "result": "pass",
+  "versionOutlineTraces": [
+    {
+      "call": {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule$definition$1$1;",
+        "instruction": "40b0e8: 7110 9da5 0100                         |0024: invoke-static {v1}, Lexpo/modules/application/a;.a:(Landroid/content/pm/PackageInfo;)J // method@a59d",
+        "targetClass": "Lexpo/modules/application/a;",
+        "targetMethod": "a"
+      },
+      "implementation": {
+        "dex": "classes3.dex",
+        "class": "Lexpo/modules/application/a;",
+        "methodName": "a",
+        "methodType": "(Landroid/content/pm/PackageInfo;)J",
+        "instruction": "3faed4: 6e10 8950 0200                         |0000: invoke-virtual {v2}, Landroid/content/pm/PackageInfo;.getLongVersionCode:()J // method@5089"
+      }
+    }
+  ],
+  "moduleClasses": [
+    "Lexpo/modules/carmaziumplaystore/BuildConfig;",
+    "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule$definition$1$1;",
+    "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule$definition$lambda$1$$inlined$AsyncFunctionWithoutArgs$1;",
+    "Lexpo/modules/carmaziumplaystore/CarMaziumPlayStoreModule;",
+    "Lexpo/modules/carmaziumplaystore/R;"
+  ],
+  "missingChecks": []
+}

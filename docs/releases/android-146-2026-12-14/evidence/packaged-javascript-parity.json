@@ -1,0 +1,25 @@
+{
+    "result":  "pass",
+    "check":  "Identical packaged JavaScript in website APK, Play APK and AAB",
+    "sourceSha":  "06abc3cae60643a1ada1c62a5e96988d2147ccb2",
+    "reports":  [
+                    {
+                        "artifact":  "C:\\Users\\Dell\\CarMazium-QA-Tools\\photo-counter-20261214\\candidate146-play-only\\apk\\CarMazium-Android-REVIEW-ONLY.apk",
+                        "entry":  "assets/index.android.bundle",
+                        "size":  8239296,
+                        "sha256":  "c21449e9ea2b5b39e6e45a682f13c285ca26da5e646f043a8aea826a9fd45ca5"
+                    },
+                    {
+                        "artifact":  "C:\\Users\\Dell\\CarMazium-QA-Tools\\photo-counter-20261214\\candidate146-play-only\\play\\CarMazium-Android-REVIEW-ONLY.apk",
+                        "entry":  "assets/index.android.bundle",
+                        "size":  8239296,
+                        "sha256":  "c21449e9ea2b5b39e6e45a682f13c285ca26da5e646f043a8aea826a9fd45ca5"
+                    },
+                    {
+                        "artifact":  "C:\\Users\\Dell\\CarMazium-QA-Tools\\photo-counter-20261214\\candidate146-play-only\\play\\CarMazium-Google-Play-REVIEW-ONLY.aab",
+                        "entry":  "base/assets/index.android.bundle",
+                        "size":  8239296,
+                        "sha256":  "c21449e9ea2b5b39e6e45a682f13c285ca26da5e646f043a8aea826a9fd45ca5"
+                    }
+                ]
+}

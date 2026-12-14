@@ -1,0 +1,14 @@
+{
+  "state": "INTERNAL_REVIEW_ONLY_NOT_INSTALLED_OR_PUBLISHED",
+  "sourceSha": "06abc3cae60643a1ada1c62a5e96988d2147ccb2",
+  "versionCode": 146,
+  "packageName": "uk.carmazium.app",
+  "versionName": "1.0.2",
+  "expectedCertificateSha256": "ea9b8d6733ee68d6e36ce092e81c0e360330a56dde9ed0b4edb2c421c8600f24",
+  "runs": {
+    "websiteApk": 49270813614,
+    "googlePlayAab": 49270819698
+  },
+  "supersedesFolder": "../candidate146",
+  "note": "Only artifacts from these exact replacement source/run pins may be placed in this folder."
+}

@@ -1,0 +1,65 @@
+[
+    {
+        "light_pixels":  {
+                             "hint":  966,
+                             "close":  1128
+                         },
+        "sha256":  "786b477b1ea16cc1ffe972fab09255b0ea33a33316a8a8239412db145976422d",
+        "file":  "signed146-retail-photo9",
+        "last_write":  "2026-12-14T11:39:47.6200453Z"
+    },
+    {
+        "light_pixels":  {
+                             "hint":  966,
+                             "close":  1128
+                         },
+        "sha256":  "2840b418b0f64a662762eb8c35802d57ea1cd36d82880ac1158fd0f7389bb8a9",
+        "file":  "signed146-retail-photo10",
+        "last_write":  "2026-12-14T11:40:12.7077216Z"
+    },
+    {
+        "light_pixels":  {
+                             "hint":  966,
+                             "close":  1128
+                         },
+        "sha256":  "f656700b7f3c4f86cd1fec673c828394cfdf5161ebf0594c54f83bcc59000b17",
+        "file":  "signed146-retail-photo11",
+        "last_write":  "2026-12-14T11:40:27.3742254Z"
+    },
+    {
+        "light_pixels":  {
+                             "hint":  966,
+                             "close":  1128
+                         },
+        "sha256":  "360395ac372f5b2053211b7502518ec5ffe4fa41e5e52656fc0aed47325a1d60",
+        "file":  "signed146-retail-photo13",
+        "last_write":  "2026-12-14T11:40:56.4724498Z"
+    },
+    {
+        "light_pixels":  {
+                             "hint":  1158,
+                             "close":  789
+                         },
+        "sha256":  "7b330b23d51a4fa7e3b0a23a93bd40b12e9e717a2d497c9b38da18a8c4dc4862",
+        "file":  "baseline145-retail-photo10",
+        "last_write":  "2026-12-14T11:50:39.0732341Z"
+    },
+    {
+        "light_pixels":  {
+                             "hint":  1158,
+                             "close":  789
+                         },
+        "sha256":  "9a28f2fa9006d2f5498ae5c4716e625691542619d43eb3236df757fb2eaa9587",
+        "file":  "baseline145-retail-photo11",
+        "last_write":  "2026-12-14T11:51:07.2551186Z"
+    },
+    {
+        "light_pixels":  {
+                             "hint":  1158,
+                             "close":  789
+                         },
+        "sha256":  "d82f517d82d4e5704d40a024719a86a53d0d2bdfd26847d6eb5ca75e6c6821cc",
+        "file":  "baseline145-retail-photo10-return",
+        "last_write":  "2026-12-14T11:53:25.0709616Z"
+    }
+]
