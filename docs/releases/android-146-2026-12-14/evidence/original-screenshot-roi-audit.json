@@ -1,0 +1,363 @@
+{
+    "schemaVersion":  1,
+    "observedDate":  "2026-12-14",
+    "purpose":  "Resolve discrepancy between inline image previews and original adb screenshot PNG bytes; no application or emulator mutation.",
+    "sourceDirectory":  "C:\\Users\\Dell\\CarMazium-QA-Tools\\photo-counter-20261214",
+    "candidateSource":  "06abc3cae60643a1ada1c62a5e96988d2147ccb2",
+    "candidatePlayRun":  49270819698,
+    "candidateApkSha256":  "34a71dd081b67de71447b55886ee47784ba8a92792ba97708b0c705c2078bb87",
+    "method":  {
+                   "decoder":  "System.Drawing.Bitmap.FromFile",
+                   "regionCoordinates":  "Integer x,y,width,height in decoded PNG pixels, origin top left.",
+                   "hash":  "SHA-256 over row-major RGBA bytes for every pixel in each region.",
+                   "light":  "Count of pixels whose R, G and B channels are each greater than 180.",
+                   "nonBlack":  "Count of pixels with any nonzero R, G or B channel.",
+                   "unchangedInputs":  true
+               },
+    "findings":  [
+                     "Build 146 Close region is pixel-identical across photos 9, 10, 11, 13 and returned photo 10; every region contains 1083 light pixels.",
+                     "Build 146 footer is pixel-identical across photos 9, 10, 11 and returned photo 10. Photo 13 differs because the last-image next arrow is disabled; static footer pixels are present.",
+                     "Build 146 zoom region is pixel-identical for photos 9, 10, 13 and returned photo 10. Photo 11 differs because its portrait image is visible behind the intentional translucent zoom overlay.",
+                     "Baseline 145 initial photo 10 and returned photo 10 have pixel-identical counter, Close, footer and zoom regions despite differing inline previews.",
+                     "Original PNG bytes contain the controls. The apparent missing-control preview does not demonstrate an app rendering regression or an inherited emulator rendering defect.",
+                     "No hardware-acceleration or renderer change was made or justified by this preview discrepancy."
+                 ],
+    "screenshots":  [
+                        {
+                            "file":  "signed146-retail-photo9.png",
+                            "width":  540,
+                            "height":  960,
+                            "pngSha256":  "786b477b1ea16cc1ffe972fab09255b0ea33a33316a8a8239412db145976422d",
+                            "counter":  {
+                                            "x":  10,
+                                            "y":  45,
+                                            "w":  350,
+                                            "h":  70,
+                                            "light":  908,
+                                            "nonBlack":  1193,
+                                            "rgbaSha256":  "459be7100e9064bc494ea43cb9d2a5c85571aa420b3dd0ad94b07e070b8f9eb1"
+                                        },
+                            "close":  {
+                                          "x":  375,
+                                          "y":  42,
+                                          "w":  141,
+                                          "h":  81,
+                                          "light":  1083,
+                                          "nonBlack":  1470,
+                                          "rgbaSha256":  "89e3e7f3daeb52e419ecd367a0d7fb940cba7a77a56e1a5dcc8c40fe5179866a"
+                                      },
+                            "footer":  {
+                                           "x":  0,
+                                           "y":  873,
+                                           "w":  540,
+                                           "h":  81,
+                                           "light":  926,
+                                           "nonBlack":  2587,
+                                           "rgbaSha256":  "0990af94ded6ef3f8f7dc779cd28c61a94d95fdd42aa2587dc561eb382f4aaec"
+                                       },
+                            "zoom":  {
+                                         "x":  100,
+                                         "y":  779,
+                                         "w":  340,
+                                         "h":  76,
+                                         "light":  1123,
+                                         "nonBlack":  23720,
+                                         "rgbaSha256":  "049b601ee375d718e320fef17b12748b7f1171d5f71ab0369de596f57bae1caa"
+                                     }
+                        },
+                        {
+                            "file":  "signed146-retail-photo10.png",
+                            "width":  540,
+                            "height":  960,
+                            "pngSha256":  "2840b418b0f64a662762eb8c35802d57ea1cd36d82880ac1158fd0f7389bb8a9",
+                            "counter":  {
+                                            "x":  10,
+                                            "y":  45,
+                                            "w":  350,
+                                            "h":  70,
+                                            "light":  1063,
+                                            "nonBlack":  1386,
+                                            "rgbaSha256":  "4913eb68b8bfabbfb105f61c7a0258e8fab3aa200c90df007eebe714783de215"
+                                        },
+                            "close":  {
+                                          "x":  375,
+                                          "y":  42,
+                                          "w":  141,
+                                          "h":  81,
+                                          "light":  1083,
+                                          "nonBlack":  1470,
+                                          "rgbaSha256":  "89e3e7f3daeb52e419ecd367a0d7fb940cba7a77a56e1a5dcc8c40fe5179866a"
+                                      },
+                            "footer":  {
+                                           "x":  0,
+                                           "y":  873,
+                                           "w":  540,
+                                           "h":  81,
+                                           "light":  926,
+                                           "nonBlack":  2587,
+                                           "rgbaSha256":  "0990af94ded6ef3f8f7dc779cd28c61a94d95fdd42aa2587dc561eb382f4aaec"
+                                       },
+                            "zoom":  {
+                                         "x":  100,
+                                         "y":  779,
+                                         "w":  340,
+                                         "h":  76,
+                                         "light":  1123,
+                                         "nonBlack":  23720,
+                                         "rgbaSha256":  "049b601ee375d718e320fef17b12748b7f1171d5f71ab0369de596f57bae1caa"
+                                     }
+                        },
+                        {
+                            "file":  "signed146-retail-photo11.png",
+                            "width":  540,
+                            "height":  960,
+                            "pngSha256":  "f656700b7f3c4f86cd1fec673c828394cfdf5161ebf0594c54f83bcc59000b17",
+                            "counter":  {
+                                            "x":  10,
+                                            "y":  45,
+                                            "w":  350,
+                                            "h":  70,
+                                            "light":  923,
+                                            "nonBlack":  1205,
+                                            "rgbaSha256":  "8cdbe15e724bcf2d9d5a104b004482e5d3cc79c3cefa2319d1528de4955db847"
+                                        },
+                            "close":  {
+                                          "x":  375,
+                                          "y":  42,
+                                          "w":  141,
+                                          "h":  81,
+                                          "light":  1083,
+                                          "nonBlack":  1470,
+                                          "rgbaSha256":  "89e3e7f3daeb52e419ecd367a0d7fb940cba7a77a56e1a5dcc8c40fe5179866a"
+                                      },
+                            "footer":  {
+                                           "x":  0,
+                                           "y":  873,
+                                           "w":  540,
+                                           "h":  81,
+                                           "light":  926,
+                                           "nonBlack":  2587,
+                                           "rgbaSha256":  "0990af94ded6ef3f8f7dc779cd28c61a94d95fdd42aa2587dc561eb382f4aaec"
+                                       },
+                            "zoom":  {
+                                         "x":  100,
+                                         "y":  779,
+                                         "w":  340,
+                                         "h":  76,
+                                         "light":  1194,
+                                         "nonBlack":  25840,
+                                         "rgbaSha256":  "76c285a171008ea905bfa9a290be99c4ec6b220ec9852334a90f209f803e1865"
+                                     }
+                        },
+                        {
+                            "file":  "signed146-retail-photo13.png",
+                            "width":  540,
+                            "height":  960,
+                            "pngSha256":  "360395ac372f5b2053211b7502518ec5ffe4fa41e5e52656fc0aed47325a1d60",
+                            "counter":  {
+                                            "x":  10,
+                                            "y":  45,
+                                            "w":  350,
+                                            "h":  70,
+                                            "light":  1022,
+                                            "nonBlack":  1348,
+                                            "rgbaSha256":  "9017825b3d09ca8d2b5550d2250793d91c7aef5677a123b7f6bea3e3d2736835"
+                                        },
+                            "close":  {
+                                          "x":  375,
+                                          "y":  42,
+                                          "w":  141,
+                                          "h":  81,
+                                          "light":  1083,
+                                          "nonBlack":  1470,
+                                          "rgbaSha256":  "89e3e7f3daeb52e419ecd367a0d7fb940cba7a77a56e1a5dcc8c40fe5179866a"
+                                      },
+                            "footer":  {
+                                           "x":  0,
+                                           "y":  873,
+                                           "w":  540,
+                                           "h":  81,
+                                           "light":  833,
+                                           "nonBlack":  2587,
+                                           "rgbaSha256":  "8881a07463525de4ca1cd87d10ebf6a7d0beba096a829800c30b4f60a81f9105"
+                                       },
+                            "zoom":  {
+                                         "x":  100,
+                                         "y":  779,
+                                         "w":  340,
+                                         "h":  76,
+                                         "light":  1123,
+                                         "nonBlack":  23720,
+                                         "rgbaSha256":  "049b601ee375d718e320fef17b12748b7f1171d5f71ab0369de596f57bae1caa"
+                                     }
+                        },
+                        {
+                            "file":  "signed146-retail-photo10-return.png",
+                            "width":  540,
+                            "height":  960,
+                            "pngSha256":  "8830d1c4be0a9b8d91ee3d2f011fae5f9c32842b5279986914d0d54945c96ed4",
+                            "counter":  {
+                                            "x":  10,
+                                            "y":  45,
+                                            "w":  350,
+                                            "h":  70,
+                                            "light":  1063,
+                                            "nonBlack":  1386,
+                                            "rgbaSha256":  "4913eb68b8bfabbfb105f61c7a0258e8fab3aa200c90df007eebe714783de215"
+                                        },
+                            "close":  {
+                                          "x":  375,
+                                          "y":  42,
+                                          "w":  141,
+                                          "h":  81,
+                                          "light":  1083,
+                                          "nonBlack":  1470,
+                                          "rgbaSha256":  "89e3e7f3daeb52e419ecd367a0d7fb940cba7a77a56e1a5dcc8c40fe5179866a"
+                                      },
+                            "footer":  {
+                                           "x":  0,
+                                           "y":  873,
+                                           "w":  540,
+                                           "h":  81,
+                                           "light":  926,
+                                           "nonBlack":  2587,
+                                           "rgbaSha256":  "0990af94ded6ef3f8f7dc779cd28c61a94d95fdd42aa2587dc561eb382f4aaec"
+                                       },
+                            "zoom":  {
+                                         "x":  100,
+                                         "y":  779,
+                                         "w":  340,
+                                         "h":  76,
+                                         "light":  1123,
+                                         "nonBlack":  23720,
+                                         "rgbaSha256":  "049b601ee375d718e320fef17b12748b7f1171d5f71ab0369de596f57bae1caa"
+                                     }
+                        },
+                        {
+                            "file":  "baseline145-retail-photo10.png",
+                            "width":  540,
+                            "height":  960,
+                            "pngSha256":  "7b330b23d51a4fa7e3b0a23a93bd40b12e9e717a2d497c9b38da18a8c4dc4862",
+                            "counter":  {
+                                            "x":  10,
+                                            "y":  45,
+                                            "w":  350,
+                                            "h":  70,
+                                            "light":  741,
+                                            "nonBlack":  975,
+                                            "rgbaSha256":  "24294382b3085aecf28d20546700cbd9057be9b7684332958d8f6208bbec0fbb"
+                                        },
+                            "close":  {
+                                          "x":  375,
+                                          "y":  42,
+                                          "w":  141,
+                                          "h":  81,
+                                          "light":  776,
+                                          "nonBlack":  1148,
+                                          "rgbaSha256":  "f89f4c72f957188080a74e54da4c9eb53148b29f0ba231fb0ee68261f0a0c170"
+                                      },
+                            "footer":  {
+                                           "x":  0,
+                                           "y":  873,
+                                           "w":  540,
+                                           "h":  81,
+                                           "light":  1180,
+                                           "nonBlack":  2360,
+                                           "rgbaSha256":  "a3ca27ed4a8d74f09a9b496bae33b485343281956220c01c96dafa4cd5c60d88"
+                                       },
+                            "zoom":  {
+                                         "x":  100,
+                                         "y":  779,
+                                         "w":  340,
+                                         "h":  76,
+                                         "light":  763,
+                                         "nonBlack":  17892,
+                                         "rgbaSha256":  "ded3241583717ec91f59c1f35de3955d9828e8b005ff8a40dbde73eb58017b30"
+                                     }
+                        },
+                        {
+                            "file":  "baseline145-retail-photo11.png",
+                            "width":  540,
+                            "height":  960,
+                            "pngSha256":  "9a28f2fa9006d2f5498ae5c4716e625691542619d43eb3236df757fb2eaa9587",
+                            "counter":  {
+                                            "x":  10,
+                                            "y":  45,
+                                            "w":  350,
+                                            "h":  70,
+                                            "light":  653,
+                                            "nonBlack":  833,
+                                            "rgbaSha256":  "55e8a780cb12f7d45df3a0e714c2dcaf16f6590aeb08c8718bf6493129d88a03"
+                                        },
+                            "close":  {
+                                          "x":  375,
+                                          "y":  42,
+                                          "w":  141,
+                                          "h":  81,
+                                          "light":  776,
+                                          "nonBlack":  1466,
+                                          "rgbaSha256":  "0daf761f367869d60da9e083d4ec56e0adbf9c6b0bf61f878350443573ec7693"
+                                      },
+                            "footer":  {
+                                           "x":  0,
+                                           "y":  873,
+                                           "w":  540,
+                                           "h":  81,
+                                           "light":  1180,
+                                           "nonBlack":  2360,
+                                           "rgbaSha256":  "a3ca27ed4a8d74f09a9b496bae33b485343281956220c01c96dafa4cd5c60d88"
+                                       },
+                            "zoom":  {
+                                         "x":  100,
+                                         "y":  779,
+                                         "w":  340,
+                                         "h":  76,
+                                         "light":  885,
+                                         "nonBlack":  25840,
+                                         "rgbaSha256":  "7c9249ddb80229cfd32b6e4bfe58b632dda56ee41d3e2cef2b95bd70429450ef"
+                                     }
+                        },
+                        {
+                            "file":  "baseline145-retail-photo10-return.png",
+                            "width":  540,
+                            "height":  960,
+                            "pngSha256":  "d82f517d82d4e5704d40a024719a86a53d0d2bdfd26847d6eb5ca75e6c6821cc",
+                            "counter":  {
+                                            "x":  10,
+                                            "y":  45,
+                                            "w":  350,
+                                            "h":  70,
+                                            "light":  741,
+                                            "nonBlack":  975,
+                                            "rgbaSha256":  "24294382b3085aecf28d20546700cbd9057be9b7684332958d8f6208bbec0fbb"
+                                        },
+                            "close":  {
+                                          "x":  375,
+                                          "y":  42,
+                                          "w":  141,
+                                          "h":  81,
+                                          "light":  776,
+                                          "nonBlack":  1148,
+                                          "rgbaSha256":  "f89f4c72f957188080a74e54da4c9eb53148b29f0ba231fb0ee68261f0a0c170"
+                                      },
+                            "footer":  {
+                                           "x":  0,
+                                           "y":  873,
+                                           "w":  540,
+                                           "h":  81,
+                                           "light":  1180,
+                                           "nonBlack":  2360,
+                                           "rgbaSha256":  "a3ca27ed4a8d74f09a9b496bae33b485343281956220c01c96dafa4cd5c60d88"
+                                       },
+                            "zoom":  {
+                                         "x":  100,
+                                         "y":  779,
+                                         "w":  340,
+                                         "h":  76,
+                                         "light":  763,
+                                         "nonBlack":  17892,
+                                         "rgbaSha256":  "ded3241583717ec91f59c1f35de3955d9828e8b005ff8a40dbde73eb58017b30"
+                                     }
+                        }
+                    ]
+}
