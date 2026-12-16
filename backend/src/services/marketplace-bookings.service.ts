@@ -4,7 +4,7 @@ import { ServiceCustomerPermissionsService } from './service-customer-permission
 import { assertServiceAcceptingNewRequests } from './service-availability';
 import { purchaseSource, hasPurchaseSource, samePurchaseSource, assertMarketplaceJobPurchase, resolveMarketplacePurchase, activePurchaseJob } from './marketplace-purchase';
 import { prepareServiceJobVehicles } from './service-job-vehicles';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
@@ -44,6 +44,21 @@ export class MarketplaceBookingsService {
     }
 
     async checkout(userId: string, id: string) {
+        try {
+            return await this.openCheckout(userId, id);
+        } catch (error) {
+            const type = (error as { type?: string } | null)?.type;
+            if (type === 'StripeConnectionError' || type === 'StripeAPIError' || type === 'StripeRateLimitError') {
+                // Stripe may have created the session. Keep the payment for reconciliation on retry.
+                throw new ServiceUnavailableException(
+                    'Checkout is temporarily unavailable. Refresh this booking and check its payment status before retrying. Do not create another booking.',
+                );
+            }
+            throw error;
+        }
+    }
+
+    private async openCheckout(userId: string, id: string) {
         this.enabled();
         if (!this.sandboxCheckoutEnabled()) throw new NotFoundException('Sandbox checkout is not available.');
         const permissions = new ServiceCustomerPermissionsService(this.db, this.config);

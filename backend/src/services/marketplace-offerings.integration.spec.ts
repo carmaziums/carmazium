@@ -3415,6 +3415,45 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         });
     }, 120000);
 
+    it('HTTP staff checkout recovers a lost Stripe response only after the owner restores PAY', async () => {
+        await staffHttpFixture(async f => {
+            const grant = (canPay: boolean, expectedRevision: number) =>
+                f.http(0, 'put', f.grantPath).send({ canBook: true, canPay, expectedRevision }).expect(200);
+            await grant(true, 0);
+            const q = (await f.http(1, 'post', f.quotePath).send(f.quotationBody).expect(201)).body.data;
+            const h = (await f.http(1, 'post', '/services/marketplace/quotations/' + q.id + '/holds')
+                .send(f.request).expect(201)).body.data;
+            const { jobId } = (await f.http(1, 'post', '/services/marketplace/holds/' + h.id + '/booking')
+                .send(vehicleBooking).expect(201)).body.data;
+            const checkout = () => f.http(1, 'post', '/services/marketplace/bookings/' + jobId + '/checkout');
+            const sessions = f.stripe.checkout.sessions;
+            const create = sessions.create.getMockImplementation();
+            sessions.create.mockImplementationOnce(async (args: any, options: any) => {
+                await create(args, options);
+                throw Object.assign(new Error('private processor detail'), { type: 'StripeConnectionError' });
+            });
+            const outage = await checkout().expect(503);
+            expect(outage.text).toContain('Refresh this booking');
+            expect(outage.text).not.toContain('private processor detail');
+            const payment = () => db.servicePayment.findUniqueOrThrow({ where: { jobId } });
+            const pending = await payment();
+            expect(pending).toMatchObject({ customerId: outsider, status: 'PENDING', stripeCheckoutSessionId: null });
+            expect(f.sessionsById.size).toBe(1);
+            await grant(false, 1);
+            const lookups = sessions.list.mock.calls.length;
+            await checkout().expect(403);
+            expect(sessions.list).toHaveBeenCalledTimes(lookups);
+            expect((await payment()).stripeCheckoutSessionId).toBeNull();
+            await grant(true, 2);
+            const [a, b] = await Promise.all([checkout().expect(201), checkout().expect(201)]);
+            expect(a.body.data.checkoutUrl).toBe('https://checkout.stripe.com/synthetic-test');
+            expect(b.body.data).toEqual(a.body.data);
+            expect(sessions.create).toHaveBeenCalledTimes(1);
+            expect(await payment()).toMatchObject({ id: pending.id, customerId: outsider, status: 'PENDING',
+                grossPence: pending.grossPence, stripeCheckoutSessionId: [...f.sessionsById.keys()][0] });
+        });
+    });
+
     it('HTTP staff purchases recheck revocation at conversion, payment and reopening an existing checkout', async () => {
         await staffHttpFixture(async f => {
             const grant = (canBook: boolean, canPay: boolean, expectedRevision: number) =>
