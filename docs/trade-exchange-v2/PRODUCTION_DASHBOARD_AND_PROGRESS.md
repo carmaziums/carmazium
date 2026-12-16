@@ -357,3 +357,27 @@ These counts overlap other suites and are not added. Source inspection and indep
 The issue checkboxes are reconciled with the register: #1047 items 2/3/5, #1050 items 1/2/3/4, and #1055 items 1/5. #1047's complete role audit/click measurement, #1050 universal comparison and all other open criteria remain open. The procedural lines in #1049/#1055 remain unweighted, and #1051's later separate customization checklist is unchanged.
 
 Real-route/provider eligibility, normal-app owner persistence, signed-binary and complete pricing-to-payment continuity still require their own evidence. This reconciliation does not approve production publication, routing retention/cost terms, live payments, commercial allocation, deployment or cutover. Earlier dated paragraphs retain their historical 60.21% and prior values.
+
+## 16 December 2026 | Integrated failure and concurrency checks
+
+[Issue 1055](https://github.com/carmaziums/carmazium/issues/1055) item 2 now has component evidence. This supersedes only the integrated failure row of [remaining acceptance](REMAINING_ACCEPTANCE_2026-12-05.md). Items 1, 2 and 5 give 3/6. The original weighting adds 10/6 to 63.2142857143 for **64.88% verified and 35.12% remaining**. Device journeys and release checks remain separate.
+
+At [0e830c864](https://github.com/carmaziums/carmazium/commit/0e830c864364633d7452adc86aa520b939220c95) the [disposable PostgreSQL job](https://github.com/carmaziums/carmazium/actions/runs/49836792319/job/153559278808) passed the marketplace offerings suite in a group with 438 passes and 16 skips. No credit is based on skipped network cases. The unfiltered integration suite includes these ordinary cases in backend/src/services/marketplace-offerings.integration.spec.ts.
+
+- Signed session requests through Nest and the dealer workspace check owner BOOK and PAY grants. The routing outage case covers revocation during address lookup, a stale price and simultaneous hold retries. See also [capacity evidence](CAPACITY_HOLD_VERIFICATION.md).
+- A simulated Stripe session creation succeeds before its response is lost. HTTP 503 preserves the pending payment. The owner removes PAY and the retry returns 403 without another session search. Restoring PAY permits concurrent retries with the same payment ID, customer, amount and session. One creation call is allowed.
+- [Rendered checks 462 and 463](https://github.com/carmaziums/carmazium/actions/runs/49836792229/job/153559279932) verify that the web panel clears stale controls after a failed status read, recovers on refresh and ignores a late redirect after switching jobs. They use mocked transport. The HTTP scenarios use real PostgreSQL, synthetic users and signed test sessions, synthetic routing and a simulated Stripe client. See [hosted sandbox](HOSTED_CHECKOUT_VERIFICATION.md) and [refund recovery](POST_TRANSFER_REFUND_RECOVERY_VERIFICATION.md) for separate external evidence.
+
+The first run also flagged the changed knowledge fingerprint and the Play-only Android plugin in QA preparation. Both are tracked separately from the passing component jobs. No signed-device acceptance, live funds, provider approval or release is implied.
+
+### Read-only Stripe sandbox follow-up
+
+On 16 December the authenticated Mazium sandbox Dashboard showed these 5 December synthetic Pulse Cars cases from scripts/qa/tradexchange-recheck-sandbox.mjs. Amounts in GBP.
+
+| Case | Principal | Processing | Dispute fees after credits | Dashboard net |
+| --- | ---: | ---: | ---: | ---: |
+| Two refunds of 40 and 60 | 100 refunded in full | 3.35 | 0 | -3.35 |
+| Lost dispute | 100 withdrawn | 3.35 | 40 | -43.35 |
+| Won dispute | 100 restored | 3.35 | 20 | 76.65 |
+
+The won case displayed a 20 countering fee and equal credit. The original 20 dispute fee remained. The refund case showed one retained processing cost across both refunds. These are historical processor amounts. Do not apply a second deduction or rewrite the historical supplier allocation. Dashboard inspection did not independently reconcile the connected payout or transfer reversals, execute the API recheck or establish live pricing.

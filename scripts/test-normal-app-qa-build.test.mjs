@@ -93,6 +93,8 @@ test('actual checked-in manifest and public project build through the pure helpe
     const appText = fs.readFileSync(path.join(native, 'app.json'), 'utf8'), easText = fs.readFileSync(path.join(native, 'eas.json'), 'utf8');
     const prepared = buildNormalAppQa({ ...dispatch(), app: JSON.parse(appText), eas: JSON.parse(easText) });
     assert.equal(prepared.manifest.expo.android.package, 'uk.carmazium.qa');
+    assert.equal(prepared.manifest.expo.plugins[0], './plugins/withAndroidPlayStoreUpdates');
+    assert.ok(prepared.manifest.expo.android.blockedPermissions.includes('android.permission.REQUEST_INSTALL_PACKAGES'));
     assert.equal(fs.readFileSync(path.join(native, 'app.json'), 'utf8'), appText);
     assert.equal(fs.readFileSync(path.join(native, 'eas.json'), 'utf8'), easText);
 });

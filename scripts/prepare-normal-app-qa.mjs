@@ -11,7 +11,7 @@ export const NORMAL_QA_PLUGIN = './plugins/withAndroidNormalAppQa';
 const nativePath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../carmazium app/carmazium app');
 const pluginName = plugin => Array.isArray(plugin) ? plugin[0] : plugin;
 const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
-const knownPlugins = new Set(['./plugins/withAndroidProguardRules', './plugins/withAndroidReleaseSigning', './plugins/withAndroidGradleMemory', 'expo-font', 'expo-secure-store', 'expo-image-picker', 'expo-updates', 'expo-notifications', '@stripe/stripe-react-native', 'expo-build-properties', '@react-native-community/datetimepicker', 'expo-web-browser', 'expo-dev-client', 'expo-location', 'expo-audio', NORMAL_QA_PLUGIN]);
+const knownPlugins = new Set(['./plugins/withAndroidProguardRules', './plugins/withAndroidReleaseSigning', './plugins/withAndroidGradleMemory', 'expo-font', 'expo-secure-store', 'expo-image-picker', 'expo-updates', 'expo-notifications', '@stripe/stripe-react-native', 'expo-build-properties', '@react-native-community/datetimepicker', 'expo-web-browser', 'expo-dev-client', 'expo-location', 'expo-audio', './plugins/withAndroidPlayStoreUpdates', NORMAL_QA_PLUGIN]);
 
 export function validateNormalQaSourceFiles(names) {
     if (!Array.isArray(names) || names.some(name => /^app\.config\./i.test(name))) throw Error('Normal QA requires app.json without dynamic app.config overrides.');
