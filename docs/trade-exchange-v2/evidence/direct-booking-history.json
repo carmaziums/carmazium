@@ -1,0 +1,17 @@
+{
+  "scope": "Isolated API; real authorised sessions; existing customer and provider history routes",
+  "results": [
+    {
+      "role": "customer",
+      "status": 200,
+      "directBookingsVisible": 6,
+      "allCancelled": true
+    },
+    {
+      "role": "provider",
+      "status": 200,
+      "directBookingsVisible": 6,
+      "allCancelled": true
+    }
+  ]
+}

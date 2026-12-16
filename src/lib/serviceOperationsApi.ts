@@ -22,6 +22,7 @@ export interface ServiceCaseEntry {
   submittedByLastName?: string | null;
   submittedByEmail?: string | null;
   submittedByRole?: string | null;
+  evidenceVersion?: string;
   evidenceType?: CapabilityEvidenceType | null;
   evidenceStatus?: CapabilityEvidenceStatus | null;
   evidenceIssuer?: string | null;
@@ -38,8 +39,10 @@ export interface ServiceCaseEntry {
 export type CapabilityEvidenceType =
   | 'BUSINESS_IDENTITY'
   | 'DELIVERY_BUSINESS_INSURANCE'
+  | 'DELIVERY_PUBLIC_LIABILITY'
   | 'DELIVERY_GOODS_IN_TRANSIT'
   | 'INSPECTION_BUSINESS_INSURANCE'
+  | 'INSPECTION_PUBLIC_LIABILITY'
   | 'INSPECTION_QUALIFICATION'
   | 'FINANCE_REGULATORY_AUTHORITY'
   | 'WARRANTY_REGULATORY_AUTHORITY'
@@ -135,7 +138,7 @@ export interface ServiceSettlementOperation {
   jobId: string;
   paymentId: string;
   adminId: string;
-  outcome: 'RELEASE' | 'REFUND';
+  outcome: 'RELEASE' | 'REFUND' | 'PARTIAL_REFUND';
   status: 'STARTED' | 'SUCCEEDED' | 'FAILED' | 'REQUIRES_RECONCILIATION';
   note: string | null;
   externalReference: string | null;
@@ -161,6 +164,9 @@ export interface ServicePaymentAuditEvent {
 }
 
 export interface AdminJobDetail extends ServiceJob {
+  payoutLookupAvailable?: boolean;
+  customerChargeReviewOnly?: boolean;
+  refundWriteUntil?: string | null;
   caseEntries: ServiceCaseEntry[];
   settlementOperations: ServiceSettlementOperation[];
   paymentAuditEvents: ServicePaymentAuditEvent[];
@@ -288,12 +294,19 @@ export async function adminUpdateCapabilityEvidenceMetadata(
 export async function adminReviewCapabilityEvidence(
   capabilityId: string,
   entryId: string,
-  input: { status: 'APPROVED' | 'REJECTED'; reviewNote?: string; expiresAt?: string },
+  input: { status: 'APPROVED' | 'REJECTED'; expectedVersion: string; reviewNote?: string; expiresAt?: string },
 ): Promise<{ evidence: ServiceCaseEntry | null; verification: CapabilityVerificationSummary }> {
   const r = await apiClient<{ data: { evidence: ServiceCaseEntry | null; verification: CapabilityVerificationSummary } }>(
     `/admin/services/operations/capabilities/${capabilityId}/evidence/${entryId}`,
     { method: 'PATCH', body: JSON.stringify(input) },
   );
+  return r.data;
+}
+
+export async function adminMatchPayout(id: string, payoutId: string) {
+  const r = await apiClient<{data:{payoutId:string;status:string;live:boolean;creditPence:number;checkedAt:string}}>(
+    '/admin/services/operations/jobs/'+encodeURIComponent(id)+'/payout-match',
+    {method:'POST',body:JSON.stringify({payoutId})});
   return r.data;
 }
 
@@ -363,4 +376,65 @@ export async function adminResolveDisputeWithCase(
 export async function submitProviderDeclaration(id: string, declaration: ProviderBusinessDeclaration & { accepted: boolean }): Promise<CapabilityVerificationDetail> {
   const r = await apiClient<{ data: CapabilityVerificationDetail }>(`/services/operations/capabilities/${id}/declaration`, { method: 'POST', body: JSON.stringify(declaration) });
   return r.data;
+}
+
+export type OperatingBaseAddressSource = 'BUSINESS_ADDRESS' | 'KYC_TRADING_ADDRESS';
+export interface OperatingBasePoint {
+  latitude: number; longitude: number; accuracyMetres: number; capturedAt: string; source: 'FIRST_PARTY_DEVICE';
+}
+export interface OperatingBaseSubmission {
+  id: string; revision: number; addressSource: OperatingBaseAddressSource;
+  status: 'UNVERIFIED' | 'APPROVED' | 'REJECTED' | 'STALE' | 'WITHDRAWN';
+  point: OperatingBasePoint; submittedAt: string; submittedById: string; reviewVersion: string;
+  withdrawal?: { withdrawnById: string; withdrawnAt: string; reason: string; revokedRevision: number } | null;
+  review: { decision: 'APPROVED' | 'REJECTED'; reviewedById: string; reviewedAt: string; note: string } | null;
+}
+export interface OperatingBaseRecord {
+  businessId: string; currentRevision: number; radiusCoverageEnabled: boolean;
+  addresses: Record<OperatingBaseAddressSource, string | null>;
+  privateProofAvailable: boolean; submissions: OperatingBaseSubmission[];
+}
+export type OperatingBaseSubmissionInput = {
+  expectedRevision: number; addressSource: OperatingBaseAddressSource;
+  latitude: number; longitude: number; accuracyMetres: number; capturedAt: string;
+  firstPartyAtPremises: true; useExistingPrivateAddressProof: true;
+};
+export type OperatingBaseReviewInput = {
+  expectedRevision: number; expectedReviewVersion: string; decision: 'APPROVED' | 'REJECTED';
+  evidenceReviewed: true; pointCorroborated: boolean; reviewNote: string;
+};
+const operatingBasePath = (id: string, admin = false) =>
+  (admin ? '/admin' : '') + '/services/operations/capabilities/' + encodeURIComponent(id) + '/operating-base';
+
+export async function getOperatingBase(id: string, admin = false): Promise<OperatingBaseRecord> {
+  const { data } = await apiClient<{ data: OperatingBaseRecord }>(operatingBasePath(id, admin), { cache: 'no-store' });
+  if (!data || typeof data.businessId !== 'string' || !Number.isSafeInteger(data.currentRevision) || data.currentRevision < 0 ||
+      typeof data.privateProofAvailable !== 'boolean' || typeof data.radiusCoverageEnabled !== 'boolean' ||
+      !data.addresses || !Array.isArray(data.submissions)) throw Error('The operating-base record could not be verified. Reload before continuing.');
+  return data;
+}
+export async function submitOperatingBase(id: string, input: OperatingBaseSubmissionInput): Promise<OperatingBaseSubmission> {
+  const { data } = await apiClient<{ data: OperatingBaseSubmission }>(operatingBasePath(id), { method: 'POST', body: JSON.stringify(input) });
+  return data;
+}
+export async function reviewOperatingBase(id: string, submissionId: string, input: OperatingBaseReviewInput): Promise<OperatingBaseSubmission> {
+  const { data } = await apiClient<{ data: OperatingBaseSubmission }>(operatingBasePath(id, true) + '/submissions/' + encodeURIComponent(submissionId) + '/review',
+    { method: 'POST', body: JSON.stringify(input) });
+  return data;
+}
+export async function getOperatingBaseProof(id: string, submissionId: string, admin = false): Promise<string> {
+  const { data } = await apiClient<{ data: { url: string } }>(operatingBasePath(id, admin) + '/submissions/' + encodeURIComponent(submissionId) + '/proof', { cache: 'no-store' });
+  let url: URL;
+  try { url = new URL(data?.url); } catch { throw Error('The private proof link is unavailable.'); }
+  if (url.protocol !== 'https:' || url.username || url.password) throw Error('The private proof link could not be verified.');
+  return url.href;
+}
+
+export async function withdrawOperatingBase(id: string, submissionId: string, input: {
+  expectedRevision: number; expectedReviewVersion: string; reason: string;
+}): Promise<{ businessId: string; currentRevision: number; submission: OperatingBaseSubmission }> {
+  const { data } = await apiClient<{ data: { businessId: string; currentRevision: number; submission: OperatingBaseSubmission } }>(
+    operatingBasePath(id, true) + '/submissions/' + encodeURIComponent(submissionId) + '/withdraw',
+    { method: 'POST', body: JSON.stringify(input) });
+  return data;
 }

@@ -1,6 +1,8 @@
 "use client"
+import { CompletionEvidencePanel, type CompletionInput } from '@/components/tradexchange/marketplace/CompletionEvidencePanel'
 
 import * as React from "react"
+import { DirectBookingPanel } from "@/components/tradexchange/marketplace/DirectBookingPanel"
 import { ServiceJobChanges } from "@/components/services/ServiceJobChanges"
 import Link from "next/link"
 import { buttonVariants } from "@/components/ui/buttonVariants"
@@ -188,7 +190,10 @@ function JobDetail({ id }: { id: string }) {
     </div>
     if (!job) return <div className="flex justify-center py-32"><Loader2 className="animate-spin text-primary" /></div>
 
-    const checkoutNotice = checkoutPaymentNotice(params.get("paid"), job.payment?.status)
+    const refundFailed = job.payment?.stripeRefundStatus === 'failed'
+    const checkoutNotice = refundFailed && params.get("paid") === "1"
+        ? { tone: "warning", text: servicePaymentStatusText(job.payment?.status, job.payment?.stripeRefundStatus) }
+        : checkoutPaymentNotice(params.get("paid"), job.payment?.status)
     const paymentEvidence = servicePaymentEvidence(job.payment, job.agreedAmountPence)
     const completionReview = serviceCompletionReview(job)
     const activeQuotes = comparableServiceQuotes(job.quotes)
@@ -239,13 +244,15 @@ function JobDetail({ id }: { id: string }) {
                         <h1 className="min-w-0 break-words text-2xl md:text-3xl font-black font-heading tracking-tight">{job.title}</h1>
                         <div className="flex flex-wrap items-center gap-2">
                             {job.isRecovery && <RecoveryBadge />}
-                            <JobStatusBadge status={job.status} />
+                            {!job.directBooking && <JobStatusBadge status={job.status} />}
                         </div>
                     </div>
                     <JobRoute job={job} className="mb-1" />
                     <div className="mb-6"><JobTiming job={job} /></div>
 
-            <section aria-label="Next step" className="mb-6 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4 sm:p-5">
+            {job.requiresCompletionProof && !(job.directBooking && ['ACCEPTED', 'EXPIRED', 'CANCELLED'].includes(job.status) && !job.startedAt && (!job.payment || (!job.payment.paidAt && ['PENDING', 'FAILED'].includes(job.payment.status)))) && <CompletionEvidencePanel key={job.id} jobId={job.id} status={job.status} role="customer" />}
+            {job.directBooking && <DirectBookingPanel key={job.status + `:` + (job.payment?.status ?? `none`)} jobId={job.id} onChange={load} />}
+            {(!job.directBooking || isPaidState || job.status === "DISPUTED") && <section aria-label="Next step" className="mb-6 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4 sm:p-5">
                 <p className="text-xs font-bold uppercase tracking-wide text-[var(--text-muted)]">Next step</p>
                 <h2 className="mt-1 text-xl font-bold">{nextStep.title}</h2>
                 <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{nextStep.description}</p>
@@ -313,19 +320,21 @@ function JobDetail({ id }: { id: string }) {
 
                         {job.status === "COMPLETED" && (
                             <>
-                                <Button className="w-full" disabled={busy !== null || !completionReview}
+                                <Button className="w-full" disabled={busy !== null || !completionReview || job.customerPermissions?.canPay === false}
                                     onClick={() => {
+                                        if (job.customerPermissions?.canPay === false) return
                                         if (!window.confirm(`Confirm this ${completionLabel} is complete and release the recorded provider payment? Only confirm after reviewing the work. If something is wrong, raise a dispute instead.`)) return
-                                        void run("confirm", () => confirmCompletion(job.id), `Completion confirmed. Provider payout recorded.`)
+                                        void run("confirm", () => confirmCompletion(job.id), `Completion confirmed. Payment release recorded. Bank delivery is unconfirmed.`)
                                     }}>
                                     {busy === "confirm" ? <Loader2 className="animate-spin" size={16} /> : <><CheckCircle size={16} className="mr-2" /> Confirm {completionLabel}</>}
                                 </Button>
+                                {job.customerPermissions?.canPay === false && <p role="status" className="text-sm text-center">The owner must grant payment access before you can release payment to the provider.</p>}
                                 <p className="text-[11px] text-[var(--text-muted)] text-center">
-                                    {completionReview
+                                    {job.requiresCustomerConfirmation || job.payment?.customerPricing !== undefined ? "Confirm only after checking the completed service. Automatic release is disabled for this booking." : job.directBooking && job.requiresCustomerConfirmation === undefined ? "Check the payment record. Automatic release has not been verified." : completionReview
                                         ? completionReview.elapsed
                                             ? "The 48-hour review period has elapsed. Automatic confirmation may still be processing; check the recorded payment status."
                                             : `Automatic confirmation becomes eligible after ${formatUkServiceDateTime(completionReview.dueAt)} if no dispute blocks release.`
-                                        : "Completion is awaiting verification. Do not rely on an automatic payout deadline until the payment state is confirmed."}
+                                        : "Completion is awaiting verification. Do not rely on an automatic release deadline until the payment state is confirmed."}
                                 </p>
                             </>
                         )}
@@ -333,8 +342,8 @@ function JobDetail({ id }: { id: string }) {
                             <button type="button" disabled={busy !== null}
                                 onClick={() => {
                                     const warning = job.status === "RELEASED"
-                                        ? "What went wrong? This opens a post-payout review. It does not automatically reverse the provider's transfer."
-                                        : "What went wrong? A dispute pauses the normal provider payout while CarMazium reviews."
+                                        ? "What went wrong? This opens a post-release review. It does not automatically reverse the provider's transfer."
+                                        : "What went wrong? A dispute pauses the normal payment release while CarMazium reviews."
                                     const reason = window.prompt(warning)
                                     if (reason !== null) void run("dispute", () => disputeJob(job.id, reason.trim() || undefined), "Dispute raised. CarMazium will review the job.")
                                 }}
@@ -395,7 +404,7 @@ function JobDetail({ id }: { id: string }) {
                 {canMessageProvider && <Button type="button" variant="outline" className="mt-3 min-h-12" disabled={busy !== null} onClick={() => void openJobChat()}>
                     {busy === "chat" ? <Loader2 className="animate-spin" size={16} /> : <><MessageSquare size={16} /> Message {providerLabel}</>}
                 </Button>}
-            </section>
+            </section>}
             <div className="mb-8">                    {job.status === "OPEN" && (
                         <section>
                             <h2 className="text-xs font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">
@@ -473,22 +482,30 @@ function JobDetail({ id }: { id: string }) {
                         </div>
                     )}
 
-                    {job.agreedAmountPence != null && (
+                    {job.agreedAmountPence != null && (!job.directBooking || !!job.payment) && (
                         <div className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5">
-                            <p className="text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">Price</p>
+                            <p className="text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)] mb-3">{job.customerRefundRows?.length || job.refundReviewPending ? "Original payment" : "Price"}</p>
                             <p className="text-3xl font-black font-heading">{formatPence(job.agreedAmountPence)}</p>
-                            <p className="text-xs text-[var(--text-muted)] mt-1">
-                                {servicePaymentStatusText(job.payment?.status)}
+                            <p role={refundFailed ? "alert" : undefined} className={`text-xs mt-1 ${refundFailed ? "text-amber-700 dark:text-amber-300 font-semibold" : "text-[var(--text-muted)]"}`}>
+                                {servicePaymentStatusText(job.payment?.status, job.payment?.stripeRefundStatus)}
                             </p>
-                            {paymentEvidence ? (
+                            {job.refundReviewPending ? <p role="status" className="mt-3">CarMazium is checking a refund for this booking. The final amounts will appear once the payment records agree.</p> : !refundFailed && job.customerRefundRows?.length ? (
+                                <dl className="mt-3 space-y-2">{job.customerRefundRows.map(({label,pence})=>(
+                                    <div key={label} className="flex flex-wrap justify-between gap-3"><dt>{label}</dt><dd className="font-semibold">{formatPence(pence)}</dd></div>
+                                ))}</dl>
+                            ) : paymentEvidence ? (
                                 <dl className="mt-4 border-t border-[var(--border-default)] pt-3 space-y-2 text-xs">
+                                    {paymentEvidence.customerServiceChargePence !== undefined && <>
+                                        <div className="flex justify-between gap-3"><dt>Service price</dt><dd className="font-semibold">{formatPence(paymentEvidence.netServicePence)}</dd></div>
+                                        <div className="flex justify-between gap-3"><dt>Customer service charge (3%)</dt><dd className="font-semibold">{formatPence(paymentEvidence.customerServiceChargePence)}</dd></div>
+                                    </>}
                                     <div className="flex justify-between gap-3"><dt>Recorded customer amount</dt><dd className="font-semibold">{formatPence(paymentEvidence.grossPence)}</dd></div>
                                     {paymentEvidence.refundPence > 0 && <>
-                                        <div className="flex justify-between gap-3"><dt>Recorded customer refund</dt><dd className="font-semibold">{formatPence(paymentEvidence.refundPence)}</dd></div>
-                                        <div className="flex justify-between gap-3"><dt>Remaining service amount</dt><dd className="font-semibold">{formatPence(paymentEvidence.netServicePence)}</dd></div>
+                                        <div className="flex justify-between gap-3"><dt>{refundFailed ? 'Refund amount requiring review' : 'Recorded customer refund'}</dt><dd className="font-semibold">{formatPence(paymentEvidence.refundPence)}</dd></div>
+                                        <div className="flex justify-between gap-3"><dt>{refundFailed ? 'Recorded remaining service amount' : 'Remaining service amount'}</dt><dd className="font-semibold">{formatPence(paymentEvidence.netServicePence)}</dd></div>
                                     </>}
                                     <div className="flex justify-between gap-3"><dt>CarMazium service fee (9%)</dt><dd className="font-semibold">{formatPence(paymentEvidence.platformFeePence)}</dd></div>
-                                    <div className="flex justify-between gap-3"><dt>Provider allocation (91%)</dt><dd className="font-semibold">{formatPence(paymentEvidence.contractorPence)}</dd></div>
+                                    <div className="flex justify-between gap-3"><dt>Provider share (91% of the service price before adjustments)</dt><dd className="font-semibold">{formatPence(paymentEvidence.contractorPence)}</dd></div>
                                 </dl>
                             ) : (
                                 <p role="status" className="text-xs text-amber-600 dark:text-amber-300 mt-3">
@@ -502,7 +519,7 @@ function JobDetail({ id }: { id: string }) {
                 </aside>
             </div>
             <div className="mt-8">
-                <ServiceJobChanges job={job} role="customer" onChange={load} disabled={busy !== null} onBusyChange={value => { actionPending.current = value; setBusy(value ? "support" : null) }} />
+                {!job.directBooking && <ServiceJobChanges job={job} role="customer" onChange={load} disabled={busy !== null} onBusyChange={value => { actionPending.current = value; setBusy(value ? "support" : null) }} />}
             </div>
         </div>
     )

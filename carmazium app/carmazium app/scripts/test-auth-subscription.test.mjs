@@ -65,6 +65,7 @@ function storeHarness() {
     zustand: { create(factory) { state = factory(update => Object.assign(state, typeof update === 'function' ? update(state) : update), () => state); return { getState: () => state }; } },
     '../lib/supabase': { supabase: {}, hybridStorageAdapter: {} },
     '../lib/authSubscription': { subscribeDeferredAuthChanges(fn) { handler = fn; return () => {}; } },
+    '../lib/nativeWorkspace': { clearWorkspace() {}, hydrateWorkspaceProfile() {}, getWorkspaceSnapshot: () => ({selected:null}), selectPreviewWorkspace() {}, selectWorkspace() {} },
     '../lib/apiClient': { apiClient() { throw Error('unexpected API call'); } },
     'expo-secure-store': {}, '../lib/authEvents': { setAuthRedirectHandler() {}, resetAuthRedirectLatch() {} },
     '../lib/navigationRef': { navigationRef: {} }, '../lib/sellWizardStore': { detachSellWizardDraft() {} },

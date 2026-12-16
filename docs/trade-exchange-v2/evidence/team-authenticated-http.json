@@ -1,0 +1,46 @@
+{
+  "verifiedAt": "2026-12-04T09:30:43.637Z",
+  "authentication": "Two distinct existing confirmed Supabase sign-ins; real application bearer verification",
+  "transport": "Real Nest HTTP controllers, guards, workspace middleware and validation; no browser/native UI",
+  "database": "Local PostgreSQL; synthetic identity projections, business, KYC, membership and job; all writes rolled back",
+  "evidence": {
+    "capabilities": {
+      "anonymousDenied": true,
+      "invalidBearerDenied": true,
+      "staffDenied": true,
+      "personalAndUnrelatedScopeDenied": true,
+      "closedCategoriesDenied": true,
+      "oneSharedProfile": true,
+      "twoPendingCapabilities": true,
+      "suspendedDenied": true,
+      "rejectionReapplicationVerified": true,
+      "duplicateNoticePrevented": true
+    },
+    "staff": {
+      "selfGrantDenied": true,
+      "stringBooleanAndUnknownFieldsDenied": true,
+      "unrelatedGrantDenied": true,
+      "missingManageDenied": true,
+      "pendingAndSuspendedCapabilityDenied": true,
+      "disallowedCategoryDenied": true,
+      "employerScopeRequired": true,
+      "permittedStartPassed": true,
+      "authenticatedStaffProjectionRecorded": true,
+      "missingCompleteDenied": true,
+      "permissionRevocationImmediate": true,
+      "membershipRevocationImmediate": true
+    },
+    "agreement": {
+      "unsignedNewActivityDenied": true,
+      "noCapabilityCreated": true,
+      "noAcceptanceFabricated": true
+    }
+  },
+  "rollbackVerified": true,
+  "notifications": "Mocked; no external messages",
+  "productionChanged": false,
+  "limits": [
+    "Actual account authentication; membership/permissions/eligibility are local test fixtures.",
+    "No storage, Stripe, road routing, commercial acceptance or physical-device verification."
+  ]
+}

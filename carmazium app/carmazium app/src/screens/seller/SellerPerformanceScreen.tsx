@@ -40,7 +40,7 @@ export const SellerPerformanceScreen = () => {
     { label: 'Conversion Rate', value: `${data.conversionRate}%`, color: Colors.warning },
     { label: 'Total Listings', value: String(data.totalListings), color: Colors.accent },
     { label: 'Avg Response Time', value: data.avgResponseHours == null ? '—' : data.avgResponseHours < 1 ? `${Math.round(data.avgResponseHours * 60)}m` : `${data.avgResponseHours}h`, color: Colors.infoBlue },
-    { label: `Seller Rating${data.totalReviews ? ` (${data.totalReviews})` : ''}`, value: data.sellerRating != null ? `${data.sellerRating}/5` : data.totalReviews === 0 ? 'No reviews' : '—', color: Colors.success },
+    { label: `Overall Rating${data.totalReviews ? ` (${data.totalReviews})` : ''}`, value: data.sellerRating != null ? `${data.sellerRating}/5` : data.totalReviews === 0 ? 'No reviews' : '—', color: Colors.success },
   ] : [];
   const maxViews = Math.max(1, ...(data?.recentListingViews.map(row => row.views) ?? []));
   return <View style={s.screen}><WebsiteTopBar /><ScrollView contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 40 }]} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} colors={[Colors.accent]} />}>

@@ -66,3 +66,117 @@ test('quotation throttling is explained without changing or hiding a routing fai
     assert.match(marketplace.quotationErrorMessage(new Error('ThrottlerException: Too Many Requests')), /wait a minute/)
     assert.equal(marketplace.quotationErrorMessage(new Error('The road route could not be verified.')), 'The road route could not be verified.')
 })
+
+test('comparison handoff carries inputs and chosen inspection package but never trusts a price', () => {
+    const result = { details: { category:'inspection', collectionPostcode:'B19 1ES', destinationPostcode:null, vehicleType:'CAR', vehicleCondition:null, preferredDate:'2099-01-05', grossPence:1 }, price:{grossPence:1} };
+    const params = new URLSearchParams(marketplace.comparisonJourney(result,{package:{id:'full & detailed'},price:{grossPence:1}}));
+    assert.deepEqual([...params.keys()],['collectionPostcode','vehicleType','preferredDate','packageId']);
+    assert.equal(params.get('packageId'),'full & detailed');
+    assert.equal(params.get('collectionPostcode'),'B19 1ES');
+});
+test('transport comparison handoff preserves condition and both route endpoints', () => {
+    const result={details:{collectionPostcode:'B19 1ES',destinationPostcode:'SW1A 1AA',vehicleType:'CAR',vehicleCondition:'RUNNING',preferredDate:null}};
+    const params=new URLSearchParams(marketplace.comparisonJourney(result,{package:null}));
+    assert.equal(params.get('destinationPostcode'),'SW1A 1AA'); assert.equal(params.get('vehicleCondition'),'RUNNING');
+    assert.equal(params.has('packageId'),false);
+});
+
+test('future customer pricing separates commission, refundable charge and supplier share', () => {
+    const preview = exports.previewCustomerPricing
+    assert.deepEqual(preview(rule(),2), {grossPence:5000,platformFeePence:450,contractorPence:4550,customerServiceChargePence:150,customerTotalPence:5150})
+    assert.equal(preview(rule(),50).customerTotalPence,6438)
+    assert.equal(preview({...rule(),tax:{mode:'EXCLUSIVE',basisPoints:2000}},100).customerTotalPence,15450)
+    assert.equal(preview({...rule(),minimumPence:1},0).customerServiceChargePence,0)
+    assert.equal(preview({...rule(),minimumPence:2147483647},0),null)
+    assert.equal(preview({...rule(),discounts:[{}]},2),null)
+})
+
+test('the rendered earnings preview shows the customer total separately from the supplier share', async () => {
+    const { createRequire } = await import('node:module')
+    const require = createRequire(import.meta.url)
+    const React = require('react')
+    const { renderToStaticMarkup } = require('react-dom/server')
+    function load(path, resolve) {
+        const source = readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
+        const compiled = ts.transpileModule(source, {fileName:path, compilerOptions:{
+            module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022, jsx:ts.JsxEmit.ReactJSX
+        }})
+        const result = {}
+        new Function('exports','require',compiled.outputText)(result,resolve)
+        return result
+    }
+    const marketplace = load('lib/tradeMarketplace.ts', name => name === './apiClient' ? {} : require(name))
+    const { ServiceEarningsPreview } = load('components/tradexchange/marketplace/ServiceEarningsPreview.tsx', name =>
+        name === '@/lib/tradeMarketplaceEditing' ? exports : name === '@/lib/tradeMarketplace' ? marketplace : require(name))
+    const html = renderToStaticMarkup(React.createElement(ServiceEarningsPreview,{rule:rule()}))
+    for (const text of ['Customer service charge (3%)','£1.50','Customer pays','£51.50','£4.50','Your share','£45.50'])
+        assert.ok(html.includes(text),text)
+    assert.ok(!html.includes('provider pays payment processing fees'))
+})
+
+test('a provisional window suggests the UK date without carrying a reservation or price', () => {
+    const result = { details: { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', preferredDate: null } }
+    const item = { window: { date: '2099-07-02', startsAt: '2099-07-01T23:30:00Z' }, price: { grossPence: 5000 } }
+    const params = new URLSearchParams(marketplace.comparisonJourney(result, item))
+    assert.deepEqual(Object.fromEntries(params), { collectionPostcode: 'B19 1ES', vehicleType: 'CAR', preferredDate: '2099-07-02' })
+})
+
+test('admin planning estimates reconcile with booking and cumulative refund arithmetic', async () => {
+    const { createRequire } = await import('node:module')
+    const require = createRequire(import.meta.url)
+    function load(path, dependencies={}) {
+        const out={}
+        const code=ts.transpileModule(readFileSync(new URL('../'+path,import.meta.url),'utf8'),{
+            fileName:path,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}
+        }).outputText
+        new Function('exports','require',code)(out,name=>dependencies[name] ?? require(name))
+        return out
+    }
+    const planner=load('src/lib/tradeContribution.ts')
+    const money=load('backend/src/services/marketplace-money.ts')
+    const actual=load('backend/src/services/marketplace-customer-charge.ts',{'./marketplace-money':money})
+    const plan=changes=>planner.planContribution({...planner.initialPlan,...changes})
+    assert.equal(plan({}).contribution,792)
+    assert.equal(plan({}).chargeBalance,-108)
+    assert.equal(plan({price:'50'}).contribution,282)
+    assert.equal(plan({price:'200'}).contribution,1815)
+    assert.equal(plan({bookings:'10'}).average,972)
+    assert.equal(plan({bookings:'10',batch:'4'}).payouts,3)
+    assert.equal(plan({bookings:'10',batch:'4'}).payoutFees,258)
+    const partial=plan({refund:'40',cardRate:'0',cardFixed:'2.50',credit:'0.50'})
+    assert.equal(partial.returned,4120)
+    assert.equal(partial.recovered,200)
+    assert.equal(partial.supplier,5260)
+    const paid=plan({alreadyPaid:true,refund:'40'})
+    assert.equal(paid.supplier,9100)
+    assert.equal(paid.withheld,0)
+    assert.equal(paid.outstanding,3815)
+    assert.equal(paid.payoutFees,33)
+    assert.equal(paid.contribution,-3328)
+    const cleared=plan({alreadyPaid:true,refund:'40',received:'38.15'})
+    assert.equal(cleared.outstanding,0)
+    assert.equal(cleared.contribution,487)
+    assert.ok(plan({alreadyPaid:true,refund:'40',received:'38.16'}).error)
+    assert.equal(plan({refund:'100',received:'1.75'}).contribution,0)
+    const full=plan({refund:'100'})
+    assert.equal(full.outstanding,175)
+    assert.equal(full.contribution,-175)
+    assert.equal(full.activeFee,0)
+    assert.equal(full.payouts,0)
+    for (const invalid of [{price:'1e2'},{refund:'100.01'},{credit:'1'},{cardRate:'100.01'},{batch:'0'},{price:'0.001'}])
+        assert.ok(plan(invalid).error)
+    for (const price of [30,51,101,999,10001,99887]) {
+        const split={...actual.customerChargeSplit(price),currency:'GBP'}
+        for (const refund of [1,Math.floor(price/2),price-1,price]) {
+            const r=plan({price:(price/100).toFixed(2),refund:(refund/100).toFixed(2),bookings:'7',batch:'3'})
+            const adjustment=actual.customerChargeRefund(split,0,refund)
+            assert.equal(r.paid,split.grossPence)
+            assert.equal(r.returned,adjustment.customerRefundPence)
+            assert.equal(r.commission,split.platformFeePence-adjustment.commissionCreditPence)
+            assert.equal(r.contribution,(r.paid-r.returned-r.supplier)*7-r.costs)
+        }
+    }
+    const {ContributionPlanner}=load('src/app/dashboard/admin/services/ContributionPlanner.tsx',{'@/lib/tradeContribution':planner})
+    const html=require('react-dom/server').renderToStaticMarkup(require('react').createElement(ContributionPlanner))
+    for(const label of ['7.92','1.08','Reset estimates','Supplier receives','Actual fees may differ']) assert.ok(html.includes(label),label)
+})

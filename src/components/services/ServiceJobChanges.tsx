@@ -24,7 +24,7 @@ export function ServiceJobChanges({job, role, onChange, disabled = false, onBusy
         ['Payment confirmed', job.payment?.paidAt],
         ['Work started', job.startedAt],
         ['Work completed', job.completedAt],
-        ['Provider payout recorded', job.payment?.releasedAt],
+        ['Payment release recorded', job.payment?.releasedAt],
     ] as const
     React.useEffect(() => {
         setKind(current => validServiceJobChangeKind(current, job.status, role))
@@ -42,7 +42,7 @@ export function ServiceJobChanges({job, role, onChange, disabled = false, onBusy
     return <details open={expanded} onToggle={event => setExpanded(event.currentTarget.open)} className="mb-6 rounded-xl border border-[var(--border-default)] p-4 sm:p-5" aria-label="Job changes and support">
         <summary className="cursor-pointer min-h-8 font-bold">Changes, support and progress</summary>
         <div className="mt-4 space-y-3">
-        <p className="text-sm">Report unfinished work, request cancellation or agree a new date. Unreleased payment stays on hold during review. Reporting a problem after payout does not itself recover the money.</p>
+        <p className="text-sm">Report unfinished work, request cancellation or agree a new date. Unreleased payment stays on hold during review. Reporting a problem after release does not itself recover the money.</p>
         <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-4 space-y-2">
             <h3 className="font-bold text-sm">Work progress</h3>
             <p className="text-sm">Scheduled: {formatUkServiceDateTime(job.requestedFor)}</p>

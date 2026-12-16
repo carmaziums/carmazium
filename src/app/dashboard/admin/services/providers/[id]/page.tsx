@@ -19,6 +19,8 @@ import {
 } from "lucide-react"
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar"
 import { Button } from "@/components/ui/Button"
+import { AdminOperatingBasePanel } from "@/components/tradexchange/AdminOperatingBasePanel"
+import { marketplacePreparationEnabled } from "@/lib/tradeMarketplace"
 import { useAuth } from "@/context/AuthContext"
 import { adminReviewCapability, SERVICE_LABELS, type CapabilityStatus } from "@/lib/servicesApi"
 import {
@@ -106,6 +108,10 @@ export default function AdminProviderReviewPage() {
     }
 
     const reviewEvidence = async (entry: ServiceCaseEntry, status: "APPROVED" | "REJECTED") => {
+        if (!entry.evidenceVersion) {
+            setError("Reload this page before reviewing the current evidence.")
+            return
+        }
         const reviewNote = status === "REJECTED"
             ? (prompt("Reason this evidence is not acceptable:") ?? undefined)
             : undefined
@@ -116,7 +122,7 @@ export default function AdminProviderReviewPage() {
             await adminReviewCapabilityEvidence(id, entry.id, {
                 status,
                 reviewNote,
-                expiresAt: entry.evidenceExpiresAt || undefined,
+                expectedVersion: entry.evidenceVersion,
             })
             setNotice(status === "APPROVED" ? "Evidence approved." : "Evidence rejected.")
             await load()
@@ -249,7 +255,7 @@ export default function AdminProviderReviewPage() {
     return <div className="min-h-screen pt-20 pb-12">
         <div className="container mx-auto px-5 flex flex-col lg:flex-row gap-8">
             <DashboardSidebar role="admin" userName={userName} userType="Super Admin" />
-            <div className="flex-1 max-w-4xl space-y-6">
+            <div style={{ "--color-primary": "#c91620" } as React.CSSProperties} className="flex-1 max-w-4xl space-y-6">
                 <div>
                     <Link href="/dashboard/admin/services?tab=queue" className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-muted)] hover:text-primary mb-5">
                         <ArrowLeft size={14}/> Trade Exchange services
@@ -258,17 +264,18 @@ export default function AdminProviderReviewPage() {
                     <p className="text-sm text-[var(--text-muted)] mt-1">Business details, payout readiness and submitted verification evidence.</p>
                 </div>
 
-                {notice && <div role="status" className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 text-sm">{notice}</div>}
-                {error && <div role="alert" className="p-4 rounded-xl border border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-300 text-sm flex gap-3"><AlertCircle size={18} className="shrink-0"/>{error}</div>}
-                {!data && !error && <div className="flex justify-center py-20"><Loader2 className="animate-spin text-primary"/></div>}
+                {notice && <div role="status" className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-sm">{notice}</div>}
+                {error && <div role="alert" className="p-4 rounded-xl border border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300 text-sm flex gap-3"><AlertCircle size={18} className="shrink-0"/>{error}</div>}
+                {!data && !error && <div className="flex justify-center py-20"><Loader2 className="animate-spin text-red-700 dark:text-red-300"/></div>}
 
                 {data && <>
+                    {marketplacePreparationEnabled && data.id === id && <AdminOperatingBasePanel key={String(user?.id) + ":" + id} capabilityId={id} />}
                     <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-6">
                         <div className="flex flex-col md:flex-row md:items-start justify-between gap-5">
                             <div>
                                 <div className="flex items-center gap-2 flex-wrap">
                                     <h2 className="text-xl font-heading font-bold">{data.contractor?.businessName || `${u?.firstName ?? ""} ${u?.lastName ?? ""}`.trim() || "Unnamed provider"}</h2>
-                                    <span className="text-[10px] uppercase tracking-widest font-black text-primary border border-primary/25 bg-primary/10 rounded-full px-2.5 py-1">{SERVICE_LABELS[data.serviceType]}</span>
+                                    <span className="text-[10px] uppercase tracking-widest font-black text-red-700 dark:text-red-300 border border-primary/25 bg-primary/10 rounded-full px-2.5 py-1">{SERVICE_LABELS[data.serviceType]}</span>
                                     <span className="text-[10px] uppercase tracking-widest font-black border border-[var(--border-default)] rounded-full px-2.5 py-1">{data.status}</span>
                                 </div>
                                 <div className="text-sm text-[var(--text-muted)] mt-3 space-y-1">
@@ -281,10 +288,10 @@ export default function AdminProviderReviewPage() {
                             </div>
                             <div className="shrink-0 flex flex-col gap-2 items-start md:items-end">
                                 {paidService
-                                    ? <div className={`rounded-xl border px-4 py-3 text-xs font-bold flex items-center gap-2 ${stripeReady ? "border-emerald-500/30 text-emerald-500 bg-emerald-500/5" : "border-amber-500/30 text-amber-500 bg-amber-500/5"}`}>
+                                    ? <div className={`rounded-xl border px-4 py-3 text-xs font-bold flex items-center gap-2 ${stripeReady ? "border-emerald-500/30 text-emerald-800 dark:text-emerald-300 bg-emerald-500/5" : "border-amber-500/30 text-amber-800 dark:text-amber-300 bg-amber-500/5"}`}>
                                         <CreditCard size={15}/>{stripeReady ? "Stripe Connect complete" : "Stripe Connect incomplete"}
                                     </div>
-                                    : <div className="rounded-xl border border-emerald-500/30 text-emerald-500 bg-emerald-500/5 px-4 py-3 text-xs font-bold">Lead service · no Stripe payout required</div>}
+                                    : <div className="rounded-xl border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 bg-emerald-500/5 px-4 py-3 text-xs font-bold">Lead service · no Stripe payout required</div>}
                                 <Button size="sm" variant="outline" onClick={() => setEditingProvider(v => !v)}>
                                     <Edit3 size={14} className="mr-1.5"/> Edit provider details
                                 </Button>
@@ -323,7 +330,7 @@ export default function AdminProviderReviewPage() {
                                 <p className="text-xs text-[var(--text-muted)] mt-1">Check the business declaration, KYC, £1 dealer verification and payouts. Collection/delivery/recovery requires Motor Trade and Public Liability Insurance. Inspection requires Public Liability Insurance only.</p>
                             </div>
                             <div className="text-right text-xs">
-                                <span className={`inline-flex rounded-full border px-3 py-1 font-black uppercase tracking-wider ${data.verification.ready ? "text-emerald-500 border-emerald-500/30 bg-emerald-500/5" : "text-amber-500 border-amber-500/30 bg-amber-500/5"}`}>
+                                <span className={`inline-flex rounded-full border px-3 py-1 font-black uppercase tracking-wider ${data.verification.ready ? "text-emerald-800 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/5" : "text-amber-800 dark:text-amber-300 border-amber-500/30 bg-amber-500/5"}`}>
                                     {data.verification.verificationStatus.replaceAll("_", " ")}
                                 </span>
                                 {data.verification.verificationExpiresAt && <p className="text-[var(--text-muted)] mt-2">Expires {new Date(data.verification.verificationExpiresAt).toLocaleDateString("en-GB")}</p>}
@@ -342,9 +349,9 @@ export default function AdminProviderReviewPage() {
                                 <div>
                                     <p className="font-bold text-sm">{req.title}</p>
                                     <p className="text-xs text-[var(--text-muted)] mt-1">{req.description}</p>
-                                    {req.expiryRequired && <p className="text-[11px] text-amber-500 mt-2">Current expiry date required.</p>}
+                                    {req.expiryRequired && <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-2">Current expiry date required.</p>}
                                 </div>
-                                <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${req.state === "SATISFIED" ? "text-emerald-500 border-emerald-500/30 bg-emerald-500/5" : req.state === "REJECTED" ? "text-red-500 border-red-500/30 bg-red-500/5" : "text-amber-500 border-amber-500/30 bg-amber-500/5"}`}>{req.state}</span>
+                                <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${req.state === "SATISFIED" ? "text-emerald-800 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/5" : req.state === "REJECTED" ? "text-red-700 dark:text-red-300 border-red-500/30 bg-red-500/5" : "text-amber-800 dark:text-amber-300 border-amber-500/30 bg-amber-500/5"}`}>{req.state}</span>
                             </div>)}
                         </div>
                         {data.verification.requirements.some(req => req.optional) && <div className="rounded-xl border border-[var(--border-default)] p-4 text-xs text-[var(--text-muted)] leading-relaxed">Vehicle Inspection qualifications or experience documents are optional supporting evidence, not an approval requirement. Businesses may use competent third-party mechanics; confirm that the reviewed insurance covers their inspection arrangements. Rejecting or omitting an optional certificate must not block an otherwise eligible application.</div>}
@@ -401,31 +408,31 @@ export default function AdminProviderReviewPage() {
                         </div>
 
                         {data.attachments.length === 0
-                            ? <div className="rounded-xl border border-dashed border-amber-500/30 bg-amber-500/5 p-6 text-sm text-amber-500">No verification evidence has been uploaded. Approval is blocked.</div>
+                            ? <div className="rounded-xl border border-dashed border-amber-500/30 bg-amber-500/5 p-6 text-sm text-amber-800 dark:text-amber-300">No verification evidence has been uploaded. Approval is blocked.</div>
                             : <div className="space-y-3">{data.attachments.map(a => <div key={a.id} className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-4">
                                 <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                                     <div className="flex items-start gap-3 min-w-0">
-                                        <FileText size={18} className="text-primary shrink-0 mt-0.5"/>
+                                        <FileText size={18} className="text-red-700 dark:text-red-300 shrink-0 mt-0.5"/>
                                         <div className="min-w-0">
                                             <p className="font-bold text-sm">{a.label || "Verification evidence"}</p>
                                             <p className="text-xs text-[var(--text-muted)] mt-1">{a.evidenceType || "Unclassified"}{a.evidenceIssuer ? " · " + a.evidenceIssuer : ""}{a.evidenceReference ? " · " + a.evidenceReference : ""}</p>
                                             <p className="text-xs text-[var(--text-muted)] mt-1">Uploaded {new Date(a.createdAt).toLocaleString("en-GB")}{a.evidenceExpiresAt ? " · Expires " + new Date(a.evidenceExpiresAt).toLocaleDateString("en-GB") : ""}</p>
-                                            {a.evidenceType?.includes('INSURANCE') && a.evidenceExpiresAt && new Date(a.evidenceExpiresAt).getTime() > Date.now() + 5 * 366 * 86400000 && <p className="mt-2 text-sm text-amber-600">Check the insurance document: this expiry is more than five years away. Correct it to the date on the policy if needed.</p>}
+                                            {a.evidenceType?.includes('INSURANCE') && a.evidenceExpiresAt && new Date(a.evidenceExpiresAt).getTime() > Date.now() + 5 * 366 * 86400000 && <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">Check the insurance document: this expiry is more than five years away. Correct it to the date on the policy if needed.</p>}
                                             {a.submittedByRole && <p className="text-[11px] text-[var(--text-muted)] mt-1">Uploaded by {a.submittedByRole === "ADMIN" ? "CarMazium admin" : a.submittedByEmail || a.submittedByRole}</p>}
                                             {a.evidenceReviewNote && <p className="text-xs mt-2">Review note: {a.evidenceReviewNote}</p>}
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                                        <span className={`rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${a.evidenceStatus === "APPROVED" ? "text-emerald-500 border-emerald-500/30 bg-emerald-500/5" : a.evidenceStatus === "REJECTED" ? "text-red-500 border-red-500/30 bg-red-500/5" : "text-amber-500 border-amber-500/30 bg-amber-500/5"}`}>{a.evidenceStatus || "PENDING"}</span>
-                                        {a.url && <a href={a.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline">Open <ExternalLink size={12}/></a>}
-                                        {a.evidenceStatus !== "SUPERSEDED" && <button type="button" onClick={() => editingEvidenceId === a.id ? setEditingEvidenceId(null) : beginEvidenceEdit(a)} className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline">
+                                        <span className={`rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${a.evidenceStatus === "APPROVED" ? "text-emerald-800 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/5" : a.evidenceStatus === "REJECTED" ? "text-red-700 dark:text-red-300 border-red-500/30 bg-red-500/5" : "text-amber-800 dark:text-amber-300 border-amber-500/30 bg-amber-500/5"}`}>{a.evidenceStatus || "PENDING"}</span>
+                                        {a.url && <a href={a.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center gap-1 text-xs font-bold text-red-700 dark:text-red-300 hover:underline">Open <ExternalLink size={12}/></a>}
+                                        {a.evidenceStatus !== "SUPERSEDED" && <button type="button" onClick={() => editingEvidenceId === a.id ? setEditingEvidenceId(null) : beginEvidenceEdit(a)} className="inline-flex min-h-12 items-center gap-1 text-xs font-bold text-red-700 dark:text-red-300 hover:underline">
                                             <Edit3 size={12}/> Edit details
                                         </button>}
                                     </div>
                                 </div>
 
                                 {editingEvidenceId === a.id && <div className="mt-4 pt-4 border-t border-[var(--border-default)] space-y-4">
-                                    {a.evidenceStatus !== "PENDING" && <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-500">Changing reviewed evidence will return it to PENDING and require admin approval again.</div>}
+                                    {a.evidenceStatus !== "PENDING" && <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-800 dark:text-amber-300">Changing reviewed evidence will return it to PENDING and require admin approval again.</div>}
                                     <div>
                                         <label className={labelCls}>Requirement</label>
                                         <select className={inputCls} value={editEvidenceType} onChange={e => setEditEvidenceType(e.target.value as CapabilityEvidenceType)}>
@@ -489,7 +496,7 @@ export default function AdminProviderReviewPage() {
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-[10px] uppercase tracking-widest font-black text-[var(--text-muted)]">{entry.fromStatus || "NEW"}</span>
                                     <span className="text-[var(--text-muted)]">→</span>
-                                    <span className="text-[10px] uppercase tracking-widest font-black text-primary">{entry.toStatus}</span>
+                                    <span className="text-[10px] uppercase tracking-widest font-black text-red-700 dark:text-red-300">{entry.toStatus}</span>
                                 </div>
                                 {entry.note && <p className="text-sm mt-2 whitespace-pre-line">{entry.note}</p>}
                                 <p className="text-[11px] text-[var(--text-muted)] mt-2">{entry.adminEmail || [entry.adminFirstName, entry.adminLastName].filter(Boolean).join(" ") || "System"} · {new Date(entry.createdAt).toLocaleString("en-GB")}</p>
@@ -514,7 +521,7 @@ export default function AdminProviderReviewPage() {
                                 {busy ? <Loader2 size={15} className="animate-spin mr-2"/> : <CheckCircle size={15} className="mr-2"/>}
                                 Approve
                             </Button>}
-                            {!canApprove && data.status !== "APPROVED" && <p className="text-xs text-amber-500 w-full">
+                            {!canApprove && data.status !== "APPROVED" && <p className="text-xs text-amber-800 dark:text-amber-300 w-full">
                                 Approval is locked until all required checks are complete
                                 {paidService && !stripeReady ? "; Stripe Connect must be completed" : ""}
                                 {leadService && !matchingReady ? "; lead matching coverage must be configured" : ""}.

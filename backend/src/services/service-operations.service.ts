@@ -1,5 +1,9 @@
+import { refundWriteDeadline } from '../payments/sandbox-customer-refund';
+import { refundExecutionEnabled, refundHistory } from '../payments/service-payment-fee-accounting';
+import { CUSTOMER_CHARGE_POLICY } from './marketplace-customer-charge';
 import {
     BadRequestException,
+    ConflictException,
     ForbiddenException,
     Injectable,
     Logger,
@@ -9,7 +13,10 @@ import {
 import { CapabilityStatus, Prisma, ServiceJobStatus, ServicePaymentStatus, ServiceType } from '@prisma/client';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
+import { ConfigService } from '@nestjs/config';
+import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { capabilityEvidenceVersion } from './capability-evidence-version';
 import { ServicesService } from './services.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
@@ -17,11 +24,12 @@ import {
     CapabilityEvidenceStatus,
     CapabilityEvidenceType,
     capabilityEvidenceRequirement,
+    capabilityEvidenceDateError,
     getCapabilityVerificationSummary,
     pendingVerificationStatus,
 } from './capability-verification';
 
-export type ServiceCaseScope = 'CAPABILITY' | 'DISPUTE';
+export type ServiceCaseScope = 'CAPABILITY' | 'DISPUTE' | 'COMPLETION';
 export type ServiceCaseEntryKind = 'DOCUMENT' | 'PHOTO' | 'NOTE' | 'RESOLUTION';
 
 export interface ServiceCaseEntryInput {
@@ -40,6 +48,7 @@ export interface CapabilityEvidenceUploadInput {
 }
 
 export interface CapabilityEvidenceReviewInput {
+    expectedVersion: string;
     status: Extract<CapabilityEvidenceStatus, 'APPROVED' | 'REJECTED'>;
     reviewNote?: string;
     expiresAt?: string;
@@ -100,6 +109,7 @@ export class ServiceOperationsService {
         private readonly prisma: PrismaService,
         private readonly services: ServicesService,
         private readonly notifications: NotificationsService,
+        private readonly config: ConfigService = new ConfigService(),
     ) {
         const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
         const serviceKey = process.env.SUPABASE_SERVICE_KEY;
@@ -195,6 +205,7 @@ export class ServiceOperationsService {
         const { storagePath, ...safeEntry } = entry;
         return {
             ...safeEntry,
+            ...(entry.scope === 'CAPABILITY' && entry.evidenceType ? { evidenceVersion: capabilityEvidenceVersion(entry) } : {}),
             url: storagePath ? await this.signStoragePath(storagePath) : null,
         };
     }
@@ -256,6 +267,7 @@ export class ServiceOperationsService {
             validFrom: Date | null;
             expiresAt: Date | null;
         },
+        client: Pick<Prisma.TransactionClient, '$queryRaw'> = this.prisma,
     ) {
         const rawInput = input as ServiceCaseEntryInput & { url?: unknown; storagePath?: unknown };
         if (rawInput.url != null || rawInput.storagePath != null) {
@@ -279,7 +291,7 @@ export class ServiceOperationsService {
             throw new BadRequestException('This entry requires an uploaded file.');
         }
 
-        const rows = await this.prisma.$queryRaw<any[]>(Prisma.sql`
+        const rows = await client.$queryRaw<any[]>(Prisma.sql`
             INSERT INTO "service_case_entries" (
                 "id", "scope", "entityId", "submittedById", "kind", "label",
                 "storagePath", "url", "note",
@@ -311,10 +323,11 @@ export class ServiceOperationsService {
             validFrom: Date | null;
             expiresAt: Date | null;
         },
+        persist?: (input: ServiceCaseEntryInput, kind: ServiceCaseEntryKind, path: string) => Promise<any>,
     ) {
         const mime = this.validateDocumentFile(file);
         const kind: ServiceCaseEntryKind = mime === 'application/pdf' ? 'DOCUMENT' : 'PHOTO';
-        const scopeFolder = scope === 'CAPABILITY' ? 'capabilities' : 'disputes';
+        const scopeFolder = scope === 'CAPABILITY' ? 'capabilities' : scope === 'COMPLETION' ? 'completion' : 'disputes';
         const path = `${scopeFolder}/${entityId}/${submittedById}/${randomUUID()}.${this.extensionForMime(mime)}`;
         const bucket = this.storageClient().storage.from(TRADEXCHANGE_DOCUMENT_BUCKET);
 
@@ -329,7 +342,7 @@ export class ServiceOperationsService {
         }
 
         try {
-            const entry = await this.insertEntry(
+            const entry = persist ? await persist({ kind, label: this.cleanText(label, 160) || file.originalname }, kind, path) : await this.insertEntry(
                 scope,
                 entityId,
                 submittedById,
@@ -853,8 +866,9 @@ export class ServiceOperationsService {
 
         const rows = await this.prisma.$queryRaw<any[]>(Prisma.sql`
             SELECT
-                "id", "evidenceType", "evidenceStatus", "evidenceExpiresAt",
-                "submittedById", "kind"
+                "id", "scope", "entityId", "evidenceType", "evidenceStatus", "evidenceValidFrom", "evidenceExpiresAt",
+                "submittedById", "kind", "evidenceIssuer", "evidenceReference", "storagePath",
+                "label", "note", "evidenceReviewedAt", "evidenceReviewedById", "evidenceReviewNote"
             FROM "service_case_entries"
             WHERE "id" = ${entryId}
               AND "scope" = 'CAPABILITY'
@@ -864,6 +878,9 @@ export class ServiceOperationsService {
         const entry = rows[0];
         if (!entry) throw new NotFoundException('Verification evidence not found.');
         if (!entry.evidenceType) throw new BadRequestException('This file is not classified verification evidence.');
+        if (typeof input.expectedVersion !== 'string' || input.expectedVersion !== capabilityEvidenceVersion(entry)) {
+            throw new ConflictException('Verification evidence changed or its review version is missing. Reload the page and review the current document.');
+        }
 
         const requirement = capabilityEvidenceRequirement(capability.serviceType, entry.evidenceType);
         if (!requirement) throw new BadRequestException('This evidence type does not belong to this service.');
@@ -874,17 +891,16 @@ export class ServiceOperationsService {
                 ? new Date(entry.evidenceExpiresAt)
                 : null;
 
+        const now = new Date();
         if (input.status === 'APPROVED') {
             if (requirement.expiryRequired && !reviewedExpiry) {
                 throw new BadRequestException(`${requirement.title} requires an expiry date before approval.`);
             }
-            if (reviewedExpiry && reviewedExpiry <= new Date()) {
-                throw new BadRequestException('Expired evidence cannot be approved.');
-            }
+            const dateError = capabilityEvidenceDateError(entry.evidenceValidFrom, reviewedExpiry, requirement.expiryRequired, now);
+            if (dateError) throw new BadRequestException(dateError);
         }
 
         const note = this.cleanText(input.reviewNote, 1000);
-        const now = new Date();
         await this.prisma.$transaction(async (tx) => {
             if (input.status === 'APPROVED') {
                 await tx.$executeRaw(Prisma.sql`
@@ -900,7 +916,7 @@ export class ServiceOperationsService {
                 `);
             }
 
-            await tx.$executeRaw(Prisma.sql`
+            const changed = await tx.$executeRaw(Prisma.sql`
                 UPDATE "service_case_entries"
                 SET
                     "evidenceStatus" = ${input.status},
@@ -911,7 +927,22 @@ export class ServiceOperationsService {
                 WHERE "id" = ${entryId}
                   AND "scope" = 'CAPABILITY'
                   AND "entityId" = ${capabilityId}
+                  AND "evidenceType" IS NOT DISTINCT FROM ${entry.evidenceType}
+                  AND "evidenceStatus" IS NOT DISTINCT FROM ${entry.evidenceStatus}
+                  AND "kind" IS NOT DISTINCT FROM ${entry.kind}
+                  AND "evidenceIssuer" IS NOT DISTINCT FROM ${entry.evidenceIssuer ?? null}
+                  AND "evidenceReference" IS NOT DISTINCT FROM ${entry.evidenceReference ?? null}
+                  AND "evidenceValidFrom" IS NOT DISTINCT FROM ${entry.evidenceValidFrom ?? null}::timestamp
+                  AND "evidenceExpiresAt" IS NOT DISTINCT FROM ${entry.evidenceExpiresAt ?? null}::timestamp
+                  AND "storagePath" IS NOT DISTINCT FROM ${entry.storagePath ?? null}
+                  AND "submittedById" IS NOT DISTINCT FROM ${entry.submittedById ?? null}
+                  AND "label" IS NOT DISTINCT FROM ${entry.label ?? null}
+                  AND "note" IS NOT DISTINCT FROM ${entry.note ?? null}
+                  AND "evidenceReviewedAt" IS NOT DISTINCT FROM ${entry.evidenceReviewedAt ?? null}::timestamp
+                  AND "evidenceReviewedById" IS NOT DISTINCT FROM ${entry.evidenceReviewedById ?? null}
+                  AND "evidenceReviewNote" IS NOT DISTINCT FROM ${entry.evidenceReviewNote ?? null}
             `);
+            if (changed !== 1) throw new ConflictException('Verification evidence changed during review. Reload before approving or rejecting it.');
         });
 
         const summary = await getCapabilityVerificationSummary(this.prisma, capabilityId);
@@ -991,7 +1022,7 @@ export class ServiceOperationsService {
                         },
                     },
                 },
-                payment: true,
+                payment: {include:{feePolicy:{select:{allocationVersion:true}}}},
             },
         });
         if (!job) throw new NotFoundException('Service job not found.');
@@ -1005,7 +1036,7 @@ export class ServiceOperationsService {
                     u."firstName" AS "adminFirstName",
                     u."lastName" AS "adminLastName",
                     u."email" AS "adminEmail"
-                FROM "service_settlement_operations" s
+                FROM ${refundHistory(this.config)} s
                 LEFT JOIN "users" u ON u."id" = s."adminId"
                 WHERE s."jobId" = ${jobId}
                 ORDER BY s."createdAt" ASC, s."id" ASC
@@ -1021,7 +1052,18 @@ export class ServiceOperationsService {
                 ORDER BY a."createdAt" ASC, a."id" ASC
             `),
         ]);
-        return { ...job, caseEntries, settlementOperations, paymentAuditEvents };
+        const {feePolicy,...payment} = job.payment ?? {};
+        const pendingRefund=settlementOperations.find(op =>
+            ['STARTED','REQUIRES_RECONCILIATION'].includes(op.status) &&
+            op.externalReference?.startsWith('qa-refund-v1:'));
+        const refundWriteUntil=pendingRefund && refundExecutionEnabled(this.config)
+            ? refundWriteDeadline(new Date(pendingRefund.createdAt)).toISOString() : null;
+        return { ...job, payment:job.payment ? payment : null,refundWriteUntil,
+            ...(this.config.get('TRADEXCHANGE_PAYOUT_MATCH_ENABLED') === 'true' && job.payment &&
+                [job.payment.stripeTransferId,job.payment.originalTransferId,job.payment.settlementTransferId].some(id=>id?.startsWith('tr_'))
+                ? { payoutLookupAvailable: true } : {}),
+            customerChargeReviewOnly:feePolicy?.allocationVersion === CUSTOMER_CHARGE_POLICY,
+            caseEntries, settlementOperations, paymentAuditEvents };
     }
 
     async adminLeadDetail(leadId: string) {
@@ -1057,6 +1099,62 @@ export class ServiceOperationsService {
                 representativeApr: r.representativeApr == null ? null : Number(r.representativeApr),
             })),
         };
+    }
+
+    private customerPermissions() { return new ServiceCustomerPermissionsService(this.prisma, this.config); }
+
+    async customerCompletionEvidence(userId: string, jobId: string) {
+        const permissions = this.customerPermissions();
+        const { customerId } = await permissions.job(userId, 'BOOK', jobId);
+        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, select: { customerId: true } });
+        if (!job || job.customerId !== customerId) throw new ForbiddenException('Not a booking customer.');
+        const evidence = await this.completionEvidence(jobId);
+        await permissions.job(userId, 'BOOK', jobId, undefined, customerId);
+        return evidence;
+    }
+
+    async customerAddDisputeEntry(userId: string, jobId: string, input: ServiceCaseEntryInput, path: string | null = null, kind: ServiceCaseEntryKind = 'NOTE') {
+        return this.prisma.$transaction(async tx => {
+            const permissions = this.customerPermissions();
+            const actor = await permissions.job(userId, 'BOOK', jobId, tx);
+            await tx.$queryRaw(Prisma.sql`SELECT id FROM service_jobs WHERE id = ${jobId} FOR UPDATE`);
+            const job = await tx.serviceJob.findUnique({ where: { id: jobId }, select: { customerId: true, status: true } });
+            if (!job || job.customerId !== actor.customerId) throw new ForbiddenException('Not a booking customer.');
+            if (job.status !== ServiceJobStatus.DISPUTED) throw new BadRequestException('Case evidence requires an open dispute.');
+            const entry = await this.insertEntry('DISPUTE', jobId, userId, input, [kind], path, undefined, tx);
+            await permissions.audit(tx, actor, path ? 'CUSTOMER_CASE_FILE_ADDED' : 'CUSTOMER_CASE_NOTE_ADDED', jobId);
+            return entry;
+        });
+    }
+
+    async customerUploadDisputeDocument(userId: string, jobId: string, file: any, label?: string) {
+        const { customerId } = await this.customerPermissions().job(userId, 'BOOK', jobId);
+        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, select: { customerId: true, status: true } });
+        if (!job || job.customerId !== customerId) throw new ForbiddenException('Not a booking customer.');
+        if (job.status !== ServiceJobStatus.DISPUTED) throw new BadRequestException('Case evidence requires an open dispute.');
+        // Upload is private. Recheck and lock authority/status before linking it;
+        // uploadDocument removes the unlinked file if that check loses a race.
+        return this.uploadDocument('DISPUTE', jobId, userId, file, label, undefined,
+            (input, kind, path) => this.customerAddDisputeEntry(userId, jobId, input, path, kind));
+    }
+
+    async completionEvidence(jobId: string) {
+        const entries = await this.listEntries('COMPLETION', jobId);
+        const proofs = await this.prisma.$queryRaw<any[]>(Prisma.sql`SELECT summary, "evidenceIds", "createdAt"
+            FROM marketplace_completion_proofs WHERE "jobId" = ${jobId}`);
+        return { entries: entries.map(e => ({ id: e.id, kind: e.kind, label: e.label, url: e.url, createdAt: e.createdAt })), proof: proofs[0] ?? null };
+    }
+
+    async uploadCompletionEvidence(userId: string, contractorId: string, jobId: string, file: any, label?: string) {
+        const job = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: { marketplaceBooking: true, payment: true } });
+        if (!job || job.contractorId !== contractorId || job.marketplaceBooking?.completionPolicyVersion !== 1) throw new NotFoundException('Booking not found.');
+        if (job.status !== ServiceJobStatus.IN_PROGRESS || job.payment?.status !== ServicePaymentStatus.PAID)
+            throw new BadRequestException('Upload completion evidence while paid work is in progress.');
+        const [count] = await this.prisma.$queryRaw<any[]>(Prisma.sql`SELECT COUNT(*)::int AS count FROM service_case_entries
+            WHERE scope = 'COMPLETION' AND "entityId" = ${jobId}`);
+        if (count.count >= 20) throw new BadRequestException('This booking already has twenty completion files. Contact support if more are required.');
+        if (!file) throw new BadRequestException('Choose a completion photo or report.');
+        return this.uploadDocument('COMPLETION', jobId, userId, file, label);
     }
 
     async adminAddDisputeEntry(adminId: string, jobId: string, input: ServiceCaseEntryInput) {
@@ -1101,8 +1199,9 @@ export class ServiceOperationsService {
         jobId: string,
         outcome: 'RELEASE' | 'REFUND' | 'PARTIAL_REFUND',
         note?: string | null,
+        client: Pick<Prisma.TransactionClient, '$queryRaw'> = this.prisma,
     ) {
-        const existing = await this.prisma.$queryRaw<any[]>(Prisma.sql`
+        const existing = await client.$queryRaw<any[]>(Prisma.sql`
             SELECT "id"
             FROM "service_case_entries"
             WHERE "scope" = 'DISPUTE'
@@ -1124,8 +1223,40 @@ export class ServiceOperationsService {
                 kind: 'RESOLUTION',
                 note: [decision, this.cleanText(note, 4000)].filter(Boolean).join(' '),
             },
-            ['RESOLUTION'],
+            ['RESOLUTION'], null, undefined, client,
         );
+    }
+
+    commissionPreviews(jobId: string) {
+        return this.services.commissionPreviews(jobId);
+    }
+
+    prepareCommissionPreviews(jobId: string, actorId: string, body: unknown) {
+        return this.services.prepareCommissionPreviews(jobId, actorId, body);
+    }
+
+    adminSupplierReceipts(jobId: string) {
+        return this.services.adminSupplierReceipts(jobId);
+    }
+
+    recordSupplierReceipt(jobId: string, actorId: string, body: unknown) {
+        return this.services.recordSupplierReceipt(jobId, actorId, body);
+    }
+
+    pendingRefundCases(after?:string) {
+        return this.services.pendingRefundCases(after);
+    }
+
+    refundCustomerChargeSandbox(jobId:string,adminId:string,body:unknown) {
+        return this.services.refundCustomerChargeSandbox(jobId,adminId,body);
+    }
+
+    adminPayoutMatch(jobId: string, body: unknown) {
+        return this.services.adminPayoutMatch(jobId, body);
+    }
+
+    adminPaymentAllocation(jobId: string, amount?: string) {
+        return this.services.adminPaymentDisplay(jobId,amount);
     }
 
     async adminResolveDispute(
@@ -1140,10 +1271,14 @@ export class ServiceOperationsService {
         const note = this.cleanText(input.note, 4000);
         const job = await this.prisma.serviceJob.findUnique({
             where: { id: jobId },
-            include: { payment: true },
+            include: { payment: {include:{feePolicy:{select:{allocationVersion:true}}}} },
         });
         if (!job) throw new NotFoundException('Service job not found.');
         if (!job.payment) throw new BadRequestException('This job has no payment to settle.');
+        if (job.payment.feePolicy?.allocationVersion === CUSTOMER_CHARGE_POLICY)
+            throw new BadRequestException('This customer charge requires separate reconciliation. No settlement was started.');
+        if (job.payment.refundedAt && ['failed', 'canceled'].includes(job.payment.stripeRefundStatus || ''))
+            throw new BadRequestException('The recorded refund failed and requires manual Stripe reconciliation before any resolution.');
 
         const existing = await this.prisma.$queryRaw<any[]>(Prisma.sql`
             SELECT *
@@ -1156,16 +1291,59 @@ export class ServiceOperationsService {
         const prior = existing[0];
         const matchesOutcome = (snapshot: any) => input.outcome === 'REFUND'
             ? snapshot?.status === ServiceJobStatus.CANCELLED && snapshot?.payment?.status === ServicePaymentStatus.REFUNDED
+                && snapshot.payment.stripeRefundStatus === 'succeeded'
             : snapshot?.status === ServiceJobStatus.RELEASED && snapshot?.payment?.status === ServicePaymentStatus.RELEASED
+                && (!snapshot.payment.refundedAt || snapshot.payment.stripeRefundStatus === 'succeeded')
                 && (input.outcome === 'RELEASE' || (snapshot.payment.refundAmountPence === input.refundAmountPence && snapshot.payment.stripeRefundStatus === 'succeeded'));
 
 
+
+        const refundReviewRequired = (snapshot: any) => snapshot?.payment?.refundedAt
+            && ['failed', 'canceled'].includes(snapshot.payment.stripeRefundStatus || '');
+        const finalizeOperation = async (operationId: string, externalReference: string | null, write = true) =>
+            this.prisma.$transaction(async tx => {
+                await tx.$queryRaw`SELECT id FROM service_jobs WHERE id = ${jobId} FOR UPDATE`;
+                await tx.$queryRaw`SELECT id FROM service_payments WHERE id = ${job.payment!.id} FOR UPDATE`;
+                const current = await tx.serviceJob.findUnique({ where: { id: jobId }, include: { payment: true } });
+                if (!current?.payment || current.payment.id !== job.payment!.id || current.payment.jobId !== jobId)
+                    throw new ConflictException('Settlement payment changed; reconcile before resolving this case.');
+                if (refundReviewRequired(current))
+                    throw new ConflictException('The recorded refund failed and requires manual Stripe reconciliation before any resolution.');
+                if (!matchesOutcome(current)) throw new ConflictException('Settlement outcome changed; retry reconciliation before resolving this case.');
+                if (write) await tx.$executeRaw(Prisma.sql`
+                    UPDATE "service_settlement_operations"
+                    SET "status" = 'SUCCEEDED', "externalReference" = ${externalReference}, "error" = NULL,
+                        "completedAt" = COALESCE("completedAt", CURRENT_TIMESTAMP), "updatedAt" = CURRENT_TIMESTAMP
+                    WHERE "id" = ${operationId}
+                `);
+                // The note shares the same locked snapshot. Keep the existing best-effort
+                // mirror behavior without leaving PostgreSQL's transaction aborted.
+                await tx.$executeRawUnsafe('SAVEPOINT service_resolution_mirror');
+                try {
+                    await this.ensureResolutionCaseEntry(adminId, jobId, input.outcome, note, tx);
+                    await tx.$executeRawUnsafe('RELEASE SAVEPOINT service_resolution_mirror');
+                } catch (mirrorError: any) {
+                    await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT service_resolution_mirror');
+                    await tx.$executeRawUnsafe('RELEASE SAVEPOINT service_resolution_mirror');
+                    this.logger.warn(`Settlement ${operationId} is complete but its case-entry mirror could not be restored: ${mirrorError?.message}`);
+                }
+            }, { timeout: 10000 });
+        const recordFailure = async (operationId: string, error: any) => {
+            const current = await this.prisma.serviceJob.findUnique({ where: { id: jobId }, include: { payment: true } });
+            const expectedClaim = `claim:${input.outcome === 'RELEASE' ? 'release' : 'refund'}:${job.payment!.id}`;
+            const status = current?.payment?.stripeTransferId === expectedClaim || refundReviewRequired(current)
+                ? 'REQUIRES_RECONCILIATION' : 'FAILED';
+            const errorText = this.cleanText(error?.message || String(error), 2000);
+            await this.prisma.$executeRaw(Prisma.sql`
+                UPDATE "service_settlement_operations"
+                SET "status" = ${status}, "externalReference" = NULL, "error" = ${errorText},
+                    "completedAt" = NULL, "updatedAt" = CURRENT_TIMESTAMP
+                WHERE "id" = ${operationId}
+            `);
+        };
+
         if (prior?.status === 'SUCCEEDED' && matchesOutcome(job)) {
-            try {
-                await this.ensureResolutionCaseEntry(adminId, jobId, input.outcome, note);
-            } catch (error: any) {
-                this.logger.warn(`Settlement ${prior.id} is complete but its case-entry mirror could not be restored: ${error?.message}`);
-            }
+            await finalizeOperation(prior.id, prior.externalReference ?? null, false);
             return {
                 success: true,
                 alreadyResolved: true,
@@ -1228,20 +1406,8 @@ export class ServiceOperationsService {
                 : job.payment.stripePaymentIntentId
                     ? `refund:${job.payment.stripePaymentIntentId}`
                     : 'refund:completed';
-            await this.prisma.$executeRaw(Prisma.sql`
-                UPDATE "service_settlement_operations"
-                SET "status" = 'SUCCEEDED',
-                    "externalReference" = ${externalReference},
-                    "error" = NULL,
-                    "completedAt" = COALESCE("completedAt", CURRENT_TIMESTAMP),
-                    "updatedAt" = CURRENT_TIMESTAMP
-                WHERE "id" = ${operation.id}
-            `);
-            try {
-                await this.ensureResolutionCaseEntry(adminId, jobId, input.outcome, note);
-            } catch (error: any) {
-                this.logger.warn(`Recovered settlement ${operation.id} but could not restore its case-entry mirror: ${error?.message}`);
-            }
+            try { await finalizeOperation(operation.id, externalReference); }
+            catch (error: any) { await recordFailure(operation.id, error); throw error; }
             return {
                 success: true,
                 alreadyResolved: true,
@@ -1261,21 +1427,7 @@ export class ServiceOperationsService {
                 ?? (result as any)?.refundId
                 ?? null;
 
-            await this.prisma.$executeRaw(Prisma.sql`
-                UPDATE "service_settlement_operations"
-                SET "status" = 'SUCCEEDED',
-                    "externalReference" = ${externalReference},
-                    "error" = NULL,
-                    "completedAt" = CURRENT_TIMESTAMP,
-                    "updatedAt" = CURRENT_TIMESTAMP
-                WHERE "id" = ${operation.id}
-            `);
-
-            try {
-                await this.ensureResolutionCaseEntry(adminId, jobId, input.outcome, note);
-            } catch (error: any) {
-                this.logger.warn(`Settlement ${operation.id} succeeded but its case-entry mirror failed: ${error?.message}`);
-            }
+            await finalizeOperation(operation.id, externalReference);
 
             return {
                 ...result,
@@ -1284,50 +1436,21 @@ export class ServiceOperationsService {
             };
         } catch (error: any) {
             const current = await this.prisma.serviceJob.findUnique({
-                where: { id: jobId },
-                include: { payment: true },
+                where: { id: jobId }, include: { payment: true },
             });
-            const claim = current?.payment?.stripeTransferId;
-            const expectedClaim = `claim:${input.outcome === 'RELEASE' ? 'release' : 'refund'}:${job.payment.id}`;
-            const recoveredSuccess = matchesOutcome(current);
-            const status = recoveredSuccess
-                ? 'SUCCEEDED'
-                : claim === expectedClaim
-                    ? 'REQUIRES_RECONCILIATION'
-                    : 'FAILED';
-            const externalReference = recoveredSuccess
-                ? input.outcome === 'RELEASE'
+            if (matchesOutcome(current)) {
+                const externalReference = input.outcome === 'RELEASE'
                     ? current?.payment?.stripeTransferId ?? null
-                    : current?.payment?.stripePaymentIntentId
-                        ? `refund:${current.payment.stripePaymentIntentId}`
-                        : 'refund:completed'
-                : null;
-            const errorText = this.cleanText(error?.message || String(error), 2000);
-
-            await this.prisma.$executeRaw(Prisma.sql`
-                UPDATE "service_settlement_operations"
-                SET "status" = ${status},
-                    "externalReference" = ${externalReference},
-                    "error" = ${errorText},
-                    "completedAt" = CASE WHEN ${status} = 'SUCCEEDED' THEN CURRENT_TIMESTAMP ELSE NULL END,
-                    "updatedAt" = CURRENT_TIMESTAMP
-                WHERE "id" = ${operation.id}
-            `);
-
-            if (recoveredSuccess) {
+                    : current?.payment?.stripePaymentIntentId ? 'refund:' + current.payment.stripePaymentIntentId : 'refund:completed';
                 try {
-                    await this.ensureResolutionCaseEntry(adminId, jobId, input.outcome, note);
-                } catch (mirrorError: any) {
-                    this.logger.warn(`Recovered settlement ${operation.id} but its case-entry mirror failed: ${mirrorError?.message}`);
+                    await finalizeOperation(operation.id, externalReference);
+                    return { success: true, recovered: true, settlementOperationId: operation.id, externalReference };
+                } catch (finalizationError: any) {
+                    await recordFailure(operation.id, finalizationError);
+                    throw finalizationError;
                 }
-                return {
-                    success: true,
-                    recovered: true,
-                    settlementOperationId: operation.id,
-                    externalReference,
-                };
             }
-
+            await recordFailure(operation.id, error);
             throw error;
         }
     }

@@ -1,0 +1,107 @@
+{
+  "date": "2026-12-03",
+  "project": "gen-lang-client-0481984305",
+  "implementationBase": "2146f4df8b86805cce5d9ee088af246197b628c0",
+  "finalAdapterNetworkRun": {
+    "checkedAt": "2026-12-03T23:10:58.156Z",
+    "source": "Actual current source MarketplaceRoadRouting",
+    "credential": "Temporary exact IPv4 and two-API restricted key; in process memory only",
+    "counts": {
+      "geocoding": 6,
+      "routes": 2
+    },
+    "results": [
+      {
+        "name": "actual UK postcode road route",
+        "passed": true,
+        "positiveRoadDistance": true,
+        "precision": "POSTCODE_ESTIMATE",
+        "requests": {
+          "geocoding": 2,
+          "routes": 1
+        }
+      },
+      {
+        "name": "actual full-property road route",
+        "passed": true,
+        "positiveRoadDistance": true,
+        "precision": "ADDRESS_ESTIMATE",
+        "requests": {
+          "geocoding": 2,
+          "routes": 1
+        }
+      },
+      {
+        "name": "inspection property verification",
+        "passed": true,
+        "attribution": "Address verification by Google Maps",
+        "requests": {
+          "geocoding": 1,
+          "routes": 0
+        }
+      },
+      {
+        "name": "real geocoder rejects inconsistent property and postcode",
+        "passed": true,
+        "rejected": true,
+        "requests": {
+          "geocoding": 1,
+          "routes": 0
+        }
+      }
+    ],
+    "scope": "Actual Google HTTP responses, no database, booking, payment or production flag changes; no provider distance, coordinates, place IDs or raw responses retained"
+  },
+  "repositoryNetworkSuite": {
+    "passed": 4,
+    "geocodingCalls": 6,
+    "routeCalls": 2,
+    "defaultModeSkipped": 4
+  },
+  "totalObservedCalls": {
+    "geocoding": 20,
+    "routes": 7,
+    "consoleCredentialUsage": 27
+  },
+  "initialFinding": {
+    "initialCasesPassed": 2,
+    "initialCasesRejected": 2,
+    "diagnosticRequests": 3,
+    "reason": "Actual Google route and its single leg differed by one metre",
+    "correction": "At most one metre tolerance, route total unchanged; larger or invalid discrepancies rejected"
+  },
+  "limits": {
+    "computeRoutesPerDay": 50,
+    "geocodingV3PerDay": 100,
+    "requestTimeoutMs": 5000,
+    "retries": 0
+  },
+  "cleanup": {
+    "temporaryKeyDeletedAndAbsent": true,
+    "existingGeminiKeyAndServiceAccountPreserved": true,
+    "routesApiRestoredDisabled": true,
+    "geocodingApiRestoredDisabled": true,
+    "productionConfigChanged": false,
+    "googleResponseContentPersisted": false
+  },
+  "localTests": {
+    "focusedPassed": 161,
+    "backendTypeScript": "passed"
+  },
+  "acceptance": {
+    "issue": 1049,
+    "previous": "2/6",
+    "current": "3/6",
+    "weightedPointsAdded": 1.6666666666666667,
+    "verifiedPercent": 52.12,
+    "remainingPercent": 47.88,
+    "commerciallyOperational": false
+  },
+  "sourceHashes": {
+    "backend/src/services/marketplace-road-routing.ts": "3b6d455960cc6f623546735305411d0e01ceb90857af3f6db9e9fea2cc7868a6",
+    "backend/src/services/marketplace-current-routes.spec.ts": "a3711c134373adc1196aac20e2ba91a34f5193a2dd9aa1b3fefcb195459ef2ed",
+    "backend/src/services/marketplace-road-routing.external.spec.ts": "7c7d9c8da70c7d434b815989abdc14c4cb67d2c9bee204fb05270e52921756cf",
+    "backend/src/services/marketplace-catalogue.service.ts": "f6c28d4d2cd68feedbdfc8519bd9caf72bf1a6806ed07e2727d09e6fde279cd3",
+    "backend/src/services/marketplace-catalogue.spec.ts": "cbfc04dd6532397cf41386134b83e5ecc90002e83be36e157b1706809a394902"
+  }
+}

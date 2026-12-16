@@ -1,0 +1,35 @@
+{
+  "verifiedAt": "2026-12-04T10:20:47.683Z",
+  "signIns": [
+    "staff",
+    "owner"
+  ],
+  "events": [
+    {
+      "method": "GET",
+      "path": "/services/team",
+      "status": 403,
+      "actor": "staff"
+    },
+    {
+      "method": "GET",
+      "path": "/services/team",
+      "status": 200,
+      "actor": "owner"
+    }
+  ],
+  "authentication": "Actual existing Supabase account sign-in and application bearer guard",
+  "ui": "Actual web TradeExchangeTeamAccess component; isolated login and HTTP adapter",
+  "permissions": [],
+  "oneSharedProfile": false,
+  "staffHasNoProvider": true,
+  "kycUnchanged": true,
+  "productionChanged": false,
+  "notifications": "Suppressed",
+  "limits": [
+    "Business identity, KYC, membership and eligibility are synthetic local projections",
+    "No document verification, administrator approval, payment, completion or physical-device acceptance"
+  ],
+  "rollbackVerified": true,
+  "temporarySessionsSignedOut": true
+}

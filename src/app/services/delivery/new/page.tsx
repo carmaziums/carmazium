@@ -1,4 +1,6 @@
 "use client"
+import { MarketplaceEntry } from "@/components/tradexchange/marketplace/MarketplaceEntry"
+import { marketplaceExperienceEnabled } from "@/lib/tradeMarketplace"
 
 import * as React from "react"
 import { jobVehicleIdentified, jobPostcodeValid, jobYearValid, focusJobFormIssue } from "@/lib/serviceJobFormValidation"
@@ -330,6 +332,7 @@ function DeliveryRequestGate() {
     const query = kept.toString()
     const returnTo = "/services/delivery/new" + (query ? "?" + query : "")
     if (!deliveryServiceEnabled) return <ServiceTemporarilyUnavailable serviceName="Vehicle Transport" />
+    if (marketplaceExperienceEnabled) return <MarketplaceEntry service="delivery" />
 
     return (
         <div className="min-h-screen" style={{ background: 'var(--bg-body)' }}>

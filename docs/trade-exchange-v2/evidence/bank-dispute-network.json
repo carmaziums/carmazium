@@ -1,0 +1,85 @@
+{
+  "checkedAt": "2026-12-04T14:04:01.303Z",
+  "sandboxAccount": "acct_1RbThB2ffgrHICc5",
+  "cases": [
+    {
+      "outcome": "won",
+      "paymentIntentId": "pi_3Uix5J2ffgrHICc50rF09302",
+      "disputeId": "du_1Uix5K2ffgrHICc5lwaFTlRC",
+      "livemode": false,
+      "canonicalCreatedRetrieved": true,
+      "canonicalClosedRetrieved": true,
+      "httpSignatureSource": "locally generated fixture",
+      "tamperedStatus": 400,
+      "duplicateUnchanged": true,
+      "staleCreatedUnchanged": true,
+      "customerReasonPreserved": true,
+      "transferCreated": false,
+      "events": [
+        {
+          "id": "evt_1Uix5L2ffgrHICc5BaEUdLdY",
+          "type": "charge.dispute.created",
+          "httpStatus": 201
+        },
+        {
+          "id": "evt_1Uix5U2ffgrHICc5x0GE97Ka",
+          "type": "charge.dispute.closed",
+          "httpStatus": 201
+        },
+        {
+          "id": "evt_1Uix5U2ffgrHICc5x0GE97Ka",
+          "type": "charge.dispute.closed",
+          "httpStatus": 201
+        },
+        {
+          "id": "evt_1Uix5L2ffgrHICc5BaEUdLdY",
+          "type": "charge.dispute.created",
+          "httpStatus": 201
+        },
+        {
+          "id": "evt_1Uix5U2ffgrHICc5x0GE97Ka",
+          "type": "charge.dispute.closed",
+          "httpStatus": 201
+        }
+      ]
+    },
+    {
+      "outcome": "lost",
+      "paymentIntentId": "pi_3Uix5X2ffgrHICc50PdWW5mD",
+      "disputeId": "du_1Uix5Y2ffgrHICc5lf42Phn2",
+      "livemode": false,
+      "canonicalCreatedRetrieved": true,
+      "canonicalClosedRetrieved": true,
+      "httpSignatureSource": "locally generated fixture",
+      "tamperedStatus": 400,
+      "duplicateUnchanged": true,
+      "staleCreatedUnchanged": true,
+      "customerReasonPreserved": true,
+      "transferCreated": false,
+      "events": [
+        {
+          "id": "evt_1Uix5Z2ffgrHICc535KvrCV4",
+          "type": "charge.dispute.created",
+          "httpStatus": 201
+        },
+        {
+          "id": "evt_1Uix5f2ffgrHICc5neDiJfAY",
+          "type": "charge.dispute.closed",
+          "httpStatus": 201
+        },
+        {
+          "id": "evt_1Uix5f2ffgrHICc5neDiJfAY",
+          "type": "charge.dispute.closed",
+          "httpStatus": 201
+        },
+        {
+          "id": "evt_1Uix5Z2ffgrHICc535KvrCV4",
+          "type": "charge.dispute.created",
+          "httpStatus": 201
+        }
+      ]
+    }
+  ],
+  "localCleanupVerified": true,
+  "scope": "Real Stripe sandbox payment/dispute/event API calls; retrieved events locally signed and posted into actual Nest PaymentsController, PaymentsService and ServicesService. Existing CLI blocked by Windows application control, so no Stripe-origin webhook delivery is claimed. Synthetic local bookings; notification delivery and warranty branch excluded; no hosted checkout, provider transfer or real bank adjudication."
+}

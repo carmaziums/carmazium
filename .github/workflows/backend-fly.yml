@@ -86,12 +86,19 @@ jobs:
       - name: Test evaluation language assertions
         run: node --test evaluations/evaluation-text.test.cjs
 
+      - name: Test isolated release schema and restore contract guards
+        run: node --test scripts/test-tradexchange-release-schema.test.mjs
+
       - name: Build backend
         run: npm run build
+
+      - name: Test isolated normal-app host and identity boundaries
+        run: node --test scripts/test-native-marketplace-qa-host.test.mjs scripts/test-native-marketplace-normal-app-qa-host.test.mjs scripts/test-native-marketplace-normal-app-qa-identities.test.mjs scripts/test-native-marketplace-normal-app-qa-fixtures.test.mjs
 
   integration-security:
     name: Disposable PostgreSQL authorization and TradeXchange payments
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:17
@@ -106,6 +113,12 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
+      redis:
+        image: redis:7.4
+        ports: ['16379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     defaults:
       run:
         working-directory: backend
@@ -127,11 +140,33 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
+        timeout-minutes: 8
       - name: Prepare disposable PostgreSQL schema only
         run: npx prisma db push --skip-generate
       - name: Test owner, outsider, photo and dealer role with real transactions
-        run: npm test -- --runInBand src/damage/damage.integration.spec.ts src/services/services.audit.integration.spec.ts src/services/marketplace-offerings.integration.spec.ts src/analytics/valuation-reliability.integration.spec.ts src/warranties/warranties.integration.spec.ts src/listings/caravan.integration.spec.ts src/listings/guest-enquiry.integration.spec.ts src/users/website-introduction.integration.spec.ts src/dashboard/business-dashboard.integration.spec.ts src/terms/terms.integration.spec.ts src/dealers/dealers.crm.integration.spec.ts src/dealers/staff-identity.integration.spec.ts src/chat/support-human-handoff.integration.spec.ts src/ai/mazium-support-dispatcher.integration.spec.ts src/tasks/unverified-signup-retention.integration.spec.ts src/bids/growth-corrections.integration.spec.ts src/email/email-delivery.integration.spec.ts src/auctions/auction-archive.integration.spec.ts src/auctions/dashboard-lifecycle.integration.spec.ts
+        run: npm test -- --runInBand src/damage/damage.integration.spec.ts src/services/services.audit.integration.spec.ts src/profiles/account-reputation.integration.spec.ts src/services/marketplace-offerings.integration.spec.ts src/analytics/valuation-reliability.integration.spec.ts src/warranties/warranties.integration.spec.ts src/listings/caravan.integration.spec.ts src/listings/guest-enquiry.integration.spec.ts src/users/website-introduction.integration.spec.ts src/dashboard/business-dashboard.integration.spec.ts src/terms/terms.integration.spec.ts src/dealers/dealers.crm.integration.spec.ts src/chat/support-human-handoff.integration.spec.ts src/ai/mazium-support-dispatcher.integration.spec.ts src/tasks/unverified-signup-retention.integration.spec.ts src/bids/growth-corrections.integration.spec.ts src/email/email-delivery.integration.spec.ts src/auctions/auction-archive.integration.spec.ts src/auctions/dashboard-lifecycle.integration.spec.ts src/dealers/staff-identity.integration.spec.ts src/services/trade-team.http.integration.spec.ts src/services/service-customer-permissions.integration.spec.ts src/services/capability-evidence.integration.spec.ts src/services/bank-dispute.integration.spec.ts
 
+
+      - name: Test customer staff chat against the prepared disposable database
+        run: npm test -- --runInBand src/chat/service-customer-chat.integration.spec.ts
+
+      - name: Test private operating-base evidence, radius coverage and base-leg pricing against disposable PostgreSQL
+        run: npm test -- --runInBand src/services/business-operating-base.integration.spec.ts src/services/marketplace-catalogue-locking.integration.spec.ts src/services/marketplace-base-radius.integration.spec.ts src/services/marketplace-base-pricing.integration.spec.ts src/services/marketplace-profile-visibility.integration.spec.ts
+
+      - name: Test personal saved-provider ownership, concurrency and catalogue scope
+        run: npm test -- --runInBand src/services/marketplace-saved-providers.integration.spec.ts
+
+      - name: Test explicit provider fee acceptance and immutable consent receipts
+        run: npm test -- --runInBand src/services/provider-fee-policy.integration.spec.ts
+
+      - name: Test administrator settlement HTTP and signed recovery against disposable PostgreSQL
+        run: npm test -- --runInBand src/services/service-settlement.http.integration.spec.ts
+
+      - name: Test shared routing quota against disposable Redis
+        env:
+          TRADE_ROUTING_REDIS_TEST: '1'
+          TRADE_ROUTING_REDIS_URL: redis://127.0.0.1:16379/15
+        run: npm test -- --runInBand src/services/marketplace-routing-budget.integration.spec.ts
 
       - name: Rehearse full synthetic database backup and restore
         env:
@@ -141,7 +176,7 @@ jobs:
           docker exec "$PG_CONTAINER" pg_dump -U qa -d carmazium_damage_qa -Fc > "$RUNNER_TEMP/trade-synthetic.dump"
           docker exec "$PG_CONTAINER" createdb -U qa carmazium_trade_restore
           docker exec -i "$PG_CONTAINER" pg_restore -U qa -d carmazium_trade_restore --exit-on-error < "$RUNNER_TEMP/trade-synthetic.dump"
-          for table in service_offering_revisions service_offering_publications marketplace_quotation_snapshots; do
+          for table in service_offering_revisions service_offering_publications marketplace_quotation_snapshots marketplace_capacity_holds marketplace_capacity_cancellations marketplace_bookings marketplace_booking_events marketplace_completion_challenges marketplace_completion_proofs marketplace_discovery_locations service_customer_permissions service_customer_permission_events service_customer_action_events business_operating_base_submissions business_operating_base_reviews business_operating_base_withdrawals saved_marketplace_providers; do
             query="SELECT count(*)::text || ':' || md5(COALESCE(string_agg(row_to_json(t)::text, ',' ORDER BY row_to_json(t)::text), '')) FROM $table t"
             original=$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_damage_qa -Atc "$query")
             restored=$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "$query")
@@ -149,7 +184,7 @@ jobs:
             test "$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "SELECT relrowsecurity FROM pg_class WHERE oid = '$table'::regclass")" = 't'
             echo "$table: restored rows/checksum and RLS match"
           done
-          test "$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "SELECT count(*) FROM pg_trigger WHERE tgname IN ('service_offering_revision_immutable','service_offering_publication_immutable','marketplace_quotation_snapshot_immutable')")" = '3'
+          test "$(docker exec "$PG_CONTAINER" psql -U qa -d carmazium_trade_restore -Atc "SELECT count(*) FROM pg_trigger WHERE tgname IN ('service_offering_revision_immutable','service_offering_publication_immutable','marketplace_quotation_snapshot_immutable','marketplace_capacity_hold_immutable','marketplace_capacity_cancellation_immutable','marketplace_booking_immutable','marketplace_booking_event_immutable','marketplace_completion_proof_immutable','service_completion_evidence_immutable','service_completion_evidence_insert_guard','business_operating_base_submissions_immutable','business_operating_base_reviews_immutable','business_operating_base_withdrawals_immutable','business_operating_base_profile_invalidation','business_operating_base_kyc_invalidation')")" = '15'
 
   runtime-security:
     name: Verify actual runtime image security and compatibility

@@ -53,7 +53,7 @@ test('payment wording depends on backend payment state, not redirect parameters'
     const text = paymentRules(source).servicePaymentStatusText;
     assert.match(text('PENDING'), /not yet confirmed/i);
     assert.match(text('PAID'), /is confirmed/i);
-    assert.match(text('RELEASED'), /recorded.*released/i);
+    assert.match(text('RELEASED'), /recorded payment release.*Bank delivery is unconfirmed/i);
     assert.match(text('REFUNDED'), /refunded/i);
     assert.match(text('FAILED'), /could not be confirmed/i);
     assert.match(text(null), /unavailable/i);
@@ -103,4 +103,20 @@ test('all four original job screens use verified payment evidence and native sta
   assert.match(webCustomer, /target === "JOB_RETURN"/);
   assert.match(nativeCustomer, /target === 'JOB_RETURN'/);
   assert.match(nativeCustomer, /await load\(\)/);
+});
+
+test('both clients verify the recorded service basis and never infer it from a total', () => {
+  const payment = { grossPence:5150, platformFeePence:450, contractorPence:4550,
+    customerPricing:{supplierPricePence:5000,customerServiceChargePence:150} };
+  for (const source of [webApi,nativeApi]) {
+    const evidence=paymentRules(source).servicePaymentEvidence;
+    assert.deepEqual({...evidence(payment,5150)}, {grossPence:5150,netServicePence:5000,customerServiceChargePence:150,
+      refundPence:0,platformFeePence:450,contractorPence:4550});
+    for (const patch of [{customerPricing:null},{customerPricing:undefined},{refundAmountPence:103},
+      {customerPricing:{supplierPricePence:4999,customerServiceChargePence:151}},{contractorPence:4400}])
+      assert.equal(evidence({...payment,...patch},5150),null);
+    assert.equal(evidence({grossPence:5000,platformFeePence:450,contractorPence:4550,customerPricing:null},5000),null);
+  }
+  for(const screen of [webCustomer,nativeCustomer,webProvider,nativeProvider])
+    assert.match(screen,/Customer service charge \(3%\)/);
 });

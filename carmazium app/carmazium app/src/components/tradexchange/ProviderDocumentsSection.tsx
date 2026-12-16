@@ -153,10 +153,13 @@ export function ProviderDocumentsSection({ capabilities }: { capabilities: Capab
             {uploadType === req.type && <View style={styles.stack}>
               <TextInput accessibilityLabel="Insurer" style={styles.input} placeholder="Insurer / organisation" placeholderTextColor={Colors.textMuted} value={issuer} onChangeText={setIssuer} />
               <TextInput accessibilityLabel="Policy reference" style={styles.input} placeholder="Policy reference" placeholderTextColor={Colors.textMuted} value={reference} onChangeText={setReference} />
-              <TextInput accessibilityLabel="Valid from" style={styles.input} placeholder="Valid from YYYY-MM-DD (optional)" placeholderTextColor={Colors.textMuted} value={validFrom} onChangeText={setValidFrom} autoCapitalize="none" />
-              <TextInput accessibilityLabel="Expiry date" style={styles.input} placeholder="Expiry YYYY-MM-DD (required)" placeholderTextColor={Colors.textMuted} value={expiresAt} onChangeText={setExpiresAt} autoCapitalize="none" />
+              <Text style={styles.desc}>Valid from (optional)</Text>
+              <TextInput accessibilityLabel="Valid from" style={styles.input} placeholder="YYYY-MM-DD" placeholderTextColor={Colors.textMuted} value={validFrom} onChangeText={setValidFrom} autoCapitalize="none" />
+              <Text style={styles.desc}>Expiry date (required)</Text>
+              <TextInput accessibilityLabel="Expiry date" style={styles.input} placeholder="YYYY-MM-DD" placeholderTextColor={Colors.textMuted} value={expiresAt} onChangeText={setExpiresAt} autoCapitalize="none" />
+              {(!file || !expiresAt) && !busy && <Text style={styles.desc}>Choose a PDF or image and enter a future expiry date before uploading.</Text>}
               <Button label={file?.name || 'Choose PDF or image (max 10 MB)'} variant="outline" onPress={() => void pickFile()} />
-              <Button label={busy ? 'Uploading…' : 'Upload for review'} disabled={busy || !file || !expiresAt} loading={busy} onPress={() => void upload()} />
+              <Button label={busy ? 'Uploading…' : 'Upload for review'} variant={busy || !file || !expiresAt ? 'outline' : 'primary'} style={{ opacity: 1 }} disabled={busy || !file || !expiresAt} loading={busy} onPress={() => void upload()} />
             </View>}
           </View>) : <Text style={styles.desc}>No insurance requirement was returned for this service. Refresh or contact support before taking new jobs.</Text>}
           <Button label={historyOpen ? 'Hide document history' : 'Show document history (' + detail.attachments.length + ')'} variant="outline" onPress={() => setHistoryOpen(value => !value)} />
@@ -191,5 +194,5 @@ const styles = StyleSheet.create({
   stack: { gap: 12 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   subCard: { gap: 8, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, padding: 14 },
-  input: { borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.bgTertiary, color: Colors.textPrimary, padding: 12, borderRadius: 10, fontSize: 14 },
+  input: { minHeight: 48, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.bgTertiary, color: Colors.textPrimary, padding: 12, borderRadius: 10, fontSize: 14 },
 });

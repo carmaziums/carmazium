@@ -81,7 +81,7 @@ export function workspaceRequestHeader(token?: string | null): Record<string, st
     if (typeof window === 'undefined') return {};
     const path = window.location.pathname;
     // Personal deep links always stay personal, including saved bookmarks.
-    if (/^\/dashboard\/(user|buyer|seller)(\/|$)/.test(path) || path === '/services/jobs') {
+    if (/^\/dashboard\/(user|buyer|seller)(\/|$)/.test(path)) {
         return { 'X-Carmazium-Workspace': 'personal' };
     }
     const choice = readWorkspaceSelection();

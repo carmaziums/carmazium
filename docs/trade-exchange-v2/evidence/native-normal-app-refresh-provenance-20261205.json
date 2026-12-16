@@ -1,0 +1,35 @@
+{
+  "recordedAt": "2026-12-05T05:49:12.363Z",
+  "sourceCommit": "97a21dfa4edf489de1e2b40c0437156ab5a84dfe",
+  "sourceKind": "git archive; no shared working-tree source",
+  "dependencyLocks": [
+    {
+      "path": "backend/package-lock.json",
+      "sha256": "6fccd4106932f41f5065200a81b7edb4c02c463192b2c7eed39d006b52ade47c",
+      "matchesInstalled": true
+    },
+    {
+      "path": "carmazium app/carmazium app/package-lock.json",
+      "sha256": "f71f667c7afffd249123ab5cf38b834dbfa66663cd92102b7b690396c670b735",
+      "matchesInstalled": true
+    }
+  ],
+  "formattedPrismaSchemaSha256": "cfc61c1828466fe76c467326c96d20835f92789ffc9ef7e2cd955e24f4693e68",
+  "backendSource": {
+    "files": 661,
+    "sha256": "9101a9b4e6226d81579ba379f5477c00294c7f0f67feb6bbc8bbfa34e31a66f9"
+  },
+  "backendDist": {
+    "files": 1321,
+    "sha256": "ecf06eca82b43b940ada17de214954e047b4b6ff6e417aebf1b3b9d026f7974e"
+  },
+  "nativeSource": {
+    "files": 384,
+    "sha256": "7c0a023c93046d84bfa1f34438b76420e4497d4ac1d0f6bf62e93eb0443a681a"
+  },
+  "nativeAppSha256": "45b2d9a4d9298aa7e0027e4ae1fbdac34efb650e2fef70419c806b2a192f9b71",
+  "hostSha256": "d121b4548b3db1c084da5015439e715aa6679dd98b4a93a55fb725ac0576fbae",
+  "launcherSha256": "e00dee7edf9da8081181da617911758bbedb92817e3c90aedc6536e60bb8d3ca",
+  "paymentsEnabled": false,
+  "usesRetainedQaRows": true
+}

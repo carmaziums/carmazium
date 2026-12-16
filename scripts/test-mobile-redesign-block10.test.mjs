@@ -42,7 +42,20 @@ test('every hardcoded drawer and bottom-tab destination resolves to a registered
     [...consumerTabs, ...dealerTabs].sort(),
     'Only the five established consumer routes and five web-matching dealer routes may be mounted',
   );
-  assert.match(tabs, /role === 'dealer' && accountRole === 'dealer'/);
+  // Work navigation also supports staff whose primary account remains BUYER.
+  // The selected view changes navigation, never the server's tool permissions.
+  const dealerModes = [...tabs.matchAll(/const dealerMode = ([^;]+);/g)];
+  assert.equal(dealerModes.length, 2, 'Check both navigator and rendered tab bar');
+  for (const [, expression] of dealerModes) {
+    const mode = new Function('role', 'accountRole', 'isDealerStaff', 'return (' + expression + ')');
+    for (const [role, accountRole, staff, expected] of [
+      ['dealer', 'dealer', false, true], ['dealer', 'buyer', true, true],
+      ['dealer', 'contractor', true, true], ['dealer', 'buyer', false, false],
+      ['buyer', 'dealer', false, false], ['buyer', 'buyer', true, false],
+      ['seller', 'dealer', true, false], ['buyer', 'buyer', false, false],
+    ]) assert.equal(mode(role, accountRole, staff), expected,
+      'Work presentation: ' + [role, accountRole, staff].join('/'));
+  }
   assert.match(tabs, /hasPermission\('VIEW_INVENTORY'\)/);
   assert.match(tabs, /hasPermission\('MANAGE_CRM'\)/);
   assert.match(tabs, /hasPermission\('VIEW_TRADE'\)/);
@@ -102,7 +115,7 @@ test('buyer/seller/contractor screens keep auction and service safety requiremen
   assert.match(seller, /submitHandoverProof/);
   assert.match(seller, /handoverRejectedAt/);
   assert.match(buyerService, /confirmCustomerServiceJob/);
-  assert.match(buyerService, /Confirm and release payout/);
+  assert.match(buyerService, /Confirm and release payment/);
   assert.match(buyerService, /refuseAuctionAfterInspection/);
   assert.match(buyerService, /AuctionDeepLink/);
   assert.match(provider, /completeProviderJob/);

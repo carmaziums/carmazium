@@ -1,0 +1,134 @@
+{
+  "verifiedAt": "2026-12-04T10:49:20.150Z",
+  "signIns": [
+    "staff",
+    "staff",
+    "owner"
+  ],
+  "events": [
+    {
+      "method": "GET",
+      "path": "/dealers/staff",
+      "status": 403,
+      "actor": "staff"
+    },
+    {
+      "method": "GET",
+      "path": "/services/team",
+      "status": 403,
+      "actor": "staff"
+    },
+    {
+      "method": "GET",
+      "path": "/services/team",
+      "status": 403,
+      "actor": "staff"
+    },
+    {
+      "method": "GET",
+      "path": "/dealers/staff",
+      "status": 403,
+      "actor": "staff"
+    },
+    {
+      "method": "GET",
+      "path": "/services/team",
+      "status": 200,
+      "actor": "owner"
+    },
+    {
+      "method": "GET",
+      "path": "/dealers/staff",
+      "status": 200,
+      "actor": "owner"
+    },
+    {
+      "method": "POST",
+      "path": "/services/team/capabilities/DELIVERY",
+      "status": 201,
+      "actor": "owner"
+    },
+    {
+      "method": "GET",
+      "path": "/services/team",
+      "status": 200,
+      "actor": "owner"
+    },
+    {
+      "method": "GET",
+      "path": "/dealers/staff",
+      "status": 200,
+      "actor": "owner"
+    },
+    {
+      "method": "POST",
+      "path": "/services/team/capabilities/INSPECTION",
+      "status": 201,
+      "actor": "owner"
+    },
+    {
+      "method": "GET",
+      "path": "/dealers/staff",
+      "status": 200,
+      "actor": "owner"
+    },
+    {
+      "method": "GET",
+      "path": "/services/team",
+      "status": 200,
+      "actor": "owner"
+    },
+    {
+      "method": "PUT",
+      "path": "/services/team/permissions",
+      "status": 200,
+      "actor": "owner"
+    },
+    {
+      "method": "GET",
+      "path": "/services/team",
+      "status": 200,
+      "actor": "owner"
+    },
+    {
+      "method": "GET",
+      "path": "/dealers/staff",
+      "status": 200,
+      "actor": "owner"
+    }
+  ],
+  "authentication": "Actual existing Supabase account sign-in and application bearer guard",
+  "ui": "Actual native DealerTeamScreen and servicesApi; isolated login/HTTP adapter and header stubs",
+  "capabilities": [
+    {
+      "serviceType": "DELIVERY",
+      "status": "PENDING"
+    },
+    {
+      "serviceType": "INSPECTION",
+      "status": "PENDING"
+    }
+  ],
+  "permissions": [
+    {
+      "deliveryEnabled": true,
+      "inspectionEnabled": false,
+      "canView": true,
+      "canChat": false,
+      "canQuote": false,
+      "canManage": true,
+      "canComplete": false
+    }
+  ],
+  "oneSharedProfile": true,
+  "staffHasNoProvider": true,
+  "kycUnchanged": true,
+  "productionChanged": false,
+  "notifications": "Suppressed",
+  "limits": [
+    "Business identity, KYC, membership and eligibility are synthetic local projections",
+    "No document verification, administrator approval, payment, completion or physical-device acceptance"
+  ],
+  "rollbackVerified": true,
+  "temporarySessionsSignedOut": true
+}

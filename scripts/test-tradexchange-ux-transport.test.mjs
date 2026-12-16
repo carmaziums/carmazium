@@ -53,7 +53,10 @@ test('UK schedule conversion rejects past and skipped DST hour and preserves UK 
 });
 test('posting only requests quotes and retains existing purchase and provider engine',()=>{
  assert.match(landing,/No booking or payment is made just by posting/);
- assert.match(landing,/48-hour completion review/);
+ for(const page of [landing,read('src/app/services/inspection/page.tsx')]){
+  assert.match(page,/Check your booking for the payment release terms/);
+  assert.doesNotMatch(page,/48-hour/);
+ }
  assert.match(form,/No payment is taken when you post/);
  assert.match(form,/clearDraft\(\)\s*router\.push/);
  assert.match(read('src/components/services/ArrangeDelivery.tsx'),/createJobFromPurchase/);

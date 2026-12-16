@@ -1,4 +1,7 @@
-import React, { useEffect } from 'react';
+import { useNativeWorkspace } from './src/lib/useNativeWorkspace';
+import { getWorkspaceSnapshot } from './src/lib/nativeWorkspace';
+import { createPendingServiceReturn } from './src/lib/pendingServiceReturn';
+import React, { useEffect, useRef } from 'react';
 import { reportFirstOpenOnce, sendOnlineHeartbeat } from './src/lib/appInsights';
 import { AppUpdatePrompt } from './src/components/AppUpdatePrompt';
 import { AppState } from 'react-native';
@@ -12,6 +15,7 @@ import { StatusBar } from 'expo-status-bar';
 import { StripeProvider } from '@stripe/stripe-react-native';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
+import { AuthRecoveryBoundary } from './src/components/AuthRecoveryBoundary';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { linking } from './src/navigation/linking';
 import { OfflineBanner } from './src/components/OfflineBanner';
@@ -44,6 +48,30 @@ SplashScreen.preventAutoHideAsync();
 export default function App() {
   const initializeAuth = useAuthStore((state) => state.initializeAuth);
   const authInitialized = useAuthStore((state) => state.authInitialized);
+  const authRecovery = useAuthStore((state) => state.authRecovery);
+  const logout = useAuthStore((state) => state.logout);
+  const actorId = useAuthStore((state) => state.user?.id);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const workspace = useNativeWorkspace();
+  const pendingServiceReturn = useRef(createPendingServiceReturn());
+
+  // The private navigation tree is unmounted during recovery. Keep only a
+  // canonical job identifier, bound to the same actor and selected workspace.
+  useEffect(() => {
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      const auth = useAuthStore.getState();
+      const scope = getWorkspaceSnapshot();
+      if (auth.authRecovery && auth.user?.id && scope.userId === auth.user.id)
+        pendingServiceReturn.current.capture(url, { actorId: auth.user.id, workspace: scope.selected });
+    });
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (authRecovery) return;
+    if (!isAuthenticated || !actorId) { pendingServiceReturn.current.clear(); return; }
+    const target = pendingServiceReturn.current.take({ actorId, workspace: workspace.selected });
+    if (target) useAuthStore.getState().setPostLoginRedirect(target);
+  }, [authRecovery, isAuthenticated, actorId, workspace.selected]);
   const subscribeToAuthChanges = useAuthStore.getState().subscribeToAuthChanges;
   const reinitializeAuth = useAuthStore.getState().initializeAuth;
 
@@ -75,7 +103,7 @@ export default function App() {
           return;
         }
 
-        if (!auth.isAuthenticated) return;
+        if (!auth.isAuthenticated || auth.authRecovery) return;
 
         if (typeof rawData.notifId === 'string') {
           markNotificationRead(rawData.notifId).catch(() => {});
@@ -124,7 +152,7 @@ export default function App() {
   // Keyed on the user id so switching accounts on one device re-registers the
   // token against the account that's now signed in, rather than leaving the
   // previous user's profile holding this device's token.
-  const authedUserId = useAuthStore((s) => (s.isAuthenticated ? s.user?.id : undefined));
+  const authedUserId = useAuthStore((s) => (s.isAuthenticated && !s.authRecovery ? s.user?.id : undefined));
   useEffect(() => {
     if (!authedUserId) return;
     // Fire-and-forget: it already swallows its own failures, and a failed
@@ -167,7 +195,7 @@ export default function App() {
   // app is in the foreground; nothing is sent in the background.
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null;
-    const beat = () => { void sendOnlineHeartbeat(useAuthStore.getState().isAuthenticated); };
+    const beat = () => { const auth = useAuthStore.getState(); if (!auth.authRecovery) void sendOnlineHeartbeat(auth.isAuthenticated); };
     const start = () => { if (!timer) { beat(); timer = setInterval(beat, 60_000); } };
     const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
     if (AppState.currentState === 'active') start();
@@ -237,6 +265,7 @@ export default function App() {
       try {
         // 2. Implicit flow — tokens in the hash (email links, Google OAuth).
         if (accessToken && refreshToken) {
+          if (type === 'recovery') useAuthStore.getState().preparePasswordRecovery();
           await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
           if (type === 'recovery') {
             // Recovery tokens are restricted: bridging them to the backend
@@ -253,6 +282,7 @@ export default function App() {
         // 3. PKCE — exchange the code, with the two rescues web needs.
         if (code) {
           const isRecovery = type === 'recovery' || queryParams.get('type') === 'recovery';
+          if (isRecovery) useAuthStore.getState().preparePasswordRecovery();
           try {
             const { error } = await supabase.auth.exchangeCodeForSession(code);
             if (error) {
@@ -280,6 +310,7 @@ export default function App() {
           }
 
           if (isRecovery) {
+            useAuthStore.getState().preparePasswordRecovery();
             setTimeout(() => {
               (navigationRef.current as any)?.navigate('Auth', { screen: 'ResetPassword' });
             }, 300);
@@ -315,6 +346,7 @@ export default function App() {
   }
 
   return (
+    <AuthRecoveryBoundary state={authRecovery} onRetry={() => { void initializeAuth(); }} onSignOut={() => { void logout(); }}>
     <GestureHandlerRootView style={{ flex: 1 }}>
     <StripeProvider
       publishableKey={process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? ''}
@@ -346,7 +378,7 @@ export default function App() {
           } as any,
         }}
       >
-        <DrawerProvider>
+        <DrawerProvider key={workspace.version}>
           <LocationProvider>
             <ChatProvider>
               <GlobalToastProvider>
@@ -381,5 +413,6 @@ export default function App() {
     </SafeAreaProvider>
     </StripeProvider>
     </GestureHandlerRootView>
+    </AuthRecoveryBoundary>
   );
 }

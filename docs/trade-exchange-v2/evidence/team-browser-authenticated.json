@@ -1,0 +1,37 @@
+{
+  "verifiedAt": "2026-12-04T10:16:56.359Z",
+  "authentication": "Actual existing Supabase account sign-in and application bearer guard",
+  "ui": "Actual web TradeExchangeTeamAccess component; isolated login and HTTP adapter",
+  "capabilities": [
+    {
+      "serviceType": "DELIVERY",
+      "status": "PENDING"
+    },
+    {
+      "serviceType": "INSPECTION",
+      "status": "PENDING"
+    }
+  ],
+  "permissions": [
+    {
+      "deliveryEnabled": true,
+      "inspectionEnabled": false,
+      "canView": true,
+      "canChat": false,
+      "canQuote": false,
+      "canManage": true,
+      "canComplete": false
+    }
+  ],
+  "oneSharedProfile": true,
+  "staffHasNoProvider": true,
+  "kycUnchanged": true,
+  "productionChanged": false,
+  "notifications": "Suppressed",
+  "limits": [
+    "Business identity, KYC, membership and eligibility are synthetic local projections",
+    "No document verification, administrator approval, payment, completion or physical-device acceptance"
+  ],
+  "rollbackVerified": true,
+  "temporarySessionsSignedOut": true
+}

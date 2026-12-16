@@ -1,0 +1,115 @@
+{
+  "checkedAt": "2026-12-02T21:48:06.934Z",
+  "scope": "Live www.carmazium.com, normal authorised dealer/provider test account, real API",
+  "merge": "297f3851f27d2b6be4a126093c4d40831a86b1ff",
+  "widths": [
+    {
+      "width": 320,
+      "overflow": false,
+      "cardCount": 11,
+      "columns": 2,
+      "minCardWidth": 132,
+      "importantAlerts": true,
+      "errors": []
+    },
+    {
+      "width": 360,
+      "overflow": false,
+      "cardCount": 11,
+      "columns": 2,
+      "minCardWidth": 152,
+      "importantAlerts": true,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "overflow": false,
+      "cardCount": 11,
+      "columns": 2,
+      "minCardWidth": 167,
+      "importantAlerts": true,
+      "errors": []
+    },
+    {
+      "width": 430,
+      "overflow": false,
+      "cardCount": 11,
+      "columns": 2,
+      "minCardWidth": 187,
+      "importantAlerts": true,
+      "errors": []
+    },
+    {
+      "width": 768,
+      "overflow": false,
+      "cardCount": 11,
+      "columns": 3,
+      "minCardWidth": 232.6666717529297,
+      "importantAlerts": true,
+      "errors": []
+    },
+    {
+      "width": 1024,
+      "overflow": false,
+      "cardCount": 11,
+      "columns": 3,
+      "minCardWidth": 211.33334350585938,
+      "importantAlerts": true,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "overflow": false,
+      "cardCount": 11,
+      "columns": 4,
+      "minCardWidth": 221,
+      "importantAlerts": true,
+      "errors": []
+    }
+  ],
+  "colourSaveReloadVerified": true,
+  "originalColourRestored": true,
+  "apiResponses": [
+    {
+      "status": 204,
+      "path": "/dashboard/business"
+    },
+    {
+      "status": 200,
+      "path": "/dashboard/business"
+    },
+    {
+      "status": 204,
+      "path": "/dashboard/business/layout"
+    },
+    {
+      "status": 200,
+      "path": "/dashboard/business/layout"
+    },
+    {
+      "status": 204,
+      "path": "/dashboard/business/layout"
+    },
+    {
+      "status": 200,
+      "path": "/dashboard/business/layout"
+    },
+    {
+      "status": 204,
+      "path": "/dashboard/business"
+    },
+    {
+      "status": 200,
+      "path": "/dashboard/business"
+    },
+    {
+      "status": 200,
+      "path": "/dashboard/business/layout"
+    },
+    {
+      "status": 200,
+      "path": "/dashboard/business"
+    }
+  ],
+  "financialActions": false
+}

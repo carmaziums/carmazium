@@ -1,5 +1,6 @@
 "use client"
 
+import { ContributionPlanner } from './ContributionPlanner'
 import * as React from "react"
 import { apiClient } from "@/lib/apiClient"
 import Link from "next/link"
@@ -103,6 +104,7 @@ function AdminServices() {
         <DashboardSidebar role="admin" userName={userName} userType="Super Admin" />
         <div className="flex-1 space-y-6">
             <div><h1 className="text-3xl font-bold font-heading mb-1">Trade Exchange services</h1><p className="text-sm text-[var(--text-muted)]">Provider approvals, paid jobs, Finance/Warranty enquiries and disputes.</p></div>
+            <ContributionPlanner />
             <div className="flex items-center gap-1 bg-[var(--bg-input)] border border-[var(--border-default)] rounded-xl p-1 w-fit flex-wrap">{TABS.map(([k,label]) => <button key={k} type="button" onClick={() => setTab(k)} className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-colors ${tab===k?"bg-primary text-white":"text-[var(--text-muted)] hover:text-[var(--text-primary)]"}`}>{label}</button>)}</div>
             <div className="grid md:grid-cols-[minmax(0,1fr)_220px] gap-3">
                 <input value={query} aria-label="Search TradeXchange" onChange={e => { setQuery(e.target.value); setJobPage(1); setDisputePage(1) }} placeholder="Search jobs, providers, customers, emails or vehicles…" className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] px-4 py-3 text-sm outline-none focus:border-primary" />
@@ -158,7 +160,8 @@ function AdminServices() {
 
             {leads && tab === "leads" && <div className="space-y-3">{leads.length===0 && <p className="text-sm text-[var(--text-muted)] py-10 text-center">No Finance or Warranty enquiries yet.</p>}{leads.map(l => <div key={l.id} className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5"><div className="flex items-start justify-between gap-4"><div><div className="flex gap-2 items-center flex-wrap"><h3 className="font-heading font-bold">{[l.vehicleRegistration,l.vehicleMake,l.vehicleModel].filter(Boolean).join(" · ") || "Vehicle enquiry"}</h3><span className="text-[10px] font-black uppercase tracking-widest text-primary">{SERVICE_LABELS[l.serviceType]}</span></div><p className="text-xs text-[var(--text-muted)] mt-2">Customer: {l.fullName} · {l.email}{l.phone ? ` · ${l.phone}` : ""}</p><p className="text-xs text-[var(--text-muted)] mt-1">Matched providers: {l.recipientCount ?? 0} · Responses: {l.responseCount ?? 0} · Created {new Date(l.createdAt).toLocaleDateString("en-GB")}</p>{l.status === "OPEN" && !l.recipientCount && <p className="text-sm text-amber-600 mt-2">Historical enquiry: the admin team should contact this customer directly. Provider inbox matching has been retired.</p>}<Link href={`/dashboard/admin/services/leads/${l.id}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline mt-3"><FileSearch size={13}/> Open enquiry & provider responses</Link></div><span className="text-[10px] font-black uppercase tracking-widest border border-[var(--border-default)] rounded-full px-2.5 py-1">{l.status}</span></div></div>)}</div>}
 
-            {disputes && tab === "disputes" && <div className="space-y-3">{activeDisputes.length===0 && <p className="text-sm text-[var(--text-muted)] py-10 text-center">Nothing in dispute.</p>}{activeDisputes.map(j => <div key={j.id} className="rounded-2xl border border-red-500/30 bg-[var(--bg-card)] p-5"><div className="flex items-start justify-between gap-4"><div><h3 className="font-heading font-bold">{j.title}</h3><p className="text-xs text-[var(--text-muted)]">Held: {j.payment ? formatPence(j.payment.grossPence) : "—"} · provider share {j.payment ? formatPence(j.payment.contractorPence) : "—"}</p>{j.cancelReason && <p className="text-sm mt-2">{j.cancelReason}</p>}<p className="text-xs text-[var(--text-muted)] mt-2">Settlement is available only inside the full dispute case so evidence and the audit trail remain in one operational workflow.</p><Link href={`/dashboard/admin/services/jobs/${j.id}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline mt-3"><FileSearch size={13}/> Open dispute case</Link></div><Scale size={20} className="text-red-800 dark:text-red-400 shrink-0"/></div></div>)}</div>}
+            {user && tab === "disputes" && <PendingRefundCases key={user.id} />}
+            {disputes && tab === "disputes" && <div className="space-y-3">{activeDisputes.length===0 && <p className="text-sm text-[var(--text-muted)] py-10 text-center">No open disputes on this page.</p>}{activeDisputes.map(j => <div key={j.id} className="rounded-2xl border border-red-500/30 bg-[var(--bg-card)] p-5"><div className="flex items-start justify-between gap-4"><div><h3 className="font-heading font-bold">{j.title}</h3><p className="text-xs text-[var(--text-muted)]">Original payment {j.payment ? formatPence(j.payment.grossPence) : "—"} · original provider share {j.payment ? formatPence(j.payment.contractorPence) : "—"}</p>{j.cancelReason && <p className="text-sm mt-2">{j.cancelReason}</p>}<p className="text-xs text-[var(--text-muted)] mt-2">Settlement is available only inside the full dispute case so evidence and the audit trail remain in one operational workflow.</p><Link href={`/dashboard/admin/services/jobs/${j.id}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline mt-3"><FileSearch size={13}/> Open dispute case</Link></div><Scale size={20} className="text-red-800 dark:text-red-400 shrink-0"/></div></div>)}</div>}
         </div>
     </div></div>
 }
@@ -170,4 +173,70 @@ function StatusPill({ status }: { status: CapabilityStatus }) {
 
 export default function AdminServicesPage() {
     return <React.Suspense fallback={<div className="flex justify-center py-32"><Loader2 className="animate-spin text-primary" /></div>}><AdminServices /></React.Suspense>
+}
+
+type PendingRefund = {
+    id: string
+    jobId: string
+    title: string
+    createdAt: string
+    writeDeadline: string | null
+    attemptCount: number
+    note: string | null
+    error: string | null
+}
+
+function PendingRefundCases() {
+    const [pages, setPages] = React.useState<string[]>([""])
+    const [revision, refresh] = React.useReducer((n: number) => n + 1, 0)
+    const after = pages[pages.length - 1]
+    const [result, setResult] = React.useState<{ items: PendingRefund[]; next: string | null } | null>(null)
+    const [failed, setFailed] = React.useState(false)
+    const [now, setNow] = React.useState(Date.now)
+    React.useEffect(() => {
+        const timer = setInterval(() => setNow(Date.now()), 30000)
+        return () => clearInterval(timer)
+    }, [])
+    React.useEffect(() => {
+        let current = true
+        setFailed(false)
+        setResult(null)
+        const path = "/admin/services/operations/pending-refunds" + (after ? "?after=" + encodeURIComponent(after) : "")
+        void apiClient<{ data: { items: PendingRefund[]; next: string | null } }>(path, { cache: "no-store" })
+            .then(({data}) => {
+                if (!Array.isArray(data?.items)) throw Error()
+                if (current) setResult(data)
+            })
+            .catch(() => { if (current) setFailed(true) })
+        return () => { current = false }
+    }, [after, revision])
+    if (result && !after && !result.items.length) return null
+    return <section className="mb-6 space-y-3 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5" aria-label="Unfinished sandbox refunds">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-bold">Unfinished sandbox refunds</h2>
+            <button type="button" className="min-h-11 rounded-lg border px-3" onClick={() => { setPages([""]); refresh() }}>Refresh refunds</button>
+        </div>
+        {failed ? <p role="alert">Refund records could not be loaded. Refresh before resolving a case.</p> :
+            !result ? <p role="status">Loading refunds…</p> : <>
+                <p className="text-sm">All service types, oldest first. The job filters do not change this list. Open a case to check existing Stripe records before resuming any payment.</p>
+                {!result.items.length && <p role="status">No more unfinished refunds on this page.</p>}
+                {result.items.map(row => {
+                    const deadline = Date.parse(row.writeDeadline ?? "")
+                    return <article key={row.id} className="space-y-2 border-t border-[var(--border-default)] pt-4 text-sm">
+                        <h3 className="text-base font-bold">{row.title}</h3>
+                        <p>Opened {new Date(row.createdAt).toLocaleString("en-GB")} · Attempts {row.attemptCount}</p>
+                        <p>{row.note}</p>
+                        {row.error && <p>{row.error}</p>}
+                        <p className="font-semibold">{deadline > now
+                            ? "Stripe request deadline " + new Date(deadline).toLocaleString("en-GB")
+                            : "Reconciliation only. New payment requests are disabled or the deadline has passed."}</p>
+                        <Link className="inline-flex min-h-11 items-center font-bold text-primary underline" href={"/dashboard/admin/services/jobs/" + encodeURIComponent(row.jobId)}>Open refund case</Link>
+                    </article>
+                })}
+                <nav className="flex flex-wrap gap-3" aria-label="Refund pages">
+                    {after && <button className="min-h-11 rounded-lg border px-3" onClick={() => setPages(p => p.slice(0,-1))}>Previous refunds</button>}
+                    {result.next && <button className="min-h-11 rounded-lg border px-3" onClick={() => setPages(p => [...p,result.next!])}>Next refunds</button>}
+                </nav>
+            </>}
+    </section>
 }

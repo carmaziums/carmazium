@@ -1,3 +1,5 @@
+import { getWorkspaceSnapshot, workspaceHeaders, assertWorkspaceVersion, assertWorkspaceReady } from './nativeWorkspace';
+import { ensureNativeWorkspace } from './nativeWorkspaceCompatibility';
 import { getAccessToken } from './supabase';
 import { emitAuthRedirect } from './authEvents';
 import { isOnline } from './network';
@@ -73,7 +75,7 @@ export function isGuestReadable(endpoint: string, method = 'GET'): boolean {
   return false;
 }
 
-type ApiClientOptions = RequestInit & { timeoutMs?: number };
+type ApiClientOptions = RequestInit & { timeoutMs?: number; expectedActorId?: string };
 
 export async function apiClient<T>(
   endpoint: string,
@@ -92,7 +94,32 @@ export async function apiClient<T>(
     }
   }
 
+  const bootstrap = endpoint === '/users/me' || endpoint.startsWith('/auth/') || endpoint === '/users/sync' || endpoint === '/users/elevate';
+  const workspace = getWorkspaceSnapshot();
+  const checkWorkspace = () => assertWorkspaceVersion(workspace.version);
   const token = await getAccessToken();
+  checkWorkspace();
+  if (options.expectedActorId) {
+    try {
+      const payload = JSON.parse(atob((token || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      if (payload.sub !== options.expectedActorId) throw Error('mismatch');
+    } catch { throw Error('WORKSPACE_CHANGED'); }
+  }
+  const checkToken = async () => {
+    const latest = await getAccessToken();
+    checkWorkspace();
+    if (latest !== token) throw Error('WORKSPACE_CHANGED');
+  };
+  // A bridge body captured before an account switch cannot authenticate the new bearer.
+  if (endpoint === '/auth/supabase-session' && typeof options.body === 'string') {
+    const bridge = JSON.parse(options.body);
+    if (!token || bridge.token !== token) throw Error('WORKSPACE_CHANGED');
+  }
+  // Account bootstrap still sends the real bearer token, but does not depend
+  // on a previous business selection. All other authenticated requests pause
+  // while the saved session/profile is being revalidated.
+  if (token && !bootstrap) assertWorkspaceReady();
+  const scopedHeaders = bootstrap ? {} : workspaceHeaders(token, workspace);
 
   // If there's no session and this isn't a public endpoint, bail out early
   // rather than firing an unauthenticated request that will return 401.
@@ -104,17 +131,25 @@ export async function apiClient<T>(
     throw new Error('NO_SESSION');
   }
 
-  const { timeoutMs = 10_000, ...fetchOptions } = options;
+  const { timeoutMs = 10_000, expectedActorId: _expectedActorId, ...fetchOptions } = options;
 
   // FormData has to set its own Content-Type — it carries the multipart
   // boundary, and overriding it makes the server unable to parse the body.
   const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
 
-  const headers = {
-    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-    ...(token && { 'Authorization': `Bearer ${token}` }),
-    ...fetchOptions.headers,
-  };
+  const headers = new Headers(fetchOptions.headers);
+  // React Native's fetch polyfill turns these cache options into an extra `_`
+  // query parameter. Keep private requests uncached without changing strict API
+  // filter contracts; the server also returns private, no-store responses.
+  if (fetchOptions.cache === 'no-store' || fetchOptions.cache === 'no-cache') {
+    headers.set('Cache-Control', fetchOptions.cache);
+    headers.set('Pragma', 'no-cache');
+    delete fetchOptions.cache;
+  }
+  if (!isFormData && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  if (token) headers.set('Authorization', 'Bearer ' + token);
+  headers.delete('X-Carmazium-Workspace');
+  for (const [key, value] of Object.entries(scopedHeaders)) headers.set(key, value);
 
   const config = {
     ...fetchOptions,
@@ -128,9 +163,15 @@ export async function apiClient<T>(
 
   let response: Response;
   try {
+    if (token && scopedHeaders['X-Carmazium-Workspace']) {
+      await ensureNativeWorkspace(API_URL, token, scopedHeaders['X-Carmazium-Workspace'], controller.signal);
+      checkWorkspace();
+    }
     response = await fetch(`${API_URL}${endpoint}`, { ...config, signal: controller.signal });
   } catch (err: any) {
     clearTimeout(timeoutId);
+    checkWorkspace();
+    if (err?.message === 'WORKSPACE_SESSION_EXPIRED') { await checkToken(); emitAuthRedirect(); throw new Error('AUTH_REDIRECT'); }
     if (err?.name === 'AbortError') throw new Error('REQUEST_TIMEOUT');
     // OFFLINE joins NO_SESSION / REQUEST_TIMEOUT / AUTH_REDIRECT as a
     // sentinel screens can branch on (CROSS-015). Checked here rather than
@@ -141,9 +182,11 @@ export async function apiClient<T>(
     throw err;
   }
   clearTimeout(timeoutId);
+  checkWorkspace();
 
   if (!response.ok) {
     const rawBody = await response.text().catch(() => '');
+    checkWorkspace();
     let parsedBody: any = rawBody;
     try {
       parsedBody = rawBody ? JSON.parse(rawBody) : null;
@@ -159,6 +202,7 @@ export async function apiClient<T>(
     }
 
     if (isAuthError(response.status, message)) {
+      await checkToken();
       // Tell the auth store the session is gone, then throw as before.
       // Every caller already handles this sentinel (ChatContext, for
       // instance, deliberately swallows it as expected) — but nothing
@@ -170,7 +214,7 @@ export async function apiClient<T>(
       throw new Error('AUTH_REDIRECT');
     }
 
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: response.status });
   }
 
   // Several successful mutation endpoints intentionally return 204 (or an
@@ -180,6 +224,7 @@ export async function apiClient<T>(
     return undefined as T;
   }
   const body = await response.text();
+  checkWorkspace();
   if (!body.trim()) return undefined as T;
   try {
     return JSON.parse(body) as T;

@@ -1,0 +1,17 @@
+{
+  "theme": "light",
+  "hashes": {
+    "components/tradexchange/NativeOperatingBasePanel.tsx": "a3e98325e4422fd6cf018ea0ed01685bd22a9f9446187961c2dbd21df6cf2248",
+    "components/Button.tsx": "c5146055aa5b21d7873d0b78016f6b0483cf67468b7cb1e3986c6ea3e168472a",
+    "constants/colors.ts": "9c92f8544d89aac46e0ea2ad93ab04e0d6ad97fbc2ff6bb076ee1a06e2a38532",
+    "constants/typography.ts": "31d7ebe35dbb1259041e83846ff052a2c52c61269c6a61f63d89bcf331b2911c"
+  },
+  "scope": "Real native operating-base panel and controls; offline synthetic owner, location and records. No backend writes, permissions, private evidence, approval or money. The native panel is rendered inside a 400dp fixture column to check narrow layout independently of emulator display density.",
+  "fixtureColumnWidthDp": 400,
+  "nativeFontScale": 1,
+  "indexSha256": "2887dc80ab31e0046ce6e910c1272951386d844126ac04b11f0769e3271b0131",
+  "images": [
+    "native-operating-base-final-light-400-top.png",
+    "native-operating-base-final-light-400-controls.png"
+  ]
+}

@@ -1,0 +1,243 @@
+{
+  "capturedAt": "2026-12-05T04:51:48.555Z",
+  "runner": "node scripts/qa/verify-pricing-adjustments-browser.cjs",
+  "mode": "offline synthetic real Chrome component fixture",
+  "checks": [
+    {
+      "pendingDraftBlocksSave": true,
+      "originalUnchanged": true,
+      "initialFocusInDraft": true
+    },
+    {
+      "explicitApply": true,
+      "cancelPreservesCharge": true,
+      "focusRestoredAfterApply": true
+    },
+    {
+      "rawInvalidAmountRetained": true,
+      "independentPercentageDraft": true
+    },
+    {
+      "removalClearsMatchingBinding": true,
+      "explicitTiming": true
+    },
+    {
+      "newMileageRequiresExplicitVAT": true
+    }
+  ],
+  "screens": [
+    {
+      "name": "adjustment-editor-390-light",
+      "dark": false,
+      "scale": 1,
+      "width": 390,
+      "scrollWidth": 384,
+      "controls": [
+        {
+          "label": "Change pricing method or rates",
+          "height": 52
+        },
+        {
+          "label": "Price per road mile (£)",
+          "height": 44
+        },
+        {
+          "label": "Minimum booking charge (£)",
+          "height": 44
+        },
+        {
+          "label": "Additional base / call-out (£)",
+          "height": 44
+        },
+        {
+          "label": "Provider VAT treatment",
+          "height": 44
+        },
+        {
+          "label": "VAT rate (%)",
+          "height": 44
+        },
+        {
+          "label": "Add charge",
+          "height": 45.333335876464844
+        },
+        {
+          "label": "Add discount",
+          "height": 45.333335876464844
+        },
+        {
+          "label": "Adjustment label",
+          "height": 44
+        },
+        {
+          "label": "Charge amount (£)",
+          "height": 44
+        },
+        {
+          "label": "How this charge affects the minimum",
+          "height": 44
+        },
+        {
+          "label": "When this adjustment applies",
+          "height": 44
+        },
+        {
+          "label": "Apply charge",
+          "height": 45.333335876464844
+        },
+        {
+          "label": "Cancel charge changes",
+          "height": 45.333335876464844
+        },
+        {
+          "label": "Save fixture only",
+          "height": 49.333335876464844
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "adjustment-editor-320-dark-130",
+      "dark": true,
+      "scale": 1.3,
+      "width": 320,
+      "scrollWidth": 314,
+      "controls": [
+        {
+          "label": "Change pricing method or rates",
+          "height": 84.5
+        },
+        {
+          "label": "Price per road mile (£)",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "Minimum booking charge (£)",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "Additional base / call-out (£)",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "Provider VAT treatment",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "VAT rate (%)",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "Add charge",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Add discount",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Adjustment label",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "Charge amount (£)",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "How this charge affects the minimum",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "When this adjustment applies",
+          "height": 57.19791793823242
+        },
+        {
+          "label": "Apply charge",
+          "height": 58.51041793823242
+        },
+        {
+          "label": "Cancel charge changes",
+          "height": 84.5
+        },
+        {
+          "label": "Save fixture only",
+          "height": 63.71875
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "adjustment-editor-1440-light",
+      "dark": false,
+      "scale": 1,
+      "width": 1440,
+      "scrollWidth": 1434,
+      "controls": [
+        {
+          "label": "Change pricing method or rates",
+          "height": 52
+        },
+        {
+          "label": "Price per road mile (£)",
+          "height": 44
+        },
+        {
+          "label": "Minimum booking charge (£)",
+          "height": 44
+        },
+        {
+          "label": "Additional base / call-out (£)",
+          "height": 44
+        },
+        {
+          "label": "Provider VAT treatment",
+          "height": 44
+        },
+        {
+          "label": "VAT rate (%)",
+          "height": 44
+        },
+        {
+          "label": "Add charge",
+          "height": 45.333335876464844
+        },
+        {
+          "label": "Add discount",
+          "height": 45.333335876464844
+        },
+        {
+          "label": "Adjustment label",
+          "height": 44
+        },
+        {
+          "label": "Charge amount (£)",
+          "height": 44
+        },
+        {
+          "label": "How this charge affects the minimum",
+          "height": 44
+        },
+        {
+          "label": "When this adjustment applies",
+          "height": 44
+        },
+        {
+          "label": "Apply charge",
+          "height": 45.333335876464844
+        },
+        {
+          "label": "Cancel charge changes",
+          "height": 45.333335876464844
+        },
+        {
+          "label": "Save fixture only",
+          "height": 49.333335876464844
+        }
+      ],
+      "overflow": []
+    }
+  ],
+  "noApplicationOrProviderCalls": true,
+  "browserErrors": [],
+  "status": "passed"
+}

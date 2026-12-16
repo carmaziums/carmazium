@@ -1,0 +1,16 @@
+{
+  "capturedAt": "2026-12-05T12:50:05.676Z",
+  "sourceSha": "1ec256062b716e0f0088165aac69982bffa3794e",
+  "database": "carmazium_native_normal_app_qa_20261205",
+  "counts": {
+    "users": 4,
+    "jobs": 4,
+    "payments": 0
+  },
+  "savedByActor": {
+    "owner": 1,
+    "staff": 0,
+    "supplier": 0
+  },
+  "mutation": "none (read-only verification)"
+}

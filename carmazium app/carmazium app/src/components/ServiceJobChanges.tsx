@@ -22,7 +22,7 @@ export function ServiceJobChanges({ job, role, onChange, disabled = false, onBus
     ['Payment confirmed', job.payment?.paidAt],
     ['Work started', job.startedAt],
     ['Work completed', job.completedAt],
-    ['Provider payout recorded', job.payment?.releasedAt],
+    ['Payment release recorded', job.payment?.releasedAt],
   ] as const;
   useEffect(() => {
     setKind(current => validServiceJobChangeKind(current, job.status, role));
@@ -51,7 +51,7 @@ export function ServiceJobChanges({ job, role, onChange, disabled = false, onBus
   return <View style={styles.card}>
     <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded }} style={styles.toggle} onPress={() => setExpanded(value => !value)}><Text style={[styles.text, { fontWeight: '700', fontSize: 17 }]}>Changes, support and progress</Text><Text style={styles.text}>{expanded ? 'Hide' : 'Show'}</Text></TouchableOpacity>
     {expanded && <>
-    <Text style={styles.text}>Unreleased payment stays on hold during review. Reporting a problem after payout does not itself recover the money.</Text>
+    <Text style={styles.text}>Unreleased payment stays on hold during review. Reporting a problem after release does not itself recover the money.</Text>
     <View style={styles.progressCard}>
       <Text style={[styles.text, { fontWeight: '700' }]}>Work progress</Text>
       <Text style={styles.text}>Scheduled: {formatUkServiceDateTime(job.requestedFor)}</Text>

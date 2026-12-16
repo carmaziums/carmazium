@@ -1,0 +1,42 @@
+{
+  "sourceSha": "6531143415a67a9b43911f52fd30528f497d12e3",
+  "ref": "refs/heads/feat/tradexchange-direct-bookings",
+  "package": "uk.carmazium.qa",
+  "scheme": "carmazium-qa",
+  "apiOrigin": "http://127.0.0.1:3110",
+  "supabaseProject": "bwtnzmevjlowwronylxm.supabase.co",
+  "signing": "Android debug certificate; no production signing credentials",
+  "bundledJavaScriptRequired": true,
+  "otaEnabled": false,
+  "productionAppLinks": false,
+  "cleartext": [
+    "127.0.0.1"
+  ],
+  "readOnlyGuard": false,
+  "pushRegistration": false,
+  "nativeStripePaymentsEnabled": false,
+  "hostedCheckoutAuthority": "Controlled separately by the isolated server; not enabled by this build.",
+  "realUserCredentialsEmbedded": false,
+  "serverIdentityAllowlist": "Enforced by the existing isolated API3110 host; no user IDs bundled.",
+  "generatedEntry": {
+    "filename": "normal-qa-entry.js",
+    "sha256": "855a6c1e1b262da6486126d9c378f759f07605f564c0a817192bf195b02cb65b",
+    "originalMain": "index.js",
+    "originalEntrySha256": "173a77a64c5235713f32f33f1b32b49470c965267e7f7839a89597ea8a05589f",
+    "instrumentation": "Frozen public source SHA/API marker, then the unchanged normal index.js entry."
+  },
+  "signingCertificateSha256": "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c",
+  "bundledJavaScriptBytes": 8466704,
+  "architectures": [
+    "arm64-v8a",
+    "x86_64"
+  ],
+  "cleartextHosts": [
+    "127.0.0.1"
+  ],
+  "networkSecurityResourceId": "0x7f160005",
+  "networkSecurityEntry": "res/UY.xml",
+  "apkSha256": "e3fdaef52fa24964f76d1c836d9b9242127a4c9fc7197d99bd323a6efee1d126",
+  "signedApkVerified": true,
+  "runtimeAcceptance": "Not yet installed or exercised."
+}

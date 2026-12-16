@@ -1,0 +1,113 @@
+{
+  "capturedAt": "2026-12-05T05:37:49.383Z",
+  "bookings": [
+    {
+      "bookingAlias": "business-delivery",
+      "serviceType": "DELIVERY",
+      "status": "ACCEPTED",
+      "mode": "PROVIDER_CONFIRMED",
+      "amountPence": 5000,
+      "requestedFor": "2026-12-07T09:00:00.000Z",
+      "customerIsPersonalStaff": false,
+      "providerIsOwner": false,
+      "customerIsBusinessOwner": true,
+      "quotationCustomerIsBusinessOwner": true,
+      "providerIsSeparateVerifiedSupplier": true,
+      "events": [
+        {
+          "action": "REQUESTED",
+          "actorIsOwner": false,
+          "actorIsStaff": true,
+          "actorIsSupplier": false
+        },
+        {
+          "action": "CONFIRMED",
+          "actorIsOwner": false,
+          "actorIsStaff": false,
+          "actorIsSupplier": true
+        }
+      ]
+    },
+    {
+      "bookingAlias": "personal-collection",
+      "serviceType": "DELIVERY",
+      "status": "ACCEPTED",
+      "mode": "PROVIDER_CONFIRMED",
+      "amountPence": 6250,
+      "requestedFor": "2026-12-08T09:00:00.000Z",
+      "customerIsPersonalStaff": true,
+      "providerIsOwner": true,
+      "customerIsBusinessOwner": false,
+      "quotationCustomerIsBusinessOwner": false,
+      "providerIsSeparateVerifiedSupplier": false,
+      "events": [
+        {
+          "action": "REQUESTED",
+          "actorIsOwner": false,
+          "actorIsStaff": true,
+          "actorIsSupplier": false
+        },
+        {
+          "action": "CONFIRMED",
+          "actorIsOwner": true,
+          "actorIsStaff": false,
+          "actorIsSupplier": false
+        }
+      ]
+    },
+    {
+      "bookingAlias": "personal-inspection",
+      "serviceType": "INSPECTION",
+      "status": "ACCEPTED",
+      "mode": "PROVIDER_CONFIRMED",
+      "amountPence": 15000,
+      "requestedFor": "2026-12-09T09:00:00.000Z",
+      "customerIsPersonalStaff": true,
+      "providerIsOwner": true,
+      "customerIsBusinessOwner": false,
+      "quotationCustomerIsBusinessOwner": false,
+      "providerIsSeparateVerifiedSupplier": false,
+      "events": [
+        {
+          "action": "REQUESTED",
+          "actorIsOwner": false,
+          "actorIsStaff": true,
+          "actorIsSupplier": false
+        },
+        {
+          "action": "CONFIRMED",
+          "actorIsOwner": true,
+          "actorIsStaff": false,
+          "actorIsSupplier": false
+        }
+      ]
+    }
+  ],
+  "paymentRows": 0,
+  "customerActions": [
+    {
+      "action": "QUOTATION_CREATED",
+      "grantRevision": 2,
+      "ownerMatches": true,
+      "actorIsStaff": true
+    },
+    {
+      "action": "QUOTATION_CREATED",
+      "grantRevision": 2,
+      "ownerMatches": true,
+      "actorIsStaff": true
+    },
+    {
+      "action": "CAPACITY_HELD",
+      "grantRevision": 2,
+      "ownerMatches": true,
+      "actorIsStaff": true
+    },
+    {
+      "action": "BOOKING_CREATED",
+      "grantRevision": 2,
+      "ownerMatches": true,
+      "actorIsStaff": true
+    }
+  ]
+}

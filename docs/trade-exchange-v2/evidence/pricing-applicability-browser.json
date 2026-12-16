@@ -1,0 +1,253 @@
+{
+  "scope": "Local actual React pricing controls and project CSS; synthetic rule; no API/authentication/production connection",
+  "checks": [
+    {
+      "legacyUntouched": true,
+      "initialFormValid": true
+    },
+    {
+      "partialChoiceFormBlocked": true,
+      "unselectedDiscountNotDefaulted": true
+    },
+    {
+      "missingDiscountStillBlocks": true
+    },
+    {
+      "allExplicitChoicesValid": true
+    },
+    {
+      "submitted": true,
+      "exactChosenCondition": "{\"schemaVersion\":1,\"charges\":[{\"id\":\"qa-charge\",\"when\":{\"kind\":\"MATCH\",\"vehicleTypes\":[\"VAN\"]}}],\"discounts\":[{\"id\":\"qa-discount\",\"when\":{\"kind\":\"ALWAYS\"}}]}"
+    }
+  ],
+  "viewports": [
+    {
+      "width": 390,
+      "dark": false,
+      "scale": 1,
+      "scrollWidth": 384,
+      "innerWidth": 390,
+      "controls": [
+        {
+          "text": "Choose when it appliesEvery bookingSelected vehicles",
+          "height": 44,
+          "width": 293.3333435058594
+        },
+        {
+          "text": "Cars",
+          "height": 44,
+          "width": 80.11458587646484
+        },
+        {
+          "text": "SUVs",
+          "height": 44,
+          "width": 87.23958587646484
+        },
+        {
+          "text": "Vans",
+          "height": 44,
+          "width": 81.61458587646484
+        },
+        {
+          "text": "Motorcycles",
+          "height": 44,
+          "width": 131.6875
+        },
+        {
+          "text": "Motorhomes",
+          "height": 44,
+          "width": 135.2604217529297
+        },
+        {
+          "text": "Light commercial",
+          "height": 44,
+          "width": 167.27084350585938
+        },
+        {
+          "text": "Other vehicles",
+          "height": 44,
+          "width": 148.6041717529297
+        },
+        {
+          "text": "Running",
+          "height": 44,
+          "width": 105.9375
+        },
+        {
+          "text": "Non-running",
+          "height": 44,
+          "width": 134.39584350585938
+        },
+        {
+          "text": "Damaged",
+          "height": 44,
+          "width": 115.70833587646484
+        },
+        {
+          "text": "Choose when it appliesEvery bookingSelected vehicles",
+          "height": 44,
+          "width": 293.3333435058594
+        },
+        {
+          "text": "Save test settings",
+          "height": 49.333335876464844,
+          "width": 169.39584350585938
+        }
+      ],
+      "unreadable": 0,
+      "screenshot": "pricing-applicability-390-light.png"
+    },
+    {
+      "width": 320,
+      "dark": true,
+      "scale": 1.3,
+      "scrollWidth": 314,
+      "innerWidth": 320,
+      "controls": [
+        {
+          "text": "Choose when it appliesEvery bookingSelected vehicles",
+          "height": 57.19791793823242,
+          "width": 196.9791717529297
+        },
+        {
+          "text": "Cars",
+          "height": 57.19791793823242,
+          "width": 99.83333587646484
+        },
+        {
+          "text": "SUVs",
+          "height": 57.19791793823242,
+          "width": 109.09375
+        },
+        {
+          "text": "Vans",
+          "height": 57.19791793823242,
+          "width": 101.79167175292969
+        },
+        {
+          "text": "Motorcycles",
+          "height": 57.19791793823242,
+          "width": 166.875
+        },
+        {
+          "text": "Motorhomes",
+          "height": 57.19791793823242,
+          "width": 171.52084350585938
+        },
+        {
+          "text": "Light commercial",
+          "height": 84.52083587646484,
+          "width": 196.9791717529297
+        },
+        {
+          "text": "Other vehicles",
+          "height": 57.19791793823242,
+          "width": 188.86459350585938
+        },
+        {
+          "text": "Running",
+          "height": 57.19791793823242,
+          "width": 133.40625
+        },
+        {
+          "text": "Non-running",
+          "height": 57.19791793823242,
+          "width": 170.39584350585938
+        },
+        {
+          "text": "Damaged",
+          "height": 57.19791793823242,
+          "width": 146.1041717529297
+        },
+        {
+          "text": "Choose when it appliesEvery bookingSelected vehicles",
+          "height": 57.19791793823242,
+          "width": 196.9791717529297
+        },
+        {
+          "text": "Save test settings",
+          "height": 63.71875,
+          "width": 219.7916717529297
+        }
+      ],
+      "unreadable": 0,
+      "screenshot": "pricing-applicability-320-dark-130.png"
+    },
+    {
+      "width": 1440,
+      "dark": false,
+      "scale": 1,
+      "scrollWidth": 1434,
+      "innerWidth": 1440,
+      "controls": [
+        {
+          "text": "Choose when it appliesEvery bookingSelected vehicles",
+          "height": 44,
+          "width": 677.3333740234375
+        },
+        {
+          "text": "Cars",
+          "height": 44,
+          "width": 80.11458587646484
+        },
+        {
+          "text": "SUVs",
+          "height": 44,
+          "width": 87.23958587646484
+        },
+        {
+          "text": "Vans",
+          "height": 44,
+          "width": 81.61458587646484
+        },
+        {
+          "text": "Motorcycles",
+          "height": 44,
+          "width": 131.6875
+        },
+        {
+          "text": "Motorhomes",
+          "height": 44,
+          "width": 135.2604217529297
+        },
+        {
+          "text": "Light commercial",
+          "height": 44,
+          "width": 167.27084350585938
+        },
+        {
+          "text": "Other vehicles",
+          "height": 44,
+          "width": 148.6041717529297
+        },
+        {
+          "text": "Running",
+          "height": 44,
+          "width": 105.9375
+        },
+        {
+          "text": "Non-running",
+          "height": 44,
+          "width": 134.39584350585938
+        },
+        {
+          "text": "Damaged",
+          "height": 44,
+          "width": 115.70833587646484
+        },
+        {
+          "text": "Choose when it appliesEvery bookingSelected vehicles",
+          "height": 44,
+          "width": 677.3333740234375
+        },
+        {
+          "text": "Save test settings",
+          "height": 49.333335876464844,
+          "width": 169.39584350585938
+        }
+      ],
+      "unreadable": 0,
+      "screenshot": "pricing-applicability-1440-light.png"
+    }
+  ]
+}

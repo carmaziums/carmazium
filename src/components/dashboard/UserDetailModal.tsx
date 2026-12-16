@@ -223,7 +223,7 @@ async function exportUserDetailPdf(detail: any) {
 
     if (detail.sellerProfile) {
         addSection("Seller Profile")
-        addField("Reliability Score", `${detail.sellerProfile.reliabilityScore.toFixed(1)} / 5.0`)
+        addField("Overall account rating", `${detail.sellerProfile.reliabilityScore.toFixed(1)} / 5.0`)
         addField("Total Sales", detail.sellerProfile.totalSales)
         addField("Total Listings", detail.sellerProfile.totalListings)
         addField("Response Rate", `${detail.sellerProfile.responseRate}%`)
@@ -618,7 +618,7 @@ export function UserDetailModal({
                             {detail.sellerProfile && (
                                 <Section title="Seller Profile" icon={Star}>
                                     <div className="grid grid-cols-2 gap-3">
-                                        <Field label="Reliability Score" value={`${detail.sellerProfile.reliabilityScore.toFixed(1)} / 5.0`} />
+                                        <Field label="Overall account rating" value={`${detail.sellerProfile.reliabilityScore.toFixed(1)} / 5.0`} />
                                         <Field label="Total Sales" value={detail.sellerProfile.totalSales} />
                                         <Field label="Total Listings" value={detail.sellerProfile.totalListings} />
                                         <Field label="Response Rate" value={`${detail.sellerProfile.responseRate}%`} />

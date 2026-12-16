@@ -1,0 +1,80 @@
+{
+  "recordedAt": "2026-12-05T06:24:28.424Z",
+  "stage": "after",
+  "scope": "Isolated normal-app QA; synthetic service configuration; ordinary real-account owner UI",
+  "actorAlias": "business-owner",
+  "category": "recovery",
+  "revisions": [
+    {
+      "revision": 1,
+      "createdAt": "2026-12-05T03:02:07.283Z",
+      "transportVehicleConditions": null,
+      "pricingSha256": "18e4533745218964803d1006747bedd02e946d899a1c445d7ada6608b00f4205",
+      "configurationKeys": [
+        "availability",
+        "collectionCoverage",
+        "description",
+        "destinationCoverage",
+        "inspectionPackages",
+        "pricing",
+        "schemaVersion",
+        "title",
+        "vehicleTypes"
+      ],
+      "configurationSha256": "16b823d4f401312d5c3a9d1f53a75228c8d2150520ab61aa3e6029c3a180a83c"
+    },
+    {
+      "revision": 2,
+      "createdAt": "2026-12-05T06:23:36.029Z",
+      "transportVehicleConditions": {
+        "version": 1,
+        "supported": [
+          "RUNNING",
+          "NON_RUNNING"
+        ]
+      },
+      "pricingSha256": "7cc63f286d8e599b8bcc67d34ce25b39d1ec280a6d5bde27d5ad2e48f7391c71",
+      "configurationKeys": [
+        "availability",
+        "collectionCoverage",
+        "description",
+        "destinationCoverage",
+        "inspectionPackages",
+        "pricing",
+        "schemaVersion",
+        "title",
+        "transportVehicleConditions",
+        "vehicleTypes"
+      ],
+      "configurationSha256": "ece18165bbd0247e8b97b339e7cbe2595ea6b08d0f375eaabbff9915425a243c"
+    }
+  ],
+  "publications": [
+    {
+      "revision": 1,
+      "action": "PUBLISH",
+      "ownerActed": true,
+      "at": "2026-12-05T03:02:07.284Z"
+    }
+  ],
+  "counts": {
+    "users": 4,
+    "jobs": 3,
+    "holds": 3,
+    "payments": 0
+  },
+  "compiledDomainCommit": "97a21dfa4edf489de1e2b40c0437156ab5a84dfe",
+  "runtimeOverlayEvidence": "native-normal-app-owner-drafts-overlays-20261205.json",
+  "uiReloadVerifiedAt": "2026-12-05T06:25:32.9181565Z",
+  "uiReloadedConditions": {
+    "RUNNING": true,
+    "NON_RUNNING": true,
+    "DAMAGED": false
+  },
+  "pricingChangeAudit": {
+    "changedPaths": [
+      "pricing.version"
+    ],
+    "amountsAndRulesUnchanged": true
+  }
+}

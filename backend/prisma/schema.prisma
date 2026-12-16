@@ -374,6 +374,9 @@ enum ServicePaymentStatus {
 // ============================================================================
 
 model User {
+  providerFeeAcceptances ProviderFeeAcceptance[]
+  savedMarketplaceProviders SavedMarketplaceProvider[]
+  marketplaceBookingEvents MarketplaceBookingEvent[]
   serviceOfferingRevisions ServiceOfferingRevision[]
   servicePublications ServiceOfferingPublication[]
   marketplaceQuotations MarketplaceQuotationSnapshot[]
@@ -482,7 +485,7 @@ model User {
 model SellerProfile {
   id               String   @id @default(uuid())
   userId           String   @unique
-  /// Weighted 0–5.0 score: (avgRating * 0.5) + (responseRate * 0.3) + (salesRatio * 0.2)
+  /// Compatibility cache of the one overall account review average (0 when unrated).
   reliabilityScore Float    @default(0)
   totalSales       Int      @default(0)
   totalListings    Int      @default(0)
@@ -522,7 +525,23 @@ model SellerReview {
   @@map("seller_reviews")
 }
 
+model SavedMarketplaceProvider {
+  userId     String
+  businessId String
+  createdAt  DateTime @default(now())
+  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business   DealerProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@id([userId, businessId])
+  @@index([businessId])
+  @@map("saved_marketplace_providers")
+}
+
 model DealerProfile {
+  savedByAccounts SavedMarketplaceProvider[]
+  operatingBaseRevision Int @default(0)
+  operatingBaseSubmissions BusinessOperatingBaseSubmission[]
+  discoveryLocation MarketplaceDiscoveryLocation?
   id                 String    @id @default(uuid())
   userId             String    @unique
   companyName        String
@@ -695,6 +714,7 @@ model Lead {
 }
 
 model ContractorProfile {
+  providerFeeAcceptances ProviderFeeAcceptance[]
   id             String    @id @default(uuid())
   userId         String    @unique
   /// Trading name shown to customers on quotes. A transport firm quotes as
@@ -2219,6 +2239,7 @@ model ServiceOfferingRevision {
 
   @@unique([capabilityId, category, revision])
   @@index([createdById])
+  @@index([configuration(ops: JsonbPathOps)], type: Gin, map: "service_offering_revisions_coverage_gin_idx")
   @@map("service_offering_revisions")
 }
 
@@ -2301,6 +2322,7 @@ model ServiceLeadRecipient {
 
 /// A piece of work a customer wants done. Any signed-in user can post one.
 model ServiceJob {
+  marketplaceBooking MarketplaceBooking?
   id          String           @id @default(uuid())
   customerId  String
   serviceType ServiceType
@@ -2423,6 +2445,7 @@ model ServiceQuote {
 /// the gross to the platform via Stripe Checkout; on confirmed completion the
 /// contractor's share is transferred to their Connect account.
 model ServicePayment {
+  feePolicy ServicePaymentFeePolicy?
   id               String               @id @default(uuid())
   jobId            String               @unique
   customerId       String
@@ -2637,6 +2660,8 @@ model ServiceOfferingPublication {
 
 /// Private postcode estimates; immutable prices, never booking/payment authority.
 model MarketplaceQuotationSnapshot {
+  paymentFeePolicies ServicePaymentFeePolicy[]
+  capacityHold MarketplaceCapacityHold?
   id String @id @default(uuid())
   customerId String
   revisionId String
@@ -2649,6 +2674,53 @@ model MarketplaceQuotationSnapshot {
   @@index([customerId, createdAt], map: "marketplace_quotation_snapshots_customer_idx")
   @@index([revisionId], map: "marketplace_quotation_snapshots_revision_idx")
   @@map("marketplace_quotation_snapshots")
+}
+
+/// A short-lived capacity reservation attached to an existing immutable quotation.
+/// No checkout, provider confirmation or ServiceJob is implied.
+model MarketplaceCapacityHold {
+  booking MarketplaceBooking?
+  id String @id @default(uuid())
+  quotationId String @unique
+  serviceDate DateTime @db.Date
+  startMinute Int
+  endMinute Int
+  capacityLimit Int
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  quotation MarketplaceQuotationSnapshot @relation(fields: [quotationId], references: [id], onDelete: Restrict)
+  cancellation MarketplaceCapacityCancellation?
+  @@index([serviceDate, expiresAt], map: "marketplace_capacity_holds_date_expiry_idx")
+  @@map("marketplace_capacity_holds")
+}
+model MarketplaceCapacityCancellation {
+  holdId String @id
+  createdAt DateTime @default(now())
+  hold MarketplaceCapacityHold @relation(fields: [holdId], references: [id], onDelete: Restrict)
+  @@map("marketplace_capacity_cancellations")
+}
+
+model MarketplaceBooking {
+  completionPolicyVersion Int @default(0)
+  jobId String @id
+  holdId String @unique
+  mode String
+  createdAt DateTime @default(now())
+  job ServiceJob @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  hold MarketplaceCapacityHold @relation(fields: [holdId], references: [id], onDelete: Restrict)
+  events MarketplaceBookingEvent[]
+  @@map("marketplace_bookings")
+}
+model MarketplaceBookingEvent {
+  sequence BigInt @id @default(autoincrement())
+  jobId String
+  actorUserId String?
+  action String
+  createdAt DateTime @default(now())
+  booking MarketplaceBooking @relation(fields: [jobId], references: [jobId], onDelete: Restrict)
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  @@index([jobId, sequence(sort: Desc)], map: "marketplace_booking_events_job_idx")
+  @@map("marketplace_booking_events")
 }
 
 // Immutable original acknowledgement, with a separate irreversible withdrawal marker.
@@ -2667,6 +2739,26 @@ model AccountPartnerNotice {
  @@map("account_partner_notices")
 }
 
+/// Private, replaceable postcode-centre cache of the shared profile. Never booking authority.
+/// Case-insensitive region/county/district expression indexes are maintained by SQL migration.
+model MarketplaceDiscoveryLocation {
+  businessId String @id
+  sourceHash String
+  postcode String?
+  latitude Float?
+  longitude Float?
+  region String?
+  county String?
+  district String?
+  country String?
+  fetchedAt DateTime @db.Timestamp(3)
+  expiresAt DateTime @db.Timestamp(3)
+  business DealerProfile @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([latitude, longitude], map: "marketplace_discovery_locations_lat_lon_idx")
+  @@map("marketplace_discovery_locations")
+}
+
 model SimpleDmsObservationState {
   auctionId String @id
   runStart DateTime @db.Timestamp(3)
@@ -2683,4 +2775,143 @@ model SimpleDmsObservationState {
   outcomeEvidenceBasis String @default("NOT_SUPPLIED")
   auction Auction @relation(fields: [auctionId], references: [id], onDelete: Cascade)
   @@map("simpledms_observation_states")
+}
+
+/// Private first-party operating-base evidence on the existing shared business.
+/// Phase 1 only: approval does not enable radius coverage or publish services.
+model BusinessOperatingBaseSubmission {
+  id String @id @default(uuid())
+  dealerProfileId String
+  revision Int
+  addressSource String
+  sourceAddressHash String
+  latitude Decimal @db.Decimal(9,6)
+  longitude Decimal @db.Decimal(9,6)
+  accuracyMetres Decimal @db.Decimal(6,2)
+  capturedAt DateTime @db.Timestamp(3)
+  submittedById String
+  submittedAt DateTime @default(now()) @db.Timestamp(3)
+  pointSource String @default("FIRST_PARTY_DEVICE")
+  declarationVersion Int @default(1)
+  /// Private immutable KYC object reference. Never serialize this field.
+  evidencePath String
+  evidenceVersion String
+  dealerProfile DealerProfile @relation(fields: [dealerProfileId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  review BusinessOperatingBaseReview?
+  withdrawal BusinessOperatingBaseWithdrawal?
+
+  @@unique([id, revision], map: "operating_base_submission_id_revision")
+  @@unique([dealerProfileId, revision])
+  @@map("business_operating_base_submissions")
+}
+
+model BusinessOperatingBaseReview {
+  id String @id @default(uuid())
+  submissionId String @unique
+  decision String
+  reviewedById String
+  reviewedAt DateTime @default(now()) @db.Timestamp(3)
+  note String
+  submission BusinessOperatingBaseSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@map("business_operating_base_reviews")
+}
+
+
+/// Explicit administrative withdrawal never changes the original evidence/review.
+model BusinessOperatingBaseWithdrawal {
+  id String @id @default(uuid())
+  submissionId String @unique
+  submissionRevision Int
+  revokedRevision Int
+  expectedReviewVersion String
+  withdrawnById String
+  withdrawnAt DateTime @default(now()) @db.Timestamp(3)
+  reason String
+  submission BusinessOperatingBaseSubmission @relation(fields: [submissionId, submissionRevision], references: [id, revision], onDelete: Restrict, onUpdate: Cascade, map: "operating_base_withdrawal_submission_revision_fkey")
+
+  @@unique([submissionId, submissionRevision])
+  @@map("business_operating_base_withdrawals")
+}
+
+
+/// Owner-only, immutable acknowledgement. Does not itself activate deductions.
+model ProviderFeeAcceptance {
+  paymentPolicies ServicePaymentFeePolicy[]
+  id String @id @default(uuid())
+  contractorId String
+  actorUserId String
+  policyVersion String
+  documentSha256 String
+  documentText String
+  channel String
+  acceptedAt DateTime @default(now())
+  contractor ContractorProfile @relation(fields: [contractorId], references: [id], onDelete: Restrict)
+  actor User @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  @@unique([contractorId, policyVersion])
+  @@index([actorUserId])
+  @@map("provider_fee_acceptances")
+}
+
+/// Private accounting bindings; never include in customer-facing payment serialization.
+model ServicePaymentFeePolicy {
+  paymentId String @id
+  quotationId String
+  acceptanceId String
+  allocationVersion String
+  testMode Boolean
+  approvedFeeSource String?
+  createdAt DateTime @default(now())
+  payment ServicePayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  quotation MarketplaceQuotationSnapshot @relation(fields: [quotationId], references: [id], onDelete: Restrict)
+  acceptance ProviderFeeAcceptance @relation(fields: [acceptanceId], references: [id], onDelete: Restrict)
+  evidence ServicePaymentFeeEvidence?
+  @@index([acceptanceId])
+  @@index([quotationId])
+  @@map("service_payment_fee_policies")
+}
+model ServicePaymentFeeEvidence {
+  paymentId String @id
+  checkoutSessionId String
+  paymentIntentId String @unique
+  chargeId String @unique
+  balanceTransactionId String @unique
+  grossPence Int
+  processingFeePence Int
+  capturedAt DateTime @default(now())
+  policy ServicePaymentFeePolicy @relation(fields: [paymentId], references: [paymentId], onDelete: Restrict)
+  recoveries SupplierRecovery[]
+  commissionPreviews ServiceCommissionPreview[]
+  @@map("service_payment_fee_evidence")
+}
+
+/// Private sandbox specimens only. These never consume production invoice numbers.
+model ServiceCommissionPreview {
+  number String @id
+  paymentId String
+  revision Int
+  originalNumber String?
+  kind String
+  amountPence Int
+  balancePence Int
+  actorId String
+  reviewId String
+  snapshot Json
+  recordedAt DateTime @default(now())
+  evidence ServicePaymentFeeEvidence @relation(fields: [paymentId], references: [paymentId], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([paymentId, revision])
+  @@map("service_commission_previews")
+}
+
+model SupplierRecovery {
+  id String @id @default(uuid())
+  paymentId String
+  actorId String
+  reference String? @unique
+  amountPence Int
+  cancelsId String? @unique
+  recordedAt DateTime @default(now())
+  evidence ServicePaymentFeeEvidence @relation(fields: [paymentId], references: [paymentId], onDelete: Restrict, onUpdate: Restrict)
+  @@index([paymentId])
+  @@map("supplier_recoveries")
 }

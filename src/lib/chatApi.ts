@@ -72,6 +72,7 @@ export interface ChatSourceDispute {
 }
 
 export interface ChatMessage {
+    serviceSide?: 'customer' | 'provider'
     id: string
     chatRoomId: string
     senderId: string
@@ -93,6 +94,7 @@ export interface ChatMessage {
 }
 
 export interface ChatRoom {
+    serviceViewerSide?: 'customer' | 'provider'
     id: string
     context?: 'SUPPORT' | 'RETAIL' | 'AUCTION' | 'DISPUTE' | 'SERVICE_JOB' | 'LEGACY'
     otherUser: ChatUser

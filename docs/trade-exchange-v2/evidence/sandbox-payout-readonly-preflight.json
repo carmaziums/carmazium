@@ -1,0 +1,64 @@
+{
+  "checkedAt": "2026-12-05T04:16:12.814Z",
+  "sandboxIdentityVerified": true,
+  "existingSyntheticProviderVerified": true,
+  "mode": "test",
+  "writes": 0,
+  "country": "GB",
+  "defaultCurrency": "gbp",
+  "type": "express",
+  "detailsSubmitted": true,
+  "payoutsEnabled": true,
+  "transfers": "active",
+  "requirementsCurrentlyDue": 0,
+  "requirementsPastDue": 0,
+  "dashboardType": "express",
+  "payoutSchedule": {
+    "delay_days": 7,
+    "interval": "daily"
+  },
+  "balance": {
+    "available": [
+      {
+        "currency": "gbp",
+        "amountPence": 0,
+        "sourceTypes": {
+          "card": 0
+        }
+      }
+    ],
+    "pending": [
+      {
+        "currency": "gbp",
+        "amountPence": 87129,
+        "sourceTypes": {
+          "card": 87129
+        }
+      }
+    ]
+  },
+  "destinations": {
+    "hasMore": false,
+    "data": [
+      {
+        "type": "bank_account",
+        "country": "GB",
+        "currency": "gbp",
+        "status": "new",
+        "defaultForCurrency": true,
+        "availablePayoutMethods": [
+          "standard",
+          "instant"
+        ],
+        "bankSuffixMatchesPublishedUKSuccessFixture": true,
+        "bankSuffixMatchesPublishedUKFailureFixture": false
+      }
+    ]
+  },
+  "payouts": {
+    "hasMore": false,
+    "count": 0,
+    "history": []
+  },
+  "limitation": "Test balance and payout states only. No bank delivery or platform alert ownership verified. No payout, account or bank mutation."
+}

@@ -1,0 +1,58 @@
+{
+  "testedAt": "2026-12-02T23:51:12.954Z",
+  "environment": "isolated synthetic PostgreSQL",
+  "tables": {
+    "users": {
+      "count": 897,
+      "hash": "c4d938fa523cf9f0406b0dcd1696bcea"
+    },
+    "seller_profiles": {
+      "count": 50,
+      "hash": "2f1e2f9e4c98a7c3b296445956643096"
+    },
+    "seller_reviews": {
+      "count": 68,
+      "hash": "ec8e3d9188fa8cd71edca0b6b8c34b02"
+    },
+    "contractor_profiles": {
+      "count": 425,
+      "hash": "a018494cfff2401cd80bf190de980683"
+    },
+    "service_reviews": {
+      "count": 56,
+      "hash": "c3dd7b5ce92d91ccfdadd267100327cc"
+    },
+    "service_jobs": {
+      "count": 126,
+      "hash": "26b8832e3b0a59fe2f25e45cfadab787"
+    },
+    "service_payments": {
+      "count": 86,
+      "hash": "fe921a2d4f9e2475f7d7a42e32f1732d"
+    },
+    "triggers": [
+      {
+        "tgname": "account_review_guard_profile_cache"
+      },
+      {
+        "tgname": "account_review_initialise_provider"
+      },
+      {
+        "tgname": "account_review_lock_subject"
+      },
+      {
+        "tgname": "account_review_refresh_cache"
+      },
+      {
+        "tgname": "service_reviews_refresh_rating"
+      }
+    ],
+    "grants": [
+      {
+        "client_insert": false
+      }
+    ]
+  },
+  "match": true,
+  "productionWrites": 0
+}

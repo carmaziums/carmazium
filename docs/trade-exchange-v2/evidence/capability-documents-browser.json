@@ -1,0 +1,241 @@
+{
+  "verifiedAt": "2026-12-04T12:05:05.872Z",
+  "signIns": [
+    "provider",
+    "admin",
+    "provider",
+    "admin",
+    "outsider",
+    "provider",
+    "admin"
+  ],
+  "events": [
+    {
+      "method": "GET",
+      "path": "/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b/verification",
+      "status": 200,
+      "actor": "provider"
+    },
+    {
+      "method": "POST",
+      "path": "/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b/attachments",
+      "status": 201,
+      "actor": "provider"
+    },
+    {
+      "method": "GET",
+      "path": "/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b/verification",
+      "status": 200,
+      "actor": "provider"
+    },
+    {
+      "method": "POST",
+      "path": "/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b/attachments",
+      "status": 201,
+      "actor": "provider"
+    },
+    {
+      "method": "GET",
+      "path": "/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b/verification",
+      "status": 200,
+      "actor": "provider"
+    },
+    {
+      "method": "GET",
+      "path": "/services/operations/capabilities/2c51f917-3a54-467c-87b3-a3db22c106c4/verification",
+      "status": 200,
+      "actor": "provider"
+    },
+    {
+      "method": "POST",
+      "path": "/services/operations/capabilities/2c51f917-3a54-467c-87b3-a3db22c106c4/attachments",
+      "status": 201,
+      "actor": "provider"
+    },
+    {
+      "method": "GET",
+      "path": "/services/operations/capabilities/2c51f917-3a54-467c-87b3-a3db22c106c4/verification",
+      "status": 200,
+      "actor": "provider"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b",
+      "status": 200,
+      "actor": "admin"
+    },
+    {
+      "method": "GET",
+      "path": "/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b/verification",
+      "status": 200,
+      "actor": "provider"
+    },
+    {
+      "method": "GET",
+      "path": "/services/operations/capabilities/2c51f917-3a54-467c-87b3-a3db22c106c4/verification",
+      "status": 200,
+      "actor": "provider"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b",
+      "status": 200,
+      "actor": "admin"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b/evidence/a7c8c774-6d03-4aa1-abe7-df12e787bdab",
+      "status": 200,
+      "actor": "admin"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b",
+      "status": 200,
+      "actor": "admin"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b/evidence/e55b90c5-23ea-4242-9f8d-57c152122813",
+      "status": 200,
+      "actor": "admin"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b",
+      "status": 200,
+      "actor": "admin"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/services/operations/capabilities/2c51f917-3a54-467c-87b3-a3db22c106c4",
+      "status": 200,
+      "actor": "admin"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/services/operations/capabilities/2c51f917-3a54-467c-87b3-a3db22c106c4/evidence/81ecb0fa-4759-41e4-9e90-519bbadc6a2d",
+      "status": 200,
+      "actor": "admin"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/services/operations/capabilities/2c51f917-3a54-467c-87b3-a3db22c106c4",
+      "status": 200,
+      "actor": "admin"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b",
+      "status": 200,
+      "actor": "admin"
+    },
+    {
+      "method": "GET",
+      "path": "/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b/verification",
+      "status": 403,
+      "actor": "outsider"
+    },
+    {
+      "method": "GET",
+      "path": "/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b/verification",
+      "status": 403,
+      "actor": "outsider"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b",
+      "status": 403,
+      "actor": "outsider"
+    },
+    {
+      "method": "POST",
+      "path": "/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b/attachments",
+      "status": 403,
+      "actor": "outsider"
+    },
+    {
+      "method": "GET",
+      "path": "/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b/verification",
+      "status": 401,
+      "actor": "anonymous"
+    },
+    {
+      "method": "GET",
+      "path": "/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b/verification",
+      "status": 200,
+      "actor": "provider"
+    },
+    {
+      "method": "GET",
+      "path": "/services/operations/capabilities/2c51f917-3a54-467c-87b3-a3db22c106c4/verification",
+      "status": 200,
+      "actor": "provider"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/services/operations/capabilities/f19b7e5c-5bbc-4772-9fed-b79abcf2133b",
+      "status": 200,
+      "actor": "admin"
+    }
+  ],
+  "documents": [
+    {
+      "id": "81ecb0fa-4759-41e4-9e90-519bbadc6a2d",
+      "serviceType": "INSPECTION",
+      "evidenceType": "INSPECTION_PUBLIC_LIABILITY",
+      "status": "APPROVED",
+      "reviewedByActualAdmin": true,
+      "bytes": 675,
+      "sha256": "09487d772f17c87b3e4b0b2f770a8eb372a163f4d5dde00c6cb08896e9201d63"
+    },
+    {
+      "id": "a7c8c774-6d03-4aa1-abe7-df12e787bdab",
+      "serviceType": "DELIVERY",
+      "evidenceType": "DELIVERY_BUSINESS_INSURANCE",
+      "status": "APPROVED",
+      "reviewedByActualAdmin": true,
+      "bytes": 675,
+      "sha256": "09487d772f17c87b3e4b0b2f770a8eb372a163f4d5dde00c6cb08896e9201d63"
+    },
+    {
+      "id": "e55b90c5-23ea-4242-9f8d-57c152122813",
+      "serviceType": "DELIVERY",
+      "evidenceType": "DELIVERY_PUBLIC_LIABILITY",
+      "status": "APPROVED",
+      "reviewedByActualAdmin": true,
+      "bytes": 75,
+      "sha256": "59c2170bcd3fd35b6493598c0db328e289c3234e8da4635f38a834800e3653e3"
+    }
+  ],
+  "capabilities": [
+    {
+      "serviceType": "DELIVERY",
+      "status": "PENDING",
+      "ready": true,
+      "verificationStatus": "READY"
+    },
+    {
+      "serviceType": "INSPECTION",
+      "status": "PENDING",
+      "ready": true,
+      "verificationStatus": "READY"
+    }
+  ],
+  "oneSharedProfile": true,
+  "kycUnchanged": true,
+  "actualAuthentication": true,
+  "actualAdminRoleReadOnlyVerified": true,
+  "privateBucket": true,
+  "productionChanged": false,
+  "limits": [
+    "Local business, KYC, declarations and applications are synthetic",
+    "Real signed-in provider/admin document UI and HTTP; isolated login/navigation adapter",
+    "No final capability activation, Stripe readiness, payout, physical device or production release"
+  ],
+  "acceptanceChecksPassed": true,
+  "ownedObjectsRemoved": 3,
+  "cleanupVerified": true,
+  "rollbackVerified": true,
+  "temporarySessionsSignedOut": true
+}

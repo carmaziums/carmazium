@@ -91,7 +91,7 @@ test('backend enforces authenticated customer, provider and staff-specific acces
   assert.match(service, /async getJob\(/);
   assert.match(service, /if \(!isCustomer && !isAdmin && !isAccepted && !hasQuoted && !isEligible\)/);
   assert.match(service, /job\.quotes\.filter\(\(q\) => q\.contractorId === viewer\.contractorProfileId\)/);
-  assert.match(service, /this\.redact\(\{ \.\.\.job, quotes \}, canSeeCustomerContact\)/);
+  assert.match(service, /this\.redact\(\{ \.\.\.job, payment: job.payment \? publicPayment : null, quotes \}, canSeeCustomerContact\)/);
   assert.match(service, /pickupAddress: null/);
   assert.match(service, /if \(job\.customerId === userId\)/);
 });

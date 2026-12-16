@@ -220,7 +220,7 @@ export const AdminAccountDetailScreen: React.FC<Props> = ({ navigation, route })
 
             {detail.sellerProfile ? (
               <Section title="Seller Profile">
-                <Field label="Reliability Score" value={`${Number(detail.sellerProfile.reliabilityScore ?? 0).toFixed(1)} / 5.0`} />
+                <Field label="Overall account rating" value={`${Number(detail.sellerProfile.reliabilityScore ?? 0).toFixed(1)} / 5.0`} />
                 <Field label="Total Sales" value={detail.sellerProfile.totalSales} />
                 <Field label="Total Listings" value={detail.sellerProfile.totalListings} />
                 <Field label="Response Rate" value={`${detail.sellerProfile.responseRate}%`} />

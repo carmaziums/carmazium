@@ -1,0 +1,75 @@
+{
+  "date": "2026-12-04",
+  "baseHead": "5a3b4c49f556df03068d3390b8df49c9baf85fab",
+  "scope": "Synthetic local capability evidence metadata; real service and PostgreSQL; rollback only",
+  "results": {
+    "backend": {
+      "passed": 2956,
+      "skipped": 269,
+      "suitesPassed": 219,
+      "suitesSkipped": 26
+    },
+    "focused": {
+      "passed": 124,
+      "overlapsBackend": true
+    },
+    "postgres": {
+      "passed": 9,
+      "synthetic": true,
+      "rolledBack": true
+    },
+    "typescript": "passed",
+    "build": "passed",
+    "knowledgeFingerprints": 118
+  },
+  "cases": [
+    "Future-dated approval rejected; current cover preserved",
+    "Future approved rows excluded until inclusive valid-from",
+    "Valid renewal supersedes only matching evidence type",
+    "Metadata changed between read/write rejects and rolls back supersession",
+    "Legacy evidence types preserved; unknown type rejected; constraint validated"
+  ],
+  "migration": {
+    "name": "20261204113000_service_liability_evidence_types",
+    "replayedPerFixture": 2,
+    "rowCountsAndChecksumsPreserved": true,
+    "productionApplied": false,
+    "retroactiveVerificationRecalculation": false
+  },
+  "acceptance": {
+    "verifiedPercent": 53.79,
+    "remainingPercent": 46.21,
+    "issue1051": "6/7",
+    "fullActivationJourney": false
+  },
+  "externalTraffic": false,
+  "productionChanged": false,
+  "displayedReview": {
+    "baseHead": "db682091ef1590228ffbdbd095455d6fda7cbea2",
+    "date": "2026-12-04",
+    "redReproduction": {
+      "postgresFailed": 2,
+      "postgresPassed": 9
+    },
+    "final": {
+      "backendPassed": 2974,
+      "backendSkipped": 271,
+      "backendSuitesPassed": 220,
+      "postgresPassed": 11,
+      "renderedPassed": 471,
+      "focusedBackendPassed": 64,
+      "focusedOverlapsFull": true
+    },
+    "backendTypes": "passed",
+    "webTypes": "passed",
+    "backendBuild": "passed",
+    "knowledgeFingerprints": 118,
+    "realAuthentication": false,
+    "realPrivateUpload": false,
+    "databaseTransactionsRolledBack": true,
+    "productionChanged": false,
+    "olderClients": "Review requires displayed evidenceVersion; reload updated admin page",
+    "verifiedPercent": 53.79,
+    "remainingPercent": 46.21
+  }
+}

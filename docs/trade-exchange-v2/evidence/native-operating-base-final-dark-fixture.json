@@ -1,0 +1,20 @@
+{
+  "theme": "dark",
+  "hashes": {
+    "components/tradexchange/NativeOperatingBasePanel.tsx": "a3e98325e4422fd6cf018ea0ed01685bd22a9f9446187961c2dbd21df6cf2248",
+    "components/Button.tsx": "c5146055aa5b21d7873d0b78016f6b0483cf67468b7cb1e3986c6ea3e168472a",
+    "constants/colors.ts": "9c92f8544d89aac46e0ea2ad93ab04e0d6ad97fbc2ff6bb076ee1a06e2a38532",
+    "constants/typography.ts": "31d7ebe35dbb1259041e83846ff052a2c52c61269c6a61f63d89bcf331b2911c"
+  },
+  "scope": "Real native operating-base panel and controls; offline synthetic owner, location and records. No backend writes, permissions, private evidence, approval or money.",
+  "port": 8099,
+  "fixtureColumnWidthDp": 320,
+  "nativeFontScale": 1.2999999523162842,
+  "indexSha256": "25550dfbea3316231a487393ca222ba40a99bb192e85b22fb2ef845332f4df0d",
+  "images": [
+    "native-operating-base-final-dark-320-130-top.png",
+    "native-operating-base-final-dark-320-130-middle.png",
+    "native-operating-base-final-dark-320-130-controls.png"
+  ],
+  "layoutNote": "The actual native component is rendered inside a centered 320dp column, with Android native font scale 1.3. This is a constrained-column emulator fixture, not a physical-device full-viewport test. Owner, location and all API data are synthetic."
+}

@@ -1,0 +1,258 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { useSavedProviders, type SavedProvidersController } from '../../lib/useSavedProviders';
+import { NativeProviderSave, NativeSavedControls } from './NativeSavedProviders';
+import { NativePriceBreakdown } from './NativePriceBreakdown';
+import { NativeRoutingAttribution } from './NativeRoutingAttribution';
+import { ScrollView, Share, Text, View, useWindowDimensions } from 'react-native';
+import { PresentedProfileImage } from '../ProfileImagePresentation';
+import { ProfileReviewForm } from '../profile/ProfileReviewForm';
+import { apiClient } from '../../lib/apiClient';
+import { discoveryLabel, discoveryParams, type DiscoveryFilters, findProviders, findSavedProviders, compareProviders, compareSavedProviders, comparisonJourney, coverageLabel, completedJobsLabel, money, serviceCategories, serviceLabels, vehicleTypes, vehicleConditions, type ProviderOffering, type ComparisonResult, type ComparisonItem, type ServiceCategory } from '../../lib/tradeMarketplace';
+import { ProviderLocationFilters } from './ProviderLocationFilters';
+import { NativeQuotation, type JourneyInput } from './NativeQuotation';
+import { MarketButton, MarketChoice, MarketField, MarketError, marketStyles as s, useMarketRequest, liveUntil, safeId } from './MarketplaceFields';
+const geographyEnabled = process.env.EXPO_PUBLIC_TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED === 'true';
+export type NativeMarketplaceEntry = JourneyInput & {
+    category?: ServiceCategory;
+    businessUserId?: string;
+};
+type Selection = {
+    businessUserId: string;
+    category: ServiceCategory;
+    revisionId?: string;
+    journey: JourneyInput;
+};
+export function NativeMarketplace({ initial = {}, signedIn, onSignIn, onClose, onBooked }: {
+    initial?: NativeMarketplaceEntry;
+    signedIn: boolean;
+    onSignIn: (entry: NativeMarketplaceEntry) => void;
+    onClose: () => void;
+    onBooked: (jobId: string) => void;
+}) {
+    const saved = useSavedProviders(signedIn);
+    const [entry, setEntry] = useState(initial);
+    const [selfCollection, setSelfCollection] = useState(false);
+    const [geography, setGeography] = useState<DiscoveryFilters>({});
+    const [selection, setSelection] = useState<Selection | null>(initial.businessUserId ? { businessUserId: initial.businessUserId, category: initial.category || 'delivery', journey: initial } : null);
+    if (selfCollection) return <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}><Text style={s.title}>Collect the vehicle yourself</Text><Text style={s.body}>Arrange a collection time and location directly with the seller. No TradeXchange booking or transport payment is needed.</Text><Text style={s.body}>This choice does not mark the car collected. After you have paid the seller and received the car, open your purchase and tap "I've collected this car".</Text><MarketButton label="Find a transport provider" onPress={() => setSelfCollection(false)}/><MarketButton label="Back" outline onPress={onClose}/></ScrollView>;
+    return selection ? <NativeBusiness key={selection.businessUserId + selection.category} selection={selection} signedIn={signedIn} saved={saved} onSignIn={category => onSignIn({ ...selection.journey, businessUserId: selection.businessUserId, category })} onBack={() => setSelection(null)} onBooked={onBooked}/> :
+        <View style={{ flex: 1 }}>{entry.listingId && entry.category !== 'inspection' && <MarketButton label="I'm collecting this car myself" outline onPress={() => setSelfCollection(true)}/>}<NativeDirectory saved={saved} geography={geography} setGeography={setGeography} initial={entry} signedIn={signedIn} onSignIn={onSignIn} onClose={onClose} onSelect={value => { setEntry({ ...value.journey, category: value.category }); setSelection(value); }}/></View>;
+}
+function ProviderSummary({ provider }: {
+    provider: ProviderOffering;
+}) {
+    const rule = provider.pricing, model = rule?.model, rating = provider.rating;
+    return <View style={{ gap: 10 }}>
+    {provider.logo && <PresentedProfileImage uri={provider.logo} fallbackFit="contain" style={{ width: 88, height: 88, backgroundColor: '#fff', borderRadius: 12 }}/>}
+    <Text style={s.title}>{provider.businessName}</Text><Text style={s.body}>{serviceLabels[provider.category]}</Text>
+    <Text style={s.body}>Operating postcode area: {provider.operatingArea || 'Not supplied'}</Text>
+    {!!discoveryLabel(provider) && <Text style={s.body}>{discoveryLabel(provider)}</Text>}
+    <Text style={s.body}>{provider.description}</Text>
+    <Text style={s.body}>{provider.category === 'inspection' ? 'Service' : 'Collection'} coverage: {coverageLabel(provider.collectionCoverage)}</Text>
+    {provider.category !== 'inspection' && <Text style={s.body}>Destination coverage: {coverageLabel(provider.destinationCoverage)}</Text>}
+    {provider.coverageRequiresAddress && <Text style={[s.body, { fontWeight: '700' }]}>Radius coverage is provisional until the full service addresses are checked.</Text>}
+    <Text style={s.body}>{provider.customerServiceChargePercent ? 'Calculate total including the 3% customer service charge' : model?.kind === 'MILEAGE' ? money(model.pencePerMile) + ' per mile' : model?.kind === 'FIXED' ? 'Service price ' + money(model.pricePence) : 'Calculate the price for your service'}</Text>
+    {!provider.customerServiceChargePercent && rule && <Text style={s.body}>Minimum {money(rule.minimumPence)} · Base {money(rule.basePence)} · {rule.tax.mode === 'NONE' ? 'No provider VAT' : rule.tax.mode === 'INCLUSIVE' ? 'VAT included' : 'VAT added at calculation'}</Text>}
+    <Text style={s.body}>{rating && rating.count > 0 && rating.average !== null ? 'Overall account rating ' + rating.average.toFixed(1) + '/5 (' + rating.count + ' reviews)' : 'No account reviews yet'}</Text>
+    <Text style={s.body}>{completedJobsLabel(provider.completedJobs)}</Text>
+    <Text style={s.body}>Across all services. Excludes test, refunded and disputed jobs.</Text>
+    {provider.verified === true && <Text style={s.body}>Verified {provider.category} provider</Text>}
+    <Text style={s.body}>Choose a date to check current capacity.</Text>
+  </View>;
+}
+function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn, onClose, onSelect, saved }: {
+    saved: SavedProvidersController;
+    geography: DiscoveryFilters;
+    setGeography: (value: DiscoveryFilters) => void;
+    initial: NativeMarketplaceEntry;
+    signedIn: boolean;
+    onSignIn: (entry: NativeMarketplaceEntry) => void;
+    onClose: () => void;
+    onSelect: (value: Selection) => void;
+}) {
+    const [category, setCategory] = useState<ServiceCategory>(initial.category || 'delivery'), [name, setName] = useState('');
+    const [details, setDetails] = useState<JourneyInput>({ ...initial, vehicleCondition: initial.vehicleCondition || 'RUNNING' });
+    const [order,setOrder]=useState<'price'|'nearest'|'earliest'>('price');
+    const [catalogueResult, setCatalogue] = useState<Awaited<ReturnType<typeof findProviders>> | null>(null), [comparisonResult, setComparison] = useState<ComparisonResult | null>(null);
+    const [savedOnly, setSavedOnly] = useState(false), [loadedMode, setLoadedMode] = useState('');
+    const mode = savedOnly ? 'saved:' + saved.actorId + ':' + saved.generation + ':' + saved.version : 'all';
+    const latestMode = useRef(mode); latestMode.current = mode;
+    const catalogue = loadedMode === mode ? catalogueResult : null, comparison = loadedMode === mode ? comparisonResult : null;
+    const current = () => latestMode.current === mode && (!savedOnly || !!saved.actorId && saved.ready && saved.isCurrent(saved.actorId));
+    useEffect(() => { if (!saved.actorId) setSavedOnly(false); }, [saved.actorId]);
+    const [list, setList] = useState(false), [now, setNow] = useState(Date.now()), request = useMarketRequest(), scroll = useRef<ScrollView>(null);
+    const { width, fontScale } = useWindowDimensions();
+    const valid = !!details.collectionPostcode?.trim() && vehicleTypes.includes(details.vehicleType as any) && (category === 'inspection' || !!details.destinationPostcode?.trim()) && (!details.preferredDate || /^\d{4}-\d{2}-\d{2}$/.test(details.preferredDate));
+    const invalidate = () => { request.invalidate(); setCatalogue(null); setComparison(null); };
+    const change = (key: keyof JourneyInput, value: string) => { invalidate(); setDetails(old => ({ ...old, [key]: value })); };
+    function browse(page = 1) {
+        if (!current() || request.scope.current.pending)
+            return;
+        setComparison(null);
+        setCatalogue(null);
+        if (category !== 'inspection' && !vehicleConditions.includes(details.vehicleCondition as typeof vehicleConditions[number])) {
+            request.setError('Choose a valid vehicle condition before finding providers.');
+            return;
+        }
+        const params = new URLSearchParams({ category, page: String(page) });
+        if (name.trim())
+            params.set('name', name.trim());
+        for (const key of ['collectionPostcode', 'destinationPostcode', 'vehicleType'] as const)
+            if (details[key] && (key !== 'destinationPostcode' || category !== 'inspection'))
+                params.set(key, details[key]!);
+        if (category !== 'inspection' && details.vehicleCondition)
+            params.set('vehicleCondition', details.vehicleCondition);
+        if (geographyEnabled) for (const [key, value] of Object.entries(discoveryParams(geography))) params.set(key, value);
+        void request.run(() => savedOnly ? findSavedProviders(params, saved.actorId!) : findProviders(params), value => {
+            if (current()) { setCatalogue(value); setLoadedMode(mode); }
+        });
+    }
+    function compare(page = 1, comparisonVersion?: string) {
+        if (!current() || !signedIn || !valid || request.scope.current.pending)
+            return;
+        setCatalogue(null);
+        setComparison(null);
+        const compareRequest = (body: Parameters<typeof compareProviders>[0]) => savedOnly ? compareSavedProviders(body, saved.actorId!) : compareProviders(body);
+        void request.run(() => compareRequest({ comparisonVersion, ...(order === "price" ? {} : {comparisonOrder:order}), ...(geographyEnabled ? discoveryParams(geography) : {}), category, collectionPostcode: details.collectionPostcode!, vehicleType: details.vehicleType!,
+            ...(category === 'inspection' ? {} : { destinationPostcode: details.destinationPostcode, vehicleCondition: details.vehicleCondition }),
+            ...(details.preferredDate ? { preferredDate: details.preferredDate } : {}), ...(name.trim() ? { name: name.trim() } : {}), page: String(page) }).then(value=>{
+            if ((value.comparisonOrder ?? 'price')!==order) throw new Error('This comparison order is unavailable.');
+            return value;
+        }), value => { if (current()) { setComparison(value); setLoadedMode(mode); setNow(Date.now()); } });
+    }
+    useEffect(() => { invalidate(); browse(); }, [category, mode, savedOnly && saved.ready, savedOnly && saved.loading]);
+    useEffect(() => {
+        if (!comparison) return;
+        const remaining = Date.parse(comparison.expiresAt) - Date.now();
+        if (!Number.isFinite(remaining) || remaining <= 0) return;
+        const timer = setTimeout(() => setNow(Date.now()), Math.min(remaining, 2_147_483_647));
+        return () => clearTimeout(timer);
+    }, [comparison, now]);
+    const expired = !!comparison && (!liveUntil(comparison.expiresAt) || now >= Date.parse(comparison.expiresAt));
+    const cards = comparison && !expired ? comparison.items : catalogue?.items.map(provider => ({ provider, package: null, price: null })) || [];
+    const result = comparison || catalogue;
+    const noun = comparison ? 'price' : 'provider';
+    const resultCount = result ? result.total + ' matching ' + noun + (result.total === 1 ? '' : 's') : '';
+    function select(provider: ProviderOffering, item?: ComparisonItem) {
+        if (!current() || request.scope.current.pending || comparison && !liveUntil(comparison.expiresAt))
+            return;
+        const journey = item && comparison ? { ...details, ...Object.fromEntries(new URLSearchParams(comparisonJourney(comparison, item))) } : details;
+        onSelect({ businessUserId: provider.businessUserId, category: provider.category, revisionId: provider.id, journey });
+    }
+    return <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" style={s.page} contentContainerStyle={s.content}>
+    <MarketButton label="Back to TradeXchange" outline onPress={onClose}/><Text accessibilityRole="header" style={s.title}>Find. Compare. Calculate. Book.</Text>
+    <Text style={s.body}>Choose a provider's published prices. No competitive service bidding.</Text>
+    <NativeSavedControls saved={saved} savedOnly={savedOnly} visibleProviders={cards.map(item => item.provider)}
+        onSignIn={() => onSignIn({ ...details, category })}
+        onToggle={() => { if (!saved.actorId || !saved.ready || !saved.isCurrent(saved.actorId) || latestMode.current !== mode) return; invalidate(); setSavedOnly(value => !value); }}/>
+    {savedOnly && <Text style={s.body}>Showing providers saved for your account. Current eligibility and filters still apply.</Text>}
+    <View style={s.card}><MarketChoice label="Service" value={category} options={serviceCategories.map(value => ({ value, label: serviceLabels[value] }))} onChange={v => { if (serviceCategories.includes(v as ServiceCategory)) {
+        invalidate();
+        setCategory(v as ServiceCategory);
+    } }}/>
+      <MarketField label="Business name (optional)" value={name} onChange={v => { invalidate(); setName(v); }}/>
+      <MarketField label={category === 'inspection' ? 'Vehicle location postcode' : 'Collection postcode'} value={details.collectionPostcode || ''} maxLength={12} onChange={v => change('collectionPostcode', v)}/>
+      {category !== 'inspection' && <MarketField label="Destination postcode" value={details.destinationPostcode || ''} maxLength={12} onChange={v => change('destinationPostcode', v)}/>}
+      <MarketChoice label="Vehicle type" value={details.vehicleType || ''} options={vehicleTypes.map(value => ({ value, label: value.toLowerCase().replaceAll('_', ' ') }))} onChange={v => change('vehicleType', v)}/>
+      {category !== 'inspection' && <MarketChoice label="Vehicle condition" value={details.vehicleCondition || 'RUNNING'} options={[{ value: 'RUNNING', label: 'Running and driveable' }, { value: 'NON_RUNNING', label: 'Non-running' }, { value: 'DAMAGED', label: 'Damaged' }]} onChange={v => change('vehicleCondition', v)}/>}
+      <MarketField label="Preferred date (YYYY-MM-DD, optional)" value={details.preferredDate || ''} maxLength={10} onChange={v => change('preferredDate', v)}/>
+      {geographyEnabled && <ProviderLocationFilters value={geography} onChange={v => { invalidate(); setGeography(v); }} />}
+      <MarketButton label="Find providers" disabled={request.busy} onPress={() => browse()}/>
+      <MarketChoice label="Compare by" value={order} options={[{value:'price',label:'Lowest total first'},...(geographyEnabled?[{value:'nearest',label:'Nearest first'}]:[]),{value:'earliest',label:'Earliest availability first'}]} onChange={value=>{invalidate();setOrder(value as typeof order);}}/>
+      {order==='earliest' && <Text style={s.body}>Choose a date to check that day, or leave it blank to search the next 30 days including today. Times are provisional.</Text>}
+      {order==='nearest' && <Text style={s.body}>Nearest uses your chosen search location, or the vehicle postcode if none is selected. Straight-line distance is only for finding providers.</Text>}
+      {signedIn ? <><MarketButton label="Compare journey prices" disabled={request.busy || !valid} onPress={() => compare()}/>{!valid && <Text style={s.body}>Enter the journey postcodes and vehicle type to compare calculated totals.</Text>}</> : <MarketButton label="Sign in to compare prices" onPress={() => onSignIn({ ...details, category })}/>}
+    </View>
+    {!!result?.discoveryAttribution && <Text style={s.body}>{result.discoveryAttribution}</Text>}
+    {comparison && <Text style={s.body}>{comparison.comparisonOrder==='earliest' ? 'Earliest availability first' : comparison.comparisonOrder==='nearest' ? 'Nearest first' : 'Lowest total first'}</Text>}
+    <MarketError message={request.error}/><Text accessibilityLiveRegion="polite" style={s.body}>{request.busy ? 'Checking current providers and prices…' : result ? `Page ${result.page}: ${resultCount}` : ''}</Text>
+    <MarketButton label={list ? 'Show grid' : 'Show list'} outline onPress={() => setList(v => !v)}/>
+    {comparison && <Text accessibilityLiveRegion="polite" style={s.body}>{expired ? 'Comparison expired. Compare again before selecting a price.' : comparison.message}</Text>}
+    {(comparison?.unavailablePriceCount || 0) > 0 && <Text style={[s.body, { fontWeight: '700' }]}>{comparison!.unavailablePriceCount} matching options could not be priced and are not included in these results.</Text>}
+    {comparison && !expired && <NativeRoutingAttribution routeMiles={comparison.routeMiles} attribution={comparison.attribution}/>}
+    {category === 'inspection' && comparison && <Text style={s.body}>Package scope varies. Review the included checks and duration before choosing.</Text>}
+    {result && !request.busy && !cards.length && !expired && <Text style={s.body}>No eligible providers match these details.</Text>}
+    <View style={s.row}>{cards.map((item, index) => <View key={item.provider.id + ':' + (item.package?.id || index)} style={[s.card, { width: !list && width >= 700 && fontScale <= 1.25 ? '48%' : '100%' }]}>
+      <ProviderSummary provider={item.provider}/>
+      {'window' in item && item.window && <Text style={[s.body,{fontWeight:'700'}]}>{windowLabel(item.window)}</Text>}
+      {item.price && <Text style={s.total}>Estimated total {money(item.price.grossPence)}</Text>}
+      {item.price && <NativePriceBreakdown price={item.price} serviceLabel={item.package ? 'Package price' : 'Mileage / service charge'} showTotal={false}/>}
+      {item.package && <View style={{ gap: 8 }}><Text style={s.title}>{item.package.name}</Text><Text style={s.body}>{item.package.durationMinutes} minutes · {item.package.description}</Text>{item.package.includedChecks.map((check, i) => <Text key={i} style={s.body}>• {check}</Text>)}</View>}
+      <MarketButton label="View provider and get quote" onPress={() => select(item.provider, item.price ? item as ComparisonItem : undefined)}/>
+      <NativeProviderSave provider={item.provider} saved={saved} onSignIn={() => onSignIn({ ...details, businessUserId: item.provider.businessUserId, category: item.provider.category })}/>
+    </View>)}</View>
+    {result && !expired && <View style={s.row}><Text style={s.body}>Page {result.page} · {resultCount}</Text>
+      <MarketButton label="Previous page" outline disabled={request.busy || result.page <= 1} onPress={() => comparison ? compare(result.page - 1, comparison.comparisonVersion) : browse(result.page - 1)}/>
+      <MarketButton label="Next page" outline disabled={request.busy || result.page * result.pageSize >= result.total} onPress={() => comparison ? compare(result.page + 1, comparison.comparisonVersion) : browse(result.page + 1)}/></View>}
+  </ScrollView>;
+}
+type Profile = {
+    id: string;
+    displayName: string;
+    avatar: string | null;
+    accountLabel: string;
+    business: {
+        id: string;
+        companyName: string;
+        description: string | null;
+    } | null;
+    rating: {
+        average: number;
+        count: number;
+    };
+    badges: {
+        key: string;
+        label: string;
+        verified: boolean;
+    }[];
+};
+function NativeBusiness({ selection, signedIn, onSignIn, onBack, onBooked, saved }: {
+    saved: SavedProvidersController;
+    selection: Selection;
+    signedIn: boolean;
+    onSignIn: (category: ServiceCategory) => void;
+    onBack: () => void;
+    onBooked: (id: string) => void;
+}) {
+    const [profile, setProfile] = useState<Profile | null>(null), [providers, setProviders] = useState<ProviderOffering[]>([]), [category, setCategory] = useState(selection.category), request = useMarketRequest();
+    function load() {
+        if (request.scope.current.pending)
+            return;
+        setProfile(null);
+        setProviders([]);
+        void request.run(async () => {
+            const [p, items] = await Promise.all([apiClient<{
+                    data: Profile;
+                }>('/profiles/' + encodeURIComponent(selection.businessUserId)), findProviders(new URLSearchParams({ businessUserId: selection.businessUserId }))]);
+            if (p.data?.id !== selection.businessUserId || !p.data.business || items.items.some(i => i.businessUserId !== p.data.id || i.businessId !== p.data.business!.id))
+                throw new Error('The shared business profile could not be verified.');
+            return { profile: p.data, providers: items.items };
+        }, value => { setProfile(value.profile); setProviders(value.providers); });
+    }
+    useEffect(() => { load(); }, [selection.businessUserId]);
+    const provider = providers.find(p => p.category === category);
+    return <ScrollView keyboardShouldPersistTaps="handled" style={s.page} contentContainerStyle={s.content}>
+    <MarketButton label="Back to providers" outline onPress={onBack}/>
+    <MarketError message={request.error}/>{request.busy && <Text style={s.body}>Loading the shared business profile…</Text>}
+    {!request.busy && !profile && <MarketButton label="Retry provider" onPress={load}/>}
+    {profile && <><View style={s.card}><Text accessibilityRole="header" style={s.title}>{profile.business?.companyName || profile.displayName}</Text>
+      <Text style={s.body}>{profile.accountLabel} · one shared business profile</Text>
+      {!!profile.business?.description && <Text style={s.body}>{profile.business.description}</Text>}
+      <Text style={s.body}>{profile.rating.count ? 'Overall account rating ' + profile.rating.average.toFixed(1) + '/5 (' + profile.rating.count + ' reviews)' : 'No account reviews yet'}</Text>
+      {profile.badges.filter(b => b.verified).map(b => <Text key={b.key} style={s.body}>{b.label}</Text>)}
+      <MarketButton label="Share business profile" outline onPress={() => { void Share.share({ message: 'https://www.carmazium.com/profile/' + encodeURIComponent(profile.id) + '#service-' + category }).catch(() => request.setError('The profile could not be shared. Try again.')); }}/>
+      <MarketChoice label="Business service" value={category} options={providers.map(p => ({ value: p.category, label: serviceLabels[p.category] }))} onChange={v => { if (providers.some(p => p.category === v))
+            setCategory(v as ServiceCategory); }}/>
+    </View>
+    {provider ? <><View style={s.card}><ProviderSummary provider={provider}/><NativeProviderSave provider={provider} saved={saved} showRefresh onSignIn={() => onSignIn(category)}/>{selection.revisionId && provider.id !== selection.revisionId && <Text style={s.body}>The provider has updated its published service. Review the current details before calculating.</Text>}</View>
+      {signedIn ? <NativeQuotation key={provider.id} provider={provider} initial={selection.journey} onBooked={onBooked}/> : <MarketButton label="Sign in to calculate and book" onPress={() => onSignIn(category)}/>}
+    </> : <Text style={s.body}>This service is not currently published or eligible. Choose another service or return to the provider list.</Text>}
+    <View style={s.card}><ProfileReviewForm profileUserId={profile.id} onSaved={load} onSignIn={() => onSignIn(category)}/></View>
+    </>}
+  </ScrollView>;
+}
+
+function windowLabel(window: { startsAt: string; endsAt: string }) {
+    const format = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    return 'Provisional window from ' + format.format(new Date(window.startsAt)) + ' to ' + format.format(new Date(window.endsAt)) + ' (UK time)'
+}

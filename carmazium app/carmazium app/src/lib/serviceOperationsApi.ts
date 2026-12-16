@@ -127,3 +127,41 @@ export async function submitProviderDeclaration(id: string, declaration: Provide
   const r = await apiClient<{ data: CapabilityVerificationDetail }>(`/services/operations/capabilities/${id}/declaration`, { method: 'POST', body: JSON.stringify(declaration) });
   return r.data;
 }
+
+export type OperatingBaseAddressSource = 'BUSINESS_ADDRESS' | 'KYC_TRADING_ADDRESS';
+export interface OperatingBaseSubmission {
+  id: string; revision: number; addressSource: OperatingBaseAddressSource;
+  status: 'UNVERIFIED' | 'APPROVED' | 'REJECTED' | 'STALE' | 'WITHDRAWN';
+  point: { latitude: number; longitude: number; accuracyMetres: number; capturedAt: string; source: 'FIRST_PARTY_DEVICE' };
+  submittedAt: string; submittedById: string; reviewVersion: string;
+  withdrawal?: { withdrawnById: string; withdrawnAt: string; reason: string; revokedRevision: number } | null;
+  review: { decision: 'APPROVED' | 'REJECTED'; reviewedById: string; reviewedAt: string; note: string } | null;
+}
+export interface OperatingBaseRecord {
+  businessId: string; currentRevision: number; radiusCoverageEnabled: boolean;
+  addresses: Record<OperatingBaseAddressSource, string | null>;
+  privateProofAvailable: boolean; submissions: OperatingBaseSubmission[];
+}
+export type OperatingBaseSubmissionInput = {
+  expectedRevision: number; addressSource: OperatingBaseAddressSource;
+  latitude: number; longitude: number; accuracyMetres: number; capturedAt: string;
+  firstPartyAtPremises: true; useExistingPrivateAddressProof: true;
+};
+const operatingBasePath = (id: string) => '/services/operations/capabilities/' + encodeURIComponent(id) + '/operating-base';
+export async function getOperatingBase(id: string): Promise<OperatingBaseRecord> {
+  const { data } = await apiClient<{ data: OperatingBaseRecord }>(operatingBasePath(id), { cache: 'no-store' });
+  if (!data || typeof data.businessId !== 'string' || !Number.isSafeInteger(data.currentRevision) || data.currentRevision < 0 ||
+      typeof data.privateProofAvailable !== 'boolean' || typeof data.radiusCoverageEnabled !== 'boolean' ||
+      !data.addresses || ['BUSINESS_ADDRESS', 'KYC_TRADING_ADDRESS'].some(key =>
+        data.addresses[key as OperatingBaseAddressSource] !== null && typeof data.addresses[key as OperatingBaseAddressSource] !== 'string') ||
+      !Array.isArray(data.submissions) || data.submissions.some(item => !item || typeof item.id !== 'string' ||
+        !Number.isSafeInteger(item.revision) || !['UNVERIFIED', 'APPROVED', 'REJECTED', 'STALE', 'WITHDRAWN'].includes(item.status) ||
+        typeof item.reviewVersion !== 'string' || !Number.isFinite(Date.parse(item.submittedAt)) ||
+        (item.review != null && typeof item.review.note !== 'string') || (item.withdrawal != null && typeof item.withdrawal.reason !== 'string')))
+    throw Error('The operating-base record could not be verified. Reload before continuing.');
+  return data;
+}
+export async function submitOperatingBase(id: string, input: OperatingBaseSubmissionInput): Promise<OperatingBaseSubmission> {
+  const { data } = await apiClient<{ data: OperatingBaseSubmission }>(operatingBasePath(id), { method: 'POST', body: JSON.stringify(input) });
+  return data;
+}

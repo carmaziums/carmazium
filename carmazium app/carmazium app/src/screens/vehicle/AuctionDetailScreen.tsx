@@ -1,3 +1,5 @@
+import { marketplaceExperienceEnabled } from '../../lib/tradeMarketplace';
+import { usePurchaseService } from '../../components/marketplace/usePurchaseService';
 import { ListingText as Text } from '../../components/ListingText';
 import { shareVehicle } from '../../lib/shareVehicle';
 import { SellerServiceBadges } from '../../components/SellerServiceBadges';
@@ -857,8 +859,11 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
 
   // ─── Buy It Now handlers ──────────────────────────────────────────────────────
 
+  const purchaseNavigation = usePurchaseService('inspection:' + auction?.id,
+    entry => navigation.navigate('Services', { marketplace: entry }), jobId => navigation.navigate('CustomerServiceJobDetail', { jobId }));
   const handleArrangeInspection = useCallback(async () => {
     if (!auction?.id) return;
+    if (marketplaceExperienceEnabled) { void purchaseNavigation.open('inspection', { sourceAuctionId: auction.id }); return; }
     setInspectionLoading(true);
     try {
       const job = await createInspectionFromAuction({ auctionId: auction.id });
@@ -871,7 +876,7 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
     } finally {
       setInspectionLoading(false);
     }
-  }, [auction?.id, navigation]);
+  }, [auction?.id, navigation, purchaseNavigation.open]);
 
   const handleTriggerBin = useCallback(() => {
     if (!auction || !canPlaceBid) {
@@ -1605,11 +1610,11 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                 && !auction?.buyerRefusedAt && (
                 <TouchableOpacity
                   style={[s.quickBidBtn, { marginTop: 8, borderWidth: 1, borderColor: Colors.warningAlpha30 }]}
-                  disabled={inspectionLoading}
+                  disabled={inspectionLoading || purchaseNavigation.busy}
                   activeOpacity={0.8}
                   onPress={() => void handleArrangeInspection()}
                 >
-                  {inspectionLoading
+                  {(inspectionLoading || purchaseNavigation.busy)
                     ? <ActivityIndicator color={Colors.warning} size="small" />
                     : <Ionicons name="search-outline" size={15} color={Colors.warning} />}
                   <Text style={[s.quickBidBtnText, { color: Colors.warning }]}>

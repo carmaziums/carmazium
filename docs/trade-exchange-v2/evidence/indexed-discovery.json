@@ -1,0 +1,70 @@
+{
+  "date": "2026-12-04",
+  "baseHead": "a45fb6b92622ee9a55c9060b150205ec11c31ed0",
+  "pr": 1061,
+  "issue": 1049,
+  "focusedTests": {
+    "passed": 139
+  },
+  "postgres": {
+    "passed": 92,
+    "skipped": 11,
+    "database": "carmazium_damage_qa",
+    "actualPublicNetworkCase": 1
+  },
+  "scale": {
+    "catalogueProviders": 532,
+    "locationRows": 6000,
+    "unforcedPlans": [
+      "marketplace_discovery_locations_lat_lon_idx",
+      "marketplace_discovery_locations_region_idx"
+    ],
+    "localResults": 28,
+    "comparisonResults": 25
+  },
+  "verified": [
+    "address change race rejected",
+    "missing expired and source-mismatched cache fails closed",
+    "negative unsupported postcode not externally queried",
+    "exact distance excludes bounding-box corner",
+    "private cache RLS and no public grants",
+    "real public postcode ingestion and local catalogue",
+    "scale and network transactions rolled back"
+  ],
+  "scope": {
+    "synthetic": [
+      "shared profiles",
+      "eligibility",
+      "prices",
+      "comparison routes"
+    ],
+    "real": [
+      "PostgreSQL",
+      "Postcodes.io B19 1ES"
+    ]
+  },
+  "acceptance": {
+    "geography": "4/6",
+    "programmePercent": 53.79,
+    "remainingPercent": 46.21
+  },
+  "production": {
+    "deployed": false,
+    "migrated": false,
+    "indexEnabled": false,
+    "livePaymentsEnabled": false,
+    "storeRelease": false
+  },
+  "limitations": [
+    "Northern Ireland commercial data",
+    "verified operating-base booking coverage",
+    "routing retention and costs",
+    "refresh deployment and monitoring",
+    "full authenticated real-address UI continuity"
+  ],
+  "fullBackend": {
+    "passed": 2928,
+    "skipped": 251,
+    "passingSuites": 218
+  }
+}

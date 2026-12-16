@@ -46,6 +46,30 @@ describe('TradeXchange paid-job lifecycle hardening', () => {
         firstName: 'Customer',
     };
 
+    it.each([
+        ['customer charge', { customerChargePolicy: null }, false, true],
+        ['provider terms', { providerFeePolicy: {} }, false, true],
+        ['payment binding only', {}, true, true],
+        ['legacy', {}, false, false],
+    ] as const)('uses the settlement rule in both completion notices for %s', async (_, details, bound, manual) => {
+        prisma.serviceJob.findUnique.mockResolvedValue({
+            id: 'job-1', contractorId: 'provider-1', customerId: customer.id, customer,
+            title: 'Delivery', status: ServiceJobStatus.IN_PROGRESS, startedAt: new Date(0),
+            marketplaceBooking: { hold: { quotation: { details } } },
+            payment: { feePolicy: bound ? { paymentId: 'private' } : null },
+        });
+        prisma.serviceJob.updateMany.mockResolvedValue({ count: 1 });
+        const notice = jest.spyOn(service as any, 'notify').mockResolvedValue(undefined);
+        const email = jest.spyOn(service as any, 'sendEmail').mockImplementation(() => undefined);
+        await service.completeJob('provider-1', 'job-1');
+        for (const call of [notice, email]) {
+            const message = String(call.mock.calls[0][3]);
+            expect(message.includes('Automatic release is disabled')).toBe(manual);
+            expect(message.includes('48 hours')).toBe(!manual);
+            expect(message).not.toContain('private');
+        }
+    });
+
     it('rejects PAID -> COMPLETED when the provider has not started the job', async () => {
         jest.spyOn(service as any, 'assignedJob').mockResolvedValue({
             id: 'job-1',

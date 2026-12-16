@@ -1,0 +1,31 @@
+{
+  "verifiedAt": "2026-12-03T03:09:16.289Z",
+  "sandboxAccount": "acct_1RbThB2ffgrHICc5",
+  "fixtureScope": "Synthetic eligibility, price, address, road distance and customer/provider identities in disposable local PostgreSQL",
+  "transport": "Actual Stripe sandbox API and CLI-forwarded signed HTTP webhook into PaymentsService",
+  "sessionId": "cs_test_a0AciETJkTm5W2zutUiPWeuctaB5YxBsMTvPoxwOvr13gEJQmHXSyTc7nu",
+  "eventId": "evt_1UiQOV2ffgrHICc5xWnRVpvQ",
+  "jobId": "d528b89e-458c-4c87-a678-fa1de659253f",
+  "paymentId": "23eebf9a-f53f-4349-a381-bf14a4bd80e5",
+  "paymentStatus": "FAILED",
+  "jobStatus": "EXPIRED",
+  "grossPence": 5000,
+  "platformFeePence": 450,
+  "contractorPence": 4550,
+  "checkoutRetryReusedSession": true,
+  "signedHttpAccepted": true,
+  "duplicateHttpAcceptedUnchanged": true,
+  "tamperedHttpRejected": true,
+  "immutableQuotationPreserved": true,
+  "expiryEvents": 1,
+  "capacityBefore": 0,
+  "capacityAfter": 1,
+  "noChargeTaken": true,
+  "productionWrites": 0,
+  "commerciallyOperational": false,
+  "deliveries": [
+    200,
+    200,
+    400
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "verifiedAt": "2026-12-03T11:13:40.618Z",
+  "sandboxAccount": "acct_1RbThB2ffgrHICc5",
+  "sessionId": "cs_test_a0qpyAEicDzd3awJj8gLb7auetaeQ6NrvGKVTXc1S76A0l1NBGqEltCxCT",
+  "jobId": "fa2faeaf-1f14-44dc-a80f-3125735404d4",
+  "paymentId": "2ef300ab-c0f2-41ca-90a7-3300ffe79623",
+  "scope": "Actual Stripe sandbox creation, paginated lookup, canonical retrieval and expiry; deliberately discarded successful creation response; synthetic local booking, eligibility, addresses, road distance and price",
+  "creationRequests": 1,
+  "recoveredMissingReference": true,
+  "repeatCheckoutReusedSession": true,
+  "cancellationEvents": 1,
+  "capacityBefore": 0,
+  "capacityAfter": 1,
+  "immutableQuotationPreserved": true,
+  "originalAgreementPreserved": true,
+  "noChargeTaken": true,
+  "productionWrites": 0,
+  "commerciallyOperational": false,
+  "notVerified": [
+    "natural network outage",
+    "authenticated browser journey",
+    "webhook delivery in this case",
+    "bank payout"
+  ]
+}

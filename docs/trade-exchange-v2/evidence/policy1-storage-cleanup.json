@@ -1,0 +1,16 @@
+{
+  "verifiedAt": "2026-12-03T14:23:10.967Z",
+  "bucket": "tradexchange-documents",
+  "jobIds": [
+    "6d772271-74ba-4ff1-8d44-74550822e69d",
+    "d08ee34e-888b-4ce6-a410-4887aed61209",
+    "c003b993-8734-4ea4-9c09-e85f0f2169ed",
+    "1f67f980-6ed6-4b9a-84b8-e53693c08e7c",
+    "16ab5e1a-568a-476f-9017-346efb9ae5e9"
+  ],
+  "objectsRemoved": 10,
+  "remainingReadableObjects": 0,
+  "scope": "Only ten exact paths returned by disposable QA completion records for these five owned jobs; no prefix/bucket-wide deletion; immutable local evidence rows retained",
+  "productionAccountsProfilesSchemaPoliciesConfigurationChanged": false,
+  "exactPathAbsenceConfirmedByAuthenticatedList": true
+}

@@ -1,0 +1,11 @@
+{
+  "theme": "light",
+  "hashes": {
+    "components/NativeWorkspaceSelector.tsx": "0a539d30579c7a67c11e8bd215a52b2bfca62b73c6b4129ed83e9a1d05c3c726",
+    "lib/nativeWorkspace.ts": "a0883da45ab14f93905ba67881c59521202ede55e14d7f1e5800f6239355385d",
+    "lib/useNativeWorkspace.ts": "b2e03999889915f07f48d3286d24cfee3b3d24cc5b9ae4f8a99230ae0a20e675",
+    "constants/colors.ts": "9c92f8544d89aac46e0ea2ad93ab04e0d6ad97fbc2ff6bb076ee1a06e2a38532",
+    "constants/typography.ts": "31d7ebe35dbb1259041e83846ff052a2c52c61269c6a61f63d89bcf331b2911c"
+  },
+  "scope": "Actual chooser/workspace state; synthetic local auth adapter, no API"
+}

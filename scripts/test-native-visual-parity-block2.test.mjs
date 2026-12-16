@@ -82,9 +82,10 @@ test('dealer route remains named and gated, including Block 6 website-canonical 
   for (const route of ['Home','Search','Live','Saved','Profile']) {
     assert.ok(tabs.includes('<Tab.Screen name="' + route + '"'));
   }
-  // Buyer preview remains available from the account menu; the drawer keeps
-  // the way back into dealer mode.
-  assert.ok(top.includes("Switch to personal view") && drawer.includes("setRole('dealer')"));
+  // Both menus use the account-bound Personal/business chooser.
+  assert.ok(top.includes('<NativeWorkspaceSelector') && drawer.includes('<NativeWorkspaceSelector'));
+  assert.ok(app('lib/nativeWorkspace.ts').includes("id: 'personal'"));
+  assert.ok(app('components/NativeWorkspaceSelector.tsx').includes('const choose = useAuthStore(s => s.chooseWorkspace)') && app('components/NativeWorkspaceSelector.tsx').includes('choose(choice.id)'));
   assert.ok(drawer.includes("navigation.navigate('Main'"));
   assert.ok(!drawer.includes("const isActualDealer = role === 'dealer'"));
 });

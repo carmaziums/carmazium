@@ -1,0 +1,95 @@
+{
+    "parentCheckpoint":  "d338c8b7b92e0edcaa6e3abe9de665d08b72a3bf",
+    "scope":  "Shared contract and web Saved providers; component and synthetic Chrome evidence only",
+    "renderedTests":  63,
+    "newSavedTests":  19,
+    "serverRenderTests":  10,
+    "webTypecheckExit":  0,
+    "nativeTypecheckExit":  0,
+    "files":  [
+                  {
+                      "path":  "src/lib/tradeMarketplace.ts",
+                      "sha256":  "8a8f2ba35d358469ae13e9feadeaf14cb4bdc6bbe509c49f8307a10cc22311a7"
+                  },
+                  {
+                      "path":  "src/lib/useSavedProviders.ts",
+                      "sha256":  "9951b5ee251570023d9305826cf556708cccf1a4cb7447f04e4a3beea04395da"
+                  },
+                  {
+                      "path":  "scripts/sync-native-trade-marketplace.mjs",
+                      "sha256":  "234cc0469226df9d74a488b1e9ef979a4d9cae22e174fd6b711bbdd295da8ccd"
+                  },
+                  {
+                      "path":  "carmazium app/carmazium app/src/lib/tradeMarketplace.ts",
+                      "sha256":  "603410d7525a90907d335fd22d12a820d01cce73570deaa344d4a869aed20644"
+                  },
+                  {
+                      "path":  "src/components/tradexchange/marketplace/ProviderSaveButton.tsx",
+                      "sha256":  "a7f9e3e815225420a4e71f27af59bfb85fcf91f003139e702a3b059e2cbe6c3e"
+                  },
+                  {
+                      "path":  "src/components/tradexchange/marketplace/SavedProvidersManager.tsx",
+                      "sha256":  "ce5134ea565777a0108cd6bb9656e21aad01ae38692a3919b603c76abb8cddcc"
+                  },
+                  {
+                      "path":  "src/components/tradexchange/marketplace/ProviderCard.tsx",
+                      "sha256":  "0fd8ab5de8899491e3e6ffad2cabc944c4b41e8d5991f0220e730edf8459b37d"
+                  },
+                  {
+                      "path":  "src/components/tradexchange/marketplace/ServiceMarketplace.tsx",
+                      "sha256":  "b3ea3143ce2a18976e4c3105f1a9488cc5a47014dc16af0ca235810fc63bcaf4"
+                  },
+                  {
+                      "path":  "src/components/tradexchange/marketplace/MarketplaceComparison.tsx",
+                      "sha256":  "a04571e86202d1732066547f2e5901ce5a9a4a884b8e802b66d7c01ea3e7d4e1"
+                  },
+                  {
+                      "path":  "carmazium app/carmazium app/scripts/test-web-saved-providers.test.mjs",
+                      "sha256":  "63c6319c73c6f627c0e0b5eca3a8d582feafa6c9f71d845ff14ac4bae97255d6"
+                  },
+                  {
+                      "path":  "carmazium app/carmazium app/scripts/test-marketplace-condition-filters.test.mjs",
+                      "sha256":  "c4dbab3138d09b44b7d5469929b913b4008443dbc166039541e1cfe8ca69fde3"
+                  },
+                  {
+                      "path":  "scripts/test-marketplace-loading-layout.test.mjs",
+                      "sha256":  "9924e651a4f88fc5a42a8a8f7c5fc50c45c31ca136c3e9e878d0dda20a052617"
+                  },
+                  {
+                      "path":  "scripts/qa/verify-marketplace-condition-browser.cjs",
+                      "sha256":  "57449049150de04132e9fedcdb864dbcca5cc711dd485c074fb9c7ab5536c485"
+                  },
+                  {
+                      "path":  "scripts/qa/verify-saved-providers-browser.cjs",
+                      "sha256":  "44d44ecd1c8884c2039d66c3ce2647f1e10dcde89d2e2ed119874d18fe33d6ca"
+                  },
+                  {
+                      "path":  "docs/trade-exchange-v2/SAVED_PROVIDERS_FRONTEND_VERIFICATION.md",
+                      "sha256":  "95848b84a64c3060746c37441bc81d15491ce12a880010a8e72208bb3d0863ba"
+                  },
+                  {
+                      "path":  "docs/trade-exchange-v2/evidence/saved-providers-browser.json",
+                      "sha256":  "98b6a1676da57bbd3574674df9c3dea7e62363c674d867a412d2b5ef79f67d49"
+                  },
+                  {
+                      "path":  "docs/trade-exchange-v2/evidence/saved-providers-manage-390-light.png",
+                      "sha256":  "fbb3d79ed3f4ad74a85bcb4d933faa4040181139532f47de44099524f7b32a1d"
+                  },
+                  {
+                      "path":  "docs/trade-exchange-v2/evidence/saved-providers-manage-320-dark-130.png",
+                      "sha256":  "deb8e2b2100f64f7e4b480bbe2d81d7ba74b9ab5c9a0b597d72c3a7173c337f0"
+                  },
+                  {
+                      "path":  "docs/trade-exchange-v2/evidence/saved-providers-card-320-dark-130.png",
+                      "sha256":  "9e9c641d6685fad2b01feb4b44b9727ce8924d2638b0aa0f22179cf05da8cf33"
+                  },
+                  {
+                      "path":  "docs/trade-exchange-v2/evidence/saved-providers-card-actions-320-dark-130.png",
+                      "sha256":  "affef0cc193fa0040f0fde5b13d8db14ca25d6488abec495e0f5c850423d6b36"
+                  },
+                  {
+                      "path":  "docs/trade-exchange-v2/evidence/saved-providers-manage-1440-light.png",
+                      "sha256":  "13278792d1c79ad5a6e0dd318f323340ec98524bc813f4f186a7887972518c9b"
+                  }
+              ]
+}

@@ -1,0 +1,21 @@
+{
+  "theme": "light",
+  "hashes": {
+    "screens/main/DealerTeamScreen.tsx": "f259d24afb2cdf8611330f121f4e4c3ffe79334d620d0b6a19d261199991b28a",
+    "components/BrandIcon.tsx": "6e85ad08da53e70eb2aa1bf144d00805caf868fdc35300e401209f049b721a13",
+    "constants/colors.ts": "9c92f8544d89aac46e0ea2ad93ab04e0d6ad97fbc2ff6bb076ee1a06e2a38532",
+    "lib/tradeTeamResponses.ts": "ae693f5ef21561eb5be0cb2030d18d725ff1b0da955f718c8816ff7f84621502",
+    "components/PrimaryCTA.tsx": "8f1f20d0f3b92c67c0fb426d9ef9211f451696a232ed629863af722322c4f72f",
+    "constants/typography.ts": "31d7ebe35dbb1259041e83846ff052a2c52c61269c6a61f63d89bcf331b2911c",
+    "lib/haptics.ts": "c5a809ecca5b94d081ba993f422724fe761331cc7e72c97c33c472f4a3c14531",
+    "components/BottomSheet.tsx": "019588c0f92602c4b938056acd19f24071e275e1039bf4ac0c0f27201200fda1",
+    "hooks/useKeyboardHeight.ts": "dcd389bce257e2b908cd034119d6168564ee2bf6d3e8ec685d50be76f32fe6e3",
+    "components/IconButton.tsx": "c37df4add7c0280bf4b1fec9c0673638e77c09eb664123ee12da209ae27f346d",
+    "components/ui/Skeleton.tsx": "499f0b03368c04fe455441e3dcdc015d97613a0cd2e7293db0990fac2f552ab8",
+    "components/ui/EmptyState.tsx": "2c6f46d2c3b87b0f75ad52a5e955e76d0b4026930c03a2dfb567319f3df8976f",
+    "components/Button.tsx": "c5146055aa5b21d7873d0b78016f6b0483cf67468b7cb1e3986c6ea3e168472a",
+    "constants/spacing.ts": "290dd66f44f50498455a5f73c4d3741e1a64e084447ff31eb447f5250e039bd6",
+    "lib/servicesApi.ts": "f10090a091397754d7d0981e43dbf0e4c5e79a7fb51ea9b364d89fbf368489e5"
+  },
+  "scope": "Actual DealerTeamScreen/servicesApi and UI dependencies; header stubs and isolated real-login HTTP adapter"
+}

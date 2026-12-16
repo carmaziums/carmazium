@@ -9,16 +9,17 @@ import ts from 'typescript';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const read = p => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
 function compile(path, modules) {
+  modules={'./tradeMarketplace':{marketplaceExperienceEnabled:false,serviceCategories:['delivery','collection','recovery','inspection']},...modules};
   const exports = {};
   const code = ts.transpileModule(read(path), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2022 } }).outputText;
-  runInNewContext(code, { exports, URL, Date, require: name => { assert.ok(Object.hasOwn(modules, name), name); return modules[name]; } });
+  runInNewContext(code, { exports, URL, URLSearchParams, Date, require: name => { assert.ok(Object.hasOwn(modules, name), name); return modules[name]; } });
   return exports;
 }
-async function mount({ role = 'buyer', staff = false, hasDealerProfile = false, guest = false, width = 390, fontScale = 1, settings = { availability: { DELIVERY: true, INSPECTION: true, FINANCE: true, WARRANTY: true } }, fail = false } = {}) {
+async function mount({ marketplaceEnabled = false, role = 'buyer', staff = false, hasDealerProfile = false, guest = false, width = 390, fontScale = 1, settings = { availability: { DELIVERY: true, INSPECTION: true, FINANCE: true, WARRANTY: true } }, fail = false } = {}) {
   const destinations = [];
   let calls = 0;
   const auth = { user: guest ? null : { id: 'test-user', isDealerStaff: staff, hasDealerProfile }, accountRole: role, isAuthenticated: !guest };
-  const navigation = { navigate: (...args) => destinations.push(args), goBack() {} };
+  const navigation = { navigate: (...args) => destinations.push(args), goBack() {}, setParams() {} };
   const native = Object.fromEntries(['ScrollView', 'StatusBar', 'Text', 'TouchableOpacity', 'View'].map(name => [name, name]));
   const { ServicesScreen } = compile('screens/main/ServicesScreen.tsx', {
     react: React,
@@ -33,6 +34,9 @@ async function mount({ role = 'buyer', staff = false, hasDealerProfile = false, 
     '../../components/IconButton': { IconButton: 'IconButton' },
     '../../components/HamburgerButton': { HamburgerButton: 'HamburgerButton' },
     '../../components/Button': { Button: 'Button' },
+    '../../components/marketplace/NativeMarketplace': {NativeMarketplace: props=>React.createElement('NativeMarketplace',props)},
+    '../../lib/tradeMarketplace': {marketplaceExperienceEnabled:marketplaceEnabled},
+    '../../components/SignInRequired': {openSignIn:(nav,screen,target)=>destinations.push([screen,target])},
     '../../lib/servicesApi': { getServiceSettings: async () => { calls++; if (fail) throw Error('Network unavailable'); return settings; } },
     '../../store/authStore': { useAuthStore: selector => selector(auth) },
   });
@@ -128,4 +132,40 @@ test('native content links retain validated service scope, warranty listing and 
     ['/auctions', { name: 'Services' }],
   ]) assert.deepEqual(normalise(target(path)), expected, path);
   for (const href of ['https://other.example/services/delivery/new', 'javascript://www.carmazium.com/services/delivery/new', 'https://name:password@www.carmazium.com/services/delivery/new', 'http://www.carmazium.com/services/delivery/new']) assert.equal(target(href), null, href);
+});
+
+test('enabled marketplace opens in existing Services and hands the booking to the existing customer job screen',async()=>{
+ const m=await mount({marketplaceEnabled:true,settings:{availability:{DELIVERY:false,INSPECTION:false}}});
+ try{
+  assert.equal(m.card('Get transport quotes').props.disabled,false);await m.tap(m.card('Get transport quotes'));
+  let market=m.renderer.root.findByType('NativeMarketplace');assert.equal(market.props.initial.category,'delivery');
+  await act(async()=>market.props.onBooked('fixture-job'));assert.deepEqual(JSON.parse(JSON.stringify(m.destinations.at(-1))),['CustomerServiceJobDetail',{jobId:'fixture-job'}]);
+  await act(async()=>market.props.onClose());await m.tap(m.card('Request an inspection'));
+  market=m.renderer.root.findByType('NativeMarketplace');assert.equal(market.props.initial.category,'inspection');
+ }finally{await m.close();}
+});
+
+test('existing purchase buttons open the enabled marketplace without restoring or posting a legacy draft',async()=>{
+ const market={marketplaceExperienceEnabled:true,serviceCategories:['delivery','collection','recovery','inspection']};
+ const links=compile('lib/nativeContentLinks.ts',{'./tradeMarketplace':market,'../data/dashboardCards.json':JSON.parse(read('data/dashboardCards.json'))});
+ const calls=[];
+ const {CreateServiceJobScreen}=compile('screens/main/CreateServiceJobScreen.tsx',{
+  react:React,'react-native':{...Object.fromEntries(['View','Text','ActivityIndicator','ScrollView','TextInput','TouchableOpacity','Switch'].map(n=>[n,n])),StyleSheet:{create:x=>x},Platform:{OS:'android'},Alert:{}},
+  '../../lib/tradeMarketplace':market,'../../lib/nativeContentLinks':links,
+  '../../components/ScreenBackBar':{ScreenBackBar:'Back'},
+  '../../constants/colors':{Colors:{}},'../../constants/spacing':{Elevation:{}},
+  '../../lib/apiClient':{apiClient:()=>{throw Error('Legacy API must not mount')}},
+  '@react-native-async-storage/async-storage':{getItem:()=>{throw Error('Legacy draft must not load')}},
+  '@react-native-community/datetimepicker':{default:'DatePicker'},
+  '../../lib/ukServiceDateTime':{},
+  '../../store/authStore':{useAuthStore:()=>{throw Error('Legacy screen must not mount')}},
+ });
+ for(const [serviceType,kind,category] of [['DELIVERY','collection','collection'],['INSPECTION','mechanical','inspection']]){
+  const props={route:{params:{serviceType,kind,purchase:{listingId:'11111111-1111-4111-8111-111111111111',registration:'ab12 cde',title:'Selected car'}}},navigation:{replace:(...args)=>calls.push(args)}};
+  let tree;await act(async()=>{tree=create(React.createElement(CreateServiceJobScreen,props))});
+  const [name,params]=calls.at(-1);assert.equal(name,'Services');assert.equal(params.marketplace.category,category);
+  assert.equal(params.marketplace.vehicleRegistration,'AB12CDE');assert.equal(params.marketplace.vehicleDetails,'Selected car');
+  assert.equal(params.marketplace.listingId,props.route.params.purchase.listingId);
+  await act(async()=>tree.unmount());
+ }
 });

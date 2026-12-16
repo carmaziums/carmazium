@@ -150,3 +150,15 @@ test('Android ordinary dashboard dimensions remain unchanged and do not measure 
   assert.equal(h.tree.root.findAllByType('View').some(x => x.props.testID === 'ios-dashboard-grid'), false);
   await act(async () => h.tree.unmount());
 });
+test('personal native colour choices survive account switches and reset restores defaults',async()=>{
+ const h=await harness();await act(async()=>h.button('Customise').props.onPress());
+ await act(async()=>h.press('Sell a Car colour: teal').props.onPress());
+ assert.equal(JSON.parse(h.saved.get('carmazium:dashboard:v1:account-a:personal')).appearance['sell-car'].theme,'teal');
+ await h.account('account-b');await act(async()=>h.button('Customise').props.onPress());
+ assert.equal(h.press('Sell a Car colour: teal').props.accessibilityState.selected,false);
+ await h.account('account-a');await act(async()=>h.button('Customise').props.onPress());
+ assert.equal(h.press('Sell a Car colour: teal').props.accessibilityState.selected,true);
+ await act(async()=>h.button('Reset layout').props.onPress());
+ assert.equal(JSON.parse(h.saved.get('carmazium:dashboard:v1:account-a:personal')).appearance,undefined);
+ await act(async()=>h.tree.unmount());
+});
