@@ -1,15 +1,32 @@
 "use client"
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { apiClient } from '@/lib/apiClient'
-import { money, quotationErrorMessage } from '@/lib/tradeMarketplace'
-type Booking = { status: string; grossPence: number; supplierPricePence?: number; customerServiceChargePence?: number; providerPence: number; platformFeePence: number; viewer: string; canConfirm: boolean; canCancel: boolean; paymentAvailable?: boolean; testMode?: boolean; message: string; deadline: string }
+import { money } from '@/lib/tradeMarketplace'
+import { classifyServiceCheckoutTarget } from '@/lib/servicesApi'
+type Booking = { jobId: string; status: string; grossPence: number; supplierPricePence?: number; customerServiceChargePence?: number; providerPence: number; platformFeePence: number; viewer: string; canConfirm: boolean; canCancel: boolean; paymentAvailable?: boolean; testMode?: boolean; message: string; deadline: string }
 const labels: Record<string, string> = { AWAITING_PROVIDER: 'Waiting for provider confirmation', AWAITING_PAYMENT: 'Provider confirmed — awaiting payment', CANCELLED: 'Booking cancelled', EXPIRED: 'Booking expired' }
 export function DirectBookingPanel({ jobId, onChange }: { jobId: string; onChange: () => unknown }) {
+    return <BookingDetails key={jobId} jobId={jobId} onChange={onChange} />
+}
+
+function BookingDetails({ jobId, onChange }: { jobId: string; onChange: () => unknown }) {
+    const revision = useRef(0)
+    const pending = useRef(false)
     const [booking, setBooking] = useState<Booking | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
-    const load = useCallback(async () => {
+    const load = useCallback(async (notice = '') => {
+        const ticket = ++revision.current
+        pending.current = true
+        setBooking(null); setBusy(true); setError(notice)
         try {
             const { data } = await apiClient<{ data: Booking }>(`/services/marketplace/bookings/${encodeURIComponent(jobId)}`)
+            if (revision.current !== ticket) return
+            if (data.jobId !== jobId || !['customer', 'provider'].includes(data.viewer) ||
+                !Number.isFinite(Date.parse(data.deadline)) || !Number.isSafeInteger(data.grossPence) ||
+                data.grossPence < 0 || !Number.isSafeInteger(data.platformFeePence) || data.platformFeePence < 0 ||
+                !Number.isSafeInteger(data.providerPence) || data.providerPence < 0 ||
+                (data.supplierPricePence === undefined && data.providerPence + data.platformFeePence !== data.grossPence))
+                throw new Error('Booking details could not be verified.')
             const service = data.supplierPricePence
             if (service !== undefined || data.customerServiceChargePence !== undefined) {
                 if (service == null || !Number.isSafeInteger(service) || service < 0 || service > 2147483647 ||
@@ -24,26 +41,48 @@ export function DirectBookingPanel({ jobId, onChange }: { jobId: string; onChang
             }
             setBooking(data)
         }
-        catch (e) { setError(quotationErrorMessage(e)) }
+        catch {
+            if (ticket === revision.current) setError(notice || 'Booking status is unavailable. Refresh to check before continuing.')
+        } finally {
+            if (ticket === revision.current) { pending.current = false; setBusy(false) }
+        }
     }, [jobId])
-    useEffect(() => { void load() }, [load])
+    useEffect(() => {
+        void load()
+        return () => { revision.current++ }
+    }, [load])
+    const canPay = booking?.paymentAvailable === true && booking.testMode === true &&
+        booking.viewer === 'customer' && booking.status === 'AWAITING_PAYMENT'
     async function act(action: string) {
+        if (pending.current || !booking) return
+        const ticket = ++revision.current
+        pending.current = true
         setBusy(true); setError('')
         try {
-            const result = await apiClient<{ data: Booking }>(`/services/marketplace/bookings/${encodeURIComponent(jobId)}/action`, { method: 'POST', body: JSON.stringify({ action }) })
-            setBooking(result.data); onChange()
-        } catch (e) { setError(quotationErrorMessage(e)) } finally { setBusy(false) }
+            await apiClient(`/services/marketplace/bookings/${encodeURIComponent(jobId)}/action`, { method: 'POST', body: JSON.stringify({ action }) })
+        } catch {
+            if (ticket === revision.current) await load('The booking change could not be confirmed. Check the latest status before retrying.')
+            return
+        }
+        if (ticket === revision.current) { void load(); onChange() }
     }
     async function checkout() {
+        if (pending.current || !canPay || !booking) return
+        if (Date.now() >= Date.parse(booking.deadline)) { void load('The payment deadline has passed. Check the latest booking status.'); return }
+        const ticket = ++revision.current
+        pending.current = true
         setBusy(true); setError('')
         try {
             const result = await apiClient<{ data: { checkoutUrl: string; testMode: boolean } }>(`/services/marketplace/bookings/${encodeURIComponent(jobId)}/checkout`, { method: 'POST' })
-            if (result.data.testMode !== true) throw new Error('Sandbox checkout could not be verified.')
-            const url = new URL(result.data.checkoutUrl, window.location.origin)
-            if (!(url.protocol === 'https:' && url.hostname === 'checkout.stripe.com') && url.origin !== window.location.origin)
-                throw new Error('Checkout returned an unexpected destination.')
-            window.location.assign(url.href)
-        } catch (e) { setError(quotationErrorMessage(e)); setBusy(false) }
+            if (revision.current !== ticket) return
+            if (result.data.testMode !== true) throw new Error()
+            const target = classifyServiceCheckoutTarget(result.data.checkoutUrl, jobId)
+            if (target === 'JOB_RETURN') { void load(); onChange(); return }
+            if (target !== 'STRIPE_CHECKOUT' || Date.now() >= Date.parse(booking.deadline)) throw new Error()
+            window.location.assign(result.data.checkoutUrl)
+        } catch {
+            if (ticket === revision.current) await load('Checkout could not be confirmed. Check payment status before retrying. Do not create another booking.')
+        }
     }
     return <section className="my-5 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4 sm:p-5" aria-label="Direct booking">
         <p className="text-xs font-bold uppercase text-[var(--text-muted)]">Direct service booking</p>
@@ -57,12 +96,13 @@ export function DirectBookingPanel({ jobId, onChange }: { jobId: string; onChang
             {booking.viewer === 'provider' && <p className="mb-3 text-sm">{['CANCELLED', 'EXPIRED'].includes(booking.status) ? 'Original allocation (for reference only)' : 'Provider allocation'}: {money(booking.providerPence)} · CarMazium commission: {money(booking.platformFeePence)}. Subject to approved tax and payment arrangements.</p>}
             {['AWAITING_PROVIDER', 'AWAITING_PAYMENT'].includes(booking.status) && <p className="mb-3 text-sm">Response/payment deadline: {new Date(booking.deadline).toLocaleString('en-GB', { timeZone: 'Europe/London' })} (UK time).</p>}
             <div className="flex flex-wrap gap-3">
-                {booking.paymentAvailable && booking.testMode && <Button disabled={busy} onClick={() => void checkout()}>Continue to sandbox checkout</Button>}
+                {canPay && <Button disabled={busy} onClick={() => void checkout()}>Continue to sandbox checkout</Button>}
                 {booking.canConfirm && <Button disabled={busy} onClick={() => void act('CONFIRM')}>Confirm booking</Button>}
                 {booking.canCancel && <Button variant="outline" disabled={busy} onClick={() => void act(booking.viewer === 'provider' ? 'DECLINE' : 'CANCEL')}>{booking.viewer === 'provider' ? 'Decline booking' : 'Cancel booking'}</Button>}
                 <Button variant="outline" disabled={busy} onClick={() => { void load(); onChange() }}>Refresh status</Button>
             </div>
-        </> : <p className="mt-2 text-sm">Loading direct booking…</p>}
+        </> : busy ? <p role="status">Loading direct booking...</p> :
+            <Button variant="outline" onClick={() => void load()}>Refresh status</Button>}
         {error && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
     </section>
 }

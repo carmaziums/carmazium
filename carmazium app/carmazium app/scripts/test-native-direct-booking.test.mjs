@@ -235,3 +235,48 @@ for(const status of ['CANCELLED','EXPIRED'])test('closed '+status+' booking show
  await act(async()=>h.press('Refresh booking status'));
  assert.equal(h.changed,1);
 });
+
+async function webBooking(t,apiClient){
+  const opened=[];
+  const services=compile('../../../src/lib/servicesApi.ts',{'./apiClient':{apiClient}});
+  const {DirectBookingPanel}=compile('../../../src/components/tradexchange/marketplace/DirectBookingPanel.tsx',{
+    react:React,'@/components/ui/Button':{Button:'button'},'@/lib/apiClient':{apiClient},
+    '@/lib/tradeMarketplace':{money:String},'@/lib/servicesApi':services,
+  },{React,window:{location:{assign:url=>opened.push(url)}}});
+  const view=jobId=>React.createElement(DirectBookingPanel,{jobId,onChange:()=>{}});
+  let tree;
+  await act(async()=>{tree=create(view('first'));});
+  t.after(async()=>{await act(async()=>tree.unmount());});
+  const button=label=>tree.root.findAllByType('button').find(n=>text(n)===label);
+  return {opened,button,content:()=>text(tree.toJSON()),change:id=>tree.update(view(id)),
+    pay:()=>button('Continue to sandbox checkout')?.props.onClick()};
+}
+
+test('web checkout loses a response and refresh access, clears actions and permits a fresh status read',async t=>{
+  let calls=0;
+  const h=await webBooking(t,async()=>{
+    calls++;
+    if(calls===1)return reply();
+    if(calls===4)return reply({status:'PAID',paymentAvailable:false,canCancel:false,message:'Payment confirmed'});
+    throw new Error('unavailable');
+  });
+  await act(async()=>{h.pay();h.pay();});
+  assert.equal(calls,3);
+  assert.match(h.content(),/Check payment status/);
+  assert.equal(h.button('Cancel booking'),undefined);
+  assert.equal(h.button('Continue to sandbox checkout'),undefined);
+  await act(async()=>h.button('Refresh status').props.onClick());
+  assert.match(h.content(),/Payment confirmed/);
+  assert.doesNotMatch(h.content(),/Check payment status/);
+});
+
+test('web ignores an old checkout after switching jobs and rejects mismatched booking details',async t=>{
+  const wait=deferred();
+  const h=await webBooking(t,async(path,options)=>options?.method==='POST'?wait.promise:reply());
+  await act(async()=>h.pay());
+  await act(async()=>h.change('second'));
+  await act(async()=>wait.resolve({data:{testMode:true,checkoutUrl:'https://checkout.stripe.com/test'}}));
+  assert.deepEqual(h.opened,[]);
+  assert.equal(h.button('Continue to sandbox checkout'),undefined);
+  assert.match(h.content(),/Booking status is unavailable/);
+});
