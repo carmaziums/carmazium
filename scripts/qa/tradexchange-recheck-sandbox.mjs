@@ -1,4 +1,5 @@
 /** Read-only replay of the 5 December sandbox fixtures. Never create or retry a payment here. */
+import { reconcileSandboxBatch } from './tradexchange-sandbox-batch.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../backend/package.json', import.meta.url));
@@ -67,6 +68,17 @@ export async function inspectSandbox(key) {
     assert([source,transfer,receipt,payout].every(x=>x.livemode===false && x.currency==='gbp'));
     assert.equal(receipt.amount,transfer.amount);
     assert.equal(payout.amount,transfer.amount);
+    // Equal amounts and metadata do not prove a booking's inclusion in a payout.
+    // This manual payout is also a debit in the next automatic batch.
+    assert.equal(payout.automatic,false);
+    assert.equal(payout.status,'paid');
+    assert.equal(receipt.id,transfer.destination_payment);
+    assert.equal(receipt.status,'succeeded');
+    assert.equal(receipt.balance_transaction.net,transfer.amount);
+    assert.equal(payout.balance_transaction.net,-transfer.amount);
+    const batch = await stripe.payouts.retrieve('po_1UjTBnGUkXaDdHT0DsVuF0tX',{},opts);
+    const rows = await stripe.balanceTransactions.list({payout:batch.id,limit:100},opts);
+    report.automaticBatch = reconcileSandboxBatch(batch,rows,receipt,payout);
     report.standardPayout = { id:payout.id,status:payout.status,amount:payout.amount,method:payout.method,
         original:movement(source.balance_transaction),supplierReceipt:movement(receipt.balance_transaction),
         payoutMovement:movement(payout.balance_transaction) };

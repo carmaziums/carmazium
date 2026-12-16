@@ -381,3 +381,11 @@ On 16 December the authenticated Mazium sandbox Dashboard showed these 5 Decembe
 | Won dispute | 100 restored | 3.35 | 20 | 76.65 |
 
 The won case displayed a 20 countering fee and equal credit. The original 20 dispute fee remained. The refund case showed one retained processing cost across both refunds. These are historical processor amounts. Do not apply a second deduction or rewrite the historical supplier allocation. Dashboard inspection did not independently reconcile the connected payout or transfer reversals, execute the API recheck or establish live pricing.
+
+### Connected account follow-up on 16 December
+
+The sandbox transfer detail for the refunded case showed GBP 87.65 transferred and GBP 87.65 reversed in total. The GBP 36.40 partial reversal in its history is included in that cumulative total.
+
+For the separate payout fixture the connected Dashboard showed the GBP 88.30 destination payment succeeded with zero fee. Stripe marked the manual GBP 88.30 payout paid on 7 December. The linked automatic payout completed on 7 December and contained four credits totalling GBP 268.85, three refunds totalling GBP 136.50 and the GBP 88.30 manual payout debit. This leaves GBP 44.05. The booking's GBP 88.30 credit and GBP 88.30 debit cancel within this batch. None of the GBP 44.05 is an additional payment for this booking.
+
+This supersedes the Dashboard visibility limitation above. It establishes sandbox ledger inclusion only. The read-only recheck now requires both balance transaction IDs, their sources and net amounts, and an exact batch sum. API replay still needs a sandbox credential. No customer bank receipt or live fee schedule is established.
