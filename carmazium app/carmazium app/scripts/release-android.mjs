@@ -21,7 +21,7 @@ const ANDROID_DIR = path.join(APP_ROOT, 'android');
 const AAB_OUTPUT = path.join(ANDROID_DIR, 'app', 'build', 'outputs', 'bundle', 'release', 'app-release.aab');
 const APK_OUTPUT = path.join(ANDROID_DIR, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
 // `--apk` builds the signed APK customers install directly from carmazium.com
-// (no Play Store). An AAB cannot be sideloaded. Includes 32-bit ARM so older
+// (later updates open Google Play). An AAB cannot be sideloaded. Includes 32-bit ARM so older
 // phones don't fail with INSTALL_FAILED_NO_MATCHING_ABIS.
 const BUILD_APK = process.argv.includes('--apk');
 const APK_ARCHITECTURES = 'armeabi-v7a,arm64-v8a,x86_64';
@@ -107,6 +107,9 @@ if (missingEnv.length > 0) {
 // ── 2. Regenerate the native Android project (also re-applies release
 //      signing via plugins/withAndroidReleaseSigning.js — see that file) ──
 run('npx', ['expo', 'prebuild', '--clean', '--platform', 'android']);
+// Check generated native policy without mutating shared/iOS app.json settings.
+run('node', ['scripts/verify-android-play-updates.cjs', '--xml',
+  path.join(ANDROID_DIR, 'app', 'src', 'main', 'AndroidManifest.xml')]);
 
 // ── 3. Guarded cleanup of stale Gradle build-output dirs ──
 for (const rel of ['app/build/generated', 'app/build/intermediates/assets', 'app/build/intermediates/merged_assets']) {
@@ -134,6 +137,12 @@ run(
     : ['bundleRelease', '--max-workers', '2', '--no-daemon'],
   ANDROID_DIR
 );
+
+// Check the final merged manifest so dependencies cannot restore OTA or
+// installer permissions. Both local APK and AAB builds run this Gradle task.
+const mergedManifest = path.join(ANDROID_DIR, 'app', 'build', 'intermediates',
+  'merged_manifests', 'release', 'processReleaseManifest', 'AndroidManifest.xml');
+run('node', ['scripts/verify-android-play-updates.cjs', '--xml', mergedManifest]);
 
 // ── 5. Verify the signed output actually landed where expected ──
 if (BUILD_APK) {

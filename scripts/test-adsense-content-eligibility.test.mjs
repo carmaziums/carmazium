@@ -23,12 +23,18 @@ function render(pathname, { granted = true, enabled = true } = {}) {
     return renderToStaticMarkup(React.createElement(exports.GoogleAdBanner))
 }
 
-test('explicit content placements load the publisher script and unit together', () => {
-    for (const route of ['/blog/a-buying-guide', '/buy-cars/ford-fiesta-2019', '/blog/a-guide/']) {
+test('explicit article placements load the publisher script and unit together', () => {
+    for (const route of ['/blog/a-buying-guide', '/blog/a-guide/']) {
         const html = render(route)
         assert.match(html, /adsbygoogle\.js\?client=ca-pub-4507155809658636/)
         assert.match(html, /data-ad-slot="7894745304"/)
         assert.match(html, /aria-label="Advertisement"/)
+    }
+})
+
+test('retail detail pages never request ads even with consent in production', () => {
+    for (const route of ['/buy-cars/ford-fiesta-2019', '/buy-cars/kia-picanto-2012-ceed', '/buy-cars/bmw-x1-2018-537d/']) {
+        assert.equal(render(route, { granted: true, enabled: true }), '', route)
     }
 })
 
@@ -40,7 +46,7 @@ test('search, forms, archives and protected destinations cannot render advertisi
 
 test('refused optional consent and nonproduction environments load neither script nor unit', () => {
     assert.equal(render('/blog/a-guide', { granted: false }), '')
-    assert.equal(render('/buy-cars/a-car', { enabled: false }), '')
+    assert.equal(render('/blog/a-guide', { enabled: false }), '')
 })
 
 test('global layout cannot load Auto ads on error and empty-content pages', () => {

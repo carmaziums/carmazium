@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server"
 import { getMobileAppLinks } from "@/lib/mobileAppDownloads"
+import { PUBLISHED_ANDROID_PLAY_RELEASE } from "@/lib/androidPlayRelease"
 
 /**
- * Latest customer Android release, read by the app's "Update available"
- * check. It is derived from the same validated settings as the /download-app
- * button (approval + checksum + carmazium.com URL), so publishing a new
- * version there automatically offers it to installed apps.
+ * Keep the legacy website APK signal for already-installed APK clients.
+ * New Android clients read only androidPlay, which advances independently
+ * after a release is actually available in Google Play production.
  */
 export const dynamic = "force-dynamic"
 
@@ -16,7 +16,7 @@ export function GET() {
     ? { versionName: match[1], versionCode: Number(match[2]), url: apk.href, sha256: apk.sha256 }
     : null
   return NextResponse.json(
-    { android },
+    { android, androidPlay: PUBLISHED_ANDROID_PLAY_RELEASE },
     { headers: { "Cache-Control": "public, max-age=60, s-maxage=60" } },
   )
 }

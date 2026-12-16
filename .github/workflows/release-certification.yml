@@ -29,6 +29,8 @@ on:
       - 'scripts/test-home-retail-inventory-truth.test.mjs'
       - 'scripts/test-seo-indexing-contract.test.mjs'
       - 'scripts/test-adsense-content-eligibility.test.mjs'
+      - 'scripts/test-dealer-break-even.test.mjs'
+      - 'scripts/test-public-vehicle-quality.test.mjs'
       - 'scripts/test-blog-discovery-refresh.test.mjs'
       - 'scripts/test-seo-trust-reviews.test.mjs'
       - 'scripts/test-public-contact-parity.test.mjs'
@@ -51,6 +53,7 @@ on:
       - 'scripts/test-ios-candidate-archive.py'
       - 'scripts/test-google-play-candidate.test.mjs'
       - 'scripts/test-google-play-distribution.test.mjs'
+      - 'scripts/test-android-play-release-signal.test.mjs'
       - 'scripts/prepare-google-play-distribution.mjs'
       - '.github/workflows/carmazium-android-play-candidate.yml'
       - '.github/workflows/carmazium-ios-release-candidate.yml'
@@ -234,6 +237,8 @@ jobs:
         run: node --test scripts/test-home-retail-inventory-truth.test.mjs
       - name: Ensure SEO sitemap respects published article noindex and retail status
         run: node --test scripts/test-seo-indexing-contract.test.mjs scripts/test-adsense-content-eligibility.test.mjs
+      - name: Verify public calculators and vehicle data accuracy
+        run: node --test scripts/test-dealer-break-even.test.mjs scripts/test-public-vehicle-quality.test.mjs
       - name: Ensure customer reviews are genuine and accessible
         run: node --test scripts/test-seo-trust-reviews.test.mjs
       - name: Verify public contact enquiries and native contact detail parity
@@ -363,7 +368,7 @@ jobs:
       - name: Verify login session rebridge, token freshness and identity safeguards
         run: node --test scripts/test-login-session-rebridge.test.mjs scripts/test-login-profile-recovery.test.mjs scripts/test-desktop-dealer-auth-loading.test.mjs scripts/test-auth-email-recovery.test.mjs
       - name: Audit public Apple and Android app install link safety
-        run: node --test scripts/test-website-mobile-app-downloads.test.mjs
+        run: node --test scripts/test-website-mobile-app-downloads.test.mjs scripts/test-android-play-release-signal.test.mjs
       - name: Keep both declared app-link hosts directly verifiable without losing canonical redirects
         run: node --test scripts/test-apex-app-association-redirects.test.mjs
       - name: Verify admin Analytics mobile labels, date controls and status semantics
@@ -388,7 +393,7 @@ jobs:
         run: npx expo config --type public > /tmp/carmazium-expo-config.json
       - run: npm run typescript
       - name: Verify native website-parity interactions and photo selection
-        run: node --test scripts/*.test.mjs
+        run: node --test scripts/*.test.mjs scripts/test-android-play-policy.test.cjs
       - name: Typecheck the prepared Google Play distribution
         run: |
           node ../../scripts/prepare-google-play-distribution.mjs

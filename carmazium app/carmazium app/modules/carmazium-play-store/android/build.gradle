@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'uk.carmazium'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.carmaziumplaystore"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}

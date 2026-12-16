@@ -1,0 +1,19 @@
+{
+  "id": 16743553883,
+  "name": "CarMazium-Android-REVIEW-ONLY",
+  "size_in_bytes": 69602649,
+  "url": "https://api.github.com/repos/carmaziums/carmazium/actions/artifacts/16743553883",
+  "archive_download_url": "https://api.github.com/repos/carmaziums/carmazium/actions/artifacts/16743553883/zip",
+  "expired": false,
+  "created_at": "2026-12-14T11:28:11Z",
+  "expires_at": "2026-12-17T11:28:08Z",
+  "updated_at": "2026-12-14T11:28:11Z",
+  "digest": "sha256:9303e868656bd7c175e2536101931561540e06b733a9e433adaa3881c07e3160",
+  "workflow_run": {
+    "id": 49270813614,
+    "repository_id": 1342421207,
+    "head_repository_id": 1342421207,
+    "head_branch": "main",
+    "head_sha": "06abc3cae60643a1ada1c62a5e96988d2147ccb2"
+  }
+}

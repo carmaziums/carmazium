@@ -1,4 +1,5 @@
 import type { Listing } from "@/lib/listingApi"
+import { engineDisplacementCc } from "@/lib/engineDisplacement"
 
 const SITE = "https://www.carmazium.com"
 export const indexableRetail = (l: Listing) =>
@@ -45,7 +46,7 @@ export function RetailVehicleJsonLd({ listing: l }: { listing: Listing }) {
     const notes = [l.mechanicalIssues, l.electricalIssues]
         .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
     const dealerName = l.seller?.dealerProfile?.companyName?.trim()
-    const engine = Number(l.engineSize)
+    const engine = engineDisplacementCc(l.engineSize)
     const drive: Record<string, string> = {
         FWD: "FrontWheelDriveConfiguration", RWD: "RearWheelDriveConfiguration",
         AWD: "AllWheelDriveConfiguration", "4WD": "FourWheelDriveConfiguration",
@@ -97,8 +98,8 @@ export function RetailVehicleJsonLd({ listing: l }: { listing: Listing }) {
                 ...(drive[driveKey] ? { driveWheelConfiguration: "https://schema.org/" + drive[driveKey] } : {}),
                 ...(l.monthOfFirstRegistration && /^\d{4}-\d{2}$/.test(l.monthOfFirstRegistration)
                     ? { dateVehicleFirstRegistered: l.monthOfFirstRegistration } : {}),
-                ...(engine > 0 && Number.isFinite(engine) ? { vehicleEngine: { "@type": "EngineSpecification",
-                    engineDisplacement: { "@type": "QuantitativeValue", value: engine, unitCode: engine <= 10 ? "LTR" : "CMQ" } } } : {}),
+                ...(engine !== null ? { vehicleEngine: { "@type": "EngineSpecification",
+                    engineDisplacement: { "@type": "QuantitativeValue", value: engine, unitCode: "CMQ" } } } : {}),
                 ...(notes.length ? { knownVehicleDamages: notes.join("; ") } : {}),
                 itemCondition: "https://schema.org/UsedCondition",
                 ...(details.length ? { additionalProperty: details } : {}),

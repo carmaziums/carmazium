@@ -32,18 +32,18 @@ function GoogleAdSense() {
     )
 }
 
-/** Archives, forms, empty results and private routes never request ads. */
+/** Only editorial article routes can request ads; seller inventory is excluded. */
 export function isAdContentPath(pathname: string): boolean {
-    return /^\/(?:blog|buy-cars)\/[a-z0-9]+(?:-[a-z0-9]+)*\/?$/.test(pathname)
+    return /^\/blog\/[a-z0-9]+(?:-[a-z0-9]+)*\/?$/.test(pathname)
         && pathname !== "/blog/tag" && pathname !== "/blog/tag/"
 }
 
-/** The caller must also verify that the article or listing is eligible. */
+/** The caller must also verify that the published article is eligible. */
 export function GoogleAdBanner() {
     const { granted } = useConsent()
     const pathname = usePathname()
     if (!analyticsEnabled || !granted || !isAdContentPath(pathname)) return null
-    // A different vehicle needs a fresh ins node, including client-side navigation.
+    // A different article needs a fresh ins node, including client-side navigation.
     return <><GoogleAdSense /><ResponsiveBanner key={pathname} /></>
 }
 

@@ -73,6 +73,10 @@ on:
       - "carmazium app/carmazium app/src/lib/valuationApi.ts"
       - "carmazium app/carmazium app/src/lib/appUpdater.ts"
       - "carmazium app/carmazium app/src/lib/appUpdater.play.ts"
+      - "carmazium app/carmazium app/modules/carmazium-play-store/**"
+      - "carmazium app/carmazium app/plugins/withAndroidPlayStoreUpdates.js"
+      - "carmazium app/carmazium app/scripts/test-android-play-policy.test.cjs"
+      - "carmazium app/carmazium app/scripts/verify-android-play-updates.cjs"
       - "carmazium app/carmazium app/scripts/test-play-updater.test.mjs"
       - "carmazium app/carmazium app/src/components/AppUpdatePrompt.tsx"
       - "carmazium app/carmazium app/src/components/AndroidUpdateSettings.tsx"
@@ -267,8 +271,8 @@ jobs:
           node --check ../../scripts/team-onboarding-browser-fixture.cjs
           node --test ../../backend/scripts/test-native-marketplace-qa-host.test.mjs ../../backend/scripts/test-team-onboarding-qa-host.test.mjs
 
-      - name: Original Android update and TradeXchange menu navigation
-        run: node --test scripts/test-app-updater.test.mjs scripts/test-app-update-prompt.test.mjs scripts/test-play-updater.test.mjs scripts/test-site-menu-auction.test.mjs
+      - name: Google Play Android updates and TradeXchange menu navigation
+        run: node --test scripts/test-app-updater.test.mjs scripts/test-app-update-prompt.test.mjs scripts/test-play-updater.test.mjs scripts/test-android-play-policy.test.cjs scripts/test-site-menu-auction.test.mjs
 
       - name: Mobile dealer CRM and iPhone responsive layouts
         run: node ../../scripts/test-ios-compact-dashboard-and-posted-jobs.test.mjs

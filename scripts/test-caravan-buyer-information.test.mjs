@@ -8,7 +8,11 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 const require = createRequire(import.meta.url);
 const source = readFileSync(new URL('../src/components/listing/BuyerVehicleInformation.tsx', import.meta.url), 'utf8');
-const context = { exports: {}, require };
+const engineContext = { exports: {} };
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/lib/engineDisplacement.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, engineContext);
+const context = { exports: {}, require: name => name === '@/lib/engineDisplacement' ? engineContext.exports : require(name) };
 vm.runInNewContext(ts.transpileModule(source, { compilerOptions: {
   module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022,
 }}).outputText, context);

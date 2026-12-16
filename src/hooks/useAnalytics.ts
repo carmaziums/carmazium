@@ -93,7 +93,11 @@ function getFirstTouchAttribution(): FirstTouchAttribution | null {
             if (googleAdsClick) {
                 source = "google_ads"
                 medium = medium || "cpc"
-            } else if (host.includes("google.")) {
+            } else if (
+                // Match search origins, not Gmail/accounts or lookalike hosts.
+                /^(?:www\.)?google\.(?:com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/.test(host)
+                || host === "com.google.android.googlequicksearchbox"
+            ) {
                 source = "google_organic"
                 medium = medium || "organic"
             } else if (host.includes("facebook.") || host.includes("fb.")) {

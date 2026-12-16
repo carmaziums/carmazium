@@ -75,9 +75,9 @@ export default function App() {
   const subscribeToAuthChanges = useAuthStore.getState().subscribeToAuthChanges;
   const reinitializeAuth = useAuthStore.getState().initializeAuth;
 
-  // Signed APK and compatible OTA checks are handled by AppUpdatePrompt,
-  // which notifies users and waits for Update now. Never fetch and reload
-  // JavaScript silently: new releases are optional, not forced.
+  // AppUpdatePrompt checks for optional updates: Google Play on Android,
+  // compatible OTA on iOS. It waits for the user's choice before opening
+  // the store or applying an iOS update.
 
   // ── Push Notification listeners ─────────────────────────────────
   useEffect(() => {

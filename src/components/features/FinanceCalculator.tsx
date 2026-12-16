@@ -5,12 +5,16 @@ import Link from "next/link"
 import { Calculator, HelpCircle, Minus, Plus } from "lucide-react"
 import { apiClient } from "@/lib/apiClient"
 
+const gbp = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" })
+
 interface FinanceCalculatorProps {
     vehiclePrice: number
     listingId: string
 }
 
 export function FinanceCalculator({ vehiclePrice, listingId }: FinanceCalculatorProps) {
+    const validPrice = Number.isFinite(vehiclePrice) && vehiclePrice > 0
+    const price = validPrice ? vehiclePrice : 0
     const [enabled, setEnabled] = React.useState(false)
     React.useEffect(() => {
         let active = true
@@ -18,7 +22,12 @@ export function FinanceCalculator({ vehiclePrice, listingId }: FinanceCalculator
         apiClient<{ data: { enabled: boolean } }>(`/finance/referrals/listing/${encodeURIComponent(listingId)}`).then(r => { if (active) setEnabled(r.data.enabled) }).catch(() => { if (active) setEnabled(false) })
         return () => { active = false }
     }, [listingId])
-    const [deposit, setDeposit] = React.useState(vehiclePrice * 0.1)
+    const [deposit, setDeposit] = React.useState(price * 0.1)
+    React.useEffect(() => {
+        setDeposit(price * 0.1)
+    }, [listingId, price])
+    // Clamp during render as well, before a changed listing resets its deposit.
+    const appliedDeposit = Math.min(Math.max(Number.isFinite(deposit) ? deposit : 0, 0), price * 0.5)
     const [term, setTerm] = React.useState(48)
     const [apr, setApr] = React.useState(19)
 
@@ -26,7 +35,7 @@ export function FinanceCalculator({ vehiclePrice, listingId }: FinanceCalculator
     const MAX_APR = 49
 
     const calculateMonthlyPayment = () => {
-        const principal = vehiclePrice - deposit
+        const principal = price - appliedDeposit
         const monthlyRate = apr / 100 / 12
         if (monthlyRate === 0) return principal / term
 
@@ -40,6 +49,7 @@ export function FinanceCalculator({ vehiclePrice, listingId }: FinanceCalculator
     const aprPercent = ((apr - MIN_APR) / (MAX_APR - MIN_APR)) * 100
 
     if (!enabled) return null
+    if (!validPrice) return null
 
     return (
         <div className="bg-[var(--bg-card)] backdrop-blur-md border border-[var(--border-default)] rounded-xl p-6 md:p-8">
@@ -60,20 +70,20 @@ export function FinanceCalculator({ vehiclePrice, listingId }: FinanceCalculator
                     <div className="space-y-3">
                         <div className="flex justify-between text-sm">
                             <label className="text-[var(--text-secondary)] font-medium">Deposit Amount</label>
-                            <span className="font-bold">£{deposit.toLocaleString()}</span>
+                            <span className="font-bold">{gbp.format(appliedDeposit)}</span>
                         </div>
                         <input
                             type="range"
                             min={0}
-                            max={vehiclePrice * 0.5}
+                            max={price * 0.5}
                             step={500}
-                            value={deposit}
+                            value={appliedDeposit}
                             onChange={(e) => setDeposit(Number(e.target.value))}
                             className="w-full h-2 bg-[var(--bg-input)] rounded-lg appearance-none cursor-pointer accent-primary"
                         />
                         <div className="flex justify-between text-xs text-[var(--text-muted)]">
-                            <span>£0</span>
-                            <span>£{(vehiclePrice * 0.5).toLocaleString()} (50%)</span>
+                            <span>{gbp.format(0)}</span>
+                            <span>{gbp.format(price * 0.5)} (50%)</span>
                         </div>
                     </div>
 
@@ -149,9 +159,9 @@ export function FinanceCalculator({ vehiclePrice, listingId }: FinanceCalculator
 
                     <p className="text-[var(--text-muted)] text-sm mb-1 uppercase tracking-wide">Monthly Payment</p>
                     <div className="text-4xl md:text-5xl font-heading font-bold mb-2">
-                        £{Math.round(monthlyPayment).toLocaleString()}
+                        {gbp.format(monthlyPayment)}
                     </div>
-                    <p className="text-emerald-400 text-xs font-bold mb-6">Total Payable: £{Math.round(monthlyPayment * term + deposit).toLocaleString()}</p>
+                    <p className="text-emerald-400 text-xs font-bold mb-6">Total Payable: {gbp.format(monthlyPayment * term + appliedDeposit)}</p>
 
                     <Link href={`/services/finance?listingId=${encodeURIComponent(listingId)}`} className="block w-full bg-primary hover:bg-primary/90 text-white font-bold rounded-lg py-3 transition-colors">
                         Apply for Finance

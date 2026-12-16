@@ -34,15 +34,15 @@ export function checkReleaseCandidate({app,eas,env,commitSha,requestedSha}){
   if(typeof rawVersion!=='string' || !/^[1-9][0-9]{0,9}$/.test(rawVersion) ||
       !Number.isSafeInteger(versionCode) || versionCode>2147483647)
     errors.push('Candidate Android versionCode must be a valid positive 32-bit integer');
-  // The publicly installed v126 has Expo OTA disabled. Never reuse an old
-  // Android build number or runtime when enabling signed production updates.
+  // Retain the existing native runtime/version floor and shared iOS config.
+  // The Android manifest plugin independently enforces store-only updates.
   if(Number.isSafeInteger(versionCode) && versionCode < 127)
-    errors.push('OTA-enabled customer candidate must be Android build 127 or later');
+    errors.push('Customer candidate must be Android build 127 or later');
   if(app?.expo?.version!=='1.0.2' ||
      app?.expo?.runtimeVersion?.policy!=='appVersion' ||
      app?.expo?.updates?.enabled!==true ||
      app?.expo?.updates?.requestHeaders?.['expo-channel-name'])
-    errors.push('Customer OTA source must use appVersion 1.0.2 without pinning a channel shared by preview builds');
+    errors.push('Shared/iOS source must retain appVersion 1.0.2 without pinning a preview channel');
   if(app?.expo?.android?.package!=='uk.carmazium.app')
     errors.push('Candidate must use real CarMazium Android package');
   if(app?.expo?.ios?.bundleIdentifier!=='uk.carmazium.app')
@@ -53,6 +53,12 @@ export function checkReleaseCandidate({app,eas,env,commitSha,requestedSha}){
     errors.push('Original CarMazium APK must migrate through the company-owned Expo project, not the former developer account');
   if(!app?.expo?.plugins?.includes('./plugins/withAndroidReleaseSigning'))
     errors.push('Release-signing config plugin is missing');
+  if(app?.expo?.plugins?.[0]!=='./plugins/withAndroidPlayStoreUpdates')
+    errors.push('Android Play updates plugin must be first to finalize native update policy');
+  const installer='android.permission.REQUEST_INSTALL_PACKAGES';
+  if(app?.expo?.android?.permissions?.includes(installer) ||
+     !app?.expo?.android?.blockedPermissions?.includes(installer))
+    errors.push('Android package installer permission must be excluded and blocked');
   if(eas?.build?.production?.android?.buildType!=='app-bundle' ||
       eas?.build?.preview?.android?.buildType!=='apk')
     errors.push('Existing production/preview build profiles changed');

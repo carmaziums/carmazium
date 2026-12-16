@@ -45,7 +45,9 @@ test('valid synthetic signing metadata allows INTERNAL candidate only, not publi
   assert.ok(source.includes('private-staged-apk/*'));
   assert.ok(source.includes('retention-days: 3'));
   assert.ok(source.includes("app.expo.updates?.enabled!==true"));
-  assert.ok(source.includes("app.expo.updates.requestHeaders={'expo-channel-name':'production'}"));
+  assert.ok(!source.includes("app.expo.updates.requestHeaders={'expo-channel-name':'production'}"));
+  assert.ok(source.includes('prepare-google-play-distribution.mjs'));
+  assert.ok(source.includes('verify-android-play-updates.cjs --apk'));
   assert.ok(!app.expo.updates.requestHeaders?.['expo-channel-name']);
   assert.ok(source.includes('app.expo.version!==\'1.0.2\''));
   assert.ok(source.includes('Number(process.env.CARMAZIUM_ANDROID_CANDIDATE_VERSION_CODE)<127'));
@@ -153,4 +155,19 @@ test('customer release rejects local normal-app QA push suppression in CI or the
   changed.build.production.env.EXPO_PUBLIC_NORMAL_APP_QA_DISABLE_PUSH='1';
   assert.ok(check({},sha,app,changed).errors.includes(expected));
   assert.equal(check({EXPO_PUBLIC_NORMAL_APP_QA_DISABLE_PUSH:'0'}).ok,true);
+});
+
+test('Android store-only candidate rejects a missing or misordered policy plugin and installer permission',()=>{
+  const missing=structuredClone(app);
+  missing.expo.plugins=missing.expo.plugins.filter(p=>p!=='./plugins/withAndroidPlayStoreUpdates');
+  assert.equal(check({},sha,missing).ok,false);
+  const late=structuredClone(missing);
+  late.expo.plugins.push('./plugins/withAndroidPlayStoreUpdates');
+  assert.equal(check({},sha,late).ok,false);
+  const install=structuredClone(app);
+  install.expo.android.permissions.push('android.permission.REQUEST_INSTALL_PACKAGES');
+  assert.equal(check({},sha,install).ok,false);
+  const unblocked=structuredClone(app);
+  unblocked.expo.android.blockedPermissions=unblocked.expo.android.blockedPermissions.filter(p=>p!=='android.permission.REQUEST_INSTALL_PACKAGES');
+  assert.equal(check({},sha,unblocked).ok,false);
 });

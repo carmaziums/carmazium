@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
 import { PageHero } from "@/components/layout/PageHero"
 import { getListings, getListingBySlug, type Listing, formatPrice } from "@/lib/listingApi"
+import { engineDisplacementCc, formatEngineDisplacement } from "@/lib/engineDisplacement"
 
 type BestValueMode = "lowest" | "highest"
 
@@ -286,7 +287,7 @@ function CompareContent() {
                                     <SectionHeader icon={Zap} label="Engine & Performance" />
                                     {renderRow("Fuel Type", car => car.fuelType ? car.fuelType.toLowerCase().replace("_", " ") : "—", null, nextRow())}
                                     {renderRow("Transmission", car => car.transmission ? car.transmission.toLowerCase() : "—", null, nextRow())}
-                                    {renderRow("Engine Size", car => car.engineSize ? `${car.engineSize} cc` : "—", getBestIndex(cars, car => car.engineSize, "highest"), nextRow())}
+                                    {renderRow("Engine Size", car => formatEngineDisplacement(car.engineSize) || "—", getBestIndex(cars, car => engineDisplacementCc(car.engineSize), "highest"), nextRow())}
                                     {renderRow("Power (BHP)", car => car.bhp ? `${car.bhp} bhp` : "—", getBestIndex(cars, car => car.bhp, "highest"), nextRow())}
                                     {renderRow("CO₂ Emissions", car => car.co2Emissions ? `${car.co2Emissions} g/km` : "—", getBestIndex(cars, car => car.co2Emissions, "lowest"), nextRow())}
 
