@@ -12,6 +12,7 @@ import {
     BadRequestException,
     UnauthorizedException,
     ForbiddenException,
+    Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ApiTags, ApiOperation, ApiCookieAuth } from '@nestjs/swagger';
@@ -28,6 +29,7 @@ import {
 @ApiTags('Users')
 @Controller('users')
 export class UsersController {
+    private readonly logger = new Logger(UsersController.name);
     constructor(
         private readonly usersService: UsersService,
         private readonly authService: AuthService,
@@ -296,20 +298,29 @@ export class UsersController {
 
         await this.usersService.deleteAccount(user.id);
 
-        return new Promise<{ success: boolean }>((resolve, reject) => {
-            if (!req.session) {
-                res.clearCookie('sid');
-                resolve({ success: true });
-                return;
-            }
-            req.session.destroy((err) => {
-                if (err) {
-                    reject(err);
-                    return;
-                }
-                res.clearCookie('sid');
-                resolve({ success: true });
+        // Erasure has committed. Session-store failure must not turn that
+        // successful outcome into a misleading "deletion failed" response.
+        if (req.session) {
+            delete req.session.userId;
+            delete req.session.userRole;
+            delete req.session.cachedUser;
+            delete (req.session as { cachedAt?: number }).cachedAt;
+            await new Promise<void>((resolve) => {
+                let finished = false;
+                const finish = (failed = false) => {
+                    if (finished) return;
+                    finished = true;
+                    clearTimeout(timer);
+                    if (failed) this.logger.warn('Account erased; final session cleanup did not complete.');
+                    resolve();
+                };
+                const timer = setTimeout(() => finish(true), 2_000);
+                try { req.session.destroy((error) => finish(Boolean(error))); }
+                catch { finish(true); }
             });
-        });
+        }
+        try { res.clearCookie('sid'); }
+        catch { this.logger.warn('Account erased; response cookie cleanup did not complete.'); }
+        return { success: true };
     }
 }

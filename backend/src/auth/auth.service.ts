@@ -631,7 +631,12 @@ export class AuthService {
         const frontend = new URL(resolveFrontendUrl(process.env.FRONTEND_URL));
         let requested: URL | undefined;
         try { requested = new URL(redirectTo, frontend); } catch { /* use safe default */ }
-        if (requested?.origin !== frontend.origin || requested?.pathname !== '/auth/callback') {
+        // Native verification/resend uses this exact callback. Do not allow a
+        // scheme prefix, other native routes, or caller-supplied query/hash
+        // parameters (including account-role intent). Keep the web allowlist.
+        const isNativeVerificationCallback = redirectTo === 'carmazium://auth/callback';
+        if (!isNativeVerificationCallback &&
+            (requested?.origin !== frontend.origin || requested?.pathname !== '/auth/callback')) {
             redirectTo = `${frontend.origin}/auth/callback?redirect_to=%2Fauth%2Fonboarding`;
         }
         const { data, error } = await this.supabase.auth.admin.generateLink({
