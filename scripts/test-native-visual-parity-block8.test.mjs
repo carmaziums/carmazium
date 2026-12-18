@@ -93,8 +93,13 @@ test('Saved/Messages/Notifications share website header but keep existing real c
   }
   assert.ok(topBar.includes("navigation.navigate('Settings')"));
   assert.ok(saved.includes('hydrateFromApi()'));
-  assert.ok(saved.includes('getSavedAuctionIdForListing'));
-  assert.ok(saved.includes("navigation.navigate('AuctionDeepLink'"));
+  assert.ok(saved.includes("useWorkspaceStore(s => s.selected?.kind === 'dealer')"));
+  assert.ok(saved.includes('return dealerWorkspace ? <DealerSavedScreen /> : <PersonalSavedScreen />'));
+  assert.ok(saved.includes('Choose your Work workspace'));
+  const dealerSaved = app('screens/main/DealerSavedScreen.tsx');
+  assert.ok(dealerSaved.includes('<WebsiteTopBar/>'));
+  assert.ok(dealerSaved.includes('/watchlist/auctions?page='));
+  assert.ok(dealerSaved.includes("navigation.navigate('AuctionDeepLink',{auctionId:item.listing.auction.id})"));
   assert.ok(messages.includes('refreshRooms()'));
   assert.ok(messages.includes('markAsRead(roomId)'));
   assert.ok(messages.includes("navigation.navigate('ChatScreen'"));

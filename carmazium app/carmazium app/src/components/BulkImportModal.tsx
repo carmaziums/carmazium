@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { createNativeWorkspaceScope, bindNativeWorkspaceOperations, bindNativeWorkspaceAlert } from '../lib/nativeWorkspaceScope';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -104,7 +105,14 @@ function parseRows(raw: string): CsvRow[] {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
+const BULKIMPORTMODAL_WORKSPACE_OPERATIONS = { apiClient };
+const BULKIMPORTMODAL_NATIVE_ALERT = Alert;
+
 export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }) => {
+  const workspaceScope = useRef(createNativeWorkspaceScope()).current;
+  const Alert = useMemo(() => bindNativeWorkspaceAlert(workspaceScope, BULKIMPORTMODAL_NATIVE_ALERT), [workspaceScope]);
+  const { apiClient } = useMemo(() =>
+    bindNativeWorkspaceOperations(workspaceScope, BULKIMPORTMODAL_WORKSPACE_OPERATIONS), [workspaceScope]);
   const insets = useSafeAreaInsets();
 
   const [status, setStatus] = useState<ImportStatus>('idle');
@@ -154,7 +162,7 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }
         type: ['text/csv', 'text/plain', 'application/csv'],
         copyToCacheDirectory: true,
       });
-      if (result.canceled) return;
+      if (result.canceled || !workspaceScope.isCurrent()) return;
 
       setStatus('parsing');
       const uri = result.assets[0].uri;
@@ -162,6 +170,7 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }
         encoding: FileSystem.EncodingType.UTF8,
       });
 
+      if (!workspaceScope.isCurrent()) return;
       const parsed = parseRows(raw);
       if (parsed.length === 0) {
         Alert.alert('No data found', 'The CSV file has no valid rows. Check the format and try again.');
@@ -188,6 +197,7 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }
     const errors: ErrorRow[] = [];
 
     for (let i = 0; i < rowsToImport.length; i++) {
+      if (!workspaceScope.isCurrent()) return;
       setCurrent(i + 1);
       const row = rowsToImport[i];
 
@@ -208,6 +218,7 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }
           year = dvla?.year ?? undefined;
           fuelType = dvla?.fuelType ?? undefined;
         } catch {
+          if (!workspaceScope.isCurrent()) return;
           // DVLA lookup optional — continue without enrichment
         }
 
@@ -231,6 +242,7 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }
         });
         imported++;
       } catch (err: any) {
+        if (!workspaceScope.isCurrent()) return;
         errors.push({ vrm: row.vrm, error: err?.message ?? 'Import failed' });
       }
     }

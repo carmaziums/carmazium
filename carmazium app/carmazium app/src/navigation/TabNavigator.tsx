@@ -33,6 +33,8 @@ import { LegacyPartnerDashboardScreen } from '../screens/account/LegacyPartnerDa
 import { DealerBuyBidScreen } from '../screens/main/DealerBuyBidScreen';
 import { ProviderOverviewScreen } from '../screens/main/ProviderOverviewScreen';
 import { useAuthStore } from '../store/authStore';
+import { useWorkspaceStore } from '../store/workspaceStore';
+import { WorkspaceBoundary } from '../components/WorkspaceBoundary';
 import { GUEST_TABS, SignInRequired } from '../components/SignInRequired';
 
 // Stable wrapper so the Profile tab's component prop never changes reference,
@@ -47,10 +49,11 @@ const GatedDealerBuyBidTab = withDealerGate(DealerBuyBidScreen, 'VIEW_TRADE');
 const ProfileTabScreen: React.FC<any> = React.memo((props) => {
   const role = useAuthStore((s) => s.role);
   const accountRole = useAuthStore((s) => s.accountRole);
+  const workspace = useWorkspaceStore(s => s.selected);
   // Buyers and sellers share the website's personal dashboard, including
   // seller tasks for accounts originally registered as BUYER. Operational
   // business roles retain their own permission-protected workspaces.
-  if (accountRole === 'contractor') {
+  if (accountRole === 'contractor' && workspace?.kind === 'provider') {
     return <ProviderOverviewScreen {...props} />;
   }
   if (accountRole === 'finance_partner' || accountRole === 'insurance_partner') {
@@ -64,7 +67,7 @@ const ProfileTabScreen: React.FC<any> = React.memo((props) => {
   // existing "View my profile" control, so the preview role still wins for
   // buyer/dealer presentation while accountRole remains authoritative for
   // permissions.
-  if (role === 'dealer') return <DealerProfileScreen {...props} />;
+  if (workspace?.kind === 'dealer') return <DealerProfileScreen {...props} />;
   if (role === 'buyer') return <BuyerDashboardScreen {...props} />;
   return <UnifiedDashboardScreen {...props} />;
 });
@@ -100,7 +103,7 @@ const GuestTabGate: React.FC<{ routeName: string; children: React.ReactNode }> =
   );
 };
 const GuestAwareTabLayout = ({ children, route }: { children: React.ReactNode; route: { name: string } }) => (
-  <GuestTabGate routeName={route.name}>{children}</GuestTabGate>
+  <GuestTabGate routeName={route.name}><WorkspaceBoundary routeName={route.name}>{children}</WorkspaceBoundary></GuestTabGate>
 );
 
 const TAB_CONFIG: {
@@ -183,7 +186,8 @@ const CustomTabBar = ({ state, descriptors, navigation }: any) => {
   const { fontScale } = useWindowDimensions();
   const role = useAuthStore((s) => s.role);
   const accountRole = useAuthStore((s) => s.accountRole);
-  const dealerMode = role === 'dealer' && accountRole === 'dealer';
+  const dealerMode = useWorkspaceStore(s => s.selected?.kind === 'dealer');
+  const personalMode = useWorkspaceStore(s => s.selected?.kind === 'personal');
   const { loading: dealerAccessLoading, hasPermission } = useDealerAccess(dealerMode);
   const visibleRoutes = state.routes.filter((route: { name: string }) => {
     if (!dealerMode) return !route.name.startsWith('Dealer');
@@ -218,8 +222,8 @@ const CustomTabBar = ({ state, descriptors, navigation }: any) => {
   // On the signed-in personal dashboard the website has four role-specific
   // shortcuts, not the five public marketplace tabs. Do not change public
   // Home/Search/Live/Saved navigation; this only applies on Profile.
-  if ((accountRole === 'seller' || accountRole === 'buyer') && state.routes[state.index]?.name === 'Profile') {
-    return <PersonalDashboardBottomNav role={accountRole} activeRoute="Profile" />;
+  if (personalMode && !['admin', 'finance_partner', 'insurance_partner'].includes(accountRole) && state.routes[state.index]?.name === 'Profile') {
+    return <PersonalDashboardBottomNav role={accountRole === 'seller' ? 'seller' : 'buyer'} activeRoute="Profile" />;
   }
 
   return (
@@ -236,7 +240,7 @@ const CustomTabBar = ({ state, descriptors, navigation }: any) => {
       <View style={styles.tabBarInner}>
         {visibleRoutes.map((route: any) => {
           const config = { ...TAB_CONFIG.find((c) => c.name === route.name)! };
-          if (route.name === 'Profile' && accountRole === 'contractor') config.label = 'Provider Dashboard';
+          if (route.name === 'Profile' && accountRole === 'contractor' && !personalMode) config.label = 'Provider Dashboard';
           const isFocused = state.routes[state.index]?.name === route.name;
           const onPress = pressHandlers[route.key];
 
@@ -284,13 +288,12 @@ const CustomTabBar = ({ state, descriptors, navigation }: any) => {
 };
 
 export const TabNavigator: React.FC = () => {
-  const role = useAuthStore((s) => s.role);
-  const accountRole = useAuthStore((s) => s.accountRole);
-  const dealerMode = role === 'dealer' && accountRole === 'dealer';
+  const isAuthenticated = useAuthStore(s => s.isAuthenticated);
+  const dealerMode = useWorkspaceStore(s => s.selected?.kind === 'dealer');
   return (
     <Tab.Navigator
       key={dealerMode ? 'dealer-workspace' : 'marketplace-workspace'}
-      initialRouteName={dealerMode ? 'DealerHome' : 'Home'}
+      initialRouteName={dealerMode ? 'DealerHome' : isAuthenticated ? 'Profile' : 'Home'}
       tabBar={(props) => <CustomTabBar {...props} />}
       screenOptions={{
         headerShown: false,

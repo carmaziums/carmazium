@@ -1097,16 +1097,19 @@ if (
   ok('Web dealer auction winner, bid and fee controls are dealership-permission aware');
 }
 
+const nativeAuctionAccess = read('carmazium app/carmazium app/src/lib/workspaceAuctionAccess.ts');
 if (
-  !mobileDealerLiveAuction.includes('dealerAccess?.ownerUserId ?? currentUser?.id') ||
-  !mobileDealerLiveAuction.includes("permissions?.includes('PLACE_BID')") ||
-  !mobileDealerLiveAuction.includes("permissions?.includes('PAY_AUCTION_FEE')") ||
+  !mobileDealerLiveAuction.includes('workspaceAuctionAccess(') ||
   !mobileDealerLiveAuction.includes('canManageSellerAuction') ||
-  !mobileBuyerBids.includes('dealerAccess?.ownerUserId ?? currentUserId') ||
-  !mobileBuyerBids.includes("permissions?.includes('PAY_AUCTION_FEE')") ||
+  !mobileBuyerBids.includes('workspaceAuctionAccess(workspace, dealerAccess, currentUserId)') ||
   !mobileBuyerBids.includes('canPlaceBid && isCancelable(bid)') ||
-  !mobileAuctionComplete.includes("permissions?.includes('PAY_AUCTION_FEE')") ||
-  !mobileAuctionComplete.includes('!canPayAuctionFee')
+  !mobileAuctionComplete.includes('workspaceAuctionAccess(workspace, dealerAccess, currentUserId)') ||
+  !mobileAuctionComplete.includes('!canPayAuctionFee') ||
+  !nativeAuctionAccess.includes("workspace?.kind === 'dealer'") ||
+  !nativeAuctionAccess.includes('access.dealerProfileId === workspace.dealerProfileId') ||
+  !nativeAuctionAccess.includes("permissions.includes('PLACE_BID')") ||
+  !nativeAuctionAccess.includes("permissions.includes('PAY_AUCTION_FEE')") ||
+  !nativeAuctionAccess.includes('dealerWorkspace ? confirmedAccess?.ownerUserId : currentUserId')
 ) {
   fail('Native dealer auction UI can drift from canonical dealership identity or staff permissions');
 } else {

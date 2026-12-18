@@ -89,6 +89,7 @@ jobs:
             throw new Error('App ID, release channel, signing project or production profile mismatch');
           }
           if (eas.build.production.env.APP_ENV !== 'production' ||
+              eas.build.production.env.EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED !== 'true' ||
               !String(eas.build.production.env.EXPO_PUBLIC_API_URL || '').startsWith('https://')) {
             throw new Error('Production API endpoint is not configured');
           }
@@ -119,6 +120,7 @@ jobs:
       - name: Confirm EAS account
         run: npx --yes eas-cli@16.18.0 whoami --non-interactive
       - name: Build signed iOS App Store candidate without uploading or submitting
+        id: candidate_build
         shell: bash
         run: |
           set -euo pipefail
@@ -200,7 +202,11 @@ jobs:
           const id = build?.id;
           const status = String(build?.status || '').toUpperCase();
           const url = build?.artifacts?.buildUrl || build?.artifacts?.applicationArchiveUrl || build?.buildUrl;
-          if (status !== 'FINISHED' || !id || !url?.startsWith('https://') ||
+          const artifactUrl = new URL(url);
+          if (status !== 'FINISHED' || !id ||
+              artifactUrl.protocol !== 'https:' || artifactUrl.hostname !== 'expo.dev' ||
+              artifactUrl.port || artifactUrl.username || artifactUrl.password ||
+              !artifactUrl.pathname.startsWith('/artifacts/eas/') || !artifactUrl.pathname.endsWith('.ipa') ||
               build.platform !== 'IOS' || build.distribution !== 'STORE' ||
               build.buildProfile !== 'production' || build.channel !== 'production' ||
               build.project?.id !== '9c77bb81-205c-42f8-913e-b69a0953ec10' ||
@@ -222,7 +228,7 @@ jobs:
             app_build_version: build.appBuildVersion,
             runtime_version: build.runtimeVersion,
             channel: build.channel,
-            artifact_url: url,
+            artifact_url: artifactUrl.href,
           };
           fs.writeFileSync(process.env.RUNNER_TEMP + '/carmazium-ios-candidate-metadata.json', JSON.stringify(evidence, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
           const summary = [
@@ -241,12 +247,45 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary.join('\n') + '\n');
           console.log('Signed iOS release candidate created for internal review; EAS ID: ' + id);
           NODE
-      - name: Preserve curated candidate metadata for independent IPA review
+      - name: Preserve exact IPA bytes and packaged evidence for independent review
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Keep the exact completed EAS archive accessible through the same
+          # authenticated review artifact. This never uploads to Apple.
+          IPA_URL="$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).artifact_url" "$RUNNER_TEMP/carmazium-ios-candidate-metadata.json")"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --connect-timeout 30 --max-time 600 --max-filesize 1073741824 \
+            --output "$RUNNER_TEMP/CarMazium-iOS-REVIEW-ONLY.ipa" "$IPA_URL"
+          python3 - "$RUNNER_TEMP/CarMazium-iOS-REVIEW-ONLY.ipa" "$RUNNER_TEMP/carmazium-ios-candidate-metadata.json" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          digest = hashlib.sha256()
+          with Path(sys.argv[1]).open('rb') as source:
+              for chunk in iter(lambda: source.read(1024 * 1024), b''):
+                  digest.update(chunk)
+          metadata_path = Path(sys.argv[2])
+          metadata = json.loads(metadata_path.read_text(encoding='utf-8'))
+          # This is the producer's receipt; independent review must rehash the
+          # retained bytes before supplying the explicit Apple-upload input.
+          metadata['expected_ipa_sha256'] = digest.hexdigest()
+          metadata_path.write_text(json.dumps(metadata, indent=2) + '\n', encoding='utf-8')
+          PY
+          python3 "$GITHUB_WORKSPACE/scripts/verify-ios-candidate-archive.py" \
+            "$RUNNER_TEMP/CarMazium-iOS-REVIEW-ONLY.ipa" \
+            "$RUNNER_TEMP/carmazium-ios-candidate-metadata.json" \
+            "$RUNNER_TEMP/carmazium-ios-candidate-packaged-evidence.json"
+      - name: Retain signed candidate and curated review evidence
+        if: always() && steps.candidate_build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: CarMazium-iOS-REVIEW-ONLY
-          path: ${{ runner.temp }}/carmazium-ios-candidate-metadata.json
+          path: |
+            ${{ runner.temp }}/CarMazium-iOS-REVIEW-ONLY.ipa
+            ${{ runner.temp }}/carmazium-ios-candidate-metadata.json
+            ${{ runner.temp }}/carmazium-ios-candidate-packaged-evidence.json
           if-no-files-found: error
+          compression-level: 0
           retention-days: 3
   upload:
     if: github.ref == 'refs/heads/feature/tradexchange-block2-jobs-20261122' && inputs.submission == 'UPLOAD_EXISTING_IPA_ONLY' && inputs.approval == 'INTERNAL_REVIEW_ONLY' && inputs.source_sha == '7e8758c03ea004c42fc09203249f892f9aa11ffd'

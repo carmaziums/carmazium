@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import React from 'react';
@@ -14,7 +14,9 @@ function load(source, modules = {}) {
   return exports;
 }
 const math = load(read('lib/photoZoom.ts'));
-const rn = { View: 'View', Text: 'Text', Modal: 'Modal', TouchableOpacity: 'Button', StyleSheet: { create: x => x, absoluteFill: {} }, useWindowDimensions: () => ({width:390,height:844,fontScale:1}) };
+let platform = 'android';
+const rn = { View: 'View', Text: 'Text', Modal: 'Modal', TouchableOpacity: 'Button', Platform: { get OS() { return platform; } }, StyleSheet: { create: x => x, absoluteFill: {} }, useWindowDimensions: () => ({width:390,height:844,fontScale:1}) };
+afterEach(() => { platform = 'android'; });
 const designTokens = {
   '../constants/colors': { Colors: {} },
   '../constants/typography': { FontFamily: {}, Type: { h4: 20, h5: 18, caption: 12 } },
@@ -28,7 +30,7 @@ function builder() {
   value.withTestId = id => { gestures[id] = value; return value; };
   return value;
 }
-const { ZoomableVehiclePhoto } = load(read('components/ZoomableVehiclePhoto.android.tsx'), {
+const { ZoomableVehiclePhoto } = load(read('components/ZoomableVehiclePhoto.tsx'), {
   ...designTokens, react: React, 'react-native': rn, 'expo-image': {Image:'Image'}, '../lib/photoZoom': math,
   'react-native-reanimated': { __esModule:true, default:{View:'Animated'}, useSharedValue: initial => React.useRef({value:initial}).current, useAnimatedStyle: fn => fn, runOnJS: fn => fn },
   'react-native-gesture-handler': { GestureDetector:'Gesture', Gesture:{Pinch:builder,Pan:builder,Tap:builder,Simultaneous:(...x)=>x} },
@@ -37,15 +39,23 @@ const transform = tree => tree.root.findByType('Animated').props.style[1]().tran
 const scale = tree => transform(tree)[2].scale;
 const button = (tree,label) => tree.root.findAllByType('Button').find(x=>x.props.accessibilityLabel===label);
 const layoutPhoto = (tree, width = 390, height = 678) => tree.root.findByProps({testID:'fullscreen-photo-area'}).props.onLayout({nativeEvent:{layout:{x:0,y:0,width,height}}});
-const loadLightbox = () => load(read('components/ImageLightbox.android.tsx'), {
+const nativeLightbox = load(read('components/ImageLightbox.native.tsx'), {
   ...designTokens, react:React, 'react-native':rn, 'react-native-gesture-handler':{GestureHandlerRootView:'GestureRoot'},
   'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:30,bottom:20,left:0,right:0})},
   '../lib/fullscreenGalleryNavigation':load(read('lib/fullscreenGalleryNavigation.ts')),
   '../lib/vehicleImagePresentation':load(read('lib/vehicleImagePresentation.ts')),
-  './ZoomableVehiclePhoto.android':{ZoomableVehiclePhoto},
+  './ZoomableVehiclePhoto':{ZoomableVehiclePhoto},
+});
+const loadLightbox = (target = platform) => load(read(`components/ImageLightbox.${target}.tsx`), {
+  './ImageLightbox.native': nativeLightbox,
 }).ImageLightbox;
 
-test('Android cumulative pinch, focal zoom, pan bounds, reset, buttons and gesture arbitration', async () => {
+test('both native platform entry points use the same photo viewer', () => {
+  assert.equal(loadLightbox('ios'), nativeLightbox.ImageLightbox);
+  assert.equal(loadLightbox('android'), nativeLightbox.ImageLightbox);
+});
+
+test('shared native cumulative pinch, focal zoom, pan bounds, reset, buttons and gesture arbitration', async () => {
   let tree; const swipes=[];
   await act(async()=>{tree=create(React.createElement(ZoomableVehiclePhoto,{uri:'damage.jpg',width:400,height:600,onSwipe:(...x)=>swipes.push(x)}));});
   const pinch = factor => {
@@ -68,11 +78,14 @@ test('Android cumulative pinch, focal zoom, pan bounds, reset, buttons and gestu
   await act(async()=>tree.unmount());
 });
 
-test('Android modal has its own gesture root, opens tapped photo and resets zoom after navigation/reopening', async()=>{
+for (const target of ['android', 'ios']) {
+test(`${target} modal opens tapped photo and resets zoom after navigation/reopening`, async()=>{
+  platform = target;
   const ImageLightbox = loadLightbox();
   let tree;const changes=[];const props={visible:true,images:['one.jpg','two.jpg#cm-photo=cover,25,75,2,EXTERIOR'],initialIndex:1,onClose(){},onIndexChange:i=>changes.push(i)};
   await act(async()=>{tree=create(React.createElement(ImageLightbox,props));});
   await act(async()=>layoutPhoto(tree));
+  assert.deepEqual(Array.from(tree.root.findByType('Modal').props.supportedOrientations), target === 'ios' ? ['portrait'] : ['portrait', 'landscape']);
   assert.ok(tree.root.findByType('GestureRoot'));assert.equal(tree.root.findByType('Image').props.source.uri,'two.jpg');
   await act(async()=>button(tree,'Zoom in').props.onPress());assert.equal(scale(tree),1.5);
   await act(async()=>button(tree,'Previous vehicle photo').props.onPress());assert.equal(scale(tree),1);assert.equal(tree.root.findByType('Image').props.source.uri,'one.jpg');assert.deepEqual(changes,[0]);
@@ -82,7 +95,8 @@ test('Android modal has its own gesture root, opens tapped photo and resets zoom
   await act(async()=>tree.unmount());
 });
 
-test('Android double-digit gallery keeps the total and selection through measured viewport changes', async()=>{
+test(`${target} double-digit gallery keeps the total and selection through measured viewport changes`, async()=>{
+  platform = target;
   const ImageLightbox = loadLightbox();
   const images = Array.from({length:24}, (_, i) => `photo-${i + 1}.jpg`);
   const counter = tree => tree.root.findAllByType('Text').find(node => /^Photo \d+ of \d+$/.test(node.props.accessibilityLabel ?? '')).children.join('');
@@ -110,29 +124,124 @@ test('Android double-digit gallery keeps the total and selection through measure
   assert.equal(scale(tree),1,'a changed viewport resets zoom bounds without changing the selected photo');
   await act(async()=>tree.unmount());
 });
+}
 
-test('damage row opens its own evidence on Android only, including fallback without 3D', async()=>{
-  let platform='android';const rnDamage={...rn,Platform:{get OS(){return platform}}};
+for (const target of ['android', 'ios']) {
+test(`${target} damage rows open their own zoomable evidence independently of model interaction`, async()=>{
+  platform = target;
+  const ImageLightbox = loadLightbox();
   const {BuyerDamageViewer}=load(read('components/damage/BuyerDamageViewer.tsx'),{
-    react:React,'react-native':rnDamage,'expo-image':{Image:'Image'},'@/components/BrandIcon':{Ionicons:'Icon'},
-    '../ListingText':{ListingText:'Text'},'../ImageLightbox':{ImageLightbox:'Lightbox'},
+    react:React,'react-native':rn,'expo-image':{Image:'Image'},'@/components/BrandIcon':{Ionicons:'Icon'},
+    '../ListingText':{ListingText:'Text'},'../ImageLightbox':{ImageLightbox},
     '../../constants/colors':{Colors:{}},'../../constants/typography':{FontFamily:{},FontSize:{}},
-    './ThreeDVehicleViewer':{ThreeDVehicleViewer:'Model'},'./damageZones':{DAMAGE_ZONES_3D:[]},
+    './ThreeDVehicleViewer':{ThreeDVehicleViewer:()=>null},'./damageZones':{DAMAGE_ZONES_3D:[]},
     '../../lib/damageMarkers':{buildBuyerDamagePins:()=>[]},'./DamageViewerErrorBoundary':{DamageViewerErrorBoundary:'Boundary'},
   });
-  const records=[{id:'a',part:'bonnet',type:'Paint bubble',imageUrl:'actual-damage.jpg'},{id:'b',part:'door',type:'Dent'}];let tree;
+  const records=[{id:'a',part:'bonnet',type:'Paint bubble',imageUrl:'actual-damage.jpg'},{id:'b',part:'door',type:'Dent'},{id:'c',part:'bumper',type:'Scuff',imageUrl:'bumper-damage.jpg'}];let tree;
   await act(async()=>{tree=create(React.createElement(BuyerDamageViewer,{records,isLoading:false}));});
-  await act(async()=>tree.root.findAllByType('Button')[0].props.onPress());
-  assert.equal(tree.root.findByType('Lightbox').props.visible,true);assert.deepEqual(Array.from(tree.root.findByType('Lightbox').props.images),['actual-damage.jpg']);
-  await act(async()=>tree.root.findByType('Lightbox').props.onClose());
-  await act(async()=>tree.root.findAllByType('Button')[1].props.onPress());assert.equal(tree.root.findByType('Lightbox').props.visible,false);
-  platform='ios';await act(async()=>tree.update(React.createElement(BuyerDamageViewer,{records,isLoading:false})));assert.equal(tree.root.findAllByType('Lightbox').length,0);
+  await act(async()=>button(tree,'View damage: Bonnet').props.onPress());
+  await act(async()=>layoutPhoto(tree));
+  assert.equal(tree.root.findByType('Modal').findByType('Image').props.source.uri,'actual-damage.jpg');
+  await act(async()=>button(tree,'Zoom in').props.onPress());assert.equal(scale(tree),1.5);
+  await act(async()=>button(tree,'Close photo').props.onPress());
+  assert.equal(tree.root.findAllByType('Modal').length,0);
+  await act(async()=>button(tree,'View damage: Door').props.onPress());assert.equal(tree.root.findAllByType('Modal').length,0);
+  await act(async()=>button(tree,'View damage: Bumper').props.onPress());
+  await act(async()=>layoutPhoto(tree));
+  assert.equal(tree.root.findByType('Modal').findByType('Image').props.source.uri,'bumper-damage.jpg');
+  assert.equal(scale(tree),1,'opening different evidence resets the previous zoom');
+  await act(async()=>tree.unmount());
+});
+}
+
+test('Android listing Text still allows copy',async()=>{
+  const {ListingText}=load(read('components/ListingText.android.tsx'),{react:React,'react-native':rn});let tree;
+  await act(async()=>{tree=create(React.createElement(ListingText,{children:'VIN123'}));});assert.equal(tree.root.findByType('Text').props.selectable,true);
   await act(async()=>tree.unmount());
 });
 
-test('Android listing Text allows copy while Apple resolves to original RN Text',async()=>{
-  const {ListingText}=load(read('components/ListingText.android.tsx'),{react:React,'react-native':rn});let tree;
-  await act(async()=>{tree=create(React.createElement(ListingText,{children:'VIN123'}));});assert.equal(tree.root.findByType('Text').props.selectable,true);
-  assert.equal(load(read('components/ListingText.tsx'),{'react-native':rn}).ListingText,rn.Text);
-  await act(async()=>tree.unmount());
+for (const target of ['android', 'ios']) {
+test(`${target} vehicle-detail photo entry keeps fullscreen navigation and the inline selection in sync`, async () => {
+  platform = target;
+  const source = read('screens/vehicle/VehicleDetailScreen.tsx');
+  const ast = ts.createSourceFile('VehicleDetailScreen.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let screen;
+  let photo;
+  let lightbox;
+  function visit(node) {
+    if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'VehicleDetailScreen') screen = node.initializer;
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(ast) === 'TouchableOpacity' &&
+        node.openingElement.attributes.getText(ast).includes('styles.galleryImageWrap')) photo = node;
+    if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(ast) === 'ImageLightbox') lightbox = node;
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
+  assert.ok(screen && photo && lightbox);
+  // Do not extract an Android-only branch and accidentally treat it as iOS coverage.
+  assert.ok(ts.isJsxElement(lightbox.parent), 'The shared viewer must be mounted directly on both platforms');
+  const bindings = new Set([
+    '[activeImage, setActiveImage]', 'images', 'translateX', 'savedTranslateX',
+    '[fullscreenVisible, setFullscreenVisible]', '[fullscreenIndex, setFullscreenIndex]', 'openFullscreen',
+  ]);
+  const body = [];
+  for (const statement of screen.body.statements) {
+    if (ts.isVariableStatement(statement) && statement.declarationList.declarations.some(declaration => {
+      const name = declaration.name.getText(ast);
+      if (!bindings.has(name)) return false;
+      bindings.delete(name);
+      return true;
+    })) body.push(statement.getText(ast));
+    if (ts.isExpressionStatement(statement) && statement.getText(ast).includes('setActiveImage(fullscreenIndex)')) body.push(statement.getText(ast));
+  }
+  assert.deepEqual([...bindings], []);
+  const { Harness } = load(`
+    import React, { useState, useEffect } from 'react';
+    import { TouchableOpacity } from 'react-native';
+    import { Image, ImageLightbox, State } from 'components';
+    const SCREEN_WIDTH = 390, styles = { galleryImageWrap: {}, galleryImage: {} };
+    const useSharedValue = initial => React.useRef({ value: initial }).current;
+    export function Harness({ photos }) {
+      const listing = { images: photos };
+      ${body.join('\n')}
+      return <>
+        <State activeImage={activeImage} translateX={translateX} savedTranslateX={savedTranslateX} />
+        {images.map((img, idx) => (${photo.getText(ast)}))}
+        ${lightbox.getText(ast)}
+      </>;
+    }
+  `, { react: React, 'react-native': rn, components: { Image: 'Image', ImageLightbox: loadLightbox(), State: 'State' } });
+  const photos = Array.from({ length: 24 }, (_, index) => `vehicle-photo-${index + 1}.jpg`);
+  let tree;
+  await act(async () => { tree = create(React.createElement(Harness, { photos })); });
+  const state = () => tree.root.findByType('State').props;
+  const openPhoto = index => tree.root.findAllByType('Button').filter(node => !node.props.accessibilityLabel)[index].props.onPress();
+  await act(async () => openPhoto(11));
+  await act(async () => layoutPhoto(tree));
+  assert.equal(tree.root.findByType('Modal').props.visible, true);
+  assert.equal(tree.root.findByType('Modal').findByType('Image').props.source.uri, 'vehicle-photo-12.jpg');
+  assert.equal(state().activeImage, 11);
+  await act(async () => {
+    const pan = gestures['photo-pan'];
+    pan.onBeginCallback();pan.onStartCallback();
+    pan.onEndCallback({ translationX: -160, translationY: 0, velocityX: -700 });
+  });
+  assert.equal(state().activeImage, 12);
+  assert.equal(state().translateX.value, -4680);
+  assert.equal(state().savedTranslateX.value, -4680);
+  assert.equal(tree.root.findByType('Modal').findByType('Image').props.source.uri, 'vehicle-photo-13.jpg');
+  assert.equal(tree.root.findAllByType('Text').find(node => node.props.accessibilityLabel === 'Photo 13 of 24').children.join(''), '13 / 24');
+  await act(async () => button(tree, 'Zoom in').props.onPress());
+  assert.equal(scale(tree), 1.5);
+  await act(async () => button(tree, 'Next vehicle photo').props.onPress());
+  assert.equal(scale(tree), 1);
+  assert.equal(state().activeImage, 13);
+  await act(async () => button(tree, 'Close photo').props.onPress());
+  assert.equal(tree.root.findByType('Modal').props.visible, false);
+  assert.equal(state().activeImage, 13);
+  await act(async () => openPhoto(1));
+  assert.equal(tree.root.findByType('Modal').findByType('Image').props.source.uri, 'vehicle-photo-2.jpg');
+  assert.equal(state().activeImage, 1);
+  assert.equal(scale(tree), 1);
+  await act(async () => tree.unmount());
 });
+}

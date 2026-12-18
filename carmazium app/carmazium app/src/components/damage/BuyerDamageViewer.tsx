@@ -1,7 +1,7 @@
 import { ImageLightbox } from '../ImageLightbox';
 import { ListingText as Text } from '../ListingText';
 import React, { useState } from 'react';
-import { View, Platform, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@/components/BrandIcon';
 import { Colors } from '../../constants/colors';
@@ -102,7 +102,7 @@ export const BuyerDamageViewer: React.FC<Props> = ({ records, isLoading, bodyTyp
                   activeOpacity={0.75}
                   onPress={() => {
                     toggleRecord(record.id);
-                    if (Platform.OS === 'android' && record.imageUrl) setDamagePhoto(record.imageUrl);
+                    if (record.imageUrl) setDamagePhoto(record.imageUrl);
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`View damage: ${formatPart(record.part)}`}
@@ -129,8 +129,8 @@ export const BuyerDamageViewer: React.FC<Props> = ({ records, isLoading, bodyTyp
           </View>
         </>
       )}
-      {Platform.OS === 'android' && <ImageLightbox visible={!!damagePhoto} images={damagePhoto ? [damagePhoto] : []}
-        onClose={() => setDamagePhoto(null)} />}
+      <ImageLightbox visible={!!damagePhoto} images={damagePhoto ? [damagePhoto] : []}
+        onClose={() => setDamagePhoto(null)} />
     </View>
   );
 };

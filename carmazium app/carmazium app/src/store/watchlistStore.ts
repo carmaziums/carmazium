@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { CarListing } from '../data/listings';
 import { useAuthStore } from './authStore';
+import { captureWorkspace, useWorkspaceStore, workspaceIsCurrent } from './workspaceStore';
 import { navigationRef } from '../lib/navigationRef';
 import {
   getWatchlist,
@@ -31,6 +32,7 @@ export const useWatchlistStore = create<WatchlistState>((set, get) => ({
   loadError: null,
 
   hydrateFromApi: async () => {
+    const snapshot = captureWorkspace();
     // This store drives every heart icon across Search, Home and VehicleDetail,
     // so it must hydrate the complete watchlist rather than silently stopping
     // at an arbitrary first-page limit.
@@ -56,7 +58,7 @@ export const useWatchlistStore = create<WatchlistState>((set, get) => ({
         page += 1;
       } while (allItems.length < total);
 
-      if (request !== hydration || userId !== useAuthStore.getState().user?.id) return;
+      if (request !== hydration || userId !== useAuthStore.getState().user?.id || !workspaceIsCurrent(snapshot)) return;
       const listings: CarListing[] = allItems
         .filter((item) => item.mappedListing != null)
         .map((item) => item.mappedListing!);
@@ -64,13 +66,14 @@ export const useWatchlistStore = create<WatchlistState>((set, get) => ({
       set({ savedListings: listings, savedIds: ids });
     } catch {
       // Retain existing hearts, but do not claim a failed read is an empty collection.
-      if (request === hydration && userId === useAuthStore.getState().user?.id) set({ loadError: 'Your saved cars could not be loaded. Please retry.' });
+      if (request === hydration && userId === useAuthStore.getState().user?.id && workspaceIsCurrent(snapshot)) set({ loadError: 'Your saved cars could not be loaded. Please retry.' });
     } finally {
       if (request === hydration) set({ isLoading: false });
     }
   },
 
   save: (listing) => {
+    const snapshot = captureWorkspace();
     set((state) => {
       if (state.savedIds.has(listing.id)) return state;
       const newIds = new Set(state.savedIds);
@@ -79,6 +82,7 @@ export const useWatchlistStore = create<WatchlistState>((set, get) => ({
     });
     // Fire-and-forget sync with API
     addToWatchlist(listing.id).catch(() => {
+      if (!workspaceIsCurrent(snapshot)) return;
       // Revert optimistic update on failure
       set((state) => {
         const newIds = new Set(state.savedIds);
@@ -92,6 +96,7 @@ export const useWatchlistStore = create<WatchlistState>((set, get) => ({
   },
 
   unsave: (id) => {
+    const snapshot = captureWorkspace();
     // Capture the removed listing for potential rollback
     const removedListing = get().savedListings.find((l) => l.id === id);
     set((state) => {
@@ -104,6 +109,7 @@ export const useWatchlistStore = create<WatchlistState>((set, get) => ({
     });
     // Fire-and-forget sync with API
     removeFromWatchlist(id).catch(() => {
+      if (!workspaceIsCurrent(snapshot)) return;
       // Revert optimistic update on failure
       if (removedListing) {
         set((state) => {
@@ -142,3 +148,9 @@ export const useWatchlistStore = create<WatchlistState>((set, get) => ({
 
   isSaved: (id) => get().savedIds.has(id),
 }));
+
+useWorkspaceStore.subscribe((state, previous) => {
+  if (state.generation === previous.generation) return;
+  hydration += 1;
+  useWatchlistStore.setState({ savedIds: new Set(), savedListings: [], isLoading: false, loadError: null });
+});

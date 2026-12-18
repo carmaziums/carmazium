@@ -80,6 +80,7 @@ jobs:
             'EXPO_PUBLIC_SUPABASE_URL',
             'EXPO_PUBLIC_SUPABASE_ANON_KEY',
             'EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY',
+            'EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED',
           ];
           for (const key of allowlisted) {
             if (typeof cfg[key] !== 'string' || !cfg[key]) throw new Error('Missing public preview value: '+key);

@@ -54,8 +54,12 @@ test('auction listing identity and truthful gearbox survive API merge', () => {
   assert.ok(api.includes('export async function getAllScheduledAuctions()'));
   assert.ok(api.includes("throw new Error('Could not load live auctions.')"));
   const saved = mobile('src/screens/main/SavedScreen.tsx');
-  assert.ok(saved.includes('getSavedAuctionIdForListing(listing.id)'));
-  assert.ok(saved.includes("navigation.navigate('AuctionDeepLink', { auctionId })"));
+  const dealerSaved = mobile('src/screens/main/DealerSavedScreen.tsx');
+  assert.ok(saved.includes('return dealerWorkspace ? <DealerSavedScreen /> : <PersonalSavedScreen />'));
+  // Work's authoritative shortlist supplies an auction ID, never a listing ID.
+  assert.ok(dealerSaved.includes('/watchlist/auctions?page='));
+  assert.ok(dealerSaved.includes("if(tab==='auctions'){if(item.listing.auction?.id)navigation.navigate('AuctionDeepLink',{auctionId:item.listing.auction.id});return;}"));
+  assert.ok(dealerSaved.includes("disabled={tab==='auctions'&&!a?.id}"));
   assert.ok(saved.includes("Gearbox: {listing.transmission || 'Not specified'}"));
   assert.ok(saved.includes("`Gearbox: ${listing.transmission || 'Not specified'}`"));
 });

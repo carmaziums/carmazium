@@ -1,7 +1,7 @@
 import { PARTNER_DISCLOSURE, PARTNER_DISCLOSURE_SHA256 } from '../../lib/partnerDisclosure';
 import { orderedVehicleImages, selectAutomaticVehicleCover } from '../../lib/vehicleCoverSelection';
 import { faultDeclarationError, isNoKnownFaults, isUndeclaredFaults, NO_KNOWN_FAULTS } from '../../lib/sellerFaultDeclaration';
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useScrollLocked } from '../../lib/scrollLock';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
@@ -23,9 +23,10 @@ import { normalizeNativeTransmission, normalizeNativeBodyType, normalizeNativeRe
 import { IconButton } from '../../components/IconButton';
 import { KeyboardStickyView } from '../../components/KeyboardStickyView';
 import { apiClient } from '../../lib/apiClient';
+import { createNativeWorkspaceScope, bindNativeWorkspaceOperations, bindNativeWorkspaceAlert } from '../../lib/nativeWorkspaceScope';
 import { useAuthStore } from '../../store/authStore';
 import { convertAndCompress, deletePublicStorageObject, uploadToStorage } from '../../lib/storageHelper';
-import { useSellWizardStore, loadSellWizardDraftForUser } from '../../lib/sellWizardStore';
+import { useSellWizardStore, loadSellWizardDraftForUser, recoverPreviousSellerDraftForUser, bindSellWizardDraftToWorkspace } from '../../lib/sellWizardStore';
 import { nativeDraftStepOneComplete } from '../../lib/nativeSellerDraftReadiness';
 import { parseNativeAuctionLocalStart, nativeScheduledStartIsValid, nativeAuctionDraftReady } from '../../lib/nativeAuctionDraft';
 import { haptics } from '../../lib/haptics';
@@ -662,11 +663,24 @@ function Damage3DMapper({ records, onAdd, onRemove, onPhoto, bodyTypeLabel, onPe
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
+const SELL_NATIVE_ALERT = Alert;
+const SELL_WORKSPACE_OPERATIONS = { apiClient, convertAndCompress, uploadToStorage,
+  deletePublicStorageObject, convertAuctionToRetail, getRawListingById,
+  getRetailConversionCandidate, createPaymentSheet, selectAutomaticVehicleCover };
+
 export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({ navigation, route }) => {
+  const workspaceScope = useRef(createNativeWorkspaceScope()).current;
+  const Alert = useMemo(() => bindNativeWorkspaceAlert(workspaceScope, SELL_NATIVE_ALERT), [workspaceScope]);
+  const { apiClient, convertAndCompress, uploadToStorage, deletePublicStorageObject,
+    convertAuctionToRetail, getRawListingById, getRetailConversionCandidate, createPaymentSheet, selectAutomaticVehicleCover } =
+    useMemo(() => bindNativeWorkspaceOperations(workspaceScope, SELL_WORKSPACE_OPERATIONS), [workspaceScope]);
   // Paused while a finger is on the 3D damage viewer (lib/scrollLock.ts).
   const scrollLocked = useScrollLocked();
   const insets = useSafeAreaInsets();
-  const { initPaymentSheet, presentPaymentSheet } = useStripe();
+  const stripe = useStripe();
+  const { initPaymentSheet, presentPaymentSheet } = useMemo(() => bindNativeWorkspaceOperations(workspaceScope, {
+    initPaymentSheet: stripe.initPaymentSheet, presentPaymentSheet: stripe.presentPaymentSheet,
+  }), [workspaceScope, stripe.initPaymentSheet, stripe.presentPaymentSheet]);
   const [step, setStep] = useState<Step>(1);
   const [showDvlaDetails, setShowDvlaDetails] = useState(false);
   // Show the same two safe choices as web when this registration already has
@@ -1062,7 +1076,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   const [editLoading, setEditLoading] = useState<boolean>(!!(route?.params?.listingId));
 
   // ── Draft persistence ──
-  const { updateDraft, clearDraft } = useSellWizardStore();
+  const { updateDraft, clearDraft } = useMemo(() => bindSellWizardDraftToWorkspace(workspaceScope.snapshot), [workspaceScope]);
 
   // ── Inline validation (Step 1 user-entered fields, Step 3 pricing) ──
   // Touched tracks whether user has interacted with a field (blur or change after focus)
@@ -1119,12 +1133,27 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
     void (async () => {
       const loaded = await loadSellWizardDraftForUser(currentUserId);
       if (!loaded || cancelled || editMode || landingPrefill?.vrm) return;
+      try {
+        await recoverPreviousSellerDraftForUser(currentUserId, ({ workspaceLabel, vehicle }) => new Promise(resolve => {
+          if (cancelled) { resolve(false); return; }
+          Alert.alert('Previous saved draft', `${vehicle}\n\nThis draft was saved before Personal and Work were separate. Use it in ${workspaceLabel}?`, [
+            { text: 'Keep for later', style: 'cancel', onPress: () => resolve(false) },
+            { text: 'Use previous draft', onPress: () => resolve(!cancelled) },
+          ], { cancelable: true, onDismiss: () => resolve(false) });
+        }));
+      } catch (error) {
+        if (!cancelled) Alert.alert('Previous draft preserved', error instanceof Error ? error.message : 'The previous draft could not be restored.', [
+          { text: 'Close', style: 'cancel' },
+          { text: 'Open My Cars', onPress: () => navigation.navigate('MyCars') },
+        ]);
+      }
+      if (cancelled) return;
       const store = useSellWizardStore.getState();
       if (!store.make && !store.model && store.bodyType !== 'CARAVAN' && store.lastStep <= 1) return;
       Alert.alert('Resume draft?', 'You have an unsaved listing. Continue where you left off?', [
         { text: 'Start fresh', onPress: clearDraft, style: 'cancel' },
         { text: 'Resume', onPress: () => {
-            if (cancelled) return;
+            if (cancelled || !workspaceScope.isCurrent()) return;
             const normalizedVrm = normalizeNativeRegistration(store.vrm);
             currentVrmRef.current = normalizedVrm;
             setVrm(normalizedVrm);
@@ -1490,7 +1519,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
             },
           },
         ],
-        { cancelable: false },
+        { cancelable: false, onDismiss: () => resolve(false) },
       );
     });
   };
@@ -1743,6 +1772,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
    * Returns a Supabase public URL (https://), never a local file:// URI.
    */
   async function uploadImage(localUri: string, category: string, index: number): Promise<string> {
+    workspaceScope.assertCurrent();
     const id = `${category}-${index}`;
     setUploadProgress(prev => ({ ...prev, [id]: 0 }));
     const jpegUri = await convertAndCompress(localUri);
@@ -1759,7 +1789,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   }
 
   async function handlePickPhoto() {
-    if (uploadingPhoto) return;
+    if (uploadingPhoto || !workspaceScope.isCurrent()) return;
     const currentCount = exteriorImages.length + interiorImages.length + damageImages.length;
     const remainingSlots = MAX_PHOTOS - currentCount;
     if (remainingSlots <= 0) {
@@ -1772,7 +1802,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
       allowsMultipleSelection: true,
       quality: 1.0, // raw quality — convertAndCompress handles compression
     });
-    if (result.canceled) return;
+    if (result.canceled || !workspaceScope.isCurrent()) return;
 
     const selectedAssets = result.assets.slice(0, remainingSlots);
     if (result.assets.length > remainingSlots) {
@@ -1793,8 +1823,9 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
       for (let i = 0; i < selectedAssets.length; i++) {
         try {
           urls.push(await uploadImage(selectedAssets[i].uri, category, startIndex + i));
-        } catch { failedCount++; }
+        } catch { if (!workspaceScope.isCurrent()) return; failedCount++; }
       }
+      if (!workspaceScope.isCurrent()) return;
       if (urls.length) {
         let combined = [...allImages, ...urls];
         if (uploadTab === 'Exterior' && combined.length > 1) {
@@ -2301,6 +2332,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
             }
 
             const choice = await confirmAuctionToRetail(conversion.candidate);
+            workspaceScope.assertCurrent();
             if (choice === null) return;
             if (choice === 'KEEP_BOTH') {
               // Reuse the existing native Auction → Retail payment flow, opening
@@ -2603,7 +2635,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   }
 
   function handleStartFresh() {
-    if (editMode) return;
+    if (editMode || !workspaceScope.isCurrent()) return;
     Alert.alert(
       'Start a fresh listing?',
       'This clears the unsaved vehicle details, photos, pricing and auction settings from this form. Existing server-side drafts are not deleted.',
@@ -2613,6 +2645,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
           text: 'Start Fresh',
           style: 'destructive',
           onPress: () => {
+            if (!workspaceScope.isCurrent()) return;
             clearDraft();
             haptics.light();
             navigation?.replace('SellCarFlow');
@@ -2626,7 +2659,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   // resume-draft prompt above); this just surfaces an explicit exit point on
   // any step beyond the first instead of only auto-saving on Next (SE8).
   function handleSaveDraftExit() {
-    if (uploadingPhoto) return;
+    if (uploadingPhoto || !workspaceScope.isCurrent()) return;
     if(damageEditorPending){Alert.alert("Finish damage report","Save or cancel the current report before leaving.");return;}
     if (editMode) { navigation?.goBack(); return; }
     updateDraft({

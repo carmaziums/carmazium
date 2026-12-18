@@ -10,6 +10,7 @@ import { FontFamily, FontSize } from '../constants/typography';
 import { getNotifications, markNotificationRead, type AppNotification } from '../lib/notificationsApi';
 import { getUnsoldAuctionPrompt } from '../lib/dealerNoticeRules';
 import { useAuthStore } from '../store/authStore';
+import { captureWorkspace, useWorkspaceStore, workspaceIsCurrent } from '../store/workspaceStore';
 
 /**
  * Port of the website's /dashboard/dealer unsold-auction recommendation.
@@ -17,13 +18,13 @@ import { useAuthStore } from '../store/authStore';
  */
 export const DealerUnsoldAuctionNotice: React.FC = () => {
   const navigation = useNavigation<any>();
-  const accountRole = useAuthStore(s => s.accountRole);
+  const ownerWorkspace = useWorkspaceStore(s => s.selected?.kind === 'dealer' && s.selected.isOwner === true);
   const userId = useAuthStore(s => s.user?.id);
   const [notice, setNotice] = useState<AppNotification | null>(null);
   const [busy, setBusy] = useState(false);
 
   useFocusEffect(useCallback(() => {
-    if (accountRole !== 'dealer' || !userId) {
+    if (!ownerWorkspace || !userId) {
       setNotice(null);
       return;
     }
@@ -37,9 +38,10 @@ export const DealerUnsoldAuctionNotice: React.FC = () => {
     void read();
     const interval = setInterval(() => { void read(); }, 30_000);
     return () => { current = false; clearInterval(interval); };
-  }, [accountRole, userId]));
+  }, [ownerWorkspace, userId]));
 
   const dismiss = async (open: boolean) => {
+    const workspace = captureWorkspace();
     const current = notice;
     if (!current || busy) return;
     setBusy(true);
@@ -53,7 +55,7 @@ export const DealerUnsoldAuctionNotice: React.FC = () => {
       setBusy(false);
     }
 
-    if (open) {
+    if (open && workspaceIsCurrent(workspace)) {
       const listingId = typeof current.data?.listingId === 'string' ? current.data.listingId : undefined;
       const retailAlreadyLive = current.data?.retailAlreadyLive === true;
       if (retailAlreadyLive) {
@@ -66,7 +68,7 @@ export const DealerUnsoldAuctionNotice: React.FC = () => {
     }
   };
 
-  if (!notice || accountRole !== 'dealer') return null;
+  if (!notice || !ownerWorkspace) return null;
   const alreadyLive = notice.data?.retailAlreadyLive === true;
 
   return <Modal transparent animationType="fade" visible onRequestClose={() => void dismiss(false)}>

@@ -1,25 +1,24 @@
 import { ImageLightbox } from '../../components/ImageLightbox';
 import { ListingText as Text } from '../../components/ListingText';
 import { shareVehicle } from '../../lib/shareVehicle';
-import { clampPhotoIndex, getNextFullscreenPhotoIndex, fullscreenPhotoCounter, fullscreenPhotoAccessibilityLabel } from '../../lib/fullscreenGalleryNavigation';
+import { FINANCE_MIN_APR, FINANCE_MAX_APR, formatFinanceMoney, useVehicleFinance } from '../../lib/vehicleFinance';
+import { formatEngineDisplacement } from '../../lib/engineDisplacement';
+import { fullscreenPhotoCounter, fullscreenPhotoAccessibilityLabel } from '../../lib/fullscreenGalleryNavigation';
 import { SellerServiceBadges } from '../../components/SellerServiceBadges';
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useScrollLocked } from '../../lib/scrollLock';
 import {
   View,
-  Platform,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
   Dimensions,
   StatusBar,
   Alert,
-  Modal,
   TextInput,
   ActivityIndicator,
   Linking,
   LayoutAnimation,
-  type GestureResponderEvent,
 } from 'react-native';
 // expo-image: caching/recycling for the swipeable photo gallery + thumbnail
 // strip — users flick through many high-res car photos per listing here.
@@ -33,7 +32,6 @@ import Animated, {
   useAnimatedStyle,
   withSpring,
   runOnJS,
-  clamp,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { MainStackParamList } from '../../navigation/MainStackNavigator';
@@ -68,9 +66,6 @@ import { useLocation } from '../../context/LocationContext';
 import { IconButton } from '../../components/IconButton';
 import { Layout } from '../../constants/layout';
 
-const FINANCE_MIN_APR = 9;
-const FINANCE_MAX_APR = 49;
-const FINANCE_DEFAULT_APR = 19;
 type Props = NativeStackScreenProps<MainStackParamList, 'VehicleDetail'>;
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -128,9 +123,7 @@ const SPEC_GROUPS: { title: string; rows: (l: CarListing) => SpecRow[] }[] = [
     rows: (l) => [
       {
         label: 'Engine',
-        value: l.engineSize
-          ? `${(l.engineSize / 1000).toFixed(1)}L${l.bhp ? ` · ${l.bhp} bhp` : ''}`
-          : l.bhp ? `${l.bhp} bhp` : null,
+        value: [formatEngineDisplacement(l.engineSize), l.bhp ? `${l.bhp} bhp` : null].filter(Boolean).join(' · ') || null,
       },
       { label: 'Torque', value: l.torqueNm != null ? `${l.torqueNm} Nm` : null },
       { label: '0-60 mph', value: l.zeroToSixty ? `${l.zeroToSixty}s` : null },
@@ -214,17 +207,11 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   const savedTranslateX = useSharedValue(0);
   const totalImages = images.length;
 
-  // ── Full-screen viewer state + gesture values ───────────────────────────────
+  // ── Full-screen viewer state ───────────────────────────────
   const [fullscreenVisible, setFullscreenVisible] = useState(false);
   const [stickyCTAHeight, setStickyCTAHeight] = useState(96);
   const [fullscreenIndex, setFullscreenIndex] = useState(0);
-  const pinchScale = useSharedValue(1);
-  const pinchFocalX = useSharedValue(0);
-  const pinchFocalY = useSharedValue(0);
-  const panX = useSharedValue(0);
-  const panY = useSharedValue(0);
-  const savedPanX = useSharedValue(0);
-  const savedPanY = useSharedValue(0);
+
 
   // Keep inline gallery and its photo number in sync with the fullscreen viewer.
   // Closing fullscreen now returns to the photo that was actually selected.
@@ -302,10 +289,7 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
     return () => { active = false; };
   }, [listing.id]);
   const [financeExpanded, setFinanceExpanded] = useState(false);
-  const [depositPct, setDepositPct] = useState(10); // % of price as deposit
-  const [termMonths, setTermMonths] = useState(48);
-  // Same 9–49% adjustable range and 19% default as web's FinanceCalculator.
-  const [aprPct, setAprPct] = useState(FINANCE_DEFAULT_APR);
+  const { depositPct, setDepositPct, termMonths, setTermMonths, aprPct, setAprPct, estimate: financeEstimate } = useVehicleFinance(listing.id, listing.price);
 
   // Delivery
   const [offerStatus, setOfferStatus] = useState<string | null>(null);
@@ -739,17 +723,6 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
-  const calcMonthlyPayment = (): number => {
-    const deposit = listing.price * (depositPct / 100);
-    const principal = listing.price - deposit;
-    // Was 9.9% — web's FinanceCalculator.tsx uses a 9–49% adjustable range
-    // with a 19% representative default; mobile's fixed rate undershot the
-    // real quoted figure by ~15-20% for the same inputs.
-    const monthlyRate = aprPct / 1200;
-    if (monthlyRate === 0) return principal / termMonths;
-    return principal * (monthlyRate * Math.pow(1 + monthlyRate, termMonths)) / (Math.pow(1 + monthlyRate, termMonths) - 1);
-  };
-
   // ── Gallery pan gesture ─────────────────────────────────────────────────────
   const galleryPanGesture = Gesture.Pan()
     .onUpdate((e) => {
@@ -773,120 +746,8 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
     transform: [{ translateX: translateX.value }],
   }));
 
-  // ── Full-screen pinch + pan gesture ────────────────────────────────────────
-  const pinchGesture = Gesture.Pinch()
-    .onUpdate((e) => {
-      pinchScale.value = clamp(e.scale, 0.5, 4);
-    })
-    .onEnd(() => {
-      if (pinchScale.value < 1) {
-        pinchScale.value = withSpring(1, { damping: 20, stiffness: 200 });
-        panX.value = withSpring(0, { damping: 20, stiffness: 200 });
-        panY.value = withSpring(0, { damping: 20, stiffness: 200 });
-        savedPanX.value = 0;
-        savedPanY.value = 0;
-      }
-    });
-
-  // On some Android fullscreen modals GestureDetector receives a pan update
-  // but never sends its onEnd callback. The native touch stream below provides
-  // a second route to the SAME bounded photo-index logic. Deduplicate both
-  // routes so a correctly recognised gesture never skips two photos.
-  const fullscreenTouchStart = useRef<{ x: number; y: number } | null>(null);
-  const lastFullscreenSwipeAt = useRef(0);
-  const advanceFullscreenFromSwipe = useCallback((translationX: number, velocityX: number) => {
-    const threshold = Math.max(55, SCREEN_WIDTH * 0.18);
-    const validSwipe = Math.abs(translationX) >= threshold ||
-      (Math.abs(translationX) > 24 && Math.abs(velocityX) >= 650);
-    if (!validSwipe) return;
-    const now = Date.now();
-    if (now - lastFullscreenSwipeAt.current < 260) return;
-    lastFullscreenSwipeAt.current = now;
-    setFullscreenIndex(currentIndex => getNextFullscreenPhotoIndex({
-      currentIndex, photoCount: totalImages, translationX, velocityX,
-      zoomScale: 1, viewportWidth: SCREEN_WIDTH,
-    }));
-  }, [totalImages]);
-
-  const beginFullscreenTouch = useCallback((event: GestureResponderEvent) => {
-    const { touches, pageX, pageY } = event.nativeEvent;
-    fullscreenTouchStart.current = touches?.length === 1
-      ? { x: pageX, y: pageY } : null;
-  }, []);
-
-  const finishFullscreenTouch = useCallback((event: GestureResponderEvent) => {
-    const start = fullscreenTouchStart.current;
-    fullscreenTouchStart.current = null;
-    if (!start || !fullscreenVisible || pinchScale.value > 1.05) return;
-    const point = event.nativeEvent.changedTouches?.[0] ?? event.nativeEvent;
-    const translationX = point.pageX - start.x;
-    const translationY = point.pageY - start.y;
-    // Ignore vertical drags and short taps; these must not change photographs.
-    if (Math.abs(translationX) < Math.max(55, SCREEN_WIDTH * 0.18) ||
-        Math.abs(translationX) < Math.abs(translationY) * 1.4) return;
-    advanceFullscreenFromSwipe(translationX, 0);
-  }, [advanceFullscreenFromSwipe, fullscreenVisible, pinchScale]);
-
-  const moveFullscreenBy = useCallback((delta: number) => {
-    setFullscreenIndex(current => clampPhotoIndex(current + delta, totalImages));
-    // Each photo starts unzoomed, with a centred image.
-    pinchScale.value = 1;
-    panX.value = 0;
-    panY.value = 0;
-    savedPanX.value = 0;
-    savedPanY.value = 0;
-  }, [totalImages, pinchScale, panX, panY, savedPanX, savedPanY]);
-
-  const fullscreenPanGesture = Gesture.Pan()
-    .minDistance(12)
-    .maxPointers(1)
-    .onUpdate((e) => {
-      if (pinchScale.value > 1.05) {
-        // Single-finger panning is reserved for zoomed photographs.
-        panX.value = savedPanX.value + e.translationX;
-        panY.value = savedPanY.value + e.translationY;
-      } else {
-        // At normal zoom, horizontal movement is a photo-swipe preview.
-        panX.value = e.translationX * 0.65;
-        panY.value = 0;
-      }
-    })
-    .onEnd((e) => {
-      if (pinchScale.value > 1.05) {
-        savedPanX.value = panX.value;
-        savedPanY.value = panY.value;
-      } else {
-        runOnJS(advanceFullscreenFromSwipe)(e.translationX, e.velocityX);
-        panX.value = withSpring(0, { damping: 20, stiffness: 200 });
-        panY.value = withSpring(0, { damping: 20, stiffness: 200 });
-        savedPanX.value = 0;
-        savedPanY.value = 0;
-      }
-    })
-    .onFinalize(() => {
-      if (pinchScale.value <= 1.05) {
-        panX.value = withSpring(0, { damping: 20, stiffness: 200 });
-        panY.value = 0;
-      }
-    });
-
-  const combinedFullscreenGesture = Gesture.Simultaneous(pinchGesture, fullscreenPanGesture);
-
-  const fullscreenAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { scale: pinchScale.value },
-      { translateX: panX.value },
-      { translateY: panY.value },
-    ],
-  }));
-
   const openFullscreen = (index: number) => {
     setFullscreenIndex(index);
-    pinchScale.value = 1;
-    panX.value = 0;
-    panY.value = 0;
-    savedPanX.value = 0;
-    savedPanY.value = 0;
     setFullscreenVisible(true);
   };
 
@@ -1064,11 +925,11 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
             <Text style={styles.priceText}>
               {formatPrice(listing.price)}
             </Text>
-            <Text style={styles.monthlyText}>
+            {(listing.monthlyPayment || financeEstimate) && <Text style={styles.monthlyText}>
               {listing.monthlyPayment
                 ? `Indicative: ${listing.monthlyPayment}`
-                : `Est. £${Math.round(calcMonthlyPayment()).toLocaleString('en-GB')}/mo*`}
-            </Text>
+                : `Est. ${formatFinanceMoney(financeEstimate!.monthlyPayment)}/mo*`}
+            </Text>}
           </View>
           <Text style={styles.financeDisclaimer}>*Illustrative monthly estimate only, not a finance offer. Terms and eligibility may vary.</Text>
           {/* Buyer's own offer status chip — copy mirrors web's OfferStatusChip
@@ -1737,7 +1598,7 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
           {/* Finance Calculator — same inputs and maths as web's
               components/features/FinanceCalculator.tsx. CarMazium isn't a
               lender, so the CTA opens the website's finance enquiry. */}
-          {financeEnabled && <TouchableOpacity
+          {financeEnabled && financeEstimate && <TouchableOpacity
             style={styles.financeCard}
             activeOpacity={0.85}
             onPress={() => setFinanceExpanded(!financeExpanded)}
@@ -1763,12 +1624,12 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
             />
           </TouchableOpacity>}
 
-          {financeEnabled && financeExpanded && (
+          {financeEnabled && financeEstimate && financeExpanded && (
             <View style={styles.financeCalcBody}>
               <View style={styles.calcRow}>
                 <Text style={styles.calcLabel}>DEPOSIT</Text>
                 <Text style={styles.calcValue}>
-                  {depositPct}% — £{Math.round(listing.price * depositPct / 100).toLocaleString('en-GB')}
+                  {depositPct}% — {formatFinanceMoney(financeEstimate.deposit)}
                 </Text>
               </View>
               <View style={styles.depositStepsRow}>
@@ -1837,10 +1698,10 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
               <View style={styles.financeResultBox}>
                 <Text style={styles.calcLabel}>MONTHLY PAYMENT</Text>
                 <Text style={styles.financeResultValue}>
-                  £{Math.round(calcMonthlyPayment()).toLocaleString('en-GB')}
+                  {formatFinanceMoney(financeEstimate.monthlyPayment)}
                 </Text>
                 <Text style={styles.financeResultTotal}>
-                  Total Payable: £{Math.round(calcMonthlyPayment() * termMonths + listing.price * depositPct / 100).toLocaleString('en-GB')}
+                  Total Payable: {formatFinanceMoney(financeEstimate.totalPayable)}
                 </Text>
                 <TouchableOpacity
                   style={styles.financeEnquiryBtn}
@@ -2526,74 +2387,11 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
         </>
       </BottomSheet>
 
-      {/* FULLSCREEN PHOTO VIEWER (pinch-to-zoom) */}
-      {Platform.OS === 'android' ? <ImageLightbox
+      {/* Shared native photo viewer, including pinch-to-zoom and accessible controls. */}
+      <ImageLightbox
         visible={fullscreenVisible} images={images} initialIndex={fullscreenIndex}
         onIndexChange={setFullscreenIndex} onClose={() => setFullscreenVisible(false)}
-      /> : <Modal
-        visible={fullscreenVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setFullscreenVisible(false)}
-      >
-        <View style={styles.fullscreenBackdrop}>
-          {/* Close button */}
-          <IconButton style={[styles.fullscreenCloseBtn, { top: insets.top + 12 }]} icon={<Ionicons name="close" size={22} color={Colors.onAccent} />} onPress={() => setFullscreenVisible(false)} accessibilityLabel="Close" />
-
-          {/* Photo counter */}
-          <View
-            style={[styles.fullscreenCounter, { top: insets.top + 14 }]}
-            accessible
-            accessibilityRole="text"
-            accessibilityLabel={fullscreenPhotoAccessibilityLabel(fullscreenIndex, totalImages)}
-          >
-            <Text style={styles.fullscreenCounterText}>{fullscreenPhotoCounter(fullscreenIndex, totalImages)}</Text>
-          </View>
-
-          {/* Zoomable image */}
-          <GestureDetector gesture={combinedFullscreenGesture}>
-            <Animated.View
-              style={[styles.fullscreenImageWrap, fullscreenAnimatedStyle]}
-              onTouchStart={beginFullscreenTouch}
-              onTouchEnd={finishFullscreenTouch}
-              onTouchCancel={() => { fullscreenTouchStart.current = null; }}
-            >
-              <Image
-                pointerEvents="none"
-                source={{ uri: images[fullscreenIndex] }}
-                style={styles.fullscreenImage}
-                contentFit="contain"
-                transition={200}
-                cachePolicy="memory-disk"
-                placeholderContentFit="cover"
-              />
-            </Animated.View>
-          </GestureDetector>
-          {totalImages > 1 && <>
-            <TouchableOpacity
-              style={[styles.fullscreenArrowButton, styles.fullscreenPrevArrow, fullscreenIndex === 0 && styles.fullscreenArrowDisabled]}
-              onPress={() => moveFullscreenBy(-1)}
-              disabled={fullscreenIndex === 0}
-              accessibilityRole="button"
-              accessibilityLabel="Previous vehicle photo"
-            >
-              <Ionicons name="chevron-back" size={26} color={Colors.onAccent} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.fullscreenArrowButton, styles.fullscreenNextArrow, fullscreenIndex >= totalImages - 1 && styles.fullscreenArrowDisabled]}
-              onPress={() => moveFullscreenBy(1)}
-              disabled={fullscreenIndex >= totalImages - 1}
-              accessibilityRole="button"
-              accessibilityLabel="Next vehicle photo"
-            >
-              <Ionicons name="chevron-forward" size={26} color={Colors.onAccent} />
-            </TouchableOpacity>
-            <View style={[styles.fullscreenHint, { bottom: insets.bottom + 22 }]} pointerEvents="none">
-              <Text style={styles.fullscreenHintText}>Swipe left or right to change photos · Pinch to zoom</Text>
-            </View>
-          </>}
-        </View>
-      </Modal>}
+      />
     </View>
   );
 };
@@ -4047,71 +3845,4 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
 
-  // Fullscreen photo viewer
-  fullscreenBackdrop: {
-    flex: 1,
-    backgroundColor: Colors.black,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  fullscreenCloseBtn: {
-    position: 'absolute',
-    left: 20,
-    zIndex: 99,
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: Colors.whiteAlpha10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fullscreenCounter: {
-    position: 'absolute',
-    right: 20,
-    zIndex: 110,
-    backgroundColor: Colors.blackAlpha75,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.whiteAlpha20,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    minWidth: 80,
-    alignItems: 'center',
-  },
-  fullscreenCounterText: {
-    fontFamily: FontFamily.extraBold,
-    fontSize: FontSize.lg,
-    color: Colors.onAccent,
-  },
-  fullscreenArrowButton: {
-    position: 'absolute',
-    top: '48%',
-    zIndex: 105,
-    width: 44, height: 50,
-    borderRadius: 15,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: Colors.blackAlpha75,
-    borderWidth: 1, borderColor: Colors.whiteAlpha20,
-  },
-  fullscreenPrevArrow: { left: 12 },
-  fullscreenNextArrow: { right: 12 },
-  fullscreenArrowDisabled: { opacity: 0.25 },
-  fullscreenHint: {
-    position: 'absolute', left: 25, right: 25,
-    zIndex: 101, alignItems: 'center',
-  },
-  fullscreenHintText: {
-    color: Colors.onAccent, fontSize: FontSize.sm,
-    fontFamily: FontFamily.medium, textAlign: 'center',
-  },
-  fullscreenImageWrap: {
-    width: SCREEN_WIDTH,
-    height: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  fullscreenImage: {
-    width: SCREEN_WIDTH,
-    height: SCREEN_WIDTH,
-  },
 });

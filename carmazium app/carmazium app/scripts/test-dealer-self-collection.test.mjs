@@ -7,6 +7,10 @@ import { act, create } from 'react-test-renderer';
 import ts from 'typescript';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const engineDisplacement = {};
+runInNewContext(ts.transpileModule(readFileSync(new URL('../src/lib/engineDisplacement.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS },
+}).outputText, { exports: engineDisplacement });
 const base = {
   id: 'sale-1', listingId: 'listing-1', purchaseStatus: 'AWAITING_CONFIRMATION',
   purchasePrice: 7000, purchasedAt: '2026-11-28', channel: 'AUCTION', retailSold: false,
@@ -35,6 +39,7 @@ async function render(overrides = {}, deliveryAvailable = true) {
     '@/components/BrandIcon': { Ionicons: 'Icon' },
     '../../components/ListingText': { ListingText: 'Text' },
     '../../lib/scrollLock': { useScrollLocked: () => false },
+    '../../lib/engineDisplacement': engineDisplacement,
     '../../constants/colors': { Colors: {} },
     '../../constants/typography': { FontFamily: {} },
     '../../constants/layout': { Layout: {} },

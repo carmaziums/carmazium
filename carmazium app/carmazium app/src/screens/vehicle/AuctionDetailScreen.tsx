@@ -2,7 +2,7 @@ import { ListingText as Text } from '../../components/ListingText';
 import { shareVehicle } from '../../lib/shareVehicle';
 import { SellerServiceBadges } from '../../components/SellerServiceBadges';
 import { mapCategory } from '../../lib/listingsApi';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { useScrollLocked } from '../../lib/scrollLock';
 import {
   View, StyleSheet, ScrollView, TouchableOpacity,
@@ -33,6 +33,9 @@ import { FontFamily, FontSize, TextPresets } from '../../constants/typography';
 import { Elevation, Radius } from '../../constants/spacing';
 import { Colors, themeStatusBarStyle } from '../../constants/colors';
 import { useAuthStore } from '../../store/authStore';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { workspaceAuctionAccess } from '../../lib/workspaceAuctionAccess';
+import { createNativeWorkspaceScope, bindNativeWorkspaceOperations, bindNativeWorkspaceAlert } from '../../lib/nativeWorkspaceScope';
 import {
   getAuction, placeBid, declineProvisionalOffer,
   triggerBuyItNow, confirmBuyItNow, declineBuyItNow,
@@ -48,6 +51,7 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { haptics } from '../../lib/haptics';
 import { BuyerDamageViewer } from '../../components/damage/BuyerDamageViewer';
 import { BuyerVehicleFacts } from '../../components/BuyerVehicleFacts';
+import { formatEngineDisplacement } from '../../lib/engineDisplacement';
 import { GradeChip } from '../../components/GradeChip';
 import { Button } from '../../components/Button';
 import { getMinimumAuctionBid } from '../../lib/auctionPricing';
@@ -209,7 +213,16 @@ const AuctionDetailSkeleton: React.FC = () => (
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
+const AUCTION_NATIVE_ALERT = Alert;
+const AUCTION_WORKSPACE_OPERATIONS = { apiClient, getAuction, getDealerAccess, placeBid, declineProvisionalOffer,
+  triggerBuyItNow, confirmBuyItNow, declineBuyItNow, createChatRoom, createInspectionFromAuction };
+
 export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
+  const workspaceScope = useRef(createNativeWorkspaceScope()).current;
+  const Alert = useMemo(() => bindNativeWorkspaceAlert(workspaceScope, AUCTION_NATIVE_ALERT), [workspaceScope]);
+  const { apiClient, getAuction, getDealerAccess, placeBid, declineProvisionalOffer,
+    triggerBuyItNow, confirmBuyItNow, declineBuyItNow, createChatRoom, createInspectionFromAuction } =
+    useMemo(() => bindNativeWorkspaceOperations(workspaceScope, AUCTION_WORKSPACE_OPERATIONS), [workspaceScope]);
   // Paused while a finger is on the 3D damage viewer (lib/scrollLock.ts).
   const scrollLocked = useScrollLocked();
   const { listing } = route.params;
@@ -223,7 +236,8 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   // changed on any unrelated store write — which re-ran the effects keyed on
   // it, including the auction socket below.
   const currentUser = useAuthStore((s) => s.user);
-  const role = useAuthStore((s) => s.role);
+  const workspace = useWorkspaceStore(s => s.selected);
+  const dealerWorkspace = workspace?.kind === 'dealer';
 
   // ── Auction state ──
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
@@ -237,7 +251,7 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
-    if (role !== 'dealer' || !currentUser?.id) {
+    if (!dealerWorkspace || !currentUser?.id) {
       setDealerAccess(null);
       setDealerAccessLoading(false);
       return;
@@ -257,28 +271,12 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
       });
 
     return () => { mounted = false; };
-  }, [role, currentUser?.id]);
+  }, [dealerWorkspace, workspace?.id, currentUser?.id]);
 
-  const businessUserId = dealerAccess?.ownerUserId ?? currentUser?.id;
-  const canPlaceBid =
-    role === 'dealer'
-    && Boolean(dealerAccess?.permissions?.includes('PLACE_BID'));
-  const canPayAuctionFee =
-    role === 'dealer'
-    && Boolean(dealerAccess?.permissions?.includes('PAY_AUCTION_FEE'));
-  const canManageDealerInventory =
-    role === 'dealer'
-    && Boolean(dealerAccess?.permissions?.includes('MANAGE_INVENTORY'));
-  const isDealerVerified =
-    role === 'dealer'
-    ? Boolean(dealerAccess?.isVerified)
-    : Boolean(currentUser?.isVerified);
-  const isBusinessSeller =
-    !!businessUserId
-    && auction?.listing?.sellerId === businessUserId;
-  const canManageSellerAuction =
-    isBusinessSeller
-    && (role !== 'dealer' || canManageDealerInventory);
+  const { businessUserId, canPlaceBid, canPayAuctionFee, canManageDealerInventory,
+    isDealerVerified, isBusinessSeller, canManageSellerAuction } = workspaceAuctionAccess(
+    workspace, dealerAccess, currentUser?.id, auction?.listing?.sellerId,
+  );
 
   // ── Bid state ──
   const [currentBid, setCurrentBid] = useState<number>(0);
@@ -707,7 +705,7 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const handleBid = useCallback((enteredAmount: string) => {
     if (bidLoading || bidSubmissionInFlightRef.current || bidConfirmPendingRef.current) return;
-    if (role !== 'dealer') {
+    if (!dealerWorkspace) {
       setBidError('Only dealers can place bids in auctions.');
       return;
     }
@@ -789,6 +787,7 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
         {
           text: 'Confirm Bid',
           onPress: async () => {
+            if (!workspaceScope.isCurrent()) return;
             bidConfirmPendingRef.current = false;
             if (bidSubmissionInFlightRef.current) return;
             bidSubmissionInFlightRef.current = true;
@@ -813,7 +812,7 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
       ],
       { cancelable: true, onDismiss: () => { bidConfirmPendingRef.current = false; } },
     );
-  }, [auction, currentUser, bidHistory, role, canPlaceBid, isDealerVerified,
+  }, [auction, currentUser, bidHistory, dealerWorkspace, canPlaceBid, isDealerVerified,
       dealerAccess?.isOwner, navigation, endTime, businessUserId, bidLoading]);
 
   // ─── Cancel bid ──────────────────────────────────────────────────────────────
@@ -836,6 +835,7 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
           text: 'Cancel Bid',
           style: 'destructive',
           onPress: async () => {
+            if (!workspaceScope.isCurrent()) return;
             setCancelLoadingId(bidId);
             try {
               await apiClient(`/bids/${bidId}/cancel`, { method: 'PATCH' });
@@ -890,6 +890,7 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
         {
           text: 'Request Buy It Now',
           onPress: async () => {
+            if (!workspaceScope.isCurrent()) return;
             setBinLoading(true);
             try {
               const result = await triggerBuyItNow(auction.id);
@@ -923,6 +924,7 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
         {
           text: 'Confirm Sale',
           onPress: async () => {
+            if (!workspaceScope.isCurrent()) return;
             setBinLoading(true);
             try {
               await confirmBuyItNow(auction.id);
@@ -976,6 +978,7 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
         {
           text: 'Accept & End Auction',
           onPress: async () => {
+            if (!workspaceScope.isCurrent()) return;
             setAcceptingBidId(bid.id);
             try {
               await apiClient(`/auctions/${auction.id}/accept-bid`, {
@@ -1013,6 +1016,7 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
           text: 'Close Now',
           style: 'destructive',
           onPress: async () => {
+            if (!workspaceScope.isCurrent()) return;
             setClosingEarly(true);
             try {
               await apiClient(`/auctions/${auction.id}/close`, { method: 'POST' });
@@ -1260,6 +1264,7 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                 'Decline provisional offer?',
                 'The bidder will be notified. No sale or buyer fee will be created.',
                 [{ text: 'Cancel', style: 'cancel' }, { text: 'Decline offer', style: 'destructive', onPress: async () => {
+            if (!workspaceScope.isCurrent()) return;
                   try {
                     await declineProvisionalOffer(auction!.id);
                     loadAuction({ silent: true });
@@ -1746,7 +1751,7 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                 onPress={() => navigation.navigate('Login' as any)}
               />
             </View>
-          ) : role !== 'dealer' ? (
+          ) : !dealerWorkspace ? (
             <View style={s.bidStateBox}>
               <Text style={s.muted}>Only verified dealers can bid in auctions.</Text>
             </View>
@@ -2069,7 +2074,7 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                 {[
                   ['Fuel Type', (auction?.listing?.fuelType ?? listing.fuelType)?.replace(/_/g, ' ')],
                   ['Transmission', (auction?.listing?.transmission ?? listing.transmission)?.replace(/_/g, ' ')],
-                  ['Engine', (auction?.listing as any)?.engineSize ? `${((auction!.listing as any).engineSize / 1000).toFixed(1)}L (${(auction!.listing as any).engineSize}cc)` : null],
+                  ['Engine', formatEngineDisplacement((auction?.listing as any)?.engineSize)],
                   ['Power', (auction?.listing as any)?.bhp ? `${(auction!.listing as any).bhp} bhp` : (listing.bhp ? `${listing.bhp} bhp` : null)],
                   // Real API fields, same class of gap fixed on VehicleDetailScreen
                   // (mobile audit M2 finding: data exists, just wasn't rendered).

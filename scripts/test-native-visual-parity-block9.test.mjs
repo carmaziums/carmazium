@@ -21,6 +21,12 @@ const layout=app('lib/nativeLayoutParity.ts');
 const evidence=read('docs/native/website-native-visual-parity-block9-20261010.md');
 
 test('all three sensitive dealer bottom tabs have actual KYC + permission screen gates',()=>{
+  const firstTabComponent = tabs.indexOf('const ProfileTabScreen:');
+  assert.ok(firstTabComponent > 0, 'Profile tab wrapper must remain declared at module scope');
+  const moduleScope = tabs.slice(0, firstTabComponent);
+  assert.equal((moduleScope.match(/^const GatedDealer(?:Stock|Customers|BuyBid)Tab = withDealerGate\(/gm) || []).length, 3,
+    'gate component identities must be created once at module scope');
+  assert.doesNotMatch(tabs, /component=\{withDealerGate\(/);
   for(const [name,component,screen,permission] of [
     ['DealerStock','GatedDealerStockTab','DealerInventoryScreen','VIEW_INVENTORY'],
     ['DealerCustomers','GatedDealerCustomersTab','DealerLeadsScreen','MANAGE_CRM'],
@@ -38,15 +44,35 @@ test('all three sensitive dealer bottom tabs have actual KYC + permission screen
   assert.ok(gate.includes('permissionError'));
 });
 
-test('staff cannot reach owner-only dealership identity and verification controls via settings deep link',()=>{
-  assert.ok(profile.includes('const canManageBusiness = isDealerAccount && !isDealerStaff;'));
+test('selected workplace staff cannot reach owner controls while owners keep their own business settings',()=>{
+  assert.ok(profile.includes('const workspace = useWorkspaceStore(state => state.selected);'));
+  assert.ok(profile.includes("const employeeWorkspace = workspace?.kind === 'dealer' && workspace.isOwner === false;"));
+  assert.ok(profile.includes('const canManageBusiness = isDealerAccount && !employeeWorkspace;'));
+  // Exercise the actual gate expressions: global staff status must neither
+  // unlock an employer's settings nor hide a separate business the user owns.
+  const gateStatements = ['isDealerAccount', 'employeeWorkspace', 'canManageBusiness'].map(name => {
+    const statement = profile.match(new RegExp('  const ' + name + ' = [^;]+;'))?.[0];
+    assert.ok(statement, 'Missing business access expression: ' + name);
+    return statement;
+  });
+  const canManage = new Function('accountRole', 'workspace', gateStatements.join('\n') + '\nreturn canManageBusiness;');
+  for (const [role, workspace, expected] of [
+    ['buyer', { kind: 'personal' }, false],
+    ['buyer', { kind: 'dealer', isOwner: false }, false],
+    ['dealer', { kind: 'dealer', isOwner: false }, false],
+    ['dealer', { kind: 'dealer', isOwner: true }, true],
+    ['dealer', { kind: 'personal' }, true],
+  ]) assert.equal(canManage(role, workspace), expected, JSON.stringify({ role, workspace }));
   assert.ok(profile.includes("section !== 'business' || canManageBusiness"));
   assert.ok(profile.includes("!canManageBusiness && activeCategory === 'business'"));
   assert.ok(profile.includes("...(canManageBusiness ? [{ id: 'business'"));
   assert.ok(profile.includes("{canManageBusiness && ("));
   assert.ok(profile.includes('Business ownership, legal type and verification changes must be made by the dealership owner.'));
   assert.ok(profile.includes("isDealerStaff ? 'Dealer team member'"));
-  assert.ok(profile.includes(') : !isDealerStaff ? ('));
+  assert.ok(profile.includes(') : !employeeWorkspace ? ('));
+  assert.ok(profile.includes("section !== 'payouts' || !employeeWorkspace"));
+  const workspaceRoutes = app('lib/workspaceRoutes.ts');
+  assert.ok(workspaceRoutes.includes("if (selected?.kind === 'dealer' && !selected.isOwner) return 'owner'"));
   assert.ok(profile.includes("navigation.navigate('DealerKYC'"));
   assert.ok(profile.includes('handleSaveProfile'));
   assert.ok(profile.includes('handleSavePreferences'));
@@ -101,10 +127,10 @@ test('shared header has 44dp targets and messages no longer doubles top safe-are
 
 test('contractor/finance/admin role routing stays explicit and no unsafe acceptance claim',()=>{
   for(const source of [
-    "accountRole === 'contractor'",
+    "accountRole === 'contractor' && workspace?.kind === 'provider'",
     "accountRole === 'finance_partner' || accountRole === 'insurance_partner'",
     "accountRole === 'admin'",
-    "role === 'dealer'",
+    "if (workspace?.kind === 'dealer') return <DealerProfileScreen",
   ]) assert.ok(tabs.includes(source),source);
   for(const x of ['P0','buyer','contractor','finance','dealer','staff',
     '360×800','390×844','TalkBack','VoiceOver','VISUAL SIGN-OFF: PENDING',

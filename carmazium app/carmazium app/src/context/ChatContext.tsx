@@ -8,6 +8,7 @@ import {
   type ChatMessage,
 } from '../lib/chatApi';
 import { getAccessToken } from '../lib/supabase';
+import { captureWorkspace, workspaceIsCurrent } from '../store/workspaceStore';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://carmazium-hjoh9w.fly.dev';
 
@@ -78,9 +79,12 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     let socket: Socket | null = null;
+    let active = true;
+    const workspace = captureWorkspace();
 
     const connectSocket = async () => {
       const token = await getAccessToken();
+      if (!active || !workspaceIsCurrent(workspace)) return;
       if (!token) {
         console.warn('No token available for WebSocket connection');
         return;
@@ -92,7 +96,10 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // (re)connection attempt instead of freezing the one captured here —
         // a plain object is never re-evaluated, so a reconnect after Supabase's
         // silent background token refresh would otherwise auth with a stale token.
-        auth: (cb) => getAccessToken().then((t) => cb(t ? { token: t } : {})),
+        auth: (cb) => getAccessToken().then((t) => {
+          if (active && workspaceIsCurrent(workspace)) cb(t ? { token: t } : {});
+          else socket?.disconnect();
+        }),
         transports: ['websocket'],
         reconnection: true,
         reconnectionAttempts: 5,
@@ -173,6 +180,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
     connectSocket();
 
     return () => {
+      active = false;
       socket?.disconnect();
       socketRef.current = null;
     };

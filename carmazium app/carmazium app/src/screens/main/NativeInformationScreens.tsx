@@ -6,6 +6,7 @@ import { NativeRichContent } from '../../components/NativeRichContent';
 import { Button } from '../../components/Button';
 import { nativeDocuments, nativePartners } from '../../data/nativeDocuments';
 import { apiClient } from '../../lib/apiClient';
+import { DealerBreakEvenCalculator } from '../../components/DealerCalculators';
 
 export const PrivacyPolicyScreen = () => <NativePage title="Privacy Policy"><NativeRichContent html={nativeDocuments.privacy} /></NativePage>;
 export const PartnerGuideScreen = () => <NativePage title="Partner Accounts"><NativeRichContent html={nativeDocuments.partner} /></NativePage>;
@@ -30,5 +31,5 @@ export const BlogArticleScreen = ({ route }: any) => {
     apiClient<{ data: Post }>(`/blog/${encodeURIComponent(route.params.slug)}`).then(({ data }) => { if (active) setPost(data); }).catch(() => { if (active) setError('This article could not be loaded. It may have been removed, or your connection may be unavailable.'); });
     return () => { active = false; };
   }, [route.params.slug, retry]);
-  return <NativePage title="CarMazium guide">{error ? <><Text style={s.error}>{error}</Text><Button label="Retry" onPress={() => setRetry(n => n + 1)} /></> : !post ? <ActivityIndicator accessibilityLabel="Loading article" /> : <><Text style={s.title}>{post.title}</Text>{post.coverImage && <Image source={{ uri: post.coverImage }} contentFit="contain" style={{ height: 220 }} />}<NativeRichContent markdown html={post.content || post.excerpt} /></>}</NativePage>;
+  return <NativePage title="CarMazium guide">{error ? <><Text style={s.error}>{error}</Text><Button label="Retry" onPress={() => setRetry(n => n + 1)} /></> : !post ? <ActivityIndicator accessibilityLabel="Loading article" /> : <><Text style={s.title}>{post.title}</Text>{post.coverImage && <Image source={{ uri: post.coverImage }} contentFit="contain" style={{ height: 220 }} />}{post.slug === 'used-car-dealer-break-even-calculator-uk-monthly-sales-target' && <DealerBreakEvenCalculator key={post.id} />}<NativeRichContent markdown html={post.content || post.excerpt} /></>}</NativePage>;
 };

@@ -26,6 +26,8 @@ import { Colors, themeMode, themeStatusBarExpoStyle } from './src/constants/colo
 import { ChatProvider } from './src/context/ChatContext';
 import { LocationProvider } from './src/context/LocationContext';
 import { useAuthStore } from './src/store/authStore';
+import { useWorkspaceStore } from './src/store/workspaceStore';
+import { installWorkspaceAlertGuard } from './src/lib/workspaceAlertGuard';
 import * as Notifications from 'expo-notifications';
 import { addNotificationListeners, registerForPushNotifications } from './src/lib/pushNotifications';
 import { navigationRef } from './src/lib/navigationRef';
@@ -37,6 +39,7 @@ import { SplashScreen as AppSplashScreen } from './src/screens/loading/SplashScr
 import { GlobalAIChatBot } from './src/components/GlobalAIChatBot';
 
 SplashScreen.preventAutoHideAsync();
+installWorkspaceAlertGuard();
 
 // navigationRef is now a module-level singleton from src/lib/navigationRef.ts
 // so it can be imported by GlobalAIChatBot and other non-screen components safely.
@@ -44,6 +47,7 @@ SplashScreen.preventAutoHideAsync();
 export default function App() {
   const initializeAuth = useAuthStore((state) => state.initializeAuth);
   const authInitialized = useAuthStore((state) => state.authInitialized);
+  const workspaceGeneration = useWorkspaceStore(state => state.generation);
   const subscribeToAuthChanges = useAuthStore.getState().subscribeToAuthChanges;
 
   // AppUpdatePrompt checks for optional updates: Google Play on Android,
@@ -251,7 +255,7 @@ export default function App() {
           } as any,
         }}
       >
-        <DrawerProvider>
+        <DrawerProvider key={`workspace:${workspaceGeneration}`}>
           <LocationProvider>
             <ChatProvider>
               <GlobalToastProvider>

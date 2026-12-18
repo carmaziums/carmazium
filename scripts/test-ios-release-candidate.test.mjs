@@ -127,7 +127,7 @@ test('existing Release Certification exercises metadata and packaged IPA rejecti
 });
 
 
-test('completed candidate preserves only curated review metadata for independent IPA hashing', () => {
+test('completed candidate retains exact IPA bytes and curated evidence for independent review without submitting', () => {
   assert.ok(candidateFlow.includes('CarMazium-iOS-REVIEW-ONLY'));
   assert.ok(candidateFlow.includes('carmazium-ios-candidate-metadata.json'));
   const evidence = candidateFlow.slice(candidateFlow.indexOf('const evidence = {'), candidateFlow.indexOf('const summary = ['));
@@ -136,4 +136,20 @@ test('completed candidate preserves only curated review metadata for independent
   }
   assert.ok(evidence.includes('approved_for_customer_distribution: false'));
   assert.doesNotMatch(evidence, /EXPO_TOKEN|EAS_TOKEN|credentials|logFiles|JSON\.stringify\(build/);
+  assert.ok(candidateFlow.includes("artifactUrl.hostname !== 'expo.dev'"));
+  assert.ok(candidateFlow.includes("artifactUrl.protocol !== 'https:'"));
+  assert.ok(candidateFlow.includes('artifactUrl.port || artifactUrl.username || artifactUrl.password'));
+  assert.ok(candidateFlow.includes("artifactUrl.pathname.startsWith('/artifacts/eas/')"));
+  assert.ok(candidateFlow.includes("artifactUrl.pathname.endsWith('.ipa')"));
+  const download = candidateFlow.indexOf('curl --fail');
+  const checksum = candidateFlow.indexOf("metadata['expected_ipa_sha256'] = digest.hexdigest()");
+  const packagedCheck = candidateFlow.indexOf('python3 "$GITHUB_WORKSPACE/scripts/verify-ios-candidate-archive.py"');
+  const artifact = candidateFlow.indexOf('uses: actions/upload-artifact@v4');
+  assert.ok(download > 0 && checksum > download && packagedCheck > checksum && artifact > packagedCheck);
+  assert.ok(candidateFlow.includes("--proto '=https' --proto-redir '=https'"));
+  assert.ok(candidateFlow.includes('--max-filesize 1073741824'));
+  assert.ok(candidateFlow.includes('${{ runner.temp }}/CarMazium-iOS-REVIEW-ONLY.ipa'));
+  assert.ok(candidateFlow.includes('${{ runner.temp }}/carmazium-ios-candidate-packaged-evidence.json'));
+  assert.ok(candidateFlow.includes('retention-days: 3'));
+  assert.doesNotMatch(candidateFlow, /eas-cli@[^\s]+ submit\b|--auto-submit/);
 });

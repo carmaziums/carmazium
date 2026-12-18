@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -17,6 +17,7 @@ import {FontFamily, FontSize } from '../../constants/typography';
 import { Radius } from '../../constants/spacing';
 import { useStripe } from '@stripe/stripe-react-native';
 import { createPaymentSheet, reconcileAuctionFeeIntent } from '../../lib/paymentsApi';
+import { createNativeWorkspaceScope, bindNativeWorkspaceOperations } from '../../lib/nativeWorkspaceScope';
 import { Colors, themeStatusBarStyle } from '../../constants/colors';
 
 import { IconButton } from '../../components/IconButton';
@@ -70,7 +71,11 @@ export const PurchaseFlowScreen: React.FC<{ navigation?: any; route?: any }> = (
   route,
 }) => {
   const insets = useSafeAreaInsets();
+  const [workspaceScope] = useState(createNativeWorkspaceScope);
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
+  const payments = useMemo(() => bindNativeWorkspaceOperations(workspaceScope, {
+    createPaymentSheet, reconcileAuctionFeeIntent, initPaymentSheet, presentPaymentSheet,
+  }), [workspaceScope, initPaymentSheet, presentPaymentSheet]);
 
   // Nav params — graceful fallback so the screen never crashes if navigated bare
   // Bare-navigation fallback so the screen cannot crash. The zero fee here is
@@ -112,16 +117,17 @@ export const PurchaseFlowScreen: React.FC<{ navigation?: any; route?: any }> = (
   const [pendingConfirmationId, setPendingConfirmationId] = useState<string | null>(null);
 
   const reconcilePendingAuctionFee = useCallback(async (transactionId: string) => {
-    const result = await reconcileAuctionFeeIntent(transactionId);
+    const result = await payments.reconcileAuctionFeeIntent(transactionId);
     if (!result.applied) {
       return false;
     }
     setPendingConfirmationId(null);
     setPaid(true);
     return true;
-  }, []);
+  }, [payments]);
 
   const handlePay = useCallback(async () => {
+    if (!workspaceScope.isCurrent()) return;
     if (!listingId) {
       Alert.alert('Error', 'No listing selected.');
       return;
@@ -140,12 +146,13 @@ export const PurchaseFlowScreen: React.FC<{ navigation?: any; route?: any }> = (
           );
         }
       } catch {
+        if (!workspaceScope.isCurrent()) return;
         Alert.alert(
           'Unable to confirm yet',
           'Your payment was already submitted to Stripe. Do not pay again. Retry payment status confirmation shortly.',
         );
       } finally {
-        setPaying(false);
+        if (workspaceScope.isCurrent()) setPaying(false);
       }
       return;
     }
@@ -161,7 +168,7 @@ export const PurchaseFlowScreen: React.FC<{ navigation?: any; route?: any }> = (
     setPaying(true);
     try {
       // 1. Ask the backend to create a PaymentIntent + EphemeralKey for the auction buyer fee only.
-      const sheet = await createPaymentSheet({
+      const sheet = await payments.createPaymentSheet({
         listingId,
         amount: total,
         type: 'COMMISSION',
@@ -169,7 +176,7 @@ export const PurchaseFlowScreen: React.FC<{ navigation?: any; route?: any }> = (
       });
 
       // 2. Initialise the Payment Sheet.
-      const { error: initError } = await initPaymentSheet({
+      const { error: initError } = await payments.initPaymentSheet({
         merchantDisplayName: 'Carmazium',
         customerId: sheet.customerId,
         customerEphemeralKeySecret: sheet.ephemeralKey,
@@ -199,7 +206,7 @@ export const PurchaseFlowScreen: React.FC<{ navigation?: any; route?: any }> = (
       }
 
       // 3. Present the native Payment Sheet.
-      const { error: presentError } = await presentPaymentSheet();
+      const { error: presentError } = await payments.presentPaymentSheet();
 
       if (presentError) {
         if (presentError.code === 'Canceled') {
@@ -229,6 +236,7 @@ export const PurchaseFlowScreen: React.FC<{ navigation?: any; route?: any }> = (
             );
           }
         } catch {
+          if (!workspaceScope.isCurrent()) return;
           Alert.alert(
             'Payment submitted — confirmation pending',
             'Your card payment was submitted, but CarMazium could not confirm the auction update yet. Do not pay again. Use Confirm Payment Status to retry this same transaction.',
@@ -239,15 +247,19 @@ export const PurchaseFlowScreen: React.FC<{ navigation?: any; route?: any }> = (
 
       setPaid(true);
     } catch (err: any) {
+      // A sheet already presented to Stripe may have completed. Changing
+      // context cannot undo it or authorize confirmation under another user.
+      if (!workspaceScope.isCurrent()) return;
       Alert.alert('Payment error', err?.message ?? 'Something went wrong. Please try again.');
     } finally {
-      setPaying(false);
+      if (workspaceScope.isCurrent()) setPaying(false);
     }
   }, [
     listingId,
     total,
-    initPaymentSheet,
-    presentPaymentSheet,
+    payments,
+    workspaceScope,
+    paymentType,
     isWonAuctionFee,
     pendingConfirmationId,
     reconcilePendingAuctionFee,

@@ -8,24 +8,32 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@/components/BrandIcon';
 import { fetchAllMyListings } from '../../lib/myListingsApi';
 import { fetchAllMyAuctions } from '../../lib/myAuctionsApi';
+import { auctionHistoryRows, SellerAuctionManagement } from '../../lib/auctionManagement';
+import { AuctionManagementActions } from '../../components/AuctionManagementActions';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { useDealerAccess } from '../../hooks/useDealerAccess';
 import { Colors } from '../../constants/colors';
 import { Elevation, Radius } from '../../constants/spacing';
 import { FontFamily, FontSize } from '../../constants/typography';
 import { Layout } from '../../constants/layout';
 
 type Vehicle = {
+  sellerManagement?: SellerAuctionManagement; winnerId?: string | null;
   id: string; title?: string; make?: string; model?: string; year?: number;
   price?: number; mileage?: number; viewCount?: number; createdAt?: string;
   status?: string; images?: string[]; type?: string; listingId?: string;
   listing?: { id: string; title?: string; images?: string[]; year?: number; make?: string; model?: string };
 };
 type Channel = 'Listings' | 'Auctions';
-type Filter = 'ALL' | 'ACTIVE' | 'DRAFT' | 'SCHEDULED' | 'PENDING_REVIEW' | 'OFFER_ACCEPTED' | 'SOLD' | 'WITHDRAWN' | 'REJECTED' | 'ENDED' | 'CANCELLED';
-const FILTERS: Filter[] = ['ALL', 'ACTIVE', 'DRAFT', 'SCHEDULED', 'PENDING_REVIEW', 'OFFER_ACCEPTED', 'SOLD', 'WITHDRAWN', 'REJECTED', 'ENDED', 'CANCELLED'];
+type Filter = 'ALL' | 'ACTIVE' | 'DRAFT' | 'SCHEDULED' | 'PENDING_REVIEW' | 'OFFER_ACCEPTED' | 'SOLD' | 'WITHDRAWN' | 'REJECTED' | 'ENDED' | 'CANCELLED' | 'ARCHIVED';
+const FILTERS: Filter[] = ['ALL', 'ACTIVE', 'DRAFT', 'SCHEDULED', 'PENDING_REVIEW', 'OFFER_ACCEPTED', 'SOLD', 'WITHDRAWN', 'REJECTED', 'ENDED', 'CANCELLED', 'ARCHIVED'];
 
 /** A single entry point for every owned retail and auction car. */
 export const MyCarsScreen: React.FC = () => {
   const navigation = useNavigation<any>();
+  const dealerWorkspace = useWorkspaceStore(state => state.selected?.kind === 'dealer');
+  const { loading: dealerAccessLoading, hasPermission } = useDealerAccess(dealerWorkspace);
+  const canManageInventory = !dealerWorkspace || (!dealerAccessLoading && hasPermission('MANAGE_INVENTORY'));
   const [channel, setChannel] = useState<Channel>('Listings');
   const [filter, setFilter] = useState<Filter>('ALL');
   const [listings, setListings] = useState<Vehicle[]>([]);
@@ -54,8 +62,9 @@ export const MyCarsScreen: React.FC = () => {
   }, []);
   useFocusEffect(useCallback(() => { void load(); return () => { request.current++; }; }, [load]));
 
-  const data = (channel === 'Listings' ? listings : auctions).filter(item =>
-    filter === 'ALL' || item.status === filter);
+  const auctionRows = auctionHistoryRows(auctions, filter === 'ARCHIVED');
+  const data = (channel === 'Listings' ? listings : auctionRows).filter(item =>
+    filter === 'ALL' || filter === 'ARCHIVED' || item.status === filter);
   const totalPages = Math.max(1, Math.ceil(data.length / 10));
   const currentPage = Math.min(page, totalPages);
   const paginated = data.slice((currentPage - 1) * 10, currentPage * 10);
@@ -81,17 +90,18 @@ export const MyCarsScreen: React.FC = () => {
         <Text style={[styles.name,{textTransform:'uppercase'}]}>{channel === 'Listings' ? 'Retail and other listings' : 'Auctions'}</Text>
         <Text style={styles.muted}>{channel === 'Listings' ? 'Cars you are selling, waiting for review, in draft or sold.' : 'Manage your auction listings and completed sales.'}</Text>
         <View style={{ gap: 12 }}>
-          {channel === 'Listings' && <Button label="Import Listing" variant="outline" style={{ width: '100%' }} onPress={() => setImporting(true)} />}
-          <Button label="New Listing" style={{ width: '100%' }} onPress={() => navigation.navigate('SellLanding')} />
+          {canManageInventory && channel === 'Listings' && <Button label="Import Listing" variant="outline" style={{ width: '100%' }} onPress={() => setImporting(true)} />}
+          {canManageInventory && <Button label="New Listing" style={{ width: '100%' }} onPress={() => navigation.navigate('SellLanding')} />}
         </View>
       </View>
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:8,paddingHorizontal:20,marginBottom:20}}>
         {FILTERS.filter(status => channel === 'Listings'
-          ? !['SCHEDULED', 'ENDED', 'CANCELLED'].includes(status)
+          ? !['SCHEDULED', 'ENDED', 'CANCELLED', 'ARCHIVED'].includes(status)
           : !['DRAFT', 'PENDING_REVIEW', 'OFFER_ACCEPTED', 'SOLD', 'WITHDRAWN', 'REJECTED'].includes(status)).map(status => (
           <Button key={status} size="sm" label={status === 'ALL' ? 'All' : status.replace(/_/g, ' ').toLowerCase()} variant={filter === status ? 'primary' : 'outline'} onPress={() => {setFilter(status);setPage(1);}} />
         ))}
       </View>
+      {channel === 'Auctions' && filter === 'ARCHIVED' && <Text style={styles.archiveHint}>Archived auctions keep their results and sale records.</Text>}
       {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
     </View>
   );
@@ -115,7 +125,7 @@ export const MyCarsScreen: React.FC = () => {
           renderItem={({ item }) => {
             const vehicle = item.listing || item;
             const name = vehicle.title || [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || 'Vehicle';
-            const canMarkSold = channel === 'Listings' && ['ACTIVE', 'OFFER_ACCEPTED'].includes(item.status || '');
+            const canMarkSold = canManageInventory && channel === 'Listings' && ['ACTIVE', 'OFFER_ACCEPTED'].includes(item.status || '');
             return (
               <View style={styles.card}>
                 <View style={styles.vehicleSummary}>
@@ -157,18 +167,23 @@ export const MyCarsScreen: React.FC = () => {
                         <Text style={styles.neutralButtonText}>{item.status === 'DRAFT' ? 'Manage draft' : item.status === 'REJECTED' ? 'Review rejection' : 'Manage status'}</Text>
                       </TouchableOpacity>
                     )}
-                    <TouchableOpacity
+                    {canManageInventory && <TouchableOpacity
                       style={[styles.actionButton, styles.editButton]} accessibilityRole="button" accessibilityLabel="Edit listing"
                       onPress={() => navigation.navigate('SellCarFlow', { listingId: item.id })}>
                       <Ionicons name="create-outline" size={17} color={Colors.textPrimary} />
                       <Text style={styles.editButtonText}>Edit</Text>
-                    </TouchableOpacity>
+                    </TouchableOpacity>}
                   </> : <TouchableOpacity style={[styles.actionButton, styles.editButton]}
                     accessibilityRole="button" accessibilityLabel="Manage auction"
                     onPress={() => navigation.navigate('SellerAuctions', { focusListingId: item.listingId || item.listing?.id })}>
                     <Text style={styles.editButtonText}>Manage auction</Text>
                   </TouchableOpacity>}
                 </View>
+                {channel === 'Auctions' && <AuctionManagementActions auction={item} canManage={canManageInventory}
+                  onEditVehicle={() => navigation.navigate('SellCarFlow', { listingId: item.listingId || item.listing?.id })}
+                  onEditAuction={() => navigation.navigate('SellerAuctions', { focusListingId: item.listingId || item.listing?.id })}
+                  onRelist={() => navigation.navigate('SellerAuctions', { preselectListingId: item.listingId || item.listing?.id })}
+                  onChanged={() => load()} />}
                 {channel === 'Listings' && (
                   <TouchableOpacity style={styles.moreOptions} accessibilityRole="button"
                     accessibilityLabel="More listing options"
@@ -186,6 +201,7 @@ export const MyCarsScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  archiveHint: { paddingHorizontal: 20, paddingBottom: 12, color: Colors.textMuted, fontFamily: FontFamily.regular, fontSize: FontSize.sm },
   screen: { flex: 1, backgroundColor: Colors.bgPrimary },
   heading: { paddingHorizontal: 8, paddingTop: 24, paddingBottom: 20, gap: 8 },
   title: { fontSize: FontSize['2xl'] + 1, color: Colors.textPrimary, fontFamily: FontFamily.extraBold },

@@ -31,6 +31,62 @@ describe('MaziuM source-verified public platform knowledge', () => {
         }
     });
 
+    it.each([
+        'How do I switch between Personal and Work on iPhone?',
+        'Where is the workspace chooser on Android?',
+    ])('retrieves conditional native workspace guidance: %s', (question) => {
+        const answer = platformKnowledgeFor(question, 1);
+        expect(answer).toContain('[dashboard-customisation]');
+        expect(answer).toContain('supported updated Android and iPhone builds');
+        expect(answer).toContain('the dashboard, in its drawer and in Account Settings');
+        expect(answer).toContain('For accounts with more than one workspace, the account menu shortcut');
+        expect(answer).toContain('Older installed apps may not show this chooser until an updated build is distributed.');
+        expect(answer).toContain('does not change the registered account role or grant verification, bidding rights or other permissions');
+        expect(answer).toContain('Save unfinished changes before switching workspace');
+        expect(answer).toContain('the current screens close');
+    });
+
+    it('keeps employer ownership and service approval separate from selecting native Work', () => {
+        const dashboard = PLATFORM_KNOWLEDGE.find(topic => topic.id === 'dashboard-customisation')!;
+        expect(dashboard.facts).toContain('Employee Work does not permit changing the employer business setup, verification or payout details');
+        expect(dashboard.facts).toContain('Choose an owned business workspace for its owner controls.');
+        expect(dashboard.facts).toContain('where offered, explicit setup of their own Partner Account');
+        expect(dashboard.facts).toContain('An employment membership does not make the person the business owner.');
+        for (const path of [
+            'carmazium app/carmazium app/src/components/WorkspaceSelector.tsx',
+            'carmazium app/carmazium app/src/components/GlobalDrawer.tsx',
+            'carmazium app/carmazium app/src/lib/nativeWorkspace.ts',
+            'carmazium app/carmazium app/src/lib/workspaceRoutes.ts',
+            'carmazium app/carmazium app/src/store/workspaceStore.ts',
+        ]) expect(dashboard.sources).toContain(path);
+        const services = PLATFORM_KNOWLEDGE.find(topic => topic.id === 'tradexchange-jobs')!;
+        expect(services.facts).toContain('Where the unified business dashboard is enabled');
+        expect(services.facts).toContain('Employee Work cannot open employer Service Setup as the owner.');
+        expect(services.facts).toContain('Opening a Work or Provider Dashboard does not approve a service or grant permission to quote.');
+    });
+
+    it('directs current website APK updates to Google Play without claiming an installation or live iOS release', () => {
+        const answer = platformKnowledgeFor('How do Android APK updates work?', 1);
+        expect(answer).toContain('[mobile-app-and-installation]');
+        expect(answer).toContain('Current Android update actions open the official CarMazium Google Play listing, including in builds installed from the website APK.');
+        expect(answer).toContain('does not download or install another APK');
+        expect(answer).toContain('Android does not fall back to an in-app compatible update');
+        expect(answer).toContain('Opening Google Play is not proof that an update was installed.');
+        expect(answer).toContain('Older installed builds may differ.');
+        expect(answer).toContain('until a new app release is distributed');
+        expect(answer).toContain('Customers can choose Later.');
+        expect(answer).toContain('An enabled iPhone prompt fetches a compatible in-app update');
+        expect(answer).toContain('This does not prove that a new App Store build is available.');
+        expect(answer).not.toContain('checks for approved CarMazium APK updates');
+        const installation = PLATFORM_KNOWLEDGE.find(topic => topic.id === 'mobile-app-and-installation')!;
+        for (const path of [
+            'carmazium app/carmazium app/src/lib/appUpdater.ts',
+            'carmazium app/carmazium app/src/lib/appUpdater.play.ts',
+            'carmazium app/carmazium app/src/components/AppUpdatePrompt.tsx',
+            'carmazium app/carmazium app/src/components/AndroidUpdateSettings.tsx',
+        ]) expect(installation.sources).toContain(path);
+    });
+
     it('distinguishes the operational Provider Dashboard, Service Setup and approved job feed', () => {
         for (const id of ['verification-and-kyc', 'tradexchange-jobs', 'dealer-services-and-partners']) {
             const topic = PLATFORM_KNOWLEDGE.find(t => t.id === id);

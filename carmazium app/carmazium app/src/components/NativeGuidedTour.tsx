@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
 import { FontSize } from '../constants/typography';
 import { useAuthStore } from '../store/authStore';
+import { useWorkspaceStore } from '../store/workspaceStore';
+import { nativeWorkspaceTourRole } from '../lib/nativeWorkspace';
 import { useGuidedTourStore } from '../store/guidedTourStore';
 import { getGuidedWebsiteSteps } from '../lib/guidedTourContent';
 import { nativeTourDestination, nativeTourRouteMatches } from '../lib/nativeTourRoutes';
@@ -25,6 +27,8 @@ function TourButton({ title, onPress, disabled = false }: { title: string; onPre
 
 export function NativeGuidedTour() {
   const { user, accountRole, isAuthenticated, hasCompletedOnboarding } = useAuthStore();
+  const workspace = useWorkspaceStore(state => state.selected);
+  const tourRole = nativeWorkspaceTourRole(accountRole, workspace);
   const { openFor, replay, close } = useGuidedTourStore();
   const eligible = isAuthenticated && hasCompletedOnboarding && supported.includes(accountRole);
   const open = eligible && !!user && openFor === user.id;
@@ -40,11 +44,12 @@ export function NativeGuidedTour() {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollView>(null);
   const steps = useMemo(() => getGuidedWebsiteSteps({
-    id: user?.id ?? '', role: accountRole.toUpperCase(),
-    dealerProfile: accountRole === 'dealer' && !user?.isDealerStaff ? {} : undefined,
-  }), [user?.id, user?.isDealerStaff, accountRole]);
+    id: user?.id ?? '', role: tourRole.toUpperCase(),
+    dealerProfile: workspace?.kind === 'dealer' && workspace.isOwner ? {} : undefined,
+    dealerStaffMemberships: workspace?.kind === 'dealer' && !workspace.isOwner ? [{}] : undefined,
+  }), [user?.id, tourRole, workspace?.kind, workspace?.isOwner]);
   const step = steps[Math.min(index, steps.length - 1)];
-  const destinationReady = !step?.href || nativeTourRouteMatches(nativeTourDestination(step.href, accountRole), currentRoute);
+  const destinationReady = !step?.href || nativeTourRouteMatches(nativeTourDestination(step.href, tourRole), currentRoute);
 
   useEffect(() => {
     const update = () => { const route = navigationRef.getCurrentRoute(); setCurrentRoute(route ? { name: route.name, params: route.params } : null); };
@@ -57,7 +62,7 @@ export function NativeGuidedTour() {
     const id = user.id;
     seen.current.add(id);
     let active = true;
-    // Website-completion state must not prevent a first-time Android tour.
+    // Website-completion state must not prevent a first-time native tour.
     // Never reset other app preferences or account data.
     void AsyncStorage.getItem(nativeGuidedTourKey(id))
       .then(saved => {
@@ -80,7 +85,7 @@ export function NativeGuidedTour() {
   const go = (next: number) => {
     if (!user || useAuthStore.getState().user?.id !== user.id) return;
     setIndex(next); setTopics(false); scroll.current?.scrollTo({ y: 0, animated: false });
-    const destination = nativeTourDestination(steps[next]?.href, accountRole);
+    const destination = nativeTourDestination(steps[next]?.href, tourRole);
     setUnavailable(!!steps[next]?.href && !destination);
     if (destination && navigationRef.isReady()) {
       navigationRef.navigate('Main', destination);
@@ -104,7 +109,7 @@ export function NativeGuidedTour() {
     void AsyncStorage.setItem(nativeGuidedTourKey(user.id), action === 'tour_completed' ? 'completed' : 'skipped')
       .catch(() => { /* A failed local save may show the tour next sign-in; replay still works. */ });
     void persist(action, user.id);
-    if (action === 'tour_skipped') Alert.alert('Tour skipped', 'Replay it whenever you like in Account Settings → Personal details → Replay website tour.');
+    if (action === 'tour_skipped') Alert.alert('Tour skipped', 'Replay it whenever you like with Replay App Tour in Account Settings.');
   };
   if (!open) return failed && failed.userId === user?.id ? <View style={styles.failure}>
     <Text style={styles.description}>We could not save your tour choice. It may appear again when you sign in.</Text>
@@ -118,12 +123,13 @@ export function NativeGuidedTour() {
       <View accessible={false} style={[styles.pageOutline, !destinationReady && { borderWidth: 0 }]} />
       <View accessibilityViewIsModal style={[styles.panel, { maxHeight: height * 0.65 }]}>
         <View style={styles.row}>
-          <Text style={styles.progress}>Website tour · {index + 1} of {steps.length}</Text>
+          <Text style={styles.progress}>App tour · {index + 1} of {steps.length}</Text>
           <TourButton title="Skip tour" onPress={() => finish('tour_skipped')} />
         </View>
         <ScrollView ref={scroll} contentContainerStyle={{ paddingBottom: 8 }}>
           <Text accessibilityRole="header" style={styles.heading}>{step.title}</Text>
           <Text style={styles.description}>{step.description}</Text>
+          {step.id === 'finish' && <Text style={styles.description}>In the app, choose Replay App Tour in Account Settings.</Text>}
           {!destinationReady && <Text accessibilityLiveRegion="polite" style={styles.description}>{unavailable ? "This page is not available in the app yet." : "The requested page is not in view yet. Check account access or retry this topic."} You can continue to the next topic.</Text>}
           {!destinationReady && !unavailable && <TourButton title="Retry page" onPress={() => go(index)} />}
           <NativeTourVoice ready={destinationReady} text={`${step.title}. ${step.description}`} />

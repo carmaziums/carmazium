@@ -22,6 +22,7 @@ import { ChatRoom, ChatUser } from '../../lib/chatApi';
 import { Colors, themeStatusBarStyle } from '../../constants/colors';
 import { DealerPageTabs } from '../../components/dealer/DealerPageTabs';
 import { useAuthStore } from '../../store/authStore';
+import { useWorkspaceStore } from '../../store/workspaceStore';
 import { WebsiteTopBar } from '../../components/WebsiteTopBar';
 import { FontFamily, FontSize } from '../../constants/typography';
 import { Elevation, Radius } from '../../constants/spacing';
@@ -173,7 +174,7 @@ export const MessagesScreen: React.FC = () => {
   const { rooms, unreadCount, markAsRead, refreshRooms, isLoading, onlineUserIds } = useChat();
 
   const [activeTab, setActiveTab] = useState<'all' | 'unread' | 'support'>('all');
-  const accountRole = useAuthStore(s => s.accountRole);
+  const dealerWorkspace = useWorkspaceStore(s => s.selected?.kind === 'dealer');
   const [searchQuery, setSearchQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -307,7 +308,7 @@ export const MessagesScreen: React.FC = () => {
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
       />
-      {accountRole === 'dealer' && <DealerPageTabs />}
+      {dealerWorkspace && <DealerPageTabs />}
     </View>
   );
 };

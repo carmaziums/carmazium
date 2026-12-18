@@ -102,7 +102,7 @@ async function withAuthOwnership<T>(work: () => Promise<T>): Promise<T> {
 }
 
 async function finishCallback(callback: AuthCallback, signupRole?: SignupRole): Promise<Exclude<AuthCallbackResult, 'ignored'>> {
-  let installedSession = false;
+  let installedAccountId: string | null = null;
   try {
     // Keep the project's implicit flow and also support a PKCE code. Both
     // paths check the returned error; an unrelated saved session is never
@@ -114,12 +114,15 @@ async function finishCallback(callback: AuthCallback, signupRole?: SignupRole): 
       });
     if (result.error) throw result.error;
     if (!result.data.session) throw new Error('Sign-in did not create a session. Please try again.');
-    installedSession = true;
+    installedAccountId = result.data.session.user.id;
 
     // Recovery sessions belong to ResetPassword, not the dashboard bridge.
     if (callback.recovery) return 'recovery';
     await useAuthStore.getState().initializeAuth(signupRole);
     const state = useAuthStore.getState();
+    if (state.user?.id && state.user.id !== installedAccountId) {
+      throw new Error('Another account replaced this sign-in. Continue with the current account.');
+    }
     if (!state.isAuthenticated && !state.pendingEmailVerification) {
       throw new Error('You signed in, but your account could not be loaded. Please try again.');
     }
@@ -127,7 +130,13 @@ async function finishCallback(callback: AuthCallback, signupRole?: SignupRole): 
   } catch (error) {
     // A failed profile/Partner setup must not leave a session that later logs
     // in silently under TOKEN_REFRESHED or after restarting the app.
-    if (installedSession) await useAuthStore.getState().logout();
+    if (installedAccountId) {
+      const state = useAuthStore.getState();
+      if (!state.isAuthenticated || state.user?.id === installedAccountId) {
+        const { data } = await supabase.auth.getSession();
+        if (data.session?.user.id === installedAccountId) await useAuthStore.getState().logout();
+      }
+    }
     throw error;
   }
 }

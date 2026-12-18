@@ -54,6 +54,7 @@
       },
       "env": {
         "APP_ENV": "production",
+        "EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED": "true",
         "EXPO_PUBLIC_API_URL": "https://carmazium-hjoh9w.fly.dev",
         "EXPO_PUBLIC_SUPABASE_URL": "https://bwtnzmevjlowwronylxm.supabase.co",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ3dG56bWV2amxvd3dyb255bHhtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDkwNzU0ODYsImV4cCI6MjA2NDY1MTQ4Nn0.afLqKj5aWzeVulSBWbmVypA9Zs2Z3uCUkWgUJn7mE0o",

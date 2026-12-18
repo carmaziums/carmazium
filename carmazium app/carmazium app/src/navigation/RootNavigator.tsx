@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { NavigatorScreenParams } from '@react-navigation/native';
 import { useAuthStore } from '../store/authStore';
+import { useWorkspaceStore } from '../store/workspaceStore';
 import { AuthNavigator, AuthStackParamList } from './AuthNavigator';
 import { MainStackNavigator, MainStackParamList } from './MainStackNavigator';
 import { PostSignupOnboardingScreen } from '../screens/auth/PostSignupOnboardingScreen';
@@ -25,7 +26,9 @@ export const RootNavigator: React.FC = () => {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const accountRole = useAuthStore(s => s.accountRole);
   const actorId = useAuthStore(s => s.user?.id);
-  const isPartner = accountRole === 'dealer' || accountRole === 'contractor';
+  const workspace = useWorkspaceStore(state => state.selected);
+  const isPartner = (accountRole === 'dealer' && workspace?.kind === 'dealer' && workspace.isOwner === true)
+    || (accountRole === 'contractor' && workspace?.kind === 'provider');
   const [agreementState, setAgreementState] = useState<'checking' | 'accepted' | 'required'>('checking');
   const hasCompletedOnboarding = useAuthStore((s) => s.hasCompletedOnboarding);
   const requiresAgreementCheck = isAuthenticated && hasCompletedOnboarding && isPartner;

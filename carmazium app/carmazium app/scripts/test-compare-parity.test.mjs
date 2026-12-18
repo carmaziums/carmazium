@@ -7,6 +7,10 @@ import { act, create } from 'react-test-renderer';
 import ts from 'typescript';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const source = readFileSync(new URL('../src/screens/main/CompareScreen.tsx', import.meta.url), 'utf8');
+const engineDisplacement = {};
+runInNewContext(ts.transpileModule(readFileSync(new URL('../src/lib/engineDisplacement.ts', import.meta.url), 'utf8'), {
+ compilerOptions: { module: ts.ModuleKind.CommonJS },
+}).outputText, { exports: engineDisplacement });
 const car = (id, extra = {}) => ({ id, title: 'Vehicle ' + id, make: 'Test', model: id, price: 9000, mileage: 12345, year: 2020, images: [], status: 'ACTIVE', ...extra });
 async function mount(search, initialListing) {
  const navigation = [], timers = new Map(); let id = 0;
@@ -17,7 +21,8 @@ async function mount(search, initialListing) {
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
   '@/components/BrandIcon': { Ionicons: 'Icon' }, '../../components/PublicInfoPage': { PublicInfoPage: 'Page', infoStyles: {} },
   '../../components/Button': { Button: 'Button' }, '../../constants/colors': { Colors: {} },
-  '../../lib/vehicleLabels': { FUEL_TYPE_LABELS: {}, TRANSMISSION_LABELS: {} }, '../../lib/listingsApi': { searchListings: search }
+  '../../lib/vehicleLabels': { FUEL_TYPE_LABELS: {}, TRANSMISSION_LABELS: {} }, '../../lib/listingsApi': { searchListings: search },
+  '../../lib/engineDisplacement': engineDisplacement,
  };
  modules['react-native'].StyleSheet = { create: x => x, absoluteFillObject: {} };
  const exports = {};
@@ -65,4 +70,20 @@ test('late search cannot replace results for the current query', async()=>{
  assert.equal(h.tree.root.findAllByType('TouchableOpacity').some(n=>n.props.accessibilityLabel==='Select Vehicle old'),false);
  assert.ok(h.tree.root.findAllByType('TouchableOpacity').some(n=>n.props.accessibilityLabel==='Select Vehicle new'));
  await act(async()=>h.tree.unmount());
+});
+
+test('ambiguous legacy engine values stay unconfirmed and cannot win an engine-size comparison', async () => {
+ const ambiguous = car('legacy', { engineSize: 2 }), known = car('known', { engineSize: 1598 });
+ const h = await mount(async () => ({ listings: [ambiguous, known] }), ambiguous);
+ const engineCells = () => h.tree.root.findAllByType('View').filter(node =>
+  node.children[0]?.type === 'Text' && node.children[0].children.join('') === 'Engine Size');
+ const hasTrophy = node => node.findAllByType('Icon').some(icon => icon.props.name === 'trophy-outline');
+ assert.ok(h.visible().includes('Awaiting confirmation'));
+ assert.equal(engineCells().some(hasTrophy), false);
+ await h.tap('Add vehicle to slot 2'); await h.flush(); await h.tap('Select Vehicle known');
+ assert.ok(h.visible().includes('1598 cc'));
+ assert.equal(hasTrophy(engineCells()[0]), false);
+ assert.equal(hasTrophy(engineCells()[1]), true);
+ assert.equal(ambiguous.engineSize, 2);
+ await act(async () => h.tree.unmount());
 });

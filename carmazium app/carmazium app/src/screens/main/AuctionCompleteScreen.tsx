@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { createNativeWorkspaceScope, bindNativeWorkspaceOperations, bindNativeWorkspaceAlert } from '../../lib/nativeWorkspaceScope';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -25,6 +26,8 @@ import { getAuction } from '../../lib/auctionApi';
 import ConfettiCannon from 'react-native-confetti-cannon';
 import { haptics } from '../../lib/haptics';
 import { useAuthStore } from '../../store/authStore';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { workspaceAuctionAccess } from '../../lib/workspaceAuctionAccess';
 import { DealerAccess, getDealerAccess } from '../../lib/dealerAccessApi';
 
 import { IconButton } from '../../components/IconButton';
@@ -69,20 +72,31 @@ const formatCountdown = (totalSeconds: number): string => {
 
 // ═══════════════════════════ COMPONENT ════════════════════════════════
 
+const AUCTIONCOMPLETESCREEN_WORKSPACE_OPERATIONS = { apiClient, createPaymentSheet, reconcileAuctionFeeIntent, getAuction, getDealerAccess };
+const AUCTIONCOMPLETESCREEN_NATIVE_ALERT = Alert;
+
 export const AuctionCompleteScreen: React.FC<{ navigation?: any; route?: any }> = ({
   navigation,
   route,
 }) => {
+  const workspaceScope = useRef(createNativeWorkspaceScope()).current;
+  const Alert = useMemo(() => bindNativeWorkspaceAlert(workspaceScope, AUCTIONCOMPLETESCREEN_NATIVE_ALERT), [workspaceScope]);
+  const { apiClient, createPaymentSheet, reconcileAuctionFeeIntent, getAuction, getDealerAccess } = useMemo(() =>
+    bindNativeWorkspaceOperations(workspaceScope, AUCTIONCOMPLETESCREEN_WORKSPACE_OPERATIONS), [workspaceScope]);
   const insets = useSafeAreaInsets();
-  const { initPaymentSheet, presentPaymentSheet } = useStripe();
+  const stripe = useStripe();
+  const { initPaymentSheet, presentPaymentSheet } = useMemo(() => bindNativeWorkspaceOperations(workspaceScope, {
+    initPaymentSheet: stripe.initPaymentSheet, presentPaymentSheet: stripe.presentPaymentSheet,
+  }), [workspaceScope, stripe.initPaymentSheet, stripe.presentPaymentSheet]);
   const confettiRef = useRef<any>(null);
   const currentUserId = useAuthStore((s) => s.user?.id);
-  const role = useAuthStore((s) => s.role);
+  const workspace = useWorkspaceStore(s => s.selected);
+  const dealerWorkspace = workspace?.kind === 'dealer';
   const [dealerAccess, setDealerAccess] = useState<DealerAccess | null>(null);
   const [dealerAccessLoading, setDealerAccessLoading] = useState(false);
 
   useEffect(() => {
-    if (role !== 'dealer' || !currentUserId) {
+    if (!dealerWorkspace || !currentUserId) {
       setDealerAccess(null);
       setDealerAccessLoading(false);
       return;
@@ -96,11 +110,9 @@ export const AuctionCompleteScreen: React.FC<{ navigation?: any; route?: any }> 
       .finally(() => { if (mounted) setDealerAccessLoading(false); });
 
     return () => { mounted = false; };
-  }, [role, currentUserId]);
+  }, [dealerWorkspace, workspace?.id, currentUserId]);
 
-  const canPayAuctionFee =
-    role === 'dealer'
-    && Boolean(dealerAccess?.permissions?.includes('PAY_AUCTION_FEE'));
+  const { canPayAuctionFee } = workspaceAuctionAccess(workspace, dealerAccess, currentUserId);
 
   // Nav params
   const params: AuctionCompleteParams = route?.params ?? {

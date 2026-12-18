@@ -1,5 +1,7 @@
+import { useMemo, useState } from 'react';
 import { useStripe } from '@stripe/stripe-react-native';
 import { createPaymentSheet } from '../lib/paymentsApi';
+import { createNativeWorkspaceScope, bindNativeWorkspaceOperations } from '../lib/nativeWorkspaceScope';
 import { Colors } from '../constants/colors';
 
 const LISTING_FEES: Record<'BASIC' | 'STANDARD' | 'PREMIUM', number> = {
@@ -13,15 +15,19 @@ const LISTING_FEES: Record<'BASIC' | 'STANDARD' | 'PREMIUM', number> = {
 // DRAFT) can trigger the same native Stripe Payment Sheet instead of skipping
 // the fee entirely via a bare PATCH /status call.
 export function useListingFeePayment() {
+  const [workspaceScope] = useState(createNativeWorkspaceScope);
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
+  const payments = useMemo(() => bindNativeWorkspaceOperations(workspaceScope, {
+    createPaymentSheet, initPaymentSheet, presentPaymentSheet,
+  }), [workspaceScope, initPaymentSheet, presentPaymentSheet]);
 
   async function triggerListingFeePayment(
     listingId: string,
     tier: 'BASIC' | 'STANDARD' | 'PREMIUM',
   ): Promise<boolean> {
     const amount = LISTING_FEES[tier];
-    const sheet = await createPaymentSheet({ listingId, amount, type: 'LISTING_FEE', currency: 'gbp', badgeTier: tier });
-    const { error: initError } = await initPaymentSheet({
+    const sheet = await payments.createPaymentSheet({ listingId, amount, type: 'LISTING_FEE', currency: 'gbp', badgeTier: tier });
+    const { error: initError } = await payments.initPaymentSheet({
       merchantDisplayName: 'Carmazium',
       customerId: sheet.customerId,
       customerEphemeralKeySecret: sheet.ephemeralKey,
@@ -45,7 +51,7 @@ export function useListingFeePayment() {
     });
     if (initError) throw new Error(initError.message);
 
-    const { error: presentError } = await presentPaymentSheet();
+    const { error: presentError } = await payments.presentPaymentSheet();
     if (presentError) {
       if (presentError.code !== 'Canceled') throw new Error(presentError.message);
       return false; // user cancelled
@@ -53,5 +59,5 @@ export function useListingFeePayment() {
     return true;
   }
 
-  return { triggerListingFeePayment };
+  return { triggerListingFeePayment, isListingPaymentCurrent: workspaceScope.isCurrent };
 }

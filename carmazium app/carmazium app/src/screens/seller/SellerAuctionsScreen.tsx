@@ -41,7 +41,10 @@ import { formatBuyerFeeRemaining } from '../../lib/auctionFeeDeadline';
 import { getAuctionOpeningBid, getAuctionReserveGuide } from '../../lib/auctionPricing';
 import { useStripe } from '@stripe/stripe-react-native';
 import { useDealerAccess } from '../../hooks/useDealerAccess';
-import { useAuthStore } from '../../store/authStore';
+import { captureWorkspace, useWorkspaceStore, workspaceIsCurrent } from '../../store/workspaceStore';
+import { fetchAllMyListings } from '../../lib/myListingsApi';
+import { auctionHistoryRows, eligibleAuctionListings, SellerAuctionManagement, updateScheduledAuction } from '../../lib/auctionManagement';
+import { AuctionManagementActions } from '../../components/AuctionManagementActions';
 
 import { IconButton } from '../../components/IconButton';
 import { HamburgerButton } from '../../components/HamburgerButton';
@@ -54,7 +57,7 @@ type AuctionStatus = 'SCHEDULED' | 'ACTIVE' | 'ENDED' | 'CANCELLED';
 // GET /auctions/my/list client-side. Added for mobile-production-readiness-
 // plan.md F43 — previously won-auction purchases were only visible via the
 // separate, generic Purchases screen with no auction-specific context.
-type TabFilter = 'ALL' | 'LIVE' | 'SCHEDULED' | 'ENDED' | 'WON';
+type TabFilter = 'ALL' | 'LIVE' | 'SCHEDULED' | 'ENDED' | 'ARCHIVED' | 'WON';
 
 interface WonAuctionItem {
   id: string;
@@ -81,6 +84,7 @@ interface WonAuctionItem {
 }
 
 interface AuctionItem {
+  sellerManagement?: SellerAuctionManagement;
   id: string;           // auction id
   listingId: string;
   status: AuctionStatus;
@@ -170,16 +174,18 @@ function fmtDate(iso: string) {
 // ═══════════════════════════ COMPONENT ════════════════════════════
 
 export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
-  const accountRole = useAuthStore((s) => s.accountRole);
-  const isDealerStaff = useAuthStore((s) => !!s.user?.isDealerStaff);
-  const dealerIdentity = accountRole === 'dealer' || isDealerStaff;
+  // Native confirmations/pickers can finish after a workspace switch, before
+  // React commits the replacement screen. Their resource IDs belong here.
+  const [workspace] = useState(captureWorkspace);
+  const dealerWorkspace = useWorkspaceStore((s) => s.selected?.kind === 'dealer');
   const {
     hasPermission: hasDealerPermission,
     loading: dealerAccessLoading,
-  } = useDealerAccess(dealerIdentity);
-  const canManageHandover = !dealerIdentity
+  } = useDealerAccess(dealerWorkspace);
+  const canManageAuctions = !dealerWorkspace
     || (!dealerAccessLoading && hasDealerPermission('MANAGE_INVENTORY'));
-  const canViewPurchases = dealerIdentity && !dealerAccessLoading && hasDealerPermission('VIEW_PURCHASES');
+  const canManageHandover = canManageAuctions;
+  const canViewPurchases = dealerWorkspace && !dealerAccessLoading && hasDealerPermission('VIEW_PURCHASES');
   const insets = useSafeAreaInsets();
   const route = useRoute<any>();
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
@@ -234,7 +240,11 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
   // Inline edit form state for SCHEDULED auctions
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editReserve, setEditReserve] = useState('');
-  const [editStartingBid, setEditStartingBid] = useState('');
+  const [editStart, setEditStart] = useState(new Date());
+  const [editBuyItNow, setEditBuyItNow] = useState('');
+  const [showEditDatePicker, setShowEditDatePicker] = useState(false);
+  const [editPickerMode, setEditPickerMode] = useState<'date' | 'time'>('date');
+  const editLocked = useRef(false);
   const [editMinIncrement, setEditMinIncrement] = useState('');
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -380,22 +390,27 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
     setAlsoRetailAuction(source);
   }, [alsoRetailListingId, alsoRetailPrefillPrice, alsoRetailPrefillTier, loading, auctions, navigation]);
 
+  // Archiving only changes the seller's working list; wins keep their own source.
+  const workingAuctions = auctionHistoryRows(auctions, false);
+  const archivedAuctions = auctionHistoryRows(auctions, true);
   // ── Tab counts ──
   const counts: Record<TabFilter, number> = {
-    ALL:       auctions.length,
-    LIVE:      auctions.filter(a => a.status === 'ACTIVE').length,
-    SCHEDULED: auctions.filter(a => a.status === 'SCHEDULED').length,
-    ENDED:     auctions.filter(a => a.status === 'ENDED' || a.status === 'CANCELLED').length,
+    ALL:       workingAuctions.length,
+    LIVE:      workingAuctions.filter(a => a.status === 'ACTIVE').length,
+    SCHEDULED: workingAuctions.filter(a => a.status === 'SCHEDULED').length,
+    ENDED:     workingAuctions.filter(a => a.status === 'ENDED' || a.status === 'CANCELLED').length,
+    ARCHIVED:  archivedAuctions.length,
     WON:       wonAuctions.length,
   };
 
   const displayed = (() => {
     switch (activeTab) {
-      case 'LIVE':      return auctions.filter(a => a.status === 'ACTIVE');
-      case 'SCHEDULED': return auctions.filter(a => a.status === 'SCHEDULED');
-      case 'ENDED':     return auctions.filter(a => a.status === 'ENDED' || a.status === 'CANCELLED');
+      case 'LIVE':      return workingAuctions.filter(a => a.status === 'ACTIVE');
+      case 'SCHEDULED': return workingAuctions.filter(a => a.status === 'SCHEDULED');
+      case 'ENDED':     return workingAuctions.filter(a => a.status === 'ENDED' || a.status === 'CANCELLED');
+      case 'ARCHIVED':  return archivedAuctions;
       case 'WON':       return wonAuctions;
-      default:          return auctions;
+      default:          return workingAuctions;
     }
   })();
 
@@ -431,7 +446,7 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
   // Seller attestation only: the vehicle price goes directly to the seller,
   // never through CarMazium. An explicit confirmation unlocks NEW proof upload.
   const handleFundsConfirmation = useCallback((item: AuctionItem) => {
-    if (!canManageHandover) return;
+    if (!workspaceIsCurrent(workspace) || !canManageHandover) return;
     const amount = Number(item.winningBidAmount ?? 0).toLocaleString('en-GB');
     Alert.alert(
       'Confirm vehicle payment received',
@@ -441,6 +456,7 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
         {
           text: 'Funds received',
           onPress: () => {
+            if (!workspaceIsCurrent(workspace)) return;
             void (async () => {
               setFundsConfirming(prev => ({ ...prev, [item.id]: true }));
               setFundsConfirmError(prev => ({ ...prev, [item.id]: null }));
@@ -461,10 +477,11 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
         },
       ],
     );
-  }, [canManageHandover, fetchAuctions]);
+  }, [workspace, canManageHandover, fetchAuctions]);
 
   // ── Handover proof upload ──
   async function handleHandoverUpload(auctionId: string) {
+    if (!workspaceIsCurrent(workspace)) return;
     if (!canManageHandover) {
       setHandoverError(prev => ({
         ...prev,
@@ -478,11 +495,12 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
       allowsEditing: false,
       quality: 1.0,
     });
-    if (result.canceled) return;
+    if (result.canceled || !workspaceIsCurrent(workspace)) return;
     setHandoverUploading(prev => ({ ...prev, [auctionId]: true }));
     setHandoverError(prev => ({ ...prev, [auctionId]: null }));
     try {
       const jpegUri = await convertAndCompress(result.assets[0].uri);
+      if (!workspaceIsCurrent(workspace)) return;
       // Uploaded through the backend into a private bucket — not into the
       // public `listings` bucket. The object key is generated server-side.
       await submitHandoverProof(auctionId, {
@@ -507,6 +525,7 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
   // handleClose (POST /auctions/:id/close). A winner is still determined if
   // the reserve was met by the time of closing. ──
   async function handleCloseBids(item: AuctionItem) {
+    if (!workspaceIsCurrent(workspace) || !canManageAuctions) return;
     setClosingId(item.id);
     try {
       await apiClient(`/auctions/${item.id}/close`, { method: 'POST' });
@@ -521,6 +540,7 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
   }
 
   async function handleConnectWithWinner(item: AuctionItem) {
+    if (!workspaceIsCurrent(workspace)) return;
     const winnerId = item.winnerId ?? item.winner?.id;
     if (!winnerId || !item.buyerFeePaid || item.buyerRefusedAt) return;
     setConnectingChat(true);
@@ -550,6 +570,7 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
   }
 
   function handleAuctionMenu(item: AuctionItem) {
+    if (!workspaceIsCurrent(workspace) || !canManageAuctions) return;
     if (item.status === 'ACTIVE') {
       Alert.alert(
         'Auction Options',
@@ -585,6 +606,7 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
       );
       return;
     }
+    if (!item.sellerManagement?.canEditAuction) return;
     // SCHEDULED
     Alert.alert(
       'Manage Auction',
@@ -610,7 +632,7 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
 
   // ── Digest handler ──
   async function handleDigestSubmit() {
-    if (!digestAuction) return;
+    if (!workspaceIsCurrent(workspace) || !canManageAuctions || !digestAuction) return;
     setDigestSaving(true);
     setDigestError(null);
     try {
@@ -643,7 +665,7 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
 
   // ── Also List for Sale handler ──
   async function handleAlsoRetailSubmit() {
-    if (!alsoRetailAuction) return;
+    if (!workspaceIsCurrent(workspace) || !canManageAuctions || !alsoRetailAuction) return;
     const price = parseFloat(retailPrice.replace(/[^0-9.]/g, ''));
     if (isNaN(price) || price <= 0) { setRetailError('Enter a valid asking price.'); return; }
 
@@ -652,6 +674,7 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
     let linkedListingId: string | null = null;
     try {
       const res = await alsoListRetail(alsoRetailAuction.listingId, price, retailTier);
+      if (!workspaceIsCurrent(workspace)) return;
       linkedListingId = res.linkedListingId;
 
       // The linked Retail row is created as a draft. It is not public until its
@@ -663,6 +686,7 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
         currency: 'gbp',
         badgeTier: retailTier,
       });
+      if (!workspaceIsCurrent(workspace)) return;
       const { error: initError } = await initPaymentSheet({
         merchantDisplayName: 'Carmazium',
         customerId: sheet.customerId,
@@ -685,8 +709,10 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
         },
       });
       if (initError) throw new Error(initError.message);
+      if (!workspaceIsCurrent(workspace)) return;
 
       const { error: presentError } = await presentPaymentSheet();
+      if (!workspaceIsCurrent(workspace)) return;
       if (presentError) {
         if (presentError.code === 'Canceled') {
           setAlsoRetailAuction(null);
@@ -748,9 +774,13 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
   }
 
   function openEditForm(item: AuctionItem) {
+    if (!workspaceIsCurrent(workspace) || !canManageAuctions || !item.sellerManagement?.canEditAuction || editLocked.current) return;
     setEditingId(item.id);
     setEditReserve(String(item.reservePrice));
-    setEditStartingBid(String(item.startingBid));
+    setEditStart(new Date(item.startTime));
+    setEditBuyItNow(item.buyItNowPrice == null ? '' : String(item.buyItNowPrice));
+    setShowEditDatePicker(false);
+    setEditPickerMode('date');
     setEditMinIncrement(String(item.minIncrement));
     setEditError(null);
   }
@@ -758,12 +788,14 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
   function closeEditForm() {
     setEditingId(null);
     setEditReserve('');
-    setEditStartingBid('');
+    setEditBuyItNow('');
+    setShowEditDatePicker(false);
     setEditMinIncrement('');
     setEditError(null);
   }
 
   function confirmCancelAuction(item: AuctionItem) {
+    if (!workspaceIsCurrent(workspace) || !canManageAuctions || !item.sellerManagement?.canEditAuction) return;
     Alert.alert(
       'Cancel Auction',
       'Cancel this auction? Bidders will be notified.',
@@ -779,59 +811,49 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
   }
 
   async function cancelAuction(item: AuctionItem) {
+    if (!workspaceIsCurrent(workspace) || !canManageAuctions || !item.sellerManagement?.canEditAuction) return;
     try {
       await apiClient(`/auctions/${item.id}/cancel`, { method: 'PATCH' });
       haptics.medium();
-      // Remove from local list immediately
-      setAuctions(prev => prev.filter(a => a.id !== item.id));
+      // Keep the cancelled record available in completed auction history.
+      await fetchAuctions(true);
     } catch (err: any) {
       Alert.alert('Failed', err?.message ?? 'Could not cancel auction. Please try again.');
     }
   }
 
   async function saveAuctionEdit(item: AuctionItem) {
-    const reserve = parseFloat(editReserve.replace(/[^0-9.]/g, ''));
-    const platformStarting = getAuctionOpeningBid(Number(item.listing.price ?? 0));
-    const increment = parseFloat(editMinIncrement.replace(/[^0-9.]/g, ''));
-
-    if (isNaN(reserve) || reserve <= 0) {
-      setEditError('Enter a valid reserve price.');
-      return;
-    }
-    if (platformStarting <= 0) {
+    if (!workspaceIsCurrent(workspace) || editLocked.current || !canManageAuctions || !item.sellerManagement?.canEditAuction) return;
+    if (getAuctionOpeningBid(Number(item.listing.price ?? 0)) <= 0) {
       setEditError('This vehicle needs a valid Estimated Market Value before it can be auctioned.');
       return;
     }
-    if (isNaN(increment) || increment <= 0) {
-      setEditError('Enter a valid minimum increment.');
-      return;
-    }
-    if (item.buyItNowPrice != null && reserve > Number(item.buyItNowPrice)) {
-      setEditError('Buy It Now price must be equal to or higher than the reserve price.');
-      return;
-    }
-
+    editLocked.current = true;
     setEditSaving(true);
     setEditError(null);
     try {
-      await apiClient(`/auctions/${item.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ reservePrice: reserve, minIncrement: increment }),
+      await updateScheduledAuction(item.id, {
+        reserve: editReserve, increment: editMinIncrement, buyItNow: editBuyItNow, start: editStart,
       });
       haptics.success();
-      // Update local state
-      setAuctions(prev =>
-        prev.map(a =>
-          a.id === item.id
-            ? { ...a, reservePrice: reserve, startingBid: platformStarting, minIncrement: increment }
-            : a,
-        ),
-      );
       closeEditForm();
+      // The server owns the closing time and opening bid, so use its new record.
+      await fetchAuctions(true);
     } catch (err: any) {
       setEditError(err?.message ?? 'Could not save changes. Please try again.');
     } finally {
+      editLocked.current = false;
       setEditSaving(false);
+    }
+  }
+
+  function onEditDateChange(event: DateTimePickerEvent, selected?: Date) {
+    if (event.type === 'dismissed') { setShowEditDatePicker(false); return; }
+    if (editSaving) return;
+    if (selected) { setEditStart(selected); setEditError(null); }
+    if (Platform.OS === 'android') {
+      if (editPickerMode === 'date') setEditPickerMode('time');
+      else setShowEditDatePicker(false);
     }
   }
 
@@ -852,67 +874,22 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
   }
 
   async function openCreateModal(presetListingId?: string) {
+    if (!workspaceIsCurrent(workspace) || !canManageAuctions) return;
     resetCreateModal();
     setCreateModalVisible(true);
     setListingsLoading(true);
     try {
-      // Auctions are refetched alongside the listings rather than read from
-      // state: the re-auction path arrives straight from the results modal of
-      // an auction that has just ended, and the ENDED status below is the whole
-      // basis for admitting its reverted DRAFT. Web does the same for the same
-      // reason (it calls this set `freshAuctions`).
-      const [res, knownAuctions] = await Promise.all([
-        apiClient<{ success: boolean; data: EligibleListing[]; pagination: any }>(
-          '/listings/my?page=1&limit=100'
-        ),
-        // A failed auction read must never be treated as 'no existing
-        // auctions': that would incorrectly offer already-running lots again.
+      // Both reads must be complete and current before offering stock. A failed
+      // auction read must never masquerade as an empty history.
+      const [listings, knownAuctions] = await Promise.all([
+        fetchAllMyListings<EligibleListing>(),
         fetchAllMyAuctions<AuctionItem>('list'),
       ]);
-      if (!res.success || !Array.isArray(res.data)) {
-        throw new Error('Could not load eligible listings. Please retry.');
-      }
-      {
-        const items = res.data;
-        // A listing already tied to a scheduled or running auction cannot enter
-        // another one — offering it just produces a server-side rejection
-        // (AUC-030).
-        const busyListingIds = new Set(
-          knownAuctions.filter(a => a.status === 'SCHEDULED' || a.status === 'ACTIVE').map(a => a.listingId),
-        );
-        // An auction that ends below reserve reverts its listing to
-        // DRAFT/CLASSIFIED precisely so it can be re-auctioned
-        // (`auctions.service.ts:845-872`). The old filter demanded status
-        // ACTIVE, so that reverted DRAFT never matched `presetListingId` and
-        // the picker showed "no eligible listings" for the one listing the
-        // seller was trying to select — the Re-auction button failed for the
-        // exact case it exists to serve (AUC-029). An ENDED auction against the
-        // listing's own id is what distinguishes a reverted auction from an
-        // ordinary unfinished draft, which must stay excluded. Web carries this
-        // same fix and the same reasoning at
-        // `dashboard/seller/auctions/page.tsx:196-218`.
-        const revertedListingIds = new Set(
-          knownAuctions.filter(a => a.status === 'ENDED').map(a => a.listingId),
-        );
-
-        const eligible = items.filter(l => {
-          if (busyListingIds.has(l.id)) return false;
-          const isFreshRetailSource =
-            l.type === 'CLASSIFIED' &&
-            l.status === 'ACTIVE' &&
-            !l.linkedListingId;
-          const isEndedAuctionDraft =
-            l.status === 'DRAFT' &&
-            revertedListingIds.has(l.id);
-          return isFreshRetailSource || isEndedAuctionDraft;
-        });
-        setEligibleListings(eligible);
-        if (presetListingId) {
-          const match = eligible.find(l => l.id === presetListingId);
-          // If the listing is no longer eligible (already sold, converted,
-          // etc.) fall back to the normal picker rather than failing silently.
-          if (match) selectListing(match);
-        }
+      const eligible = eligibleAuctionListings(listings, knownAuctions);
+      setEligibleListings(eligible);
+      if (presetListingId) {
+        const match = eligible.find(listing => listing.id === presetListingId);
+        if (match) selectListing(match);
       }
     } catch (error: any) {
       setCreateError(error?.message || 'Could not load available vehicles. Please retry.');
@@ -924,37 +901,39 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
   // lack MANAGE_INVENTORY (or while dealer permissions are loading).
   const [createRouteHandled, setCreateRouteHandled] = useState(false);
   useEffect(() => {
-    if (!route.params?.openCreate || createRouteHandled || dealerAccessLoading) return;
+    if (!route.params?.openCreate || createRouteHandled || (dealerWorkspace && dealerAccessLoading)) return;
     setCreateRouteHandled(true);
-    if (!dealerIdentity || hasDealerPermission('MANAGE_INVENTORY')) {
+    if (canManageAuctions) {
       void openCreateModal();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route.params?.openCreate, createRouteHandled, dealerAccessLoading, dealerIdentity, hasDealerPermission]);
+  }, [route.params?.openCreate, createRouteHandled, dealerAccessLoading, dealerWorkspace, canManageAuctions]);
 
   // Opened from My cars with a specific car: show its results (ended) or its
   // auction menu once loaded. Distinct from preselectListingId, which starts
   // a new auction for a listing.
   const focusListingId: string | undefined = route.params?.focusListingId;
-  const [focusHandled, setFocusHandled] = useState(false);
+  const focusHandled = useRef<string | null>(null);
   useEffect(() => {
-    if (!focusListingId || focusHandled) return;
+    if (!focusListingId || focusHandled.current === focusListingId || (dealerWorkspace && dealerAccessLoading)) return;
     const match = auctions.find(a => a.listingId === focusListingId);
     if (!match) return;
-    setFocusHandled(true);
-    if (match.status === 'ENDED') setResultsAuction(match);
+    focusHandled.current = focusListingId;
+    setActiveTab(match.sellerManagement?.archived ? 'ARCHIVED' : 'ALL');
+    if (match.status === 'ENDED' || match.status === 'CANCELLED') setResultsAuction(match);
+    else if (match.sellerManagement?.canEditAuction) openEditForm(match);
     else handleAuctionMenu(match);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusListingId, focusHandled, auctions]);
+  }, [focusListingId, auctions, dealerWorkspace, dealerAccessLoading, canManageAuctions]);
 
   // Auto-open the create flow once when arriving with a preselected listing.
   useEffect(() => {
-    if (preselectListingId && !preselectHandled) {
+    if (preselectListingId && !preselectHandled && canManageAuctions) {
       setPreselectHandled(true);
       openCreateModal(preselectListingId);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preselectListingId, preselectHandled]);
+  }, [preselectListingId, preselectHandled, canManageAuctions]);
 
   function selectListing(listing: EligibleListing) {
     setSelectedListing(listing);
@@ -1011,7 +990,7 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
   }
 
   async function handleCreateSubmit() {
-    if (!selectedListing) return;
+    if (!workspaceIsCurrent(workspace) || !selectedListing || !canManageAuctions) return;
 
     // Validate start time
     if (startDate.getTime() < Date.now() + 60_000) {
@@ -1134,7 +1113,7 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
             </View>
             {isLoadingNav ? (
               <ActivityIndicator size="small" color={Colors.textMuted} style={{ width: 28, height: 28 }} />
-            ) : (isScheduled || item.status === 'ACTIVE') ? (
+            ) : canManageAuctions && (isScheduled || item.status === 'ACTIVE') ? (
               // Three-dots menu for SCHEDULED (edit/cancel) and ACTIVE (also-list-retail/close-bids)
               <TouchableOpacity
                 style={styles.menuBtn}
@@ -1172,6 +1151,14 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
           </View>
         ) : null}
 
+        <View style={styles.managementActions}>
+          <AuctionManagementActions auction={item} canManage={canManageAuctions}
+            onEditVehicle={() => navigation?.navigate('SellCarFlow', { listingId: item.listingId })}
+            onEditAuction={() => openEditForm(item)}
+            onRelist={() => void openCreateModal(item.listingId)}
+            onChanged={() => fetchAuctions(true)} />
+        </View>
+
         {/* Reserve / bid info row for SCHEDULED */}
         {isScheduled && (
           <View style={styles.auctionInfoRow}>
@@ -1191,9 +1178,21 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
         )}
 
         {/* Inline edit form — expands when editingId matches */}
-        {isEditOpen && (
+        {isEditOpen && canManageAuctions && item.sellerManagement?.canEditAuction && (
           <View style={styles.editExpand}>
-            <Text style={styles.editExpandTitle}>Edit Auction Details</Text>
+            <Text style={styles.editExpandTitle}>Edit Scheduled Auction</Text>
+            <Text style={styles.editLabel}>START DATE AND TIME</Text>
+            <TouchableOpacity style={styles.datePickerBtn} accessibilityRole="button"
+              accessibilityLabel="Change auction start date and time" disabled={editSaving}
+              onPress={() => { setEditPickerMode('date'); setShowEditDatePicker(true); }}>
+              <Text style={styles.datePickerBtnText}>{fmtDate(editStart.toISOString())}</Text>
+            </TouchableOpacity>
+            {(Platform.OS === 'ios' || showEditDatePicker) && <DateTimePicker
+              value={editStart} mode={Platform.OS === 'ios' ? 'datetime' : editPickerMode}
+              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+              onChange={onEditDateChange} minimumDate={new Date()} disabled={editSaving}
+              themeVariant={themeMode} style={Platform.OS === 'ios' ? styles.iosDatePicker : undefined} />}
+            <Text style={styles.formHint}>The auction runs for 24 hours from its start time.</Text>
 
             {/* Reserve price */}
             <Text style={styles.editLabel}>RESERVE PRICE</Text>
@@ -1201,9 +1200,11 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
               <Text style={styles.editCurrency}>£</Text>
               <TextInput
                 style={styles.editInput}
+                accessibilityLabel="Reserve price"
+                editable={!editSaving}
                 value={editReserve}
                 onChangeText={v => { setEditReserve(v); setEditError(null); }}
-                keyboardType="number-pad"
+                keyboardType="decimal-pad"
                 placeholder="0"
                 placeholderTextColor={Colors.textMuted}
               />
@@ -1229,15 +1230,26 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
               <Text style={styles.editCurrency}>£</Text>
               <TextInput
                 style={styles.editInput}
+                accessibilityLabel="Bid increment"
+                editable={!editSaving}
                 value={editMinIncrement}
                 onChangeText={v => { setEditMinIncrement(v); setEditError(null); }}
-                keyboardType="number-pad"
+                keyboardType="decimal-pad"
                 placeholder="100"
                 placeholderTextColor={Colors.textMuted}
               />
             </View>
 
-            {editError && <Text style={styles.editError}>{editError}</Text>}
+            <Text style={styles.editLabel}>BUY IT NOW (OPTIONAL)</Text>
+            <View style={styles.editInputRow}>
+              <Text style={styles.editCurrency}>£</Text>
+              <TextInput style={styles.editInput} accessibilityLabel="Buy It Now price"
+                value={editBuyItNow} editable={!editSaving}
+                onChangeText={value => { setEditBuyItNow(value); setEditError(null); }}
+                keyboardType="decimal-pad" placeholder="Leave blank to disable" placeholderTextColor={Colors.textMuted} />
+            </View>
+
+            {editError && <Text accessibilityRole="alert" style={styles.editError}>{editError}</Text>}
 
             <View style={styles.editActions}>
               <TouchableOpacity
@@ -1320,7 +1332,7 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
                 <Ionicons name="hourglass-outline" size={13} color={Colors.lightGreen_4ade80} />
                 <Text style={styles.handoverDone}>Awaiting admin approval</Text>
               </View>
-            ) : dealerIdentity && dealerAccessLoading ? (
+            ) : dealerWorkspace && dealerAccessLoading ? (
               <View style={styles.payoutOkPill}>
                 <ActivityIndicator size="small" color={Colors.lightGreen_4ade80} />
                 <Text style={styles.handoverDone}>Checking dealership permissions</Text>
@@ -1401,7 +1413,14 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
     handleTap,
     handleAuctionMenu,
     editReserve,
-    editStartingBid,
+    editStart,
+    editBuyItNow,
+    showEditDatePicker,
+    editPickerMode,
+    onEditDateChange,
+    canManageAuctions,
+    dealerWorkspace,
+    dealerAccessLoading,
     editMinIncrement,
     editError,
     editSaving,
@@ -1539,10 +1558,12 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.tabsContent}
       >
-        {(['ALL', 'LIVE', 'SCHEDULED', 'ENDED', 'WON'] as TabFilter[]).map(tab => (
+        {(['ALL', 'LIVE', 'SCHEDULED', 'ENDED', 'ARCHIVED', 'WON'] as TabFilter[]).map(tab => (
           <TouchableOpacity
             key={tab}
             style={[styles.tab, activeTab === tab && styles.tabActive]}
+            accessibilityRole="button" accessibilityLabel={tab === 'ALL' ? 'Working list' : tab}
+            accessibilityState={{ selected: activeTab === tab }}
             onPress={() => setActiveTab(tab)}
             activeOpacity={0.75}
           >
@@ -1552,6 +1573,8 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
           </TouchableOpacity>
         ))}
       </ScrollView>
+
+      {activeTab === 'ARCHIVED' && <Text style={styles.archiveHint}>Archived auctions keep their results and sale records.</Text>}
 
       {/* Seller auction management remains here; purchase tabs belong to the buyer's Purchases screen. */}
       {activeTab === 'WON' && canViewPurchases && (
@@ -1591,8 +1614,10 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
       ) : displayed.length === 0 && !(activeTab === 'WON' ? wonFetchError : auctionsFetchError) ? (
         <EmptyState
           icon={activeTab === 'WON' ? 'trophy-outline' : 'hammer-outline'}
-          title={activeTab === 'WON' ? 'No auctions won yet' : 'No auctions yet'}
-          subtitle={activeTab === 'WON' ? 'Auctions you win as a bidder will appear here.' : 'Your live and scheduled auctions will appear here.'}
+          title={activeTab === 'WON' ? 'No auctions won yet' : activeTab === 'ARCHIVED' ? 'No archived auctions' : 'No auctions yet'}
+          subtitle={activeTab === 'WON' ? 'Auctions you win as a bidder will appear here.' : activeTab === 'ARCHIVED' ? 'Auctions you archive from your working list will appear here.' : 'Your live and scheduled auctions will appear here.'}
+          ctaLabel={canManageAuctions && activeTab !== 'WON' && activeTab !== 'ARCHIVED' ? 'Create auction' : undefined}
+          onCtaPress={() => void openCreateModal()}
         />
       ) : activeTab === 'WON' ? (
         <FlatList
@@ -1628,14 +1653,14 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
           ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
           ListFooterComponent={
             <View>
-              <TouchableOpacity
+              {canManageAuctions && <TouchableOpacity
                 style={styles.createAuctionBtn}
                 onPress={() => openCreateModal()}
                 activeOpacity={0.85}
               >
                 <MaterialCommunityIcons name="gavel" size={18} color={Colors.onAccent} />
                 <Text style={styles.createAuctionText}>CREATE AUCTION</Text>
-              </TouchableOpacity>
+              </TouchableOpacity>}
               <View style={{ height: 110 }} />
             </View>
           }
@@ -1896,6 +1921,11 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
               </Text>
             ) : null}
 
+            {resultsAuction.sellerManagement && !resultsAuction.sellerManagement.canRelist && !resultsAuction.winnerId
+              && resultsAuction.sellerManagement.relistReason && <Text style={styles.formHint}>
+                {resultsAuction.sellerManagement.relistReason}
+              </Text>}
+
             {/* Actions */}
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <TouchableOpacity
@@ -1926,12 +1956,13 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
                     {resultsAuction.buyerRefusedAt ? 'Inspection refused' : 'Awaiting buyer fee'}
                   </Text>
                 </View>
-              ) : provisionalPending(resultsAuction) ? (
+              ) : canManageAuctions && provisionalPending(resultsAuction) ? (
                 <View style={{ flex: 1, gap: 8 }}>
                   <TouchableOpacity style={styles.resultsPrimaryBtn} onPress={() => Alert.alert(
                     'Decline provisional offer?',
                     'The bidder will be notified and no sale will be created.',
                     [{ text: 'Cancel', style: 'cancel' }, { text: 'Decline', style: 'destructive', onPress: async () => {
+                      if (!workspaceIsCurrent(workspace)) return;
                       try {
                         await declineProvisionalOffer(resultsAuction.id);
                         setResultsAuction(null);
@@ -1946,11 +1977,6 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
                     <Text style={styles.resultsPrimaryBtnText}>Review & Accept Offer</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.resultsPrimaryBtn}
-                    onPress={() => { const id = resultsAuction.listing.id; const isRetail = resultsAuction.listing.type === 'CLASSIFIED' && resultsAuction.listing.status === 'ACTIVE';
-                      setResultsAuction(null); isRetail ? navigation?.navigate('SellerListings') : openCreateModal(id); }}>
-                    <Text style={styles.resultsPrimaryBtnText}>{resultsAuction.listing.type === 'CLASSIFIED' && resultsAuction.listing.status === 'ACTIVE' ? 'Manage Retail / Put to Auction' : 'Re-list in Auction'}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.resultsPrimaryBtn}
                     onPress={() => { const id = resultsAuction.listing.id; const alreadyLive = !!resultsAuction.listing.linkedListingId || (resultsAuction.listing.type === 'CLASSIFIED' && resultsAuction.listing.status === 'ACTIVE');
                       setResultsAuction(null); alreadyLive
                         ? navigation?.navigate('SellerListings')
@@ -1958,7 +1984,7 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
                     <Text style={styles.resultsPrimaryBtnText}>{resultsAuction.listing.linkedListingId || (resultsAuction.listing.type === 'CLASSIFIED' && resultsAuction.listing.status === 'ACTIVE') ? 'Manage Existing Retail' : 'List on Retail (£1)'}</Text>
                   </TouchableOpacity>
                 </View>
-              ) : (
+              ) : canManageAuctions && resultsAuction.sellerManagement?.canRelist ? (
                 <TouchableOpacity
                   style={styles.resultsPrimaryBtn}
                   activeOpacity={0.8}
@@ -1971,7 +1997,7 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
                   <MaterialCommunityIcons name="gavel" size={14} color={Colors.onAccent} style={{ marginRight: 6 }} />
                   <Text style={styles.resultsPrimaryBtnText}>Re-auction</Text>
                 </TouchableOpacity>
-              )}
+              ) : null}
             </View>
           </View>
         )}
@@ -2223,6 +2249,8 @@ export const SellerAuctionsScreen: React.FC<{ navigation?: any }> = ({ navigatio
 // ═══════════════════════════ STYLES ════════════════════════════════
 
 const styles = StyleSheet.create({
+  managementActions: { paddingHorizontal: 14, paddingBottom: 12 },
+  archiveHint: { paddingHorizontal: 20, paddingBottom: 10, color: Colors.textMuted, fontFamily: FontFamily.regular, fontSize: FontSize.sm },
   wonActions: {
     flexDirection: 'row',
     borderTopWidth: 1,
