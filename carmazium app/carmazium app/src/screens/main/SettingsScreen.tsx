@@ -440,6 +440,7 @@ export const SettingsScreen: React.FC = () => {
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const deletionInFlight = React.useRef(false);
 
   // ── Trader (address) verification state ─────────────────────────
   // Ported from the dead ProfileScreen.tsx (main/ProfileScreen.tsx), which was
@@ -653,22 +654,28 @@ export const SettingsScreen: React.FC = () => {
   // only gate.
   const canConfirmDelete = deleteConfirmText.trim().toUpperCase() === 'DELETE';
 
+  const openDeleteAccount = () => {
+    if (deletionInFlight.current) return;
+    setDeleteConfirmText('');
+    setDeleteError(null);
+    setDeleteModalOpen(true);
+  };
+
   const handleDeleteAccount = async () => {
-    if (!canConfirmDelete || deleting) return;
+    // State updates do not synchronously disable a second tap. Hold the lock
+    // through sign-out so the destructive request can only be sent once.
+    if (!canConfirmDelete || deletionInFlight.current) return;
+    deletionInFlight.current = true;
     setDeleting(true);
     setDeleteError(null);
     try {
-      await apiClient('/users/me', {
+      const result = await apiClient<{ success: boolean }>('/users/me', {
         method: 'DELETE',
         body: JSON.stringify({ confirmation: 'DELETE' }),
       });
-      setDeleteModalOpen(false);
-      // Reuse the normal sign-out path rather than writing a second teardown.
-      // It clears the backend session, Supabase tokens and local state in the
-      // right order, and RootNavigator swaps to the Auth stack off the back of
-      // it. Its POST /auth/logout is best-effort and already tolerant of the
-      // session the server has just destroyed.
-      await logout();
+      if (result?.success !== true) {
+        throw new Error('Account deletion was not confirmed. Please try again.');
+      }
     } catch (err: any) {
       // Surface the server's own message. The backend blocks deletion during a
       // live auction you are selling in or actively bidding on
@@ -676,9 +683,31 @@ export const SettingsScreen: React.FC = () => {
       // actionable — replacing them with a generic failure would strand the
       // user with no idea what to do.
       setDeleteError(err?.message || 'Could not delete your account. Please try again.');
-    } finally {
+      deletionInFlight.current = false;
       setDeleting(false);
+      return;
     }
+
+    setDeleteModalOpen(false);
+    // Deletion has already succeeded. Keep session cleanup separate so an
+    // unexpected cleanup failure cannot be reported as a failed deletion.
+    // logout clears local auth immediately and tolerates the removed backend
+    // identity; the native alert remains visible after this screen unmounts.
+    let signedOut = true;
+    try {
+      await logout();
+    } catch {
+      signedOut = false;
+    }
+    Alert.alert(
+      'Account deleted',
+      `Your CarMazium account has been deleted. ${signedOut
+        ? 'You are now signed out.'
+        : 'Close and reopen CarMazium to finish signing out on this device.'}`
+      + '\n\nSome transaction, payment and dispute records are retained.'
+      + '\n\nIf you used Sign in with Apple, you can also remove CarMazium in your iPhone Settings: your name → Sign in with Apple → CarMazium → Delete.',
+      [{ text: 'OK' }],
+    );
   };
   return (
     <View style={styles.container}>
@@ -732,6 +761,14 @@ export const SettingsScreen: React.FC = () => {
               style={styles.publicProfileButton}
               onPress={() => navigation.navigate('SellerProfile', { sellerId: user.id })}>
               <Text style={styles.publicProfileButtonText}>View Public Profile</Text>
+            </TouchableOpacity>}
+            {!!user?.id && <TouchableOpacity accessibilityRole="button"
+              accessibilityLabel="Delete account"
+              accessibilityHint="Opens the permanent account deletion confirmation"
+              style={styles.publicProfileButton}
+              disabled={deleting}
+              onPress={openDeleteAccount}>
+              <Text style={[styles.publicProfileButtonText, styles.deleteAccountShortcutText]}>Delete account</Text>
             </TouchableOpacity>}
           </View>
         </View>
@@ -1364,13 +1401,15 @@ export const SettingsScreen: React.FC = () => {
         <View style={styles.dangerCard}>
           <SectionHeader icon="warning-outline" label="DANGER ZONE" />
           <Text style={styles.dangerCopy}>
-            Deleting your account is permanent. Your active listings are withdrawn and your
-            personal details are removed.
+            Deleting your account is permanent. Your CarMazium sign-in account and profile
+            details are removed, and active listings are withdrawn. Some transaction,
+            payment and dispute records are retained.
           </Text>
           <TouchableOpacity
             style={styles.deleteBtn}
             activeOpacity={0.8}
-            onPress={() => { setDeleteConfirmText(''); setDeleteError(null); setDeleteModalOpen(true); }}
+            onPress={openDeleteAccount}
+            disabled={deleting}
             accessibilityRole="button"
             accessibilityLabel="Delete account"
           >
@@ -1587,8 +1626,9 @@ export const SettingsScreen: React.FC = () => {
             </View>
           ) : null}
           <Text style={styles.dangerCopy}>
-            This is permanent and cannot be undone. Your active listings will be withdrawn and
-            your personal details removed. Type DELETE below to confirm.
+            This is permanent and cannot be undone. Your CarMazium sign-in account and
+            profile details will be removed, and active listings withdrawn. Some transaction,
+            payment and dispute records are retained. Type DELETE below to confirm.
           </Text>
           <FieldLabel label="CONFIRMATION" />
           <TextInput
@@ -1596,6 +1636,7 @@ export const SettingsScreen: React.FC = () => {
             value={deleteConfirmText}
             onChangeText={setDeleteConfirmText}
             placeholder="Type DELETE"
+            accessibilityLabel="Account deletion confirmation"
             placeholderTextColor={Colors.iconMuted}
             autoCapitalize="characters"
             autoCorrect={false}
@@ -1724,6 +1765,7 @@ const styles = StyleSheet.create({
   settingsHeaderActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 8 },
   publicProfileButton: { minHeight: 50, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: Colors.bgCard },
   publicProfileButtonText: { fontFamily: FontFamily.bold, fontSize: FontSize.sm, color: Colors.textPrimary },
+  deleteAccountShortcutText: { color: Colors.error },
   replayTourButton: {
     minHeight: 52, marginHorizontal: 20, marginBottom: 14,
     borderRadius: 14, backgroundColor: Colors.accent,
@@ -1788,7 +1830,7 @@ const styles = StyleSheet.create({
   },
   dangerCopy: {
     fontFamily: FontFamily.regular,
-    fontSize: FontSize.size12,
+    fontSize: FontSize.xs,
     color: Colors.textSecondary,
     lineHeight: 18,
     marginTop: 10,
@@ -1807,7 +1849,7 @@ const styles = StyleSheet.create({
   },
   deleteBtnText: {
     fontFamily: FontFamily.bold,
-    fontSize: FontSize.size12,
+    fontSize: FontSize.xs,
     color: Colors.error,
     letterSpacing: 1.1,
   },
@@ -1821,7 +1863,7 @@ const styles = StyleSheet.create({
   },
   deleteConfirmBtnText: {
     fontFamily: FontFamily.bold,
-    fontSize: FontSize.size14,
+    fontSize: FontSize.sm,
     color: Colors.onAccent,
     letterSpacing: 1.1,
   },

@@ -59,6 +59,17 @@ test('a failed handler does not prevent later auth events', async () => {
   assert.equal(count, 2);
 });
 
+test('event ownership is checked before deferred work is queued', async () => {
+  const h = harness(); const events = []; let explicitOAuth = true;
+  h.subscribe(event => { events.push(event); }, event => !explicitOAuth || event === 'SIGNED_OUT');
+  h.emit('SIGNED_IN'); h.emit('TOKEN_REFRESHED'); h.emit('SIGNED_OUT');
+  explicitOAuth = false;
+  await h.flush();
+  assert.deepEqual(events, ['SIGNED_OUT'], 'finishing an explicit flow must not revive its queued sign-in events');
+  h.emit('SIGNED_IN'); await h.flush();
+  assert.deepEqual(events, ['SIGNED_OUT', 'SIGNED_IN']);
+});
+
 function storeHarness() {
   let state, handler, hydrations = 0, logouts = 0;
   const { useAuthStore } = compile('store/authStore.ts', {
