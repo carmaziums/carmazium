@@ -74,7 +74,15 @@ jobs:
           const fs = require('fs');
           const app = JSON.parse(fs.readFileSync('app.json','utf8'));
           const eas = JSON.parse(fs.readFileSync('eas.json','utf8'));
-          const cfg = eas.build?.preview?.env || {};
+          const cfg = {
+            ...(eas.build?.preview?.env || {}),
+            // Review the enabled dashboard while keeping preview service values.
+            EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED:
+              eas.build?.production?.env?.EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED,
+          };
+          if (cfg.EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED !== 'true') {
+            throw new Error('QA must exercise the enabled production business dashboard');
+          }
           const allowlisted = [
             'EXPO_PUBLIC_API_URL',
             'EXPO_PUBLIC_SUPABASE_URL',
