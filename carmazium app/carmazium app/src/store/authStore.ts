@@ -1,16 +1,37 @@
 import { create } from 'zustand';
 import { supabase, hybridStorageAdapter } from '../lib/supabase';
 import { subscribeDeferredAuthChanges } from '../lib/authSubscription';
-
-// See logout(): blocks automatic re-authentication while signing out.
-let signingOutUntil = 0;
-const isSigningOut = () => Date.now() < signingOutUntil;
 import { apiClient } from '../lib/apiClient';
 import * as SecureStore from 'expo-secure-store';
 import { setAuthRedirectHandler, resetAuthRedirectLatch } from '../lib/authEvents';
 import { navigationRef } from '../lib/navigationRef';
 import { detachSellWizardDraft } from '../lib/sellWizardStore';
 
+// See logout(): blocks automatic re-authentication while signing out.
+let signingOutUntil = 0;
+let pendingSignOutCleanup: Promise<void> | null = null;
+const isSigningOut = () => pendingSignOutCleanup !== null || Date.now() < signingOutUntil;
+// Explicit OAuth owns session installation and role-aware profile hydration.
+// The event filter reads this synchronously before deferred notifications queue.
+let oauthSignInInProgress = false;
+
+async function waitForSignOutCleanup(): Promise<void> {
+  const pending = pendingSignOutCleanup;
+  if (!pending) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // A timed-out signOut may still hold Supabase's lock and later erase its
+    // session. Do not install another account until that operation really ends.
+    await Promise.race([
+      pending,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Sign-out is still finishing. Please try signing in again in a moment.')), 10_000);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 /** Post-signup wizard only: name -> verify -> postcode -> preferences.
  *  Key deliberately unchanged so existing installs that already have it are not
  *  re-prompted (OQ-3). */
@@ -164,6 +185,8 @@ interface AuthState {
   completeIntro: () => Promise<void>;
   hasSeenIntro: boolean;
   initializeAuth: (signupRole?: SignupRole) => Promise<void>;
+  beginOAuthSignIn: () => Promise<void>;
+  endOAuthSignIn: () => void;
   login: (email: string, password: string) => Promise<void>;
   signup: (email: string, password: string, fullName: string, role?: SignupRole) => Promise<void>;
   logout: () => Promise<void>;
@@ -297,8 +320,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (session?.access_token && !state.isAuthenticated && !state.isLoading) await get().initializeAuth();
         return;
       }
+    }, event => {
+      // Our own logout already changed the UI. Do not queue its notification:
+      // it could otherwise run after the next account has finished signing in.
+      if (event === 'SIGNED_OUT' && !get().isAuthenticated) return false;
+      return !oauthSignInInProgress || (event !== 'SIGNED_IN' && event !== 'TOKEN_REFRESHED');
     });
 
+  },
+
+  beginOAuthSignIn: async () => {
+    // Like an explicit email login, a deliberate new OAuth attempt may follow
+    // sign-out immediately; the automatic re-authentication latch must not win.
+    oauthSignInInProgress = true;
+    set({ isLoading: true, pendingEmailVerification: false });
+    await waitForSignOutCleanup();
+    signingOutUntil = 0;
+    resetAuthRedirectLatch();
+  },
+  endOAuthSignIn: () => {
+    oauthSignInInProgress = false;
+    set({ isLoading: false });
   },
 
   setLoading: (loading: boolean) => set({ isLoading: loading }),
@@ -350,9 +392,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (response.success && response.data) {
           let profile = response.data;
 
-          // OAuth signup carries the selected account type on the callback URL,
-          // exactly like the web client. It is therefore single-use and bound
-          // to this callback rather than persisted on the device.
+          // Only an explicit in-app OAuth attempt supplies the locally chosen
+          // signup role. Cold-start callbacks do not infer it from the URL,
+          // preview-role state, or intent persisted by a previous attempt.
           const canApplyPartnerIntent =
             signupRole === 'DEALER' &&
             (profile.role === 'BUYER' || profile.role === 'SELLER');
@@ -366,6 +408,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
               response = await apiClient<UserProfileResponse>('/users/me');
               profile = response.data;
             } catch (roleErr) {
+              if (oauthSignInInProgress) throw roleErr;
               console.warn('Could not apply Partner Account role from OAuth callback:', roleErr);
             }
           }
@@ -406,18 +449,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // preview-toggle value in memory (it would otherwise survive into the
       // next login/signup attempt and contaminate persisted account data).
       set({ isAuthenticated: false, user: null, role: 'buyer', accountRole: 'buyer' });
+      // The in-app sign-in screen can display a useful failure and allow a
+      // retry. Background/startup initialization keeps its existing behavior.
+      if (oauthSignInInProgress) throw err;
     } finally {
       // Always true afterwards, success or failure: the question this flag
       // answers is "have we looked?", not "did we find a session?"
       // (AUTH-035).
-      set({ isLoading: false, authInitialized: true });
+      set({ isLoading: oauthSignInInProgress, authInitialized: true });
     }
   },
 
   login: async (email, password) => {
-    signingOutUntil = 0;
     set({ isLoading: true });
     try {
+      await waitForSignOutCleanup();
+      signingOutUntil = 0;
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
         password,
@@ -506,9 +553,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signup: async (email, password, fullName, selectedRole = 'BUYER') => {
-    signingOutUntil = 0;
     set({ isLoading: true });
     try {
+      await waitForSignOutCleanup();
+      signingOutUntil = 0;
       const parts = fullName.trim().split(/\s+/);
       const firstName = parts[0] || '';
       const lastName = parts.slice(1).join(' ') || '';
@@ -640,13 +688,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
+    if (pendingSignOutCleanup) {
+      await pendingSignOutCleanup;
+      return;
+    }
     // Signed out in the UI immediately. Previously the state only flipped at
     // the end of network calls, and a SIGNED_IN / TOKEN_REFRESHED event
     // arriving meanwhile re-ran initializeAuth, so the user stayed signed in
     // until the app restarted (owner report). While `signingOutUntil` is in
     // the future, automatic re-authentication is ignored.
     signingOutUntil = Date.now() + 15_000;
-    await detachSellWizardDraft().catch(error => console.warn('Seller draft detach failed:', error));
     set({
       isAuthenticated: false,
       pendingEmailVerification: false,
@@ -659,30 +710,51 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // destination to come back to.
       postLoginRedirect: null,
     });
-    const withTimeout = <T,>(p: Promise<T>, ms: number) =>
-      Promise.race([p, new Promise<void>((resolve) => setTimeout(resolve, ms))]);
-    // Destroy the backend session (the stale "sid" cookie would otherwise let
-    // the next login on this device inherit it). The Supabase token is still
-    // stored at this point, so the request is authenticated.
-    try {
-      await withTimeout(apiClient('/auth/logout', { method: 'POST', timeoutMs: 4000 }), 4500);
-    } catch (e) {
-      console.warn('Backend logout failed:', e);
-    }
-    // 'local' clears this device's session even if the network revoke fails.
-    try {
-      await withTimeout(supabase.auth.signOut({ scope: 'local' }), 5000);
-    } catch (e) {
-      console.warn('Supabase local sign-out error:', e);
-    }
-    // Belt and braces: remove the persisted session directly in case signOut
-    // timed out behind a pending token refresh.
-    try {
-      const storageKey = (supabase.auth as unknown as { storageKey?: string }).storageKey;
-      if (storageKey) await hybridStorageAdapter.removeItem(storageKey);
-    } catch {
-      // Nothing persisted — fine.
-    }
+    const withTimeout = async <T,>(p: Promise<T>, ms: number) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([p, new Promise<void>(resolve => { timer = setTimeout(resolve, ms); })]);
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
+    };
+    const erasePersistedSession = async () => {
+      try {
+        const storageKey = (supabase.auth as unknown as { storageKey?: string }).storageKey;
+        if (storageKey) await hybridStorageAdapter.removeItem(storageKey);
+      } catch {
+        // Supabase also removes its own persisted session when signOut settles.
+      }
+    };
+    // The UI can finish signing out after bounded waits, but new authentication
+    // must also wait for any underlying timed-out requests to actually settle.
+    const settling: Promise<unknown>[] = [];
+    const visibleCleanup = (async () => {
+      await detachSellWizardDraft().catch(error => console.warn('Seller draft detach failed:', error));
+      try {
+        const backendLogout = apiClient('/auth/logout', { method: 'POST', timeoutMs: 4000 });
+        settling.push(backendLogout);
+        await withTimeout(backendLogout, 4500);
+      } catch (e) {
+        console.warn('Backend logout failed:', e);
+      }
+      try {
+        const localSignOut = supabase.auth.signOut({ scope: 'local' });
+        settling.push(localSignOut);
+        await withTimeout(localSignOut, 5000);
+      } catch (e) {
+        console.warn('Supabase local sign-out error:', e);
+      }
+      await erasePersistedSession();
+    })();
+    const completeCleanup = visibleCleanup.then(async () => {
+      await Promise.allSettled(settling);
+      await erasePersistedSession();
+    });
+    pendingSignOutCleanup = completeCleanup;
+    const clearPending = () => { if (pendingSignOutCleanup === completeCleanup) pendingSignOutCleanup = null; };
+    void completeCleanup.then(clearPending, clearPending);
+    await visibleCleanup;
   },
 }));
 

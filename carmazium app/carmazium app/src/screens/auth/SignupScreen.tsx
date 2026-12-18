@@ -16,7 +16,7 @@ import { Ionicons, GoogleIcon, AppleIcon } from '@/components/BrandIcon';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthStackParamList } from '../../navigation/AuthNavigator';
 import { useAuthStore } from '../../store/authStore';
-import { supabase } from '../../lib/supabase';
+import { signInWithNativeOAuth, type NativeOAuthProvider } from '../../lib/nativeOAuth';
 import { PrimaryCTA } from '../../components/PrimaryCTA';
 import { KeyboardStickyView } from '../../components/KeyboardStickyView';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
@@ -52,7 +52,9 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
   const passwordRef = useRef<TextInput>(null);
   const confirmPasswordRef = useRef<TextInput>(null);
 
-  const { signup, isLoading } = useAuthStore();
+  const signup = useAuthStore(state => state.signup);
+  const isLoading = useAuthStore(state => state.isLoading);
+  const oauthPending = useRef(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [isAppleLoading, setIsAppleLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -60,53 +62,20 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
   const passwordsMatch = confirmPassword.length > 0 && confirmPassword === password;
   const isFormValid = !!(name && email && password.length >= 8 && passwordsMatch && agreeTerms && (role !== 'DEALER' || !partnerAgreementSignupEnabled || reviewedBusinessAgreement));
 
-  const handleGoogleSignIn = async () => {
+  const handleOAuthSignIn = async (provider: NativeOAuthProvider) => {
+    if (oauthPending.current || isLoading) return;
     if (partnerAgreementSignupEnabled && role === 'DEALER' && !reviewedBusinessAgreement) {setFormError('Review the Business Partner Agreement before continuing.');return;}
+    oauthPending.current = true;
     setFormError(null);
-    setIsGoogleLoading(true);
+    const setProviderLoading = provider === 'google' ? setIsGoogleLoading : setIsAppleLoading;
+    setProviderLoading(true);
     try {
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: `carmazium://auth/callback?role=${encodeURIComponent(role)}`,
-          skipBrowserRedirect: true,
-        },
-      });
-      if (error) throw error;
-      if (data?.url) {
-        await Linking.openURL(data.url);
-      } else {
-        throw new Error('Could not get sign-in URL. Is Google enabled in Supabase?');
-      }
+      await signInWithNativeOAuth(provider, role);
     } catch (err: any) {
-      setFormError(err.message || 'Unable to start Google sign-in.');
+      setFormError(err.message || `Unable to start ${provider === 'google' ? 'Google' : 'Apple'} sign-in.`);
     } finally {
-      setIsGoogleLoading(false);
-    }
-  };
-
-  const handleAppleSignIn = async () => {
-    if (partnerAgreementSignupEnabled && role === 'DEALER' && !reviewedBusinessAgreement) {setFormError('Review the Business Partner Agreement before continuing.');return;}
-    setFormError(null);
-    setIsAppleLoading(true);
-    try {
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'apple',
-        options: {
-          redirectTo: `carmazium://auth/callback?role=${encodeURIComponent(role)}`,
-          skipBrowserRedirect: true,
-        },
-      });
-      if (error) throw error;
-      if (data?.url) {
-        await Linking.openURL(data.url);
-      } else {
-        throw new Error('Could not get Apple sign-in URL.');
-      }
-    } catch (err: any) {
-      setFormError(err.message || 'Unable to start Apple sign-in.');
-    } finally {
-      setIsAppleLoading(false);
+      oauthPending.current = false;
+      setProviderLoading(false);
     }
   };
 
@@ -122,7 +91,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
   const passwordStrength = getPasswordStrength();
 
   const handleSignup = async () => {
-    if (!isFormValid) return;
+    if (!isFormValid || isLoading || oauthPending.current) return;
     setFormError(null);
     if (password !== confirmPassword) {
       setFormError('Passwords do not match. Please try again.');
@@ -395,7 +364,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
                 label="CONTINUE"
                 onPress={handleSignup}
                 isLoading={isLoading}
-                disabled={!isFormValid}
+                disabled={!isFormValid || isGoogleLoading || isAppleLoading}
                 hasChamfer={true}
                 icon={<Ionicons name="arrow-forward" size={16} color={Colors.white} />}
                 iconPosition="right"
@@ -413,7 +382,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
             <TouchableOpacity
               style={[styles.googleBtn, isGoogleLoading && styles.googleBtnDisabled]}
               activeOpacity={0.8}
-              onPress={handleGoogleSignIn}
+              onPress={() => handleOAuthSignIn('google')}
               disabled={isGoogleLoading || isAppleLoading || isLoading}
             >
               {isGoogleLoading ? (
@@ -427,7 +396,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
             <TouchableOpacity
               style={[styles.googleBtn, isAppleLoading && styles.googleBtnDisabled]}
               activeOpacity={0.8}
-              onPress={handleAppleSignIn}
+              onPress={() => handleOAuthSignIn('apple')}
               disabled={isGoogleLoading || isAppleLoading || isLoading}
             >
               {isAppleLoading ? (

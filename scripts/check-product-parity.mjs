@@ -201,12 +201,13 @@ if (!mobileAccountRoleMatch) {
 if (mobileAuthStore.includes('PENDING_SIGNUP_ROLE_KEY')) {
   fail('Mobile OAuth signup role must not be persisted on-device');
 } else if (
-  !mobileSignup.includes('auth/callback?role=${encodeURIComponent(role)}') ||
-  !mobileApp.includes('reinitializeAuth(callbackRole)')
+  !mobileSignup.includes('signInWithNativeOAuth(provider, role)') ||
+  !read('carmazium app/carmazium app/src/lib/nativeOAuth.ts').includes('finishCallback(callback, signupRole)') ||
+  !mobileApp.includes('completeNativeAuthCallback(url)')
 ) {
-  fail('Mobile OAuth signup account type is not bound to the callback URL');
+  fail('Mobile OAuth signup account type is not bound to the explicit in-app attempt');
 } else {
-  ok('Mobile OAuth signup account type is callback-scoped and non-persistent');
+  ok('Mobile OAuth signup account type is attempt-scoped and non-persistent');
 }
 
 // Seller journey parity: both clients must use the same backend channel-switch
