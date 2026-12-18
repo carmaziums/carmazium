@@ -25,7 +25,7 @@ describe('UsersService account deletion', () => {
             sellerReview: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
             message: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
             listing: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
-            dealerKyc: { delete: jest.fn().mockResolvedValue({}) },
+            dealerKyc: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
             dealerInvite: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
             dealerStaff: {
                 updateMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -120,9 +120,20 @@ describe('UsersService account deletion', () => {
         const remove = jest.fn().mockResolvedValue(
             options?.storageError ? { error: { message: options.storageError } } : { error: null },
         );
-        const deleteUser = jest.fn().mockResolvedValue(
-            options?.authError ? { error: { message: options.authError } } : { error: null },
-        );
+        let authExists = true;
+        const deleteUser = jest.fn(async () => {
+            if (options?.authError) return { error: { message: options.authError } };
+            authExists = false;
+            // Simulate the existing Auth trigger independently of the final
+            // application transaction; its effect survives a later rollback.
+            const user = await prisma.user.findUnique({});
+            user.deletedAt = new Date();
+            user.profileImage = null;
+            return { error: null };
+        });
+        const getUserById = jest.fn(async () => authExists
+            ? { data: { user: { id: '11111111-1111-4111-8111-111111111111' } }, error: null }
+            : { data: { user: null }, error: { code: 'user_not_found', message: 'User not found' } });
         const copy = jest.fn().mockResolvedValue(
             options?.copyError ? { error: { message: options.copyError } } : { data: {}, error: null },
         );
@@ -131,10 +142,57 @@ describe('UsersService account deletion', () => {
         }));
         (service as any).supabaseAdmin = {
             storage: { from: jest.fn(() => ({ remove, copy, getPublicUrl })) },
-            auth: { admin: { deleteUser } },
+            auth: { admin: { deleteUser, getUserById } },
         };
 
-        return { service, prisma, tx, remove, deleteUser, copy };
+        // A process-independent journal fixture. Actual SQL/locking is checked
+        // separately against disposable PostgreSQL, not simulated here.
+        let request: any = null;
+        const journal: any = {
+            findUnique: jest.fn(async () => request ? { ...request } : null),
+            upsert: jest.fn(async ({ create }: any) => {
+                request ??= {
+                    userId: create.userId, phase: 'STORAGE', requestedAt: new Date(), updatedAt: new Date(),
+                    completedAt: null, attempts: 0, nextAttemptAt: new Date(), claimToken: null,
+                    leaseUntil: null, lastFailureCode: null,
+                };
+                return { ...request };
+            }),
+            updateMany: jest.fn(async ({ where, data }: any) => {
+                if (!request || Object.entries(where).some(([key, value]) => request[key] !== value)) return { count: 0 };
+                Object.assign(request, data);
+                return { count: 1 };
+            }),
+            update: jest.fn(async ({ data }: any) => {
+                Object.assign(request, data);
+                return { ...request };
+            }),
+        };
+        prisma.accountDeletionRequest = journal;
+        tx.accountDeletionRequest = journal;
+        const claim = jest.fn(async (userId: string, token: string) => {
+            if (!request || request.userId !== userId || request.completedAt
+                || request.nextAttemptAt > new Date() || request.leaseUntil > new Date()) return undefined;
+            Object.assign(request, { claimToken: token, leaseUntil: new Date(Date.now() + 15 * 60_000), attempts: request.attempts + 1 });
+            return { ...request };
+        });
+        (service as any).claimDeletionRequest = claim;
+        prisma.$transaction.mockImplementation(async (fn: any) => {
+            const before = request ? { ...request } : null;
+            try { return await fn(tx); }
+            catch (error) { request = before; throw error; }
+        });
+        const restart = () => {
+            const next = new UsersService(prisma, {} as any, config);
+            (next as any).supabaseAdmin = (service as any).supabaseAdmin;
+            (next as any).claimDeletionRequest = claim;
+            return next;
+        };
+        return {
+            service, prisma, tx, remove, deleteUser, getUserById, copy, journal, claim, restart,
+            request: () => request,
+            makeDue: () => { request.nextAttemptAt = new Date(0); },
+        };
     }
 
     it('refuses deletion before touching Storage/Auth when the seller has a live auction', async () => {
@@ -173,7 +231,7 @@ describe('UsersService account deletion', () => {
             '11111111-1111-4111-8111-111111111111',
         );
         expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-        expect(tx.dealerKyc.delete).toHaveBeenCalledWith({ where: { id: 'kyc-1' } });
+        expect(tx.dealerKyc.deleteMany).toHaveBeenCalledWith({ where: { id: 'kyc-1' } });
         expect(tx.addressVerification.deleteMany).toHaveBeenCalled();
         expect(tx.notification.deleteMany).toHaveBeenCalled();
         expect(tx.watchlistItem.deleteMany).toHaveBeenCalled();
@@ -221,6 +279,181 @@ describe('UsersService account deletion', () => {
         ).rejects.toBeInstanceOf(ServiceUnavailableException);
 
         expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    describe('durable recovery fault injection', () => {
+        const userId = '11111111-1111-4111-8111-111111111111';
+
+        it('does no irreversible work if the request cannot be persisted', async () => {
+            const f = build();
+            f.journal.upsert.mockRejectedValueOnce(new Error('database unavailable'));
+            await expect(f.service.deleteAccount(userId)).rejects.toThrow('database unavailable');
+            expect(f.remove).not.toHaveBeenCalled();
+            expect(f.deleteUser).not.toHaveBeenCalled();
+        });
+
+        it('does not remove Auth until its preceding Storage checkpoint is durable', async () => {
+            const f = build();
+            f.journal.updateMany.mockRejectedValueOnce(new Error('checkpoint write failed'));
+            await expect(f.service.deleteAccount(userId)).rejects.toThrow('will retry automatically');
+            expect(f.request().phase).toBe('STORAGE');
+            expect(f.deleteUser).not.toHaveBeenCalled();
+            f.makeDue();
+            await expect(f.restart().resumeAccountDeletion(userId)).resolves.toMatchObject({ success: true });
+            expect(f.deleteUser).toHaveBeenCalledTimes(1);
+        });
+
+        it('restarts after Auth succeeds and database cleanup fails, despite trigger-deletedAt', async () => {
+            const f = build();
+            f.tx.notification.deleteMany.mockRejectedValueOnce(new Error('cleanup fault'));
+            await expect(f.service.deleteAccount(userId)).rejects.toThrow('will retry automatically');
+            expect(f.request()).toMatchObject({ phase: 'DATABASE', completedAt: null, lastFailureCode: 'DATABASE' });
+            expect((await f.prisma.user.findUnique({})).deletedAt).toBeInstanceOf(Date);
+            const removals = f.remove.mock.calls.length;
+            f.makeDue();
+            await expect(f.restart().resumeAccountDeletion(userId)).resolves.toMatchObject({ success: true });
+            expect(f.request()).toMatchObject({ phase: 'COMPLETED', claimToken: null, leaseUntil: null });
+            expect(f.deleteUser).toHaveBeenCalledTimes(1);
+            expect(f.remove).toHaveBeenCalledTimes(removals);
+            expect(f.tx.notification.deleteMany).toHaveBeenCalledTimes(2);
+        });
+
+        it('recovers a crash after Auth removal but before the Auth checkpoint commits', async () => {
+            const f = build();
+            const normal = f.journal.updateMany.getMockImplementation();
+            let failed = false;
+            f.journal.updateMany.mockImplementation(async (args: any) => {
+                if (args.data.phase === 'DATABASE' && !failed) { failed = true; throw new Error('post-Auth checkpoint fault'); }
+                return normal(args);
+            });
+            await expect(f.service.deleteAccount(userId)).rejects.toThrow('will retry automatically');
+            expect(f.request().phase).toBe('AUTH');
+            const removals = f.remove.mock.calls.length;
+            f.makeDue();
+            await expect(f.restart().resumeAccountDeletion(userId)).resolves.toMatchObject({ success: true });
+            expect(f.getUserById).toHaveBeenCalledWith(userId);
+            expect(f.deleteUser).toHaveBeenCalledTimes(1);
+            expect(f.remove).toHaveBeenCalledTimes(removals);
+        });
+
+        it('recovers after a database outage also prevents recording the failed attempt', async () => {
+            const f = build();
+            const normal = f.journal.updateMany.getMockImplementation();
+            let outage = false;
+            f.journal.updateMany.mockImplementation(async (args: any) => {
+                if (args.data.phase === 'DATABASE') outage = true;
+                if (outage) throw new Error('database offline');
+                return normal(args);
+            });
+            await expect(f.service.deleteAccount(userId)).rejects.toThrow('will retry automatically');
+            expect(f.request().phase).toBe('AUTH');
+            expect(f.request().claimToken).toBeTruthy();
+            f.journal.updateMany.mockImplementation(normal);
+            f.request().leaseUntil = new Date(0);
+            f.makeDue();
+            await expect(f.restart().resumeAccountDeletion(userId)).resolves.toMatchObject({ success: true });
+            expect(f.deleteUser).toHaveBeenCalledTimes(1);
+        });
+
+        it('rolls back the completion marker with failed cleanup and safely replays it', async () => {
+            const f = build();
+            f.journal.update.mockRejectedValueOnce(new Error('completion commit fault'));
+            await expect(f.service.deleteAccount(userId)).rejects.toThrow('will retry automatically');
+            expect(f.request()).toMatchObject({ phase: 'DATABASE', completedAt: null });
+            f.makeDue();
+            await f.restart().resumeAccountDeletion(userId);
+            expect(f.request().completedAt).toBeInstanceOf(Date);
+            expect(f.tx.user.update).toHaveBeenCalledTimes(2);
+            expect(f.deleteUser).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not repeat completed erasure after a response/process loss', async () => {
+            const f = build();
+            const first = await f.service.deleteAccount(userId);
+            const transactions = f.prisma.$transaction.mock.calls.length;
+            await expect(f.restart().deleteAccount(userId)).resolves.toEqual(first);
+            expect(f.prisma.$transaction).toHaveBeenCalledTimes(transactions);
+            expect(f.deleteUser).toHaveBeenCalledTimes(1);
+        });
+
+        it('allows only one live claimant across two service instances', async () => {
+            const f = build();
+            let release!: () => void;
+            let reached!: () => void;
+            const atStorage = new Promise<void>(resolve => { reached = resolve; });
+            f.remove.mockImplementationOnce(() => new Promise(resolve => {
+                release = () => resolve({ error: null });
+                reached();
+            }));
+            const first = f.service.deleteAccount(userId);
+            await atStorage;
+            await expect(f.restart().resumeAccountDeletion(userId)).resolves.toBeNull();
+            expect(f.request().attempts).toBe(1);
+            release();
+            await expect(first).resolves.toMatchObject({ success: true });
+            expect(f.deleteUser).toHaveBeenCalledTimes(1);
+        });
+
+        it('fences a stale token before database records are touched', async () => {
+            const f = build();
+            await f.journal.upsert({ create: { userId } });
+            Object.assign(f.request(), { phase: 'DATABASE', claimToken: 'current-owner', leaseUntil: new Date(Date.now() + 60_000) });
+            await expect((f.service as any).eraseAccountDatabase(userId, 'stale-owner')).rejects.toThrow('no longer current');
+            expect(f.tx.notification.deleteMany).not.toHaveBeenCalled();
+            expect(f.tx.user.update).not.toHaveBeenCalled();
+            expect(f.request().completedAt).toBeNull();
+        });
+
+        it('keeps a newly live bid safeguard on pre-Auth retries', async () => {
+            const f = build({ authError: 'temporary Auth outage' });
+            await expect(f.service.deleteAccount(userId)).rejects.toThrow('will retry automatically');
+            const removals = f.remove.mock.calls.length;
+            f.prisma.bid.findFirst.mockResolvedValue({ id: 'new-live-bid' });
+            f.makeDue();
+            await expect(f.restart().resumeAccountDeletion(userId)).rejects.toBeInstanceOf(BadRequestException);
+            expect(f.request().lastFailureCode).toBe('LIVE_AUCTION');
+            expect(f.remove).toHaveBeenCalledTimes(removals);
+            expect(f.deleteUser).toHaveBeenCalledTimes(1);
+        });
+
+        it('refetches service-owned upload references after the stored Storage checkpoint', async () => {
+            const f = build();
+            const late = `${userId}/vehicle/late-upload.jpg`;
+            f.prisma.listing.findMany.mockResolvedValueOnce([]).mockResolvedValue([
+                { images: [`https://example.supabase.co/storage/v1/object/public/listings/${late}`] },
+            ]);
+            await f.service.deleteAccount(userId);
+            expect(f.remove.mock.calls.flatMap((call: any[]) => call[0])).toContain(late);
+            expect(f.prisma.listing.findMany).toHaveBeenCalledTimes(2);
+            expect(Math.max(...f.remove.mock.invocationCallOrder)).toBeLessThan(f.deleteUser.mock.invocationCallOrder[0]);
+        });
+
+        it('rescans new files before retrying a still-present Auth identity', async () => {
+            const f = build({ authError: 'temporary Auth outage' });
+            await expect(f.service.deleteAccount(userId)).rejects.toThrow('will retry automatically');
+            const late = `${userId}/vehicle/created-while-pending.jpg`;
+            f.prisma.listing.findMany.mockResolvedValue([
+                { images: [`https://example.supabase.co/storage/v1/object/public/listings/${late}`] },
+            ]);
+            f.deleteUser.mockResolvedValueOnce({ error: null });
+            f.makeDue();
+            await expect(f.restart().resumeAccountDeletion(userId)).resolves.toMatchObject({ success: true });
+            expect(f.remove.mock.calls.flatMap((call: any[]) => call[0])).toContain(late);
+            expect(f.getUserById).toHaveBeenCalledWith(userId);
+        });
+
+        it('caps backoff without discarding old failed requests or storing provider errors', async () => {
+            const f = build();
+            await f.journal.upsert({ create: { userId } });
+            Object.assign(f.request(), { phase: 'DATABASE', attempts: 100 });
+            f.tx.notification.deleteMany.mockRejectedValueOnce(new Error('provider secret email@example.invalid'));
+            const before = Date.now();
+            await expect(f.service.resumeAccountDeletion(userId)).rejects.toThrow();
+            expect(f.request()).toMatchObject({ phase: 'DATABASE', attempts: 101, completedAt: null, lastFailureCode: 'DATABASE', claimToken: null });
+            expect(f.request().nextAttemptAt.getTime() - before).toBeGreaterThanOrEqual(3_600_000);
+            expect(f.request().nextAttemptAt.getTime() - before).toBeLessThan(3_601_000);
+            expect(JSON.stringify(f.request())).not.toContain('example.invalid');
+        });
     });
 
     describe('damage evidence of purchased vehicles', () => {
@@ -274,7 +507,7 @@ describe('UsersService account deletion', () => {
                 .mockResolvedValueOnce([{ listingId: 'l1', url: damageUrl }]);
             // The snapshot update fails inside the single repoint transaction.
             first.tx.$executeRaw.mockRejectedValueOnce(new Error('snapshot update failed'));
-            await expect(first.service.deleteAccount(owner)).rejects.toThrow('snapshot update failed');
+            await expect(first.service.deleteAccount(owner)).rejects.toThrow('will retry automatically');
             expect(first.remove).not.toHaveBeenCalled();
             expect(first.deleteUser).not.toHaveBeenCalled();
 

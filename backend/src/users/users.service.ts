@@ -11,7 +11,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
-import { UserRole } from '@prisma/client';
+import { AccountDeletionRequest, UserRole } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import { EmailService } from '../email/email.service';
 import * as bcrypt from 'bcrypt';
 import { SELF_SERVICE_USER_ROLES, isSelfServiceUserRole } from '../core/account-roles';
@@ -35,6 +36,9 @@ function assertValidPhone(phone: string) {
 
 /** Service-owned storage prefix for evidence kept after an account is deleted. */
 const RETAINED_EVIDENCE_PREFIX = 'retained-evidence/';
+const DELETION_LEASE_MS = 15 * 60_000;
+const DELETION_PROVIDER_TIMEOUT_MS = 30_000;
+type DeletionPhase = 'STORAGE' | 'AUTH' | 'DATABASE';
 
 @Injectable()
 export class UsersService {
@@ -64,6 +68,16 @@ export class UsersService {
         this.supabaseAdmin = validatedUrl && serviceKey
             ? createClient(validatedUrl, serviceKey, {
                 auth: { persistSession: false, autoRefreshToken: false },
+                global: {
+                    // This client is used only for deletion. A stuck provider
+                    // call must return control so durable retries can continue.
+                    fetch: (input, init) => fetch(input, {
+                        ...init,
+                        signal: init?.signal
+                            ? AbortSignal.any([init.signal, AbortSignal.timeout(DELETION_PROVIDER_TIMEOUT_MS)])
+                            : AbortSignal.timeout(DELETION_PROVIDER_TIMEOUT_MS),
+                    }),
+                },
             })
             : null;
     }
@@ -387,7 +401,7 @@ export class UsersService {
         // Treat an absent identity as already deleted, but fail closed for every
         // other Auth error so the API never claims deletion succeeded when the
         // login identity still exists.
-        if (/user.*not found|not found/i.test(error.message || '')) {
+        if (this.isMissingAuthIdentity(error)) {
             this.logger.warn(`No Supabase Auth identity existed for deleted local user ${userId}`);
             return;
         }
@@ -400,6 +414,10 @@ export class UsersService {
         );
     }
 
+    private isMissingAuthIdentity(error: { code?: string; message?: string } | null): boolean {
+        return error?.code === 'user_not_found' || /user.*not found/i.test(error?.message || '');
+    }
+
     /**
      * Permanently close the account while preserving only records that have a
      * genuine transaction, safety, fraud, accounting or dispute reason to
@@ -408,15 +426,39 @@ export class UsersService {
      *
      * Deletion phases:
      *  1. reject unsafe live-auction deletion,
-     *  2. erase Storage/KYC media,
-     *  3. hard-delete the Supabase Auth identity,
-     *  4. atomically erase/anonymise application PII and transient records.
+     *  2. persist a private recovery request before erasing anything,
+     *  3. checkpoint Storage and Auth cleanup with a fenced server claim,
+     *  4. atomically erase application PII and mark the request complete.
      */
     async deleteAccount(userId: string) {
-        const user = await this.prisma.user.findUnique({ where: { id: userId } });
-        if (!user) throw new NotFoundException('User not found');
-        if (user.deletedAt) throw new BadRequestException('This account has already been deleted');
+        let request = await this.prisma.accountDeletionRequest.findUnique({ where: { userId } });
+        if (request?.completedAt) return this.deletionResult(request.completedAt);
 
+        if (!request) {
+            const user = await this.prisma.user.findUnique({ where: { id: userId } });
+            if (!user) throw new NotFoundException('User not found');
+            if (user.deletedAt) throw new BadRequestException('This account has already been deleted');
+            await this.assertNoLiveAuctionCommitments(userId);
+            // An insert failure must occur BEFORE any irreversible action.
+            // Concurrent confirmations share one durable request per account.
+            request = await this.prisma.accountDeletionRequest.upsert({
+                where: { userId }, create: { userId }, update: {},
+            });
+        }
+
+        try {
+            const result = await this.resumeAccountDeletion(userId);
+            if (result) return result;
+        } catch {
+            // The worker owns retry from here, including after Auth is gone.
+            // Do not report completion merely because the request is durable.
+        }
+        throw new ServiceUnavailableException(
+            'Account deletion is pending and will retry automatically. No further sign-in is required to finish cleanup.',
+        );
+    }
+
+    private async assertNoLiveAuctionCommitments(userId: string): Promise<void> {
         const liveAuctionAsSeller = await this.prisma.listing.findFirst({
             where: { sellerId: userId, deletedAt: null, auction: { status: 'ACTIVE' } },
             select: { id: true },
@@ -436,6 +478,11 @@ export class UsersService {
                 'You have an active bid on a live auction. Please wait for it to end before deleting your account.',
             );
         }
+    }
+
+    private async eraseCurrentAccountStorage(userId: string): Promise<void> {
+        const user = await this.prisma.user.findUnique({ where: { id: userId } });
+        if (!user) throw new NotFoundException('Deletion account anchor is missing');
 
         const [dealerProfile, listings, chatAttachments] = await Promise.all([
             this.prisma.dealerProfile.findUnique({
@@ -452,9 +499,6 @@ export class UsersService {
             }),
         ]);
 
-        // Complete irreversible file/Auth cleanup before committing the local
-        // anonymisation transaction. If Storage/Auth is unavailable, the user
-        // can safely retry because the local account is still intact.
         await this.removeAccountStorage(
             userId,
             user,
@@ -462,12 +506,115 @@ export class UsersService {
             listings,
             chatAttachments,
         );
-        await this.deleteSupabaseIdentity(userId);
+    }
+
+    private async checkpointDeletion(userId: string, claimToken: string, phase: DeletionPhase): Promise<void> {
+        const result = await this.prisma.accountDeletionRequest.updateMany({
+            where: { userId, claimToken, completedAt: null },
+            data: { phase, leaseUntil: new Date(Date.now() + DELETION_LEASE_MS), lastFailureCode: null },
+        });
+        if (result.count !== 1) throw new ServiceUnavailableException('Account deletion claim is no longer current');
+    }
+
+    private async claimDeletionRequest(userId: string, claimToken: string): Promise<AccountDeletionRequest | undefined> {
+        const claims = await this.prisma.$queryRaw<AccountDeletionRequest[]>`
+            UPDATE account_deletion_requests
+            SET "claimToken" = ${claimToken}, "leaseUntil" = NOW() + interval '15 minutes',
+                attempts = attempts + 1, "updatedAt" = NOW()
+            WHERE "userId" = ${userId} AND "completedAt" IS NULL
+              AND "nextAttemptAt" <= NOW()
+              AND ("leaseUntil" IS NULL OR "leaseUntil" <= NOW())
+            RETURNING *
+        `;
+        return claims[0];
+    }
+
+    /** Internal server entry point. Never exposed as an unauthenticated API. */
+    async resumeAccountDeletion(userId: string) {
+        const claimToken = randomUUID();
+        const request = await this.claimDeletionRequest(userId, claimToken);
+        if (!request) {
+            const existing = await this.prisma.accountDeletionRequest.findUnique({ where: { userId } });
+            return existing?.completedAt ? this.deletionResult(existing.completedAt) : null;
+        }
+
+        let phase = request.phase as DeletionPhase;
+        try {
+            // A durable request authorises retry even if the Auth deletion
+            // trigger already set User.deletedAt. It never bypasses auctions.
+            await this.assertNoLiveAuctionCommitments(userId);
+            if (phase === 'STORAGE') {
+                await this.eraseCurrentAccountStorage(userId);
+                // Commit this before Auth can erase service-owned file pointers.
+                await this.checkpointDeletion(userId, claimToken, 'AUTH');
+                phase = 'AUTH';
+            } else if (phase === 'AUTH') {
+                const { data, error } = await this.deletionStorageClient().auth.admin.getUserById(userId);
+                if (error && !this.isMissingAuthIdentity(error)) {
+                    throw new ServiceUnavailableException('Could not check the sign-in identity');
+                }
+                if (!error && !data?.user) {
+                    throw new ServiceUnavailableException('Sign-in identity status is unavailable');
+                }
+                if (!data?.user) {
+                    // Auth may have succeeded just before a process/DB failure.
+                    // The durable STORAGE checkpoint is sufficient; do not
+                    // depend on fields already erased by the Auth trigger.
+                    await this.checkpointDeletion(userId, claimToken, 'DATABASE');
+                    phase = 'DATABASE';
+                }
+            }
+
+            if (phase === 'AUTH') {
+                // Fresh sweep after the durable Storage checkpoint, also on
+                // Auth retries: files may have appeared during earlier work.
+                // This is not a global write barrier for outstanding JWTs.
+                await this.eraseCurrentAccountStorage(userId);
+                await this.assertNoLiveAuctionCommitments(userId);
+                await this.checkpointDeletion(userId, claimToken, 'AUTH');
+                await this.deleteSupabaseIdentity(userId);
+                await this.checkpointDeletion(userId, claimToken, 'DATABASE');
+                phase = 'DATABASE';
+            }
+            if (phase !== 'DATABASE') throw new ServiceUnavailableException('Unknown account deletion phase');
+            return await this.eraseAccountDatabase(userId, claimToken);
+        } catch (error) {
+            // Backoff is capped, attempts are not: an erased Auth identity must
+            // never strand unfinished cleanup behind an exhausted retry limit.
+            const delay = Math.min(3_600_000, 30_000 * 2 ** Math.min(request.attempts - 1, 7));
+            try {
+                await this.prisma.accountDeletionRequest.updateMany({
+                    where: { userId, claimToken, completedAt: null },
+                    data: {
+                        claimToken: null, leaseUntil: null,
+                        nextAttemptAt: new Date(Date.now() + delay),
+                        // Finite phase codes only; no provider errors or PII.
+                        lastFailureCode: error instanceof BadRequestException ? 'LIVE_AUCTION' : phase,
+                    },
+                });
+            } catch {
+                this.logger.error('Deletion retry checkpoint unavailable; the lease will expire for recovery.');
+            }
+            throw error;
+        }
+    }
+
+    private async eraseAccountDatabase(userId: string, claimToken: string) {
+        const dealerProfile = await this.prisma.dealerProfile.findUnique({
+            where: { userId }, include: { kyc: true },
+        });
 
         const deletedAt = new Date();
         const deletedEmail = `deleted-${userId}@${DELETED_EMAIL_DOMAIN}`;
 
         await this.prisma.$transaction(async (tx) => {
+            // Token-fenced update also holds this request's row lock until
+            // commit. A stale worker cannot erase data or mark work complete.
+            const current = await tx.accountDeletionRequest.updateMany({
+                where: { userId, claimToken, phase: 'DATABASE', completedAt: null },
+                data: { leaseUntil: new Date(Date.now() + DELETION_LEASE_MS) },
+            });
+            if (current.count !== 1) throw new ServiceUnavailableException('Account deletion claim is no longer current');
             // Remove transient/personal records that have no reason to survive
             // an account deletion.
             await tx.addressVerification.deleteMany({ where: { userId } });
@@ -582,7 +729,7 @@ export class UsersService {
             // rather than retained as general marketplace history.
             if (dealerProfile) {
                 if (dealerProfile.kyc) {
-                    await tx.dealerKyc.delete({ where: { id: dealerProfile.kyc.id } });
+                    await tx.dealerKyc.deleteMany({ where: { id: dealerProfile.kyc.id } });
                 }
                 await tx.dealerInvite.deleteMany({
                     where: { dealerProfileId: dealerProfile.id },
@@ -702,9 +849,20 @@ export class UsersService {
                     preferences: {},
                 },
             });
+            await tx.accountDeletionRequest.update({
+                where: { userId },
+                data: {
+                    phase: 'COMPLETED', completedAt: deletedAt,
+                    claimToken: null, leaseUntil: null, lastFailureCode: null,
+                },
+            });
         });
 
         this.logger.log(`Completed account erasure for ${userId}`);
+        return this.deletionResult(deletedAt);
+    }
+
+    private deletionResult(deletedAt: Date) {
         return {
             success: true,
             deletedAt,

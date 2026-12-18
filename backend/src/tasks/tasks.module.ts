@@ -22,6 +22,8 @@ import { ValuationQuoteRetentionService } from './valuation-quote-retention.serv
 import { ProvisionalAuctionReminderService } from './provisional-auction-reminder.service';
 import { ProvisionalAuctionExpiryService } from './provisional-auction-expiry.service';
 import { PurchaseSnapshotSweepService } from './purchase-snapshot-sweep.service';
+import { UsersModule } from '../users/users.module';
+import { AccountDeletionRecoveryService } from './account-deletion-recovery.service';
 
 @Module({
     imports: [
@@ -33,6 +35,7 @@ import { PurchaseSnapshotSweepService } from './purchase-snapshot-sweep.service'
         DeliveryModule,
         EmailModule,
         FreeListingsModule,
+        UsersModule,
     ],
     providers: [
         MarketplaceHealthService,
@@ -50,6 +53,7 @@ import { PurchaseSnapshotSweepService } from './purchase-snapshot-sweep.service'
         ProvisionalAuctionReminderService,
         ProvisionalAuctionExpiryService,
         PurchaseSnapshotSweepService,
+        AccountDeletionRecoveryService,
     ],
 })
 export class TasksModule { }
