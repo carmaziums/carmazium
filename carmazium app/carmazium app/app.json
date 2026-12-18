@@ -542,6 +542,7 @@
     },
     "plugins": [
       "./plugins/withAndroidPlayStoreUpdates",
+      "./plugins/withAndroidAdaptiveOrientation",
       "./plugins/withAndroidProguardRules",
       "./plugins/withAndroidReleaseSigning",
       "./plugins/withAndroidGradleMemory",

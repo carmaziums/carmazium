@@ -3,7 +3,7 @@ import { ListingText as Text } from '../../components/ListingText';
 import { shareVehicle } from '../../lib/shareVehicle';
 import { clampPhotoIndex, getNextFullscreenPhotoIndex, fullscreenPhotoCounter, fullscreenPhotoAccessibilityLabel } from '../../lib/fullscreenGalleryNavigation';
 import { SellerServiceBadges } from '../../components/SellerServiceBadges';
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { useScrollLocked } from '../../lib/scrollLock';
 import {
   View,
@@ -11,7 +11,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Dimensions,
+  useWindowDimensions,
   StatusBar,
   Alert,
   Modal,
@@ -35,6 +35,7 @@ import Animated, {
   runOnJS,
   clamp,
 } from 'react-native-reanimated';
+import { scheduleOnUI } from 'react-native-worklets';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { MainStackParamList } from '../../navigation/MainStackNavigator';
 import { formatPrice, formatMileage, CarListing } from '../../data/listings';
@@ -73,7 +74,6 @@ const FINANCE_MAX_APR = 49;
 const FINANCE_DEFAULT_APR = 19;
 type Props = NativeStackScreenProps<MainStackParamList, 'VehicleDetail'>;
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const GALLERY_HEIGHT = 320;
 
 function extractYouTubeId(url: string): string | null {
@@ -179,6 +179,12 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   const scrollLocked = useScrollLocked();
   const { listing } = route.params;
   const insets = useSafeAreaInsets();
+  const { width: viewportWidth } = useWindowDimensions();
+  const responsiveStyles = React.useMemo(() => StyleSheet.create({
+    viewport: { width: viewportWidth },
+    fullscreenImage: { width: viewportWidth, height: viewportWidth },
+    historyBox: { width: (viewportWidth - 60) / 3 },
+  }), [viewportWidth]);
   const [activeImage, setActiveImage] = useState(0);
   const { isSaved, save, unsave } = useWatchlistStore();
   const { refreshRooms } = useChat();
@@ -212,7 +218,18 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   // ── Gallery gesture values ──────────────────────────────────────────────────
   const translateX = useSharedValue(0);
   const savedTranslateX = useSharedValue(0);
+  const galleryViewportWidth = useSharedValue(viewportWidth);
+  const galleryImageIndex = useSharedValue(0);
   const totalImages = images.length;
+
+  const selectGalleryImage = useCallback((index: number, animated: boolean) => {
+    'worklet';
+    galleryImageIndex.value = index;
+    const target = -index * galleryViewportWidth.value;
+    translateX.value = animated ? withSpring(target, { damping: 20, stiffness: 200 }) : target;
+    savedTranslateX.value = target;
+    runOnJS(setActiveImage)(index);
+  }, [galleryImageIndex, galleryViewportWidth, translateX, savedTranslateX]);
 
   // ── Full-screen viewer state + gesture values ───────────────────────────────
   const [fullscreenVisible, setFullscreenVisible] = useState(false);
@@ -226,15 +243,24 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   const savedPanX = useSharedValue(0);
   const savedPanY = useSharedValue(0);
 
+  // Width, selection and offsets are reconciled together on the UI thread.
+  // A swipe's React state update may still be queued when the window resizes.
+  useLayoutEffect(() => {
+    scheduleOnUI((width: number) => {
+      'worklet';
+      galleryViewportWidth.value = width;
+      const target = -galleryImageIndex.value * width;
+      translateX.value = target;
+      savedTranslateX.value = target;
+    }, viewportWidth);
+  }, [viewportWidth, galleryViewportWidth, galleryImageIndex, translateX, savedTranslateX]);
+
   // Keep inline gallery and its photo number in sync with the fullscreen viewer.
   // Closing fullscreen now returns to the photo that was actually selected.
   useEffect(() => {
     if (!fullscreenVisible) return;
-    setActiveImage(fullscreenIndex);
-    const galleryTarget = -fullscreenIndex * SCREEN_WIDTH;
-    translateX.value = galleryTarget;
-    savedTranslateX.value = galleryTarget;
-  }, [fullscreenVisible, fullscreenIndex, translateX, savedTranslateX]);
+    scheduleOnUI(selectGalleryImage, fullscreenIndex, false);
+  }, [fullscreenVisible, fullscreenIndex, selectGalleryImage]);
 
   const saved = isSaved(listing.id);
 
@@ -375,10 +401,7 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   const handleThumbnailPress = (index: number) => {
-    setActiveImage(index);
-    const target = -index * SCREEN_WIDTH;
-    translateX.value = withSpring(target, { damping: 20, stiffness: 200 });
-    savedTranslateX.value = target;
+    scheduleOnUI(selectGalleryImage, index, true);
   };
 
   // Floor is the backend's rule, not a local one: `POST /offers` rejects
@@ -756,17 +779,15 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
       translateX.value = savedTranslateX.value + e.translationX;
     })
     .onEnd((e) => {
-      const threshold = SCREEN_WIDTH * 0.3;
-      let newIndex = activeImage;
-      if (e.translationX < -threshold && activeImage < totalImages - 1) {
-        newIndex = activeImage + 1;
-      } else if (e.translationX > threshold && activeImage > 0) {
-        newIndex = activeImage - 1;
+      const threshold = galleryViewportWidth.value * 0.3;
+      const currentIndex = galleryImageIndex.value;
+      let newIndex = currentIndex;
+      if (e.translationX < -threshold && currentIndex < totalImages - 1) {
+        newIndex = currentIndex + 1;
+      } else if (e.translationX > threshold && currentIndex > 0) {
+        newIndex = currentIndex - 1;
       }
-      const target = -newIndex * SCREEN_WIDTH;
-      translateX.value = withSpring(target, { damping: 20, stiffness: 200 });
-      savedTranslateX.value = target;
-      runOnJS(setActiveImage)(newIndex);
+      selectGalleryImage(newIndex, true);
     });
 
   const galleryAnimatedStyle = useAnimatedStyle(() => ({
@@ -795,7 +816,7 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   const fullscreenTouchStart = useRef<{ x: number; y: number } | null>(null);
   const lastFullscreenSwipeAt = useRef(0);
   const advanceFullscreenFromSwipe = useCallback((translationX: number, velocityX: number) => {
-    const threshold = Math.max(55, SCREEN_WIDTH * 0.18);
+    const threshold = Math.max(55, viewportWidth * 0.18);
     const validSwipe = Math.abs(translationX) >= threshold ||
       (Math.abs(translationX) > 24 && Math.abs(velocityX) >= 650);
     if (!validSwipe) return;
@@ -804,9 +825,9 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
     lastFullscreenSwipeAt.current = now;
     setFullscreenIndex(currentIndex => getNextFullscreenPhotoIndex({
       currentIndex, photoCount: totalImages, translationX, velocityX,
-      zoomScale: 1, viewportWidth: SCREEN_WIDTH,
+      zoomScale: 1, viewportWidth,
     }));
-  }, [totalImages]);
+  }, [totalImages, viewportWidth]);
 
   const beginFullscreenTouch = useCallback((event: GestureResponderEvent) => {
     const { touches, pageX, pageY } = event.nativeEvent;
@@ -822,10 +843,10 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
     const translationX = point.pageX - start.x;
     const translationY = point.pageY - start.y;
     // Ignore vertical drags and short taps; these must not change photographs.
-    if (Math.abs(translationX) < Math.max(55, SCREEN_WIDTH * 0.18) ||
+    if (Math.abs(translationX) < Math.max(55, viewportWidth * 0.18) ||
         Math.abs(translationX) < Math.abs(translationY) * 1.4) return;
     advanceFullscreenFromSwipe(translationX, 0);
-  }, [advanceFullscreenFromSwipe, fullscreenVisible, pinchScale]);
+  }, [advanceFullscreenFromSwipe, fullscreenVisible, pinchScale, viewportWidth]);
 
   const moveFullscreenBy = useCallback((delta: number) => {
     setFullscreenIndex(current => clampPhotoIndex(current + delta, totalImages));
@@ -940,7 +961,7 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
         showsVerticalScrollIndicator={false}
       >
         {/* Gallery Section — spring-snap gesture gallery */}
-        <View style={styles.galleryContainer}>
+        <View style={[styles.galleryContainer, responsiveStyles.viewport]}>
           <GestureDetector gesture={galleryPanGesture}>
             <Animated.View style={[styles.galleryStrip, galleryAnimatedStyle]}>
               {images.map((img, idx) => (
@@ -948,11 +969,11 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                   key={idx}
                   activeOpacity={0.95}
                   onPress={() => openFullscreen(idx)}
-                  style={styles.galleryImageWrap}
+                  style={[styles.galleryImageWrap, responsiveStyles.viewport]}
                 >
                   <Image
                     source={{ uri: img }}
-                    style={styles.galleryImage}
+                    style={[styles.galleryImage, responsiveStyles.viewport]}
                     contentFit="cover"
                     transition={200}
                     cachePolicy="memory-disk"
@@ -1372,7 +1393,7 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
           <View style={styles.sectionContainer}>
             <Text style={styles.sectionHeaderTitle}>VEHICLE HISTORY</Text>
             <View style={styles.historyGrid}>
-              <View style={styles.historyBox}>
+              <View style={[styles.historyBox, responsiveStyles.historyBox]}>
                 <Text style={styles.historyLabel}>WRITE-OFF</Text>
                 <Text style={[
                   styles.historyValue,
@@ -1384,7 +1405,7 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                     : listing.writeOffCategory === 'NONE' ? 'None' : listing.writeOffCategory}
                 </Text>
               </View>
-              <View style={styles.historyBox}>
+              <View style={[styles.historyBox, responsiveStyles.historyBox]}>
                 <Text style={styles.historyLabel}>FINANCE</Text>
                 <Text style={[
                   styles.historyValue,
@@ -1396,7 +1417,7 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                     : listing.hasOutstandingFinance ? 'Outstanding' : 'None declared'}
                 </Text>
               </View>
-              <View style={styles.historyBox}>
+              <View style={[styles.historyBox, responsiveStyles.historyBox]}>
                 <Text style={styles.historyLabel}>STOLEN</Text>
                 <Text style={[
                   styles.historyValue,
@@ -1408,13 +1429,13 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                     : listing.stolenRecovered ? 'Marker found' : 'No marker'}
                 </Text>
               </View>
-              <View style={styles.historyBox}>
+              <View style={[styles.historyBox, responsiveStyles.historyBox]}>
                 <Text style={styles.historyLabel}>OWNERS</Text>
                 <Text style={styles.historyValue}>
                   {listing.owners != null ? String(listing.owners) : 'Not disclosed'}
                 </Text>
               </View>
-              <View style={styles.historyBox}>
+              <View style={[styles.historyBox, responsiveStyles.historyBox]}>
                 <Text style={styles.historyLabel}>MOT</Text>
                 <Text style={[
                   styles.historyValue,
@@ -1424,7 +1445,7 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                   {listing.motStatus ?? 'Not disclosed'}
                 </Text>
               </View>
-              <View style={styles.historyBox}>
+              <View style={[styles.historyBox, responsiveStyles.historyBox]}>
                 <Text style={styles.historyLabel}>TAX</Text>
                 <Text style={[
                   styles.historyValue,
@@ -2553,7 +2574,7 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
           {/* Zoomable image */}
           <GestureDetector gesture={combinedFullscreenGesture}>
             <Animated.View
-              style={[styles.fullscreenImageWrap, fullscreenAnimatedStyle]}
+              style={[styles.fullscreenImageWrap, responsiveStyles.viewport, fullscreenAnimatedStyle]}
               onTouchStart={beginFullscreenTouch}
               onTouchEnd={finishFullscreenTouch}
               onTouchCancel={() => { fullscreenTouchStart.current = null; }}
@@ -2561,7 +2582,7 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
               <Image
                 pointerEvents="none"
                 source={{ uri: images[fullscreenIndex] }}
-                style={styles.fullscreenImage}
+                style={responsiveStyles.fullscreenImage}
                 contentFit="contain"
                 transition={200}
                 cachePolicy="memory-disk"
@@ -2611,7 +2632,6 @@ const styles = StyleSheet.create({
   },
   // Gallery — spring-snap strip
   galleryContainer: {
-    width: SCREEN_WIDTH,
     height: GALLERY_HEIGHT,
     backgroundColor: Colors.bgTertiary,
     overflow: 'hidden',
@@ -2622,11 +2642,9 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   galleryImageWrap: {
-    width: SCREEN_WIDTH,
     height: GALLERY_HEIGHT,
   },
   galleryImage: {
-    width: SCREEN_WIDTH,
     height: GALLERY_HEIGHT,
   },
   pageDots: {
@@ -3038,7 +3056,6 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   historyBox: {
-    width: (SCREEN_WIDTH - 60) / 3,
     borderRadius: Radius.inline,
     justifyContent: 'center',
     paddingHorizontal: 12,
@@ -4105,13 +4122,8 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.medium, textAlign: 'center',
   },
   fullscreenImageWrap: {
-    width: SCREEN_WIDTH,
     height: '100%',
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  fullscreenImage: {
-    width: SCREEN_WIDTH,
-    height: SCREEN_WIDTH,
   },
 });
