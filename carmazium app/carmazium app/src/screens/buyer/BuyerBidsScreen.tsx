@@ -21,6 +21,8 @@ import { apiClient } from '../../lib/apiClient';
 import { getListingById } from '../../lib/listingsApi';
 import { getAuction } from '../../lib/auctionApi';
 import { useAuthStore } from '../../store/authStore';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { workspaceAuctionAccess } from '../../lib/workspaceAuctionAccess';
 import { Colors, themeStatusBarStyle } from '../../constants/colors';
 import { FontFamily, FontSize } from '../../constants/typography';
 import { Elevation, Radius } from '../../constants/spacing';
@@ -217,13 +219,14 @@ const STATUS_CFG: Record<AuctionStatus, StatusCfg> = {
 export const BuyerBidsScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const currentUserId = useAuthStore((s) => s.user?.id);
-  const role = useAuthStore((s) => s.accountRole);
+  const workspace = useWorkspaceStore(s => s.selected);
+  const dealerWorkspace = workspace?.kind === 'dealer';
   const generation=useRef(0), cancelLock=useRef(false);
   const [dealerAccess, setDealerAccess] = useState<DealerAccess | null>(null);
   const [dealerAccessLoading, setDealerAccessLoading] = useState(false);
 
   useEffect(() => {
-    if (role !== 'dealer' || !currentUserId) {
+    if (!dealerWorkspace || !currentUserId) {
       setDealerAccess(null);
       setDealerAccessLoading(false);
       return;
@@ -237,11 +240,9 @@ export const BuyerBidsScreen: React.FC<{ navigation?: any }> = ({ navigation }) 
       .finally(() => { if (mounted) setDealerAccessLoading(false); });
 
     return () => { mounted = false; };
-  }, [role, currentUserId]);
+  }, [dealerWorkspace, workspace?.id, currentUserId]);
 
-  const businessUserId = dealerAccess?.ownerUserId ?? currentUserId;
-  const canPlaceBid = Boolean(dealerAccess?.permissions?.includes('PLACE_BID'));
-  const canPayAuctionFee = Boolean(dealerAccess?.permissions?.includes('PAY_AUCTION_FEE'));
+  const { businessUserId, canPlaceBid, canPayAuctionFee } = workspaceAuctionAccess(workspace, dealerAccess, currentUserId);
 
   const [bids, setBids] = useState<Bid[]>([]);
   const [loading, setLoading] = useState(true);

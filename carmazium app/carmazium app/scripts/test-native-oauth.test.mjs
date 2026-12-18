@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { createMutableStore, workspaceAuthModules } from './helpers/native-workspace-harness.mjs';
 
 const source = new URL('../src/', import.meta.url);
 const compiled = new Map();
@@ -82,16 +83,15 @@ function harness(options = {}) {
   const supabase = { auth };
   const subscription = compile('lib/authSubscription.ts', { './supabase': { supabase } }, globals);
   const { useAuthStore } = compile('store/authStore.ts', {
-    zustand: { create(factory) {
-      state = factory(update => Object.assign(state, typeof update === 'function' ? update(state) : update), () => state);
-      return { getState: () => state };
-    } },
+    ...workspaceAuthModules(compile),
+    zustand: { create(factory) { const store = createMutableStore(factory); state = store.getState(); return store; } },
     '../lib/supabase': { supabase, hybridStorageAdapter: {} },
     '../lib/authSubscription': subscription,
     '../lib/apiClient': { async apiClient(path, request) {
       apiCalls.push({ path, request });
       if (path === '/auth/logout') await options.logoutGate;
       if (path === '/users/me') {
+        await options.profileGate;
         if (options.profileError) throw options.profileError;
         return { success: !options.emptyProfile, data: options.emptyProfile ? null : { ...profile } };
       }
@@ -118,7 +118,7 @@ function harness(options = {}) {
   state.subscribeToAuthChanges();
 
   return {
-    options, state, auth, oauthRequests, browserRequests, installedSessions, exchangedCodes, apiCalls, passwordRequests, signupRequests,
+    options, state, auth, useAuthStore, replaceSession(value) { session = value; }, oauthRequests, browserRequests, installedSessions, exchangedCodes, apiCalls, passwordRequests, signupRequests,
     ...oauth,
     get sessionReads() { return sessionReads; },
     get session() { return session; },
@@ -158,6 +158,23 @@ for (const provider of ['google', 'apple']) {
     assert.equal(h.state.isLoading, false);
   });
 }
+
+test('a superseded OAuth profile cannot replace or sign out the newer account', async () => {
+  let release;
+  const profileGate = new Promise(resolve => { release = resolve; });
+  const h = harness({ profileGate });
+  const pending = h.signInWithNativeOAuth('google');
+  for (let i = 0; i < 20 && !h.apiCalls.some(call => call.path === '/users/me'); i++) await new Promise(setImmediate);
+  assert.ok(h.apiCalls.some(call => call.path === '/users/me'));
+  h.replaceSession({ access_token: 'new-access', user: { id: 'new-user', email_confirmed_at: '2026-12-18' } });
+  h.useAuthStore.setState({ isAuthenticated: true, user: { id: 'new-user', email: 'new@example.invalid' }, accountRole: 'buyer' });
+  release();
+  await assert.rejects(pending, /Another account replaced/);
+  assert.equal(h.state.user.id, 'new-user');
+  assert.equal(h.state.isAuthenticated, true);
+  assert.equal(h.session.user.id, 'new-user');
+  assert.equal(h.apiCalls.filter(call => call.path === '/auth/logout').length, 0);
+});
 
 test('Partner registration preserves the selected role through one profile initialization', async () => {
   const h = harness();

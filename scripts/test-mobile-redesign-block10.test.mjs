@@ -42,7 +42,10 @@ test('every hardcoded drawer and bottom-tab destination resolves to a registered
     [...consumerTabs, ...dealerTabs].sort(),
     'Only the five established consumer routes and five web-matching dealer routes may be mounted',
   );
-  assert.match(tabs, /role === 'dealer' && accountRole === 'dealer'/);
+  // A selected, validated dealership membership can belong to a BUYER account.
+  // Navigation follows the workspace; account-role preview never grants access.
+  assert.match(tabs, /const dealerMode = useWorkspaceStore\(s => s\.selected\?\.kind === 'dealer'\)/);
+  assert.doesNotMatch(tabs, /role === 'dealer' && accountRole === 'dealer'/);
   assert.match(tabs, /hasPermission\('VIEW_INVENTORY'\)/);
   assert.match(tabs, /hasPermission\('MANAGE_CRM'\)/);
   assert.match(tabs, /hasPermission\('VIEW_TRADE'\)/);

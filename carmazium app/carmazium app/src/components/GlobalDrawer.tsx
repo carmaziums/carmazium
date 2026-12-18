@@ -45,6 +45,8 @@ const DRAWER_WIDTH = Math.min(SCREEN_WIDTH * 0.82, 320);
 const IS_QA_REVIEW_BUILD = process.env.EXPO_PUBLIC_QA_READ_ONLY === '1';
 
 import { USER_ITEMS, DEALER_ITEMS, PROVIDER_ITEMS, ADMIN_ITEMS, type MenuItem } from '../lib/dashboardNavigation';
+import { useWorkspaceStore } from '../store/workspaceStore';
+import { WorkspaceSelector } from './WorkspaceSelector';
 
 // Website Stock submenu (DashboardSidebar dealer-stock-submenu).
 const STOCK_SUBMENU: { label: string; status: DealerStockStatus }[] = [
@@ -82,19 +84,18 @@ export const GlobalDrawer: React.FC = () => {
   };
   const role         = useAuthStore((s) => s.role);
   const accountRole  = useAuthStore((s) => s.accountRole);
-  const setRole      = useAuthStore((s) => s.setRole);
   // Real account status, not the buyer-preview toggle (`role`) — a dealer
   // browsing with "VIEW MY PROFILE" would otherwise look like a non-dealer
   // here and get routed back through onboarding/KYC on every tap
   // (mobile-production-readiness-plan.md F38's accountRole fix, extended to
   // this file too).
   const isActualDealer = accountRole === 'dealer';
-  const dealerMode = isActualDealer && role === 'dealer';
-  const isDealerStaff = !!user?.isDealerStaff;
+  const workspace = useWorkspaceStore(state => state.selected);
+  const dealerMode = workspace?.kind === 'dealer';
   const {
     loading: dealerAccessLoading,
     hasPermission: hasDealerPermission,
-  } = useDealerAccess(isActualDealer || isDealerStaff);
+  } = useDealerAccess(dealerMode);
   const visibleDealerItems = DEALER_ITEMS.filter(
     (item) =>
       (item.id !== 'dealer-offers-only' || (!dealerAccessLoading && !hasDealerPermission('VIEW_TRADE')))
@@ -103,7 +104,7 @@ export const GlobalDrawer: React.FC = () => {
   );
   const canAddVehicle = !dealerAccessLoading && hasDealerPermission('MANAGE_INVENTORY');
   // Service providers (CONTRACTOR accounts) get the website provider sidebar.
-  const isProvider = accountRole === 'contractor';
+  const isProvider = workspace?.kind === 'provider';
   const insets = useSafeAreaInsets();
   const { height: windowHeight, fontScale } = useWindowDimensions();
   // Website DashboardSidebar opens More above the bottom tabs, across the
@@ -308,7 +309,7 @@ export const GlobalDrawer: React.FC = () => {
     .split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w.charAt(0).toUpperCase()).join('') || 'C';
   // Website formatRole(): dealers and contractors are "Partner Account".
   const accountTypeLabel = accountRole === 'admin' ? 'ADMIN ACCOUNT'
-    : (isActualDealer || isDealerStaff || isProvider) ? 'PARTNER ACCOUNT'
+    : (isActualDealer || accountRole === 'contractor') ? 'PARTNER ACCOUNT'
     : 'BUYER/SELLER ACCOUNT';
 
 
@@ -496,14 +497,7 @@ export const GlobalDrawer: React.FC = () => {
         <View style={styles.divider} />
 
         <ScrollView key={`drawer-scroll-${role}`} style={styles.scroll} showsVerticalScrollIndicator={false} bounces={false}>
-          {/* A dealer previewing as a buyer keeps a one-tap way back. */}
-          {!isGuest && isActualDealer && role !== 'dealer' && (
-            <TouchableOpacity style={styles.switchRow} onPress={() => { closeDrawer(); setTimeout(() => setRole('dealer'), 160); }} accessibilityRole="button">
-              <Ionicons name="briefcase-outline" size={18} color={Colors.accent} />
-              <Text style={[styles.switchText, { color: Colors.accent }]}>Switch to Dealer Mode</Text>
-              <Ionicons name="chevron-forward" size={15} color={Colors.iconMuted} />
-            </TouchableOpacity>
-          )}
+          {!isGuest && <View style={styles.switchRow}><WorkspaceSelector/></View>}
           {dealerMode ? dealerDashboard : userDashboard}
         </ScrollView>
 

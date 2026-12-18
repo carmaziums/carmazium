@@ -1,3 +1,4 @@
+import { createNativeWorkspaceScope, bindNativeWorkspaceOperations, bindNativeWorkspaceAlert } from '../../lib/nativeWorkspaceScope';
 import { nativeContentTarget } from '../../lib/nativeContentLinks';
 import React, { useState, useRef, useEffect, useContext, useMemo, useCallback } from 'react';
 import {
@@ -322,7 +323,14 @@ const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
   );
 });
 
+const CHATSCREEN_WORKSPACE_OPERATIONS = { convertAndCompress, uploadToSignedStorage, createChatAttachmentUpload, sendChatAttachment, sendChatMessage, getChatMessages, markMessagesAsRead, setSupportAiEnabled, blockChatRoom, unblockChatRoom, reportChatMessage };
+const CHATSCREEN_NATIVE_ALERT = Alert;
+
 export const ChatScreen: React.FC = () => {
+  const workspaceScope = useRef(createNativeWorkspaceScope()).current;
+  const Alert = useMemo(() => bindNativeWorkspaceAlert(workspaceScope, CHATSCREEN_NATIVE_ALERT), [workspaceScope]);
+  const { convertAndCompress, uploadToSignedStorage, createChatAttachmentUpload, sendChatAttachment, sendChatMessage, getChatMessages, markMessagesAsRead, setSupportAiEnabled, blockChatRoom, unblockChatRoom, reportChatMessage } = useMemo(() =>
+    bindNativeWorkspaceOperations(workspaceScope, CHATSCREEN_WORKSPACE_OPERATIONS), [workspaceScope]);
   const insets = useSafeAreaInsets();
   // See useKeyboardHeight.ts — Android-only; iOS keeps the native
   // KeyboardAvoidingView path below, which already works reliably there.
@@ -877,7 +885,7 @@ export const ChatScreen: React.FC = () => {
         quality: 1,
       });
 
-      if (result.canceled || !result.assets?.[0]) return;
+      if (!workspaceScope.isCurrent() || result.canceled || !result.assets?.[0]) return;
 
       const asset = result.assets[0];
       const compressedUri = await convertAndCompress(asset.uri);

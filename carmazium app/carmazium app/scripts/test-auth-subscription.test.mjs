@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { createMutableStore, workspaceAuthModules } from './helpers/native-workspace-harness.mjs';
 
 function compile(path, modules, globals = {}) {
   const exports = {};
@@ -73,12 +74,13 @@ test('event ownership is checked before deferred work is queued', async () => {
 function storeHarness() {
   let state, handler, hydrations = 0, logouts = 0;
   const { useAuthStore } = compile('store/authStore.ts', {
-    zustand: { create(factory) { state = factory(update => Object.assign(state, typeof update === 'function' ? update(state) : update), () => state); return { getState: () => state }; } },
+    ...workspaceAuthModules(compile),
+    zustand: { create(factory) { const store = createMutableStore(factory); state = store.getState(); return store; } },
     '../lib/supabase': { supabase: {}, hybridStorageAdapter: {} },
     '../lib/authSubscription': { subscribeDeferredAuthChanges(fn) { handler = fn; return () => {}; } },
     '../lib/apiClient': { apiClient() { throw Error('unexpected API call'); } },
     'expo-secure-store': {}, '../lib/authEvents': { setAuthRedirectHandler() {}, resetAuthRedirectLatch() {} },
-    '../lib/navigationRef': { navigationRef: {} }, '../lib/sellWizardStore': { detachSellWizardDraft() {} },
+    '../lib/navigationRef': { navigationRef: {} }, '../lib/sellWizardStore': { async detachSellWizardDraft() {} },
   });
   state.initializeAuth = async () => { hydrations++; };
   state.forceLogout = async () => { logouts++; };

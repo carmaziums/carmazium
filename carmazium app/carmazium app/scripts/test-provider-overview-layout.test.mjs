@@ -1,3 +1,4 @@
+import { workspaceViewFixture, workspaceScopeFixtureModules } from './helpers/native-workspace-view-fixture.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -10,6 +11,8 @@ async function mount(platform, width, fontScale, role = 'dealer', staff = false)
   const nav = [];
   const data = { user: { id: 'test-provider', isDealerStaff: staff }, accountRole: role };
   const modules = {
+    '../../store/workspaceStore': workspaceViewFixture(role === 'contractor' ? 'provider' : 'dealer', !staff),
+    '../../components/WorkspaceSelector': { WorkspaceSelector: 'WorkspaceSelector' },
     '../../components/DashboardCards': { DashboardCards: () => { throw Error('Disabled business dashboard must not render in legacy layout tests'); } },
     react: React,
     'react-native': { ActivityIndicator: 'Loading', Text: 'Text', View: 'View', ScrollView: 'ScrollView', Platform: { OS: platform, isPad: false }, useWindowDimensions: () => ({ width, fontScale }), StyleSheet: { create: x => x } },

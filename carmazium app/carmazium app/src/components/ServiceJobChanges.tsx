@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { createNativeWorkspaceScope, bindNativeWorkspaceOperations, bindNativeWorkspaceAlert } from '../lib/nativeWorkspaceScope';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { Alert, View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { Colors } from '../constants/colors';
@@ -6,7 +7,14 @@ import { serviceJobChangeOptions, validServiceJobChangeKind } from '../lib/servi
 import { formatUkServiceDateTime, parseUkServiceDateTime } from '../lib/ukServiceDateTime';
 import { ServiceJob, ServiceJobChange, requestServiceJobChange, acceptServiceReschedule, addServiceCaseNote, uploadServiceCaseEvidence } from '../lib/servicesApi';
 
+const SERVICEJOBCHANGES_WORKSPACE_OPERATIONS = { requestServiceJobChange, acceptServiceReschedule, addServiceCaseNote, uploadServiceCaseEvidence };
+const SERVICEJOBCHANGES_NATIVE_ALERT = Alert;
+
 export function ServiceJobChanges({ job, role, onChange, disabled = false, onBusyChange }: { job: ServiceJob; role: 'customer' | 'provider'; onChange: () => void | Promise<unknown>; disabled?: boolean; onBusyChange?: (busy: boolean) => void }) {
+  const workspaceScope = useRef(createNativeWorkspaceScope()).current;
+  const Alert = useMemo(() => bindNativeWorkspaceAlert(workspaceScope, SERVICEJOBCHANGES_NATIVE_ALERT), [workspaceScope]);
+  const { requestServiceJobChange, acceptServiceReschedule, addServiceCaseNote, uploadServiceCaseEvidence } = useMemo(() =>
+    bindNativeWorkspaceOperations(workspaceScope, SERVICEJOBCHANGES_WORKSPACE_OPERATIONS), [workspaceScope]);
   const [kind, setKind] = useState<ServiceJobChange['kind']>(job.status === 'ACCEPTED' ? 'CANCEL' : 'OTHER');
   const [reason, setReason] = useState('');
   const [date, setDate] = useState('');
@@ -30,7 +38,7 @@ export function ServiceJobChanges({ job, role, onChange, disabled = false, onBus
   }, [job.status, role]);
   if (!['ACCEPTED', 'PAID', 'IN_PROGRESS', 'COMPLETED', 'DISPUTED', 'RELEASED'].includes(job.status)) return null;
   const run = async (action: () => Promise<void>) => {
-    if (pending.current || disabled) return;
+    if (pending.current || disabled || !workspaceScope.isCurrent()) return;
     pending.current = true; setBusy(true); onBusyChange?.(true); setMessage('');
     try { await action(); setReason(''); setDate(''); setMessage('Saved.'); await onChange(); }
     catch (e: any) { setMessage(e?.message || 'Could not save. Please try again.'); }
@@ -40,7 +48,7 @@ export function ServiceJobChanges({ job, role, onChange, disabled = false, onBus
   const choices = serviceJobChangeOptions(job.status, role);
   const upload = async () => {
     const result = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], multiple: false, copyToCacheDirectory: true });
-    if (result.canceled || !result.assets?.[0]) return;
+    if (!workspaceScope.isCurrent() || result.canceled || !result.assets?.[0]) return;
     const file = result.assets[0];
     if (file.size && file.size > 10 * 1024 * 1024) throw new Error('Choose a file no larger than 10 MB.');
     const body = new FormData();

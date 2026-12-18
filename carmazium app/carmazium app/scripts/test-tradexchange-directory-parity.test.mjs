@@ -1,3 +1,4 @@
+import { workspaceViewFixture, workspaceScopeFixtureModules } from './helpers/native-workspace-view-fixture.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -21,6 +22,8 @@ async function mount({ role = 'buyer', staff = false, hasDealerProfile = false, 
   const navigation = { navigate: (...args) => destinations.push(args), goBack() {} };
   const native = Object.fromEntries(['ScrollView', 'StatusBar', 'Text', 'TouchableOpacity', 'View'].map(name => [name, name]));
   const { ServicesScreen } = compile('screens/main/ServicesScreen.tsx', {
+    '../../store/workspaceStore': workspaceViewFixture(role === 'contractor' ? 'provider' : role === 'dealer' || staff ? 'dealer' : 'personal', !staff || hasDealerProfile, guest),
+    '../../components/WorkspaceSelector': { WorkspaceSelector: 'WorkspaceSelector' },
     react: React,
     'react-native': { ...native, StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width, fontScale }) },
     'expo-image': { Image: 'Image' },
@@ -65,7 +68,7 @@ test('business-owner access is direct, staff use dealer dashboard and specialist
   for (const [role, staff, label, target, provider, hasDealerProfile = false] of [
     ['dealer', false, 'Manage Partner Account', 'PartnerDashboard', true],
     ['contractor', false, 'Manage Partner Account', 'PartnerDashboard', true],
-    ['dealer', true, 'Open dealer dashboard', 'Tabs', false],
+    ['dealer', true, 'Open dealer dashboard', 'Tabs', true],
     ['dealer', true, 'Manage Partner Account', 'PartnerDashboard', true, true],
     ['contractor', true, 'Manage Partner Account', 'PartnerDashboard', true],
     ['finance_partner', false, 'Explore Partner Accounts', 'PartnerGuide', false],

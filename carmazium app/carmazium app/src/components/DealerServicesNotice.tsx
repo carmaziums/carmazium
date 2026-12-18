@@ -7,6 +7,7 @@ import { FontFamily, FontSize } from '../constants/typography';
 import { apiClient } from '../lib/apiClient';
 import { DEALER_SERVICES_NOTICE_VERSION, shouldShowDealerServicesNotice } from '../lib/dealerNoticeRules';
 import { useAuthStore } from '../store/authStore';
+import { useWorkspaceStore } from '../store/workspaceStore';
 
 type ProfileResponse = {
   success: boolean;
@@ -20,13 +21,13 @@ type ProfileResponse = {
 export const DealerServicesNotice: React.FC = () => {
   const navigation = useNavigation<any>();
   const userId = useAuthStore(s => s.user?.id);
-  const accountRole = useAuthStore(s => s.accountRole);
+  const ownerWorkspace = useWorkspaceStore(s => s.selected?.kind === 'dealer' && s.selected.isOwner === true);
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   useFocusEffect(useCallback(() => {
-    if (accountRole !== 'dealer' || !userId) {
+    if (!ownerWorkspace || !userId) {
       setShow(false);
       return;
     }
@@ -36,7 +37,7 @@ export const DealerServicesNotice: React.FC = () => {
       setShow(shouldShowDealerServicesNotice(result.data, userId));
     }).catch(() => { /* No false 'new setup' warning when profile request fails. */ });
     return () => { current = false; };
-  }, [accountRole, userId]));
+  }, [ownerWorkspace, userId]));
 
   const dismiss = async () => {
     if (busy || !userId) return;
@@ -55,7 +56,7 @@ export const DealerServicesNotice: React.FC = () => {
     }
   };
 
-  if (!show || !userId || accountRole !== 'dealer') return null;
+  if (!show || !userId || !ownerWorkspace) return null;
   return <View style={styles.notice} accessibilityRole="summary">
     <Text style={styles.title}>Manage your dealership services in Settings</Text>
     <Text style={styles.description}>Set your listing badges and complete collection, delivery or inspection setup in Account Settings → Business.</Text>

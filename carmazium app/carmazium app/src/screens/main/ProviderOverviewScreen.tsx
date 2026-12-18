@@ -5,8 +5,10 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { MainStackParamList } from '../../navigation/MainStackNavigator';
 import { WebsiteTopBar } from '../../components/WebsiteTopBar';
+import { WorkspaceSelector } from '../../components/WorkspaceSelector';
 import { Button } from '../../components/Button';
 import { useAuthStore } from '../../store/authStore';
+import { useWorkspaceStore } from '../../store/workspaceStore';
 import { useTabBarClearance } from '../../hooks/useTabBarClearance';
 import { Colors } from '../../constants/colors';
 import { FontFamily } from '../../constants/typography';
@@ -15,12 +17,12 @@ import { loadAllProviderJobs, loadProviderJobLists, type ProviderJobLists } from
 type Props = NativeStackScreenProps<MainStackParamList, 'ProviderOverview'>;
 export function ProviderOverviewScreen(props: Props) {
   const userId = useAuthStore(state => state.user?.id);
-  if (process.env.EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED === 'true') return <View style={s.screen}><WebsiteTopBar/><ScrollView contentContainerStyle={s.content}><DashboardCards mode="business"/></ScrollView></View>;
+  if (process.env.EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED === 'true') return <View style={s.screen}><WebsiteTopBar/><ScrollView contentContainerStyle={s.content}><WorkspaceSelector/><DashboardCards mode="business"/></ScrollView></View>;
   return userId ? <ProviderOverview key={userId} {...props} /> : null;
 }
 function ProviderOverview({ navigation }: Props) {
-  const accountRole = useAuthStore(state => state.accountRole);
-  const isDealerStaff = useAuthStore(state => !!state.user?.isDealerStaff);
+  const workspace = useWorkspaceStore(state => state.selected);
+  const isDealerStaff = workspace?.kind === 'dealer' && workspace.isOwner === false;
   const tabBarClearance = useTabBarClearance();
   const { width, fontScale } = useWindowDimensions();
   const iphoneColumns = Platform.OS === 'ios' && (width < 600 || !Platform.isPad);
@@ -55,9 +57,10 @@ function ProviderOverview({ navigation }: Props) {
   ];
   const openJobs = (initialTab: 'open' | 'assigned' = 'open') => navigation.navigate('ProviderJobs', { initialTab });
   return <View style={s.screen}><WebsiteTopBar /><ScrollView contentContainerStyle={[s.content, iphoneColumns && s.iosContent, { paddingBottom: tabBarClearance + (iphoneColumns ? 16 : 0) }]}>
+    <WorkspaceSelector/>
     <Text style={s.eyebrow}>TradeXchange Services</Text><Text accessibilityRole="header" style={[s.title, iphoneColumns && s.iosTitle]} maxFontSizeMultiplier={iphoneColumns ? 1.3 : undefined}>Service Provider Dashboard</Text>
     <Text style={[s.body, iphoneColumns && s.iosBody]} maxFontSizeMultiplier={iphoneColumns ? 1.3 : undefined}>Delivery and Inspection jobs, approvals and earnings in one place. Contact our team about finance and warranty partnerships.</Text>
-    <View style={[s.actions, iphoneColumns && s.iosActions]}>{accountRole === 'dealer' && <Button size={iphoneColumns ? 'sm' : 'default'} style={iphoneColumns ? s.iosButton : undefined} textStyle={iphoneColumns ? s.iosButtonText : undefined} label="Dealer dashboard" variant="outline" onPress={() => navigation.navigate('Tabs', { screen: 'DealerHome' })} />}<Button size={iphoneColumns ? 'sm' : 'default'} style={iphoneColumns ? s.iosButton : undefined} textStyle={iphoneColumns ? s.iosButtonText : undefined} label="Find jobs" onPress={() => openJobs()} /><Button size={iphoneColumns ? 'sm' : 'default'} style={iphoneColumns ? s.iosButton : undefined} textStyle={iphoneColumns ? s.iosButtonText : undefined} label="My work" variant="outline" onPress={() => openJobs('assigned')} /><Button size={iphoneColumns ? 'sm' : 'default'} style={iphoneColumns ? s.iosButton : undefined} textStyle={iphoneColumns ? s.iosButtonText : undefined} label="Service setup" variant="outline" onPress={() => navigation.navigate('PartnerDashboard')} /><Button size={iphoneColumns ? 'sm' : 'default'} style={iphoneColumns ? s.iosButton : undefined} textStyle={iphoneColumns ? s.iosButtonText : undefined} label="Job messages" variant="outline" onPress={() => navigation.navigate('ProviderMessages')} /></View>
+    <View style={[s.actions, iphoneColumns && s.iosActions]}>{workspace?.kind === 'dealer' && <Button size={iphoneColumns ? 'sm' : 'default'} style={iphoneColumns ? s.iosButton : undefined} textStyle={iphoneColumns ? s.iosButtonText : undefined} label="Dealer dashboard" variant="outline" onPress={() => navigation.navigate('Tabs', { screen: 'DealerHome' })} />}<Button size={iphoneColumns ? 'sm' : 'default'} style={iphoneColumns ? s.iosButton : undefined} textStyle={iphoneColumns ? s.iosButtonText : undefined} label="Find jobs" onPress={() => openJobs()} /><Button size={iphoneColumns ? 'sm' : 'default'} style={iphoneColumns ? s.iosButton : undefined} textStyle={iphoneColumns ? s.iosButtonText : undefined} label="My work" variant="outline" onPress={() => openJobs('assigned')} />{!isDealerStaff && <Button size={iphoneColumns ? 'sm' : 'default'} style={iphoneColumns ? s.iosButton : undefined} textStyle={iphoneColumns ? s.iosButtonText : undefined} label="Service setup" variant="outline" onPress={() => navigation.navigate('PartnerDashboard')} />}<Button size={iphoneColumns ? 'sm' : 'default'} style={iphoneColumns ? s.iosButton : undefined} textStyle={iphoneColumns ? s.iosButtonText : undefined} label="Job messages" variant="outline" onPress={() => navigation.navigate('ProviderMessages')} /></View>
     <Button size={iphoneColumns ? 'sm' : 'default'} style={iphoneColumns ? s.iosButton : undefined} textStyle={iphoneColumns ? s.iosButtonText : undefined} label={loading ? 'Refreshing…' : 'Refresh dashboard'} variant="outline" disabled={loading} onPress={() => void load()} />
     {error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
     {isDealerStaff && <View style={[s.card, iphoneColumns && s.iosCard]}><Text style={[s.heading, iphoneColumns && s.iosHeading]} maxFontSizeMultiplier={iphoneColumns ? 1.3 : undefined}>Your business manages service access</Text><Text style={[s.body, iphoneColumns && s.iosBody]} maxFontSizeMultiplier={iphoneColumns ? 1.3 : undefined}>Your dealership owner manages service approvals, insurance, payouts and your job permissions. Find jobs and My work show the work available to your business role.</Text></View>}

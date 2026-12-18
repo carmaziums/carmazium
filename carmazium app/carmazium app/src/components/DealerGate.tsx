@@ -4,7 +4,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 
 import { Ionicons } from '@/components/BrandIcon';
-import { useAuthStore } from '../store/authStore';
+import { useWorkspaceStore } from '../store/workspaceStore';
+import { WorkspaceRequirement } from './WorkspaceBoundary';
 import { Colors, themeStatusBarStyle } from '../constants/colors';
 import { Radius } from '../constants/spacing';
 import { FontFamily, FontSize } from '../constants/typography';
@@ -53,14 +54,14 @@ export const DealerGate: React.FC<{
 }> = ({ children, requiredPermission, allowUnverifiedOwner = false }) => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
-  const isVerified = useAuthStore((s) => s.user?.isVerified);
-  const isDealerStaff = useAuthStore((s) => s.user?.isDealerStaff);
-  const accountRole = useAuthStore((s) => s.accountRole);
+  const workspace = useWorkspaceStore(state => state.selected);
+  const isDealerStaff = workspace?.kind === 'dealer' && workspace.isOwner === false;
 
-  const dealerIdentity = accountRole === 'dealer' || !!isDealerStaff;
+  const dealerIdentity = workspace?.kind === 'dealer';
   // Staff must resolve the business even for screens without a role-specific
   // permission so membership alone never stands in for dealership KYC.
-  const accessCheckEnabled = dealerIdentity && (!!isDealerStaff || !!requiredPermission);
+  const legacyOwnerSetup = dealerIdentity && workspace.isOwner === true && !workspace.dealerProfileId;
+  const accessCheckEnabled = dealerIdentity && !legacyOwnerSetup;
   const {
     access,
     loading: permissionLoading,
@@ -68,9 +69,11 @@ export const DealerGate: React.FC<{
     hasPermission,
     refresh,
   } = useDealerAccess(accessCheckEnabled);
+  const isVerified = !permissionLoading && !permissionError && access?.isVerified === true;
 
   const wrongAccountType = !dealerIdentity;
-  const ownerVerified = allowUnverifiedOwner || !!isVerified;
+  const ownerVerified = !permissionLoading && !permissionError && access?.isOwner === true
+    && (allowUnverifiedOwner || isVerified);
   const staffVerified =
     !!isDealerStaff
     && !permissionLoading
@@ -95,6 +98,9 @@ export const DealerGate: React.FC<{
     && !permissionLoading
     && !permissionError
     && !hasPermission(requiredPermission);
+
+  if (workspace?.kind !== 'dealer') return <WorkspaceRequirement requirement="work"/>;
+  if (legacyOwnerSetup && allowUnverifiedOwner) return <>{children}</>;
 
   if (basicDealerAccess && !requiredPermission) {
     return <>{children}</>;

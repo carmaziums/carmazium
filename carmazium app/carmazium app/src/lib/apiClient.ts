@@ -1,8 +1,24 @@
 import { getAccessToken } from './supabase';
 import { emitAuthRedirect } from './authEvents';
 import { isOnline } from './network';
+import { captureWorkspace, useWorkspaceStore, workspaceChangedError, workspaceIsCurrent } from '../store/workspaceStore';
+import { ensureNativeWorkspaceSupport } from './workspaceCompatibility';
+import { decode } from 'base64-arraybuffer';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://carmazium-hjoh9w.fly.dev';
+
+// This is an identity consistency check only. The server verifies the JWT and
+// membership on every request; decoding a claim never authorises a workspace.
+function tokenSubject(token: string): string | null {
+  try {
+    const segment = token.split('.')[1];
+    if (!segment || segment.length > 32_768) return null;
+    const base64 = segment.replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = new Uint8Array(decode(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')));
+    const body = JSON.parse(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
+    return typeof body.sub === 'string' ? body.sub : null;
+  } catch { return null; }
+}
 
 function isAuthError(status: number, message: string): boolean {
   if (status === 401) return true;
@@ -92,7 +108,23 @@ export async function apiClient<T>(
     }
   }
 
+  const snapshot = captureWorkspace();
+  const path = endpoint.split('?')[0];
+  // Account bootstrap must work before the authenticated profile supplies the
+  // available workspaces. These endpoints do not act on a selected business.
+  const accountRequest = path.startsWith('/auth/') || ['/users/me', '/users/sync', '/users/elevate'].includes(path);
+  let requestSubject: string | null = null;
+  const current = () => accountRequest
+    ? snapshot.userId ? useWorkspaceStore.getState().userId === snapshot.userId
+      : !useWorkspaceStore.getState().userId || useWorkspaceStore.getState().userId === requestSubject
+    : workspaceIsCurrent(snapshot);
+  const assertCurrent = () => { if (!current()) throw workspaceChangedError(); };
   const token = await getAccessToken();
+  requestSubject = token ? tokenSubject(token) : null;
+  assertCurrent();
+  if (token && !accountRequest && snapshot.userId && tokenSubject(token) !== snapshot.userId) {
+    throw new Error('Your signed-in account changed. Refresh your account before continuing.');
+  }
 
   // If there's no session and this isn't a public endpoint, bail out early
   // rather than firing an unauthenticated request that will return 401.
@@ -103,18 +135,22 @@ export async function apiClient<T>(
   if (!token && !isPublic && !guestRead) {
     throw new Error('NO_SESSION');
   }
+  if (token && !accountRequest && !snapshot.userId && !isPublic && !isGuestReadable(endpoint, options.method || 'GET')) {
+    throw new Error('Your account workspace is still loading. Please try again in a moment.');
+  }
 
-  const { timeoutMs = 10_000, ...fetchOptions } = options;
+  const { timeoutMs = 10_000, signal: callerSignal, ...fetchOptions } = options;
 
   // FormData has to set its own Content-Type — it carries the multipart
   // boundary, and overriding it makes the server unable to parse the body.
   const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
 
-  const headers = {
-    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-    ...(token && { 'Authorization': `Bearer ${token}` }),
-    ...fetchOptions.headers,
-  };
+  const headers = new Headers(fetchOptions.headers);
+  if (!isFormData && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  // Call sites cannot manufacture a workplace or retain an old header.
+  headers.delete('X-Carmazium-Workspace');
+  if (token && !accountRequest && snapshot.header) headers.set('X-Carmazium-Workspace', snapshot.header);
 
   const config = {
     ...fetchOptions,
@@ -125,65 +161,54 @@ export async function apiClient<T>(
   // live specification research can opt into a longer request budget.
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
-  let response: Response;
+  const abortFromCaller = () => controller.abort();
+  if (callerSignal?.aborted) controller.abort();
+  callerSignal?.addEventListener('abort', abortFromCaller);
+  const unsubscribe = useWorkspaceStore.subscribe(() => { if (!current()) controller.abort(); });
   try {
-    response = await fetch(`${API_URL}${endpoint}`, { ...config, signal: controller.signal });
+    if (token && !accountRequest && path !== '/dealers/workspace-context') {
+      await ensureNativeWorkspaceSupport(API_URL, token, snapshot, controller.signal);
+    }
+    assertCurrent();
+    const response = await fetch(`${API_URL}${endpoint}`, { ...config, signal: controller.signal });
+    assertCurrent();
+
+    if (!response.ok) {
+      const rawBody = await response.text().catch(() => '');
+      assertCurrent();
+      let parsedBody: any = rawBody;
+      try { parsedBody = rawBody ? JSON.parse(rawBody) : null; } catch { /* Keep the server's text. */ }
+      const message = normalizeErrorMessage(parsedBody, response.status, response.statusText);
+      if (!token && isAuthError(response.status, message)) throw new Error('NO_SESSION');
+      if (isAuthError(response.status, message)) {
+        // A stale response from the previous workspace must never sign out the
+        // current one. The generation check above runs before this side effect.
+        emitAuthRedirect();
+        throw new Error('AUTH_REDIRECT');
+      }
+      throw new Error(message);
+    }
+
+    // Never retry a mutation, including a successful empty response.
+    if (response.status === 204 || response.status === 205 || options.method?.toUpperCase() === 'HEAD') return undefined as T;
+    const body = await response.text();
+    assertCurrent();
+    if (!body.trim()) return undefined as T;
+    try { return JSON.parse(body) as T; } catch { throw new Error('INVALID_API_RESPONSE'); }
   } catch (err: any) {
-    clearTimeout(timeoutId);
-    if (err?.name === 'AbortError') throw new Error('REQUEST_TIMEOUT');
+    if (err?.message === 'AUTH_REDIRECT') throw err;
+    assertCurrent();
+    if (err?.name === 'AbortError') throw new Error(callerSignal?.aborted ? 'REQUEST_CANCELLED' : 'REQUEST_TIMEOUT');
     // OFFLINE joins NO_SESSION / REQUEST_TIMEOUT / AUTH_REDIRECT as a
     // sentinel screens can branch on (CROSS-015). Checked here rather than
     // before the request: NetInfo can be wrong, and a request that actually
     // succeeds should never be blocked by a stale reachability flag. Only
     // once fetch has genuinely failed is 'you are offline' worth saying.
-    if (!isOnline()) throw new Error('OFFLINE');
+    if (err instanceof TypeError && !isOnline()) throw new Error('OFFLINE');
     throw err;
-  }
-  clearTimeout(timeoutId);
-
-  if (!response.ok) {
-    const rawBody = await response.text().catch(() => '');
-    let parsedBody: any = rawBody;
-    try {
-      parsedBody = rawBody ? JSON.parse(rawBody) : null;
-    } catch {
-      // Keep raw body if parsing fails
-    }
-    const message = normalizeErrorMessage(parsedBody, response.status, response.statusText);
-
-    // A signed-out visitor has no session to expire: treat an auth error on a
-    // guest read as "sign in required", never as a logout.
-    if (!token && isAuthError(response.status, message)) {
-      throw new Error('NO_SESSION');
-    }
-
-    if (isAuthError(response.status, message)) {
-      // Tell the auth store the session is gone, then throw as before.
-      // Every caller already handles this sentinel (ChatContext, for
-      // instance, deliberately swallows it as expected) — but nothing
-      // navigated, so an expired session simply stopped the app working
-      // with no way back to Login (AUTH-014 / OQ-6). The emit is latched, so
-      // a screen firing five requests on focus triggers one teardown, not
-      // five.
-      emitAuthRedirect();
-      throw new Error('AUTH_REDIRECT');
-    }
-
-    throw new Error(message);
-  }
-
-  // Several successful mutation endpoints intentionally return 204 (or an
-  // empty body). Parsing those as JSON would surface a false failure after
-  // the server has already committed the action. Never retry a mutation here.
-  if (response.status === 204 || response.status === 205 || options.method?.toUpperCase() === 'HEAD') {
-    return undefined as T;
-  }
-  const body = await response.text();
-  if (!body.trim()) return undefined as T;
-  try {
-    return JSON.parse(body) as T;
-  } catch {
-    throw new Error('INVALID_API_RESPONSE');
+  } finally {
+    clearTimeout(timeoutId);
+    unsubscribe();
+    callerSignal?.removeEventListener('abort', abortFromCaller);
   }
 }

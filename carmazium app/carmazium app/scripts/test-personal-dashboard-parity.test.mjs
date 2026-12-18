@@ -1,3 +1,4 @@
+import { workspaceViewFixture, workspaceScopeFixtureModules } from './helpers/native-workspace-view-fixture.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -7,6 +8,7 @@ import { act, create } from 'react-test-renderer';
 import ts from 'typescript';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 function compile(path, modules = {}) {
+  modules = { ...workspaceScopeFixtureModules, ...modules };
   const source = readFileSync(new URL('../src/' + path, import.meta.url), 'utf8');
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2022 } }).outputText;
   const exports = {}; runInNewContext(code, { exports, require: name => { assert.ok(name in modules, name); return modules[name]; }, Date }); return exports;
@@ -30,7 +32,7 @@ async function harness({ summary = async () => defaultSummary, auctions = async 
     '../../constants/typography': { FontFamily: {} },
     '../../hooks/useTabBarClearance': { useTabBarClearance: () => 100 },
     '../../components/BrandIcon': { Ionicons: 'Icon' },
-    ...Object.fromEntries(['DashboardCards', 'WebsiteTopBar', 'Button'].map(name => ['../../components/' + name, { [name]: name }])),
+    ...Object.fromEntries(['DashboardCards', 'WorkspaceSelector', 'WebsiteTopBar', 'Button'].map(name => ['../../components/' + name, { [name]: name }])),
   };
   const unified = compile('screens/account/UnifiedDashboardScreen.tsx', modules);
   const Screen = buyer ? compile('screens/buyer/BuyerDashboardScreen.tsx', { '../account/UnifiedDashboardScreen': unified }).BuyerDashboardScreen : unified.UnifiedDashboardScreen;

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -23,6 +23,8 @@ import { haptics } from '../lib/haptics';
 import { previewImport, importFromUrl, type ScrapedListingPreview } from '../lib/listingsApi';
 import { KeyboardStickyView } from './KeyboardStickyView';
 import { createPaymentSheet } from '../lib/paymentsApi';
+import { formatEngineDisplacement } from '../lib/engineDisplacement';
+import { createNativeWorkspaceScope, bindNativeWorkspaceOperations } from '../lib/nativeWorkspaceScope';
 
 import { IconButton } from './IconButton';
 import { Layout } from '../constants/layout';
@@ -82,7 +84,11 @@ const PLATFORM_STYLES: Record<string, { bg: string; text: string; label: string 
 
 export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => {
   const insets = useSafeAreaInsets();
+  const [workspaceScope] = useState(createNativeWorkspaceScope);
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
+  const operations = useMemo(() => bindNativeWorkspaceOperations(workspaceScope, {
+    previewImport, importFromUrl, createPaymentSheet, initPaymentSheet, presentPaymentSheet,
+  }), [workspaceScope, initPaymentSheet, presentPaymentSheet]);
 
   const [step, setStep] = useState<Step>(1);
 
@@ -107,29 +113,31 @@ export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => 
   // ── Step 1 handler ──
 
   const handleFetch = async () => {
+    if (!workspaceScope.isCurrent()) return;
     const trimmed = url.trim();
     if (!trimmed) { setFetchError('Paste a listing URL to continue.'); return; }
     if (!trimmed.startsWith('http')) { setFetchError('Enter a valid URL starting with http.'); return; }
     setFetching(true);
     setFetchError(null);
     try {
-      const data = await previewImport(trimmed);
+      const data = await operations.previewImport(trimmed);
       setPreview(data);
       setEditTitle(data.title ?? '');
       setEditPrice(data.price ? String(Math.round(data.price)) : '');
       setEditVrm((data.vrm ?? '').toUpperCase());
       setStep(2);
     } catch (err: any) {
+      if (!workspaceScope.isCurrent()) return;
       setFetchError(err?.message ?? 'Could not fetch listing details. Check the URL and try again.');
     } finally {
-      setFetching(false);
+      if (workspaceScope.isCurrent()) setFetching(false);
     }
   };
 
   // ── Step 2 handler ──
 
   const handleSave = async () => {
-    if (!preview) return;
+    if (!workspaceScope.isCurrent() || !preview) return;
     const price = parseFloat(editPrice.replace(/[^0-9.]/g, ''));
     if (!editPrice.trim() || isNaN(price) || price <= 0) {
       setSaveError('Enter a valid asking price.');
@@ -142,7 +150,7 @@ export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => 
     setSaving(true);
     setSaveError(null);
     try {
-      const res = await importFromUrl({
+      const res = await operations.importFromUrl({
         url: preview.originalUrl,
         price,
         vrm: editVrm.trim().toUpperCase(),
@@ -153,27 +161,28 @@ export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => 
       onImported?.(res.id);
       setStep(3);
     } catch (err: any) {
+      if (!workspaceScope.isCurrent()) return;
       setSaveError(err?.message ?? 'Could not save listing. Please try again.');
     } finally {
-      setSaving(false);
+      if (workspaceScope.isCurrent()) setSaving(false);
     }
   };
 
   // ── Step 3 handler — activate via Stripe Payment Sheet ──
 
   const handleActivate = async () => {
-    if (!importedId) return;
+    if (!workspaceScope.isCurrent() || !importedId) return;
     const plan = PLANS.find(p => p.tier === selectedTier)!;
     setActivating(true);
     try {
-      const sheet = await createPaymentSheet({
+      const sheet = await operations.createPaymentSheet({
         listingId: importedId,
         amount: plan.price,
         type: 'LISTING_FEE',
         currency: 'gbp',
         badgeTier: plan.tier,
       });
-      const { error: initError } = await initPaymentSheet({
+      const { error: initError } = await operations.initPaymentSheet({
         merchantDisplayName: 'Carmazium',
         customerId: sheet.customerId,
         customerEphemeralKeySecret: sheet.ephemeralKey,
@@ -195,19 +204,20 @@ export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => 
         },
       });
       if (initError) throw new Error(initError.message);
-      const { error: presentError } = await presentPaymentSheet();
+      const { error: presentError } = await operations.presentPaymentSheet();
       if (presentError) {
         if (presentError.code !== 'Canceled') throw new Error(presentError.message);
         return; // user cancelled — stay on step 3
       }
       haptics.success();
       Alert.alert('Listing Published!', 'Your imported listing is now live.', [
-        { text: 'Done', onPress: onClose },
+        { text: 'Done', onPress: () => { if (workspaceScope.isCurrent()) onClose(); } },
       ]);
     } catch (err: any) {
+      if (!workspaceScope.isCurrent()) return;
       Alert.alert('Payment failed', err?.message ?? 'Could not process payment.');
     } finally {
-      setActivating(false);
+      if (workspaceScope.isCurrent()) setActivating(false);
     }
   };
 
@@ -224,7 +234,7 @@ export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => 
     fmtSpec('Fuel', preview.fuelType),
     fmtSpec('Gearbox', preview.transmission),
     fmtSpec('Colour', preview.color),
-    fmtSpec('Engine', preview.engineSize ? `${(preview.engineSize / 1000).toFixed(1)}L` : null),
+    fmtSpec('Engine', formatEngineDisplacement(preview.engineSize)),
     fmtSpec('BHP', preview.bhp),
   ].filter(Boolean) as { label: string; value: string }[] : [];
 

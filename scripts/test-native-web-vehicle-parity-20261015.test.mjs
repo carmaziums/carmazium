@@ -112,21 +112,33 @@ test('valuation quote is handed from the registration screen directly to both na
   assert.match(wizard, /setBadgeTier\(method === 'AUCTION' \? 'FREE' : 'BASIC'\)/);
 });
 
-test('fullscreen native gallery handles Android touch streams as well as gesture callbacks', () => {
+test('retail fullscreen uses the shared native viewer and preserves guarded photo gestures on both platforms', () => {
   const detail = source('screens/vehicle/VehicleDetailScreen.tsx');
+  const viewer = source('components/ImageLightbox.native.tsx');
+  const photo = source('components/ZoomableVehiclePhoto.tsx');
+  for (const platform of ['ios', 'android']) {
+    assert.match(source(`components/ImageLightbox.${platform}.tsx`), /export \{ ImageLightbox \} from '\.\/ImageLightbox\.native'/);
+  }
+  assert.match(detail, /<ImageLightbox[\s\S]*?visible=\{fullscreenVisible\} images=\{images\} initialIndex=\{fullscreenIndex\}/);
+  assert.match(detail, /onIndexChange=\{setFullscreenIndex\}/);
+  assert.match(detail, /setActiveImage\(fullscreenIndex\)/);
+  assert.match(viewer, /fullscreenPhotoCounter\(selected, images\.length\)/);
+  assert.match(viewer, /onPress=\{\(\) => moveTo\(selected - 1\)\}/);
+  assert.match(viewer, /onPress=\{\(\) => moveTo\(selected \+ 1\)\}/);
+  assert.match(viewer, /onSwipe=\{\(translationX, velocityX\) => moveTo\(getNextFullscreenPhotoIndex\(/);
   for (const required of [
-    'Gesture.Simultaneous(pinchGesture, fullscreenPanGesture)',
-    'onTouchStart={beginFullscreenTouch}',
-    'onTouchEnd={finishFullscreenTouch}',
-    'onTouchCancel={() => { fullscreenTouchStart.current = null; }}',
+    'Gesture.Simultaneous(pinch, pan, doubleTap)',
+    '.maxPointers(1)',
+    'if (e.numberOfTouches > 1) multiTouch.value = true',
+    'if (pinching.value || !panZoomed.value) return',
+    '!pinching.value && !multiTouch.value && !panZoomed.value && scale.value <= 1.05',
+    'Math.abs(e.translationX) > Math.abs(e.translationY) * 1.4',
+    'runOnJS(onSwipe)(e.translationX, e.velocityX)',
+    'boundPhotoPan(panX.value + e.translationX, width, scale.value)',
+    'boundPhotoPan(panY.value + e.translationY, height, scale.value)',
     'pointerEvents="none"',
-    'source={{ uri: images[fullscreenIndex] }}',
-    'pinchScale.value > 1.05',
-    'Math.abs(translationX) < Math.abs(translationY) * 1.4',
-    'lastFullscreenSwipeAt.current < 260',
-    'runOnJS(advanceFullscreenFromSwipe)',
-    'fullscreenPhotoCounter(fullscreenIndex, totalImages)',
-    'onPress={() => moveFullscreenBy(-1)}',
-    'onPress={() => moveFullscreenBy(1)}',
-  ]) assert.ok(detail.includes(required), 'missing gallery safeguard: ' + required);
+  ]) assert.ok(photo.includes(required), 'missing shared photo gesture safeguard: ' + required);
+  // One native gesture completion owns photo movement. Retaining the legacy
+  // parallel touch-end fallback here would advance twice for the same swipe.
+  assert.doesNotMatch(detail, /onTouchEnd=\{finishFullscreenTouch\}/);
 });

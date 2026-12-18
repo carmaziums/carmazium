@@ -5,6 +5,7 @@ import { Ionicons } from '@/components/BrandIcon';
 import { Colors } from '../constants/colors';
 import { FontFamily } from '../constants/typography';
 import type { NativeMotTest, OfficialVehicleData } from '../data/listings';
+import { formatEngineDisplacement } from '../lib/engineDisplacement';
 
 const displayDate = (value: unknown): string | null => {
   if (typeof value !== 'string' || !value.trim()) return null;
@@ -73,7 +74,7 @@ export function BuyerVehicleFacts({ record }: { record: object | null | undefine
     ] },
     { title: 'TECHNICAL & EMISSIONS', entries: [
       ['Fuel', data.fuelType ?? official?.dvla?.rawFuelType], ['Transmission', data.transmission],
-      ['Engine (cc)', data.engineSize], ['Power (bhp)', data.bhp],
+      ['Engine displacement', formatEngineDisplacement(data.engineSize)], ['Power (bhp)', data.bhp],
       ['Euro standard', data.euroStandard ?? official?.dvla?.rawEuroStatus],
       ['CO₂ (g/km)', data.co2Emissions], ['Type approval', data.typeApproval],
       ['Wheelplan', data.wheelplan],

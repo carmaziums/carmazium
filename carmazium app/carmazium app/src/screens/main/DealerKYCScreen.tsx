@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import { createNativeWorkspaceScope, bindNativeWorkspaceOperations, bindNativeWorkspaceAlert } from '../../lib/nativeWorkspaceScope';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -166,7 +167,14 @@ const KycSkeleton: React.FC = () => (
 
 // ─── Main screen ─────────────────────────────────────────────────────────────
 
+const DEALERKYCSCREEN_WORKSPACE_OPERATIONS = { apiClient, convertAndCompress, launchImageLibraryAsync: ImagePicker.launchImageLibraryAsync, getDocumentAsync: DocumentPicker.getDocumentAsync };
+const DEALERKYCSCREEN_NATIVE_ALERT = Alert;
+
 export const DealerKYCScreen: React.FC<{ navigation?: any; route?: any }> = ({ navigation, route }) => {
+  const workspaceScope = useRef(createNativeWorkspaceScope()).current;
+  const Alert = useMemo(() => bindNativeWorkspaceAlert(workspaceScope, DEALERKYCSCREEN_NATIVE_ALERT), [workspaceScope]);
+  const { apiClient, convertAndCompress, launchImageLibraryAsync, getDocumentAsync } = useMemo(() =>
+    bindNativeWorkspaceOperations(workspaceScope, DEALERKYCSCREEN_WORKSPACE_OPERATIONS), [workspaceScope]);
   const insets = useSafeAreaInsets();
   const reverifyRequested = route?.params?.reverify === true;
   const [businessType, setBusinessType] = useState<BusinessType>(
@@ -269,7 +277,7 @@ export const DealerKYCScreen: React.FC<{ navigation?: any; route?: any }> = ({ n
       let mimeType = 'image/jpeg';
 
       if (type === 'image') {
-        const result = await ImagePicker.launchImageLibraryAsync({
+        const result = await launchImageLibraryAsync({
           mediaTypes: 'images' as any,
           allowsEditing: false,
           quality: 1.0,
@@ -279,7 +287,7 @@ export const DealerKYCScreen: React.FC<{ navigation?: any; route?: any }> = ({ n
         localUri = await convertAndCompress(localUri);
         mimeType = 'image/jpeg';
       } else {
-        const result = await DocumentPicker.getDocumentAsync({
+        const result = await getDocumentAsync({
           type: ['application/pdf', 'image/*'],
           copyToCacheDirectory: true, // REQUIRED for iOS FileSystem access
         });

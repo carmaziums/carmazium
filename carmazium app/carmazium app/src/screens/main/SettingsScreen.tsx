@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { createNativeWorkspaceScope, bindNativeWorkspaceOperations, bindNativeWorkspaceAlert } from '../../lib/nativeWorkspaceScope';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   StatusBar, Alert, TextInput, ActivityIndicator, Switch, AppState, useWindowDimensions,
@@ -11,6 +12,8 @@ import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAuthStore } from '../../store/authStore';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { WorkspaceSelector } from '../../components/WorkspaceSelector';
 import { useGuidedTourStore } from '../../store/guidedTourStore';
 import {FontFamily, FontSize } from '../../constants/typography';
 import { Radius } from '../../constants/spacing';
@@ -75,7 +78,14 @@ const FieldLabel: React.FC<{ label: string }> = ({ label }) => (
 
 // ══════════════════════════ COMPONENT ════════════════════════════
 
+const SETTINGSSCREEN_WORKSPACE_OPERATIONS = { apiClient, convertAndCompress, uploadToStorage, startAddressVerification, confirmAddressVerification, getOrCreateSupportRoom };
+const SETTINGSSCREEN_NATIVE_ALERT = Alert;
+
 export const SettingsScreen: React.FC = () => {
+  const workspaceScope = useRef(createNativeWorkspaceScope()).current;
+  const Alert = useMemo(() => bindNativeWorkspaceAlert(workspaceScope, SETTINGSSCREEN_NATIVE_ALERT), [workspaceScope]);
+  const { apiClient, convertAndCompress, uploadToStorage, startAddressVerification, confirmAddressVerification, getOrCreateSupportRoom } = useMemo(() =>
+    bindNativeWorkspaceOperations(workspaceScope, SETTINGSSCREEN_WORKSPACE_OPERATIONS), [workspaceScope]);
   const insets = useSafeAreaInsets();
   const { width: viewportWidth, fontScale } = useWindowDimensions();
   const singleColumnSettings = useSingleColumnSettings(viewportWidth, fontScale);
@@ -87,9 +97,11 @@ export const SettingsScreen: React.FC = () => {
   const { user, accountRole, updateUser, initializeAuth, logout } = useAuthStore();
   const isDealerAccount = accountRole === 'dealer';
   const isDealerStaff = !!user?.isDealerStaff;
+  const workspace = useWorkspaceStore(state => state.selected);
+  const employeeWorkspace = workspace?.kind === 'dealer' && workspace.isOwner === false;
   // A team member may edit their OWN personal settings, but is not the dealer owner.
   // Do not display ownership-sensitive business forms or KYC entry points to staff.
-  const canManageBusiness = isDealerAccount && !isDealerStaff;
+  const canManageBusiness = isDealerAccount && !employeeWorkspace;
   const setPreviewRole = useAuthStore((st) => st.setRole);
   const [roleSwitching, setRoleSwitching] = useState(false);
   const [publicSummary, setPublicSummary] = useState<PublicProfileSummary | null>(null);
@@ -143,6 +155,7 @@ export const SettingsScreen: React.FC = () => {
   const requestedSection = route.params?.section;
   const resolveCategory = (section: unknown): SettingsCategory =>
     isSettingsCategory(section) && (section !== 'business' || canManageBusiness)
+      && (section !== 'payouts' || !employeeWorkspace)
       ? section : 'personal';
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>(() =>
     resolveCategory(requestedSection)
@@ -157,7 +170,7 @@ export const SettingsScreen: React.FC = () => {
     // A deep link is external input: unknown and dealer-only categories must
     // never land other roles on an empty settings page.
     if (requestedSection) setActiveCategory(resolveCategory(requestedSection));
-  }, [requestedSection, canManageBusiness]);
+  }, [requestedSection, canManageBusiness, employeeWorkspace]);
   useEffect(() => {
     if (!canManageBusiness && activeCategory === 'business') setActiveCategory('personal');
   }, [canManageBusiness, activeCategory]);
@@ -169,7 +182,7 @@ export const SettingsScreen: React.FC = () => {
     ...(canManageBusiness ? [{ id: 'business' as const, label: 'Business profile', icon: 'business-outline' }] : []),
     { id: 'verification', label: 'Verification', icon: 'shield-checkmark-outline' },
     { id: 'notifications', label: 'Notifications & privacy', icon: 'notifications-outline' },
-    { id: 'payouts', label: 'Payouts', icon: 'wallet-outline' },
+    ...(!employeeWorkspace ? [{ id: 'payouts' as const, label: 'Payouts', icon: 'wallet-outline' }] : []),
     { id: 'appearance', label: 'Appearance', icon: 'color-palette-outline' },
     { id: 'security', label: 'Security', icon: 'lock-closed-outline' },
     { id: 'reviews', label: 'Ratings & reviews', icon: 'star-outline' },
@@ -296,7 +309,7 @@ export const SettingsScreen: React.FC = () => {
       allowsMultipleSelection: false,
       quality: 1.0,
     });
-    if (result.canceled || !result.assets?.[0]) return;
+    if (!workspaceScope.isCurrent() || result.canceled || !result.assets?.[0]) return;
     setUploadingPhoto(true);
     try {
       const jpegUri = await convertAndCompress(result.assets[0].uri);
@@ -346,7 +359,7 @@ export const SettingsScreen: React.FC = () => {
       allowsMultipleSelection: false,
       quality: 1.0,
     });
-    if (result.canceled || !result.assets?.[0]) return;
+    if (!workspaceScope.isCurrent() || result.canceled || !result.assets?.[0]) return;
     setUploadingLogo(true);
     try {
       const jpegUri = await convertAndCompress(result.assets[0].uri);
@@ -731,12 +744,14 @@ export const SettingsScreen: React.FC = () => {
             it took a large share of a small screen with larger system fonts. */}
         <View style={[styles.settingsPageHeader, styles.settingsPageHeaderBleed]}>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back to dashboard"
-            onPress={() => navigation.navigate('Tabs', { screen: isDealerAccount ? 'DealerHome' : 'Profile' })}
+            onPress={() => navigation.navigate('Tabs', { screen: workspace?.kind === 'dealer' ? 'DealerHome' : 'Profile' })}
             style={styles.settingsBackLink}>
             <Ionicons name="arrow-back" size={16} color={Colors.accent} />
             <Text style={styles.settingsBackText}>Back to dashboard</Text>
           </TouchableOpacity>
           <Text style={styles.settingsPageTitle}>Account Settings</Text>
+          <WorkspaceSelector/>
+          {employeeWorkspace && <Text style={styles.settingsPageSubtitle}>These are your personal account details. Business setup and payouts belong to the workplace owner. Choose Personal to manage your own payouts.</Text>}
           <Text style={styles.settingsPageSubtitle}>
             {isDealerAccount ? 'One place for your profile, business, notifications, payouts and security.' : 'Manage your personal profile, notifications, payouts and security.'}
           </Text>
@@ -1547,7 +1562,7 @@ export const SettingsScreen: React.FC = () => {
                     : <Ionicons name="swap-horizontal-outline" size={17} color={Colors.accent} />}
                 </TouchableOpacity>
               </>
-            ) : !isDealerStaff ? (
+            ) : !employeeWorkspace ? (
               <TouchableOpacity style={styles.accountAction}
                 accessibilityRole="button" accessibilityLabel="Create Partner Account"
                 disabled={roleSwitching}

@@ -13,6 +13,7 @@ import { WebsiteTopBar } from '../../components/WebsiteTopBar';
 import { NativePage, pageStyles } from '../../components/NativePage';
 import { Button } from '../../components/Button';
 import { useAuthStore } from '../../store/authStore';
+import { DealerSavingsCalculator } from '../../components/DealerCalculators';
 type NavProp = NativeStackNavigationProp<MainStackParamList>;
 const dark = themeMode === 'dark';
 
@@ -182,6 +183,7 @@ export function TraderPricingScreen(){
  const card=(title:string,price:string,description:string,features:string[],label:string,action:()=>void)=><View style={pageStyles.panel}><Text style={pageStyles.label}>{title}</Text><Text style={{fontFamily:FontFamily.bold,fontSize:40,color:Colors.textPrimary}}>{price}</Text><Text style={pageStyles.body}>{description}</Text>{features.map(text=><Text key={text} style={pageStyles.body}>✓ {text}</Text>)}<Button label={label} onPress={action}/></View>;
  return <NativePage title="Trader pricing, kept separate from customer pricing.">
  <Button label="See how to join and what to prepare" variant="outline" onPress={()=>navigation.navigate('PartnerGuide')}/><Text style={pageStyles.label}>Motor Trade & Partner Accounts</Text><Text style={pageStyles.body}>This page covers the fees and rules relevant to verified motor traders using CarMazium auctions and retail marketplace features.</Text>
+ <DealerSavingsCalculator />
  {card('Auction purchase',`£${PRICING.marketplace.auction.buyerFee}`,'Paid only by the winning verified Trader, within 72 hours of the win',['No auction buyer fee if you do not win','Seller contact and deal details unlock after the fee is paid','Vehicle purchase price is paid directly to the seller','CarMazium does not hold the vehicle purchase funds'],'Browse Auctions',()=>navigation.navigate('Tabs',{screen:'Live'}))}
  {card('Retail marketplace purchase','Free','£0 CarMazium retail buyer fee',['Browse retail vehicle listings','Make offers and negotiate with sellers','Pay the seller directly for the vehicle','No CarMazium retail buyer fee'],'Browse Retail Cars',()=>navigation.navigate('Tabs',{screen:'Search'}))}
  <View style={pageStyles.panel}><Text style={pageStyles.label}>One business account for your CarMazium services.</Text><Text style={pageStyles.body}>Verified Traders use a Partner Account for auction bidding and approved business capabilities. Trader verification is required before auction bidding is enabled.</Text><Button label={signedIn?'Open Partner Account':'Create Partner Account'} onPress={()=>navigation.navigate(signedIn?'PartnerDashboard':'DealerOnboarding')}/></View>

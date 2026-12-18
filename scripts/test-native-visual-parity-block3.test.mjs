@@ -59,7 +59,10 @@ test('one set of permission-gated jobs; no altered auction/KYC/buyer routes', ()
   assert.ok(native.includes("navigation.navigate('Tabs', { screen: 'DealerBuyBid' })"));
   assert.ok(routes.includes('<Tab.Screen name="DealerBuyBid" component={GatedDealerBuyBidTab} />'));
   assert.ok(!routes.includes('<Tab.Screen name="DealerMore"'));
-  assert.ok(get('carmazium app/carmazium app/src/components/WebsiteTopBar.tsx').includes('Switch to personal view')); // existing preview is now in the account menu
+  const topBar = get('carmazium app/carmazium app/src/components/WebsiteTopBar.tsx');
+  assert.ok(topBar.includes('Personal and Work workspaces'));
+  assert.ok(topBar.includes("workspace?.kind === 'dealer' ? 'DealerHome' : 'Profile'"));
+  assert.ok(native.includes('<WorkspaceSelector/>'), 'dealer dashboard keeps the way back to Personal');
   assert.ok(native.includes('showPhoneBanner')); // existing KYC/phone affordance retained
 });
 

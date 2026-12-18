@@ -207,7 +207,7 @@ const getActionsForStatus = (status?: string): ActionItem[] => {
 
 export const SellerListingsScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
-  const { triggerListingFeePayment } = useListingFeePayment();
+  const { triggerListingFeePayment, isListingPaymentCurrent } = useListingFeePayment();
 
   const [showImportModal, setShowImportModal] = useState(false);
   const [showBulkImportModal, setShowBulkImportModal] = useState(false);
@@ -376,6 +376,7 @@ export const SellerListingsScreen: React.FC<{ navigation?: any }> = ({ navigatio
     }
 
     if (key === 'publish') {
+      if (!isListingPaymentCurrent()) return;
       // The backend owns the listing lifecycle. A normal seller submission goes
       // to PENDING_REVIEW — ACTIVE is reserved for admin approval. Native Stripe
       // payments are reconciled by /publish as well, so both app and web use the
@@ -408,6 +409,7 @@ export const SellerListingsScreen: React.FC<{ navigation?: any }> = ({ navigatio
         };
 
         const first = await publish();
+        if (!isListingPaymentCurrent()) return;
         if (applyPublishResult(first?.data)) return;
 
         if (first?.data?.paymentConfirmationPending) {
@@ -424,9 +426,12 @@ export const SellerListingsScreen: React.FC<{ navigation?: any }> = ({ navigatio
           try {
             paid = await triggerListingFeePayment(listing.id, tier);
           } catch (payErr: any) {
+            if (!isListingPaymentCurrent()) return;
             Alert.alert('Payment Failed', payErr.message || 'Could not process payment.');
             return;
           }
+
+          if (!isListingPaymentCurrent()) return;
 
           if (!paid) {
             Alert.alert(
@@ -440,6 +445,7 @@ export const SellerListingsScreen: React.FC<{ navigation?: any }> = ({ navigatio
           try {
             second = await publish();
           } catch {
+            if (!isListingPaymentCurrent()) return;
             // The charge is already confirmed by the native Payment Sheet. A
             // transient API failure here must never send the seller back to pay.
             Alert.alert(
@@ -450,6 +456,7 @@ export const SellerListingsScreen: React.FC<{ navigation?: any }> = ({ navigatio
             return;
           }
 
+          if (!isListingPaymentCurrent()) return;
           if (applyPublishResult(second?.data)) return;
 
           // This should be rare (e.g. Stripe is still reconciling), but never
@@ -467,9 +474,10 @@ export const SellerListingsScreen: React.FC<{ navigation?: any }> = ({ navigatio
           'The server did not confirm that this listing is under review. Your draft remains saved. Please try again or contact support.',
         );
       } catch (err: any) {
+        if (!isListingPaymentCurrent()) return;
         Alert.alert('Error', err.message || 'Could not publish listing.');
       } finally {
-        setActionLoading(false);
+        if (isListingPaymentCurrent()) setActionLoading(false);
       }
       return;
     }

@@ -14,6 +14,7 @@ import { FontFamily, Type } from '../../constants/typography';
 import { Radius } from '../../constants/spacing';
 import { useTabBarClearance } from '../../hooks/useTabBarClearance';
 import { getPendingKycList, reviewKyc, type DealerKycBusinessType } from '../../lib/adminApi';
+import { kycReviewAge } from '../../lib/kycReviewAge';
 import type { MainStackParamList } from '../../navigation/MainStackNavigator';
 import {
   AdminHeader,
@@ -349,6 +350,7 @@ export const AdminDealerKycScreen: React.FC<Props> = ({ navigation }) => {
 
   const renderItem = useCallback(({ item }: { item: any }) => {
     const expanded = expandedId === item.id;
+    const reviewAge = kycReviewAge(item.submittedAt, item.status);
     return (
       <Card padded active={expanded}>
         <TouchableOpacity
@@ -361,6 +363,7 @@ export const AdminDealerKycScreen: React.FC<Props> = ({ navigation }) => {
             <Text style={adminStyles.title}>{item.dealerProfile?.companyName || 'Unknown Dealership'}</Text>
             <Text style={adminStyles.meta}>Owner: {item.representativeName || '—'}</Text>
             <Text style={adminStyles.meta}>Email: {item.dealerProfile?.user?.email || 'No email'}</Text>
+            <Text style={[adminStyles.meta, reviewAge.overdue && styles.overdue]}>{reviewAge.label}</Text>
             <View style={styles.badgeRow}>
               <Badge kind={item.status === 'REJECTED' ? 'dark' : 'featured'}>
                 {item.status === 'REJECTED' ? 'Rejected — Awaiting Fix' : 'Pending Review'}
@@ -414,6 +417,7 @@ export const AdminDealerKycScreen: React.FC<Props> = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
+  overdue: { color: Colors.error, fontFamily: FontFamily.bold, marginTop: 6 },
   header: { gap: 10 },
   flex: { flex: 1 },
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
