@@ -25,8 +25,7 @@ export const VerifyEmailScreen: React.FC = () => {
   const [resendError, setResendError] = useState(false);
   const [checking, setChecking] = useState(false);
   const [notVerifiedYet, setNotVerifiedYet] = useState(false);
-  // Matches web's onboarding/page.tsx 60s cooldown between resend taps to
-  // prevent hammering Supabase's rate-limited /auth/v1/otp endpoint.
+  // Match EmailDeliveryService.claimVerification's ten-minute interval.
   const [cooldownSec, setCooldownSec] = useState(0);
 
   useEffect(() => {
@@ -68,7 +67,7 @@ export const VerifyEmailScreen: React.FC = () => {
         }),
       });
       setResent(true);
-      setCooldownSec(60);
+      setCooldownSec(600);
     } catch {
       setResendError(true);
     } finally {

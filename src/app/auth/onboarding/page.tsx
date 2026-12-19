@@ -116,7 +116,7 @@ export default function OnboardingPage() {
         return process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
     }
 
-    const startCooldown = (seconds = 60) => {
+    const startCooldown = (seconds = 600) => {
         setResendCooldown(seconds)
         if (cooldownRef.current) clearInterval(cooldownRef.current)
         cooldownRef.current = setInterval(() => {
@@ -180,7 +180,7 @@ export default function OnboardingPage() {
             }
 
             setResendSuccess(true)
-            startCooldown(60)
+            startCooldown(600)
             setTimeout(() => setResendSuccess(false), 6000)
         } catch (err: any) {
             setError(err?.message || "Failed to resend verification email. Please try again.")
