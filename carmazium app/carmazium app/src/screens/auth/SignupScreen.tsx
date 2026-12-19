@@ -131,7 +131,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
               Create your <Text style={styles.titleRed}>account.</Text>
             </Text>
             <Text style={styles.subtitleText}>
-              Auction listing is free. Retail listing is £1. Choose the account that matches how you will use CarMazium.
+              Auction listing is free. Retail listings start at £1. Choose the account that matches how you will use CarMazium.
             </Text>
           </View>
 
@@ -142,14 +142,12 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
                 <ErrorBanner message={formError} />
               </View>
             ) : null}
-            {/* Account type (AUTH-005) — mobile previously hardcoded BUYER with
-                no way to register as a dealer at all. */}
             <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>I AM A</Text>
+              <Text style={styles.fieldLabel}>ACCOUNT TYPE</Text>
               <View style={styles.roleRow}>
                 {([
-                  { value: 'BUYER' as const, label: 'Buyer / Seller', hint: 'Buy and sell vehicles', icon: 'person-outline' as const },
-                  { value: 'DEALER' as const, label: 'Partner Account', hint: 'Trade vehicles; bidding and services require approval', icon: 'business-outline' as const },
+                  { value: 'BUYER' as const, label: 'Personal Account', hint: 'Buy and sell vehicles as an individual. Auction bidding is for verified motor traders only.', icon: 'person-outline' as const },
+                  { value: 'DEALER' as const, label: 'Dealer / Sole Trader / Partner Account', hint: 'For motor dealers, sole traders and automotive businesses. List stock immediately; bidding requires business/KYC verification and service tools require the relevant approval.', icon: 'business-outline' as const },
                 ]).map(opt => {
                   const selected = role === opt.value;
                   return (
@@ -159,7 +157,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
                       onPress={() => setRole(opt.value)}
                       activeOpacity={0.8}
                       accessibilityRole="radio"
-                      accessibilityState={{ selected }}
+                      accessibilityState={{ selected, checked: selected }}
                       accessibilityLabel={`${opt.label}. ${opt.hint}`}
                     >
                       <Ionicons
@@ -173,11 +171,6 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
                   );
                 })}
               </View>
-              {role === 'DEALER' && (
-                <Text style={styles.roleNote}>
-                  Complete business/KYC verification before dealer-auction bidding. Additional service capabilities may require separate approval.
-                </Text>
-              )}
             </View>
 
             {/* Full Name */}
@@ -492,9 +485,9 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     marginBottom: 8,
   },
-  roleRow: { flexDirection: 'row', gap: 10 },
+  roleRow: { gap: 10 },
   roleCard: {
-    flex: 1,
+    width: '100%',
     gap: 4,
     paddingVertical: 12,
     paddingHorizontal: 12,
@@ -519,12 +512,6 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.regular,
     fontSize: FontSize.xs,
     color: Colors.textMuted,
-  },
-  roleNote: {
-    fontFamily: FontFamily.regular,
-    fontSize: FontSize.xs,
-    color: Colors.textMuted,
-    marginTop: 8,
   },
   inputWrapper: {
     flexDirection: 'row',
