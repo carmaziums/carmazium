@@ -19,7 +19,7 @@ const verification=(type)=>({
  }}
 });
 const txt=tree=>tree.root.findAllByType('Text').map(n=>n.children.join('')).join('|');
-async function mount(which,{dealer=null,stripeComplete=false,caps=capabilities,fail=false}={}){
+async function mount(which,{dealer=null,stripeComplete=false,caps=capabilities,fail=false,reply=x=>x}={}){
  const calls=[],open=[];
  const modules={
   react:React,
@@ -38,7 +38,7 @@ async function mount(which,{dealer=null,stripeComplete=false,caps=capabilities,f
   },
   '../../lib/serviceOperationsApi':{
    getCapabilityVerification:async id=>{calls.push(['get-verification',id]);if(fail)throw Error('offline');return verification(id.slice(4));},
-   submitProviderDeclaration:async(id,data)=>{calls.push(['declaration',id,data]);const result=verification(id.slice(4));result.verification.declaration={...data,acceptedAt:'2026-12-19'};return result;},
+   submitProviderDeclaration:async(id,data)=>{calls.push(['declaration',id,data]);const result=verification(id.slice(4));result.verification.declaration={...data,acceptedAt:'2026-12-19'};return reply(result);},
   },
  };
  const exports={};
@@ -158,3 +158,24 @@ test('unavailable provider settings display errors and never create new applicat
  assert.equal(h.calls.filter(c=>c[0]==='match').length,0);
  await h.unmount();
 });
+
+for (const [scenario,reply] of Object.entries({
+ 'stale business details':()=>verification('DELIVERY'),
+ 'wrong capability':()=>verification('INSPECTION'),
+ 'missing acceptance timestamp':result=>{result.verification.declaration.acceptedAt=null;return result;},
+ 'network failure':()=>{throw Error('offline');},
+})) {
+ test('declaration keeps edits and avoids success on '+scenario,async()=>{
+  const h=await mount('ProviderBusinessPaymentsSection',{reply});
+  try {
+   await h.press('Business & Payments');
+   await h.edit('Declaration phone','07700000001');
+   await h.toggle('Accept service declaration',true);
+   await h.click('Save declaration');
+   assert.equal(h.calls.filter(c=>c[0]==='declaration').length,1);
+   assert.doesNotMatch(txt(h.tree),/Declaration (already )?saved/);
+   assert.match(txt(h.tree),/could not be confirmed|offline/i);
+   assert.equal(h.tree.root.findAllByType('Input').find(n=>n.props.accessibilityLabel==='Declaration phone').props.value,'07700000001');
+  } finally {await h.unmount();}
+ });
+}
