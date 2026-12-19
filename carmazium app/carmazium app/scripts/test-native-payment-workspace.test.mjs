@@ -196,3 +196,11 @@ for (const stage of ['sheet', 'publish']) {
     assert.equal(refreshes, 0);
   });
 }
+
+test('native checkout only promises methods shown by Stripe', () => {
+  for (const screen of ['AuctionCompleteScreen', 'PurchaseFlowScreen']) {
+    const source = read('screens/main/' + screen + '.tsx');
+    assert.doesNotMatch(source, /Apple Pay|Google Pay/i);
+    assert.match(source, /Stripe will show the payment methods available at checkout/);
+  }
+});
