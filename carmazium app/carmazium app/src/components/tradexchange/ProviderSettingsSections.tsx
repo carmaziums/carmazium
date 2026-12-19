@@ -83,7 +83,15 @@ export function ProviderBusinessPaymentsSection({
    try{
      const request=generation.current; const updated=await submitProviderDeclaration(cap.id,{...declaration,accepted:true});
      if(request!==generation.current)return; if(updated.capabilityId!==cap.id||updated.serviceType!==service||!updated.verification.declarationCurrent)throw Error('Saved declaration could not be confirmed. Reload and try again.');
-     const saved=updated.verification.declaration; if(!saved?.acceptedAt)throw Error("Saved acceptance could not be confirmed."); setDeclaration({businessName:saved.businessName,businessAddress:saved.businessAddress,phone:saved.phone,registeredBusiness:saved.registeredBusiness}); setDetail(updated);setAccepted(false);setNotice('Declaration saved to this existing service application.');
+     const saved=updated.verification.declaration;
+     if (!saved?.acceptedAt) throw Error("Saved acceptance could not be confirmed.");
+     if (saved.businessName !== declaration.businessName.trim() ||
+         saved.businessAddress !== declaration.businessAddress.trim() ||
+         saved.phone !== declaration.phone.trim() ||
+         saved.registeredBusiness !== declaration.registeredBusiness) {
+       throw Error("Saved details could not be confirmed. Check your changes and try again.");
+     }
+     setDeclaration({businessName:saved.businessName,businessAddress:saved.businessAddress,phone:saved.phone,registeredBusiness:saved.registeredBusiness}); setDetail(updated);setAccepted(false);setNotice('Declaration saved to this existing service application.');
    }catch(e:any){setError(e?.message||'Could not save declaration.');}
    finally{setBusy(false);}
  };
