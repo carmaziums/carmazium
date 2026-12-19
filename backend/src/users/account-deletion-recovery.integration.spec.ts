@@ -161,6 +161,57 @@ integration('account deletion recovery against disposable PostgreSQL', () => {
             .toMatchObject({ phase: 'DATABASE', claimToken: currentToken, completedAt: null });
     });
 
+    it('Apple grants bind to linked identities and remain retryable after identity removal', async () => {
+        const { AppleGrants } = await import('../auth/apple-grants');
+        const original = process.env;
+        const { id } = await fixture();
+        const grants = new AppleGrants(db);
+        const originalFetch = global.fetch;
+        const subject = randomUUID();
+        const token = 'synthetic-apple-grant';
+        try {
+            process.env = { ...original, APPLE_OAUTH_CLIENT_ID: 'synthetic', APPLE_OAUTH_CLIENT_SECRET: 'fixture',
+                APPLE_GRANT_KEY_B64: require('node:crypto').randomBytes(32).toString('base64') };
+            await sql.query('CREATE SCHEMA IF NOT EXISTS auth');
+            const existing = (await sql.query("SELECT to_regclass('auth.identities') IS NOT NULL AS present")).rows[0].present;
+            if (existing) {
+                await sql.query('ALTER TABLE auth.identities ADD COLUMN IF NOT EXISTS provider_id text');
+                await sql.query('INSERT INTO auth.users(id,created_at) VALUES ($1,now())',[id]);
+            } else {
+                await sql.query('CREATE TABLE auth.identities (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), provider text, provider_id text, user_id uuid)');
+            }
+            await sql.query(readFileSync(join(__dirname, '../../prisma/manual-migrations/20261219_apple_grants.sql'), 'utf8'));
+            await db.accountDeletionRequest.delete({ where: { userId: id } });
+            const claims = { aud: 'synthetic', sub: subject, iss: 'https://appleid.apple.com', exp: 4102444800 };
+            const send = jest.fn().mockImplementation(async () => new Response(JSON.stringify({
+                id_token: 'header.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.signature',
+            })));
+            global.fetch = send;
+            await expect(grants.remember(id, token)).rejects.toThrow();
+            await sql.query("INSERT INTO auth.identities(provider,provider_id,user_id) VALUES ('apple',$1,$2)", [subject,id]);
+            await grants.remember(id, token);
+            await grants.recover();
+            expect(send).toHaveBeenCalledTimes(2);
+            await sql.query('DELETE FROM auth.identities WHERE user_id=$1', [id]);
+            await db.accountDeletionRequest.create({ data: { userId: id, phase: 'DATABASE' } });
+            expect((await service().resumeAccountDeletion(id))?.success).toBe(true);
+            send.mockResolvedValueOnce(new Response(null,{ status: 503 }));
+            await grants.recover();
+            const pending = await sql.query('SELECT attempts, sealed FROM carmazium_private.apple_grants WHERE user_id=$1',[id]);
+            expect(pending.rows[0].attempts).toBe(1);
+            expect(pending.rows[0].sealed).not.toContain(token);
+            await sql.query('UPDATE carmazium_private.apple_grants SET retry_at=now() WHERE user_id=$1',[id]);
+            send.mockResolvedValueOnce(new Response(null,{ status: 200 }));
+            await Promise.all([grants.recover(), grants.recover()]);
+            expect(send).toHaveBeenCalledTimes(4);
+            expect((await sql.query('SELECT 1 FROM carmazium_private.apple_grants WHERE user_id=$1',[id])).rowCount).toBe(0);
+        } finally {
+            global.fetch = originalFetch;
+            process.env = original;
+            await sql.query('DELETE FROM auth.identities WHERE user_id=$1', [id]);
+        }
+    });
+
     it('erases only unheld text by the deleting author, keeping the other participant and dispute evidence', async () => {
         const owner = await fixture('DATABASE', true);
         const peer = await fixture();
