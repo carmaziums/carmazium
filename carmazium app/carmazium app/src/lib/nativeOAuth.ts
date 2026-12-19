@@ -59,6 +59,7 @@ interface AuthCallback {
   code: string | null;
   recovery: boolean;
   providerRefresh: string | null;
+  provider?: NativeOAuthProvider;
 }
 
 function parseCallback(url: string, requireOAuth: boolean): AuthCallback {
@@ -102,7 +103,7 @@ async function withAuthOwnership<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-async function finishCallback(callback: AuthCallback, signupRole?: SignupRole, provider?: NativeOAuthProvider): Promise<Exclude<AuthCallbackResult, 'ignored'>> {
+async function finishCallback(callback: AuthCallback, signupRole?: SignupRole): Promise<Exclude<AuthCallbackResult, 'ignored'>> {
   let installedAccountId: string | null = null;
   try {
     // Keep the project's implicit flow and also support a PKCE code. Both
@@ -127,7 +128,7 @@ async function finishCallback(callback: AuthCallback, signupRole?: SignupRole, p
     if (!state.isAuthenticated && !state.pendingEmailVerification) {
       throw new Error('You signed in, but your account could not be loaded. Please try again.');
     }
-    if (provider === 'apple' && state.isAuthenticated && process.env.EXPO_PUBLIC_APPLE_GRANTS === 'true') {
+    if (callback.provider === 'apple' && state.isAuthenticated && process.env.EXPO_PUBLIC_APPLE_GRANTS === 'true') {
       const grant = callback.providerRefresh || result.data.session.provider_refresh_token;
       if (grant) {
         const base = (process.env.EXPO_PUBLIC_API_URL || 'https://carmazium-hjoh9w.fly.dev').replace(/\/$/, '');
@@ -200,8 +201,9 @@ export async function signInWithNativeOAuth(
       if (result.type !== 'success') throw new Error('Sign-in did not finish. Please try again.');
 
       rememberCallback(result.url);
-      const callback = parseCallback(result.url, true);
-      const completion = await finishCallback(callback, signupRole, provider);
+      // The provider and signup role come from this in-app attempt only.
+      const callback = { ...parseCallback(result.url, true), provider };
+      const completion = await finishCallback(callback, signupRole);
       // parseCallback(requireOAuth) excludes recovery links for this path.
       if (completion === 'recovery') throw new Error('Please finish signing in again.');
       return completion;
