@@ -162,7 +162,7 @@ function harness({ auctions = [], listings = [], scope = 'personal', permissions
   };
   const cache = new Map();
   function load(relative) {
-    const key = relative.replace(/\.(ts|tsx)$/, '');
+    const key = relative.replaceAll("\\", "/").replace(/\.(ts|tsx)$/, '');
     if (key in mocks) return mocks[key];
     if (cache.has(key)) return cache.get(key);
     let file;
