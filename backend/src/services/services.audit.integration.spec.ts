@@ -21,6 +21,17 @@ integration('TradeXchange: real PostgreSQL transactions, synthetic Stripe only',
   beforeAll(async () => {
     if (!process.env.DATABASE_URL?.includes('@127.0.0.1:5432/carmazium_damage_qa')) throw new Error('Disposable CI Postgres only.');
     db = new PrismaService();
+    // The case journal is SQL-only and is absent from Prisma's disposable schema.
+    for (const [file, start] of [
+      ['20260913_trade_exchange_admin_operations.sql', 'CREATE TABLE IF NOT EXISTS public.service_case_entries'],
+      ['20260919_tradexchange_private_documents.sql', 'alter table public.service_case_entries'],
+      ['20260919_tradexchange_provider_verification.sql', 'alter table public.service_case_entries'],
+    ]) {
+      const sql = readFileSync(resolve(__dirname, '../../prisma/manual-migrations', file), 'utf8');
+      const offset = sql.indexOf(start);
+      if (offset < 0) throw new Error('Missing case journal DDL in ' + file);
+      await db.$executeRawUnsafe(sql.slice(offset, sql.indexOf(';', offset) + 1));
+    }
     const baseline = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260919_tradexchange_admin_disputes_reviews_ops.sql'), 'utf8');
     await db.$executeRawUnsafe(baseline.slice(0, baseline.indexOf('create index')));
     const migration = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20261107_tradexchange_audit_settlement_and_job_changes.sql'), 'utf8');
