@@ -161,6 +161,34 @@ integration('account deletion recovery against disposable PostgreSQL', () => {
             .toMatchObject({ phase: 'DATABASE', claimToken: currentToken, completedAt: null });
     });
 
+    it('erases only unheld text by the deleting author, keeping the other participant and dispute evidence', async () => {
+        const owner = await fixture('DATABASE', true);
+        const peer = await fixture();
+        const rooms: string[] = [];
+        try {
+            for (const context of ['SUPPORT', 'DISPUTE'] as const) {
+                const room = await db.chatRoom.create({ data: {
+                    initiatorId: owner.id, participantId: peer.id, context, conversationKey: randomUUID(),
+                } });
+                rooms.push(room.id);
+                await db.message.createMany({ data: [owner.id, peer.id].map(senderId => ({
+                    chatRoomId: room.id, senderId, content: 'Synthetic original', clientMessageId: randomUUID(),
+                })) });
+            }
+            expect((await service().resumeAccountDeletion(owner.id))?.success).toBe(true);
+            const messages = await db.message.findMany({ where: { chatRoomId: { in: rooms } } });
+            expect(messages).toHaveLength(4);
+            for (const msg of messages) {
+                const erase = msg.senderId === owner.id && msg.chatRoomId === rooms[0];
+                expect(msg.content).toBe(erase ? '[Message removed]' : 'Synthetic original');
+                expect(msg.clientMessageId === null).toBe(erase);
+            }
+        } finally {
+            await db.message.deleteMany({ where: { chatRoomId: { in: rooms } } });
+            await db.chatRoom.deleteMany({ where: { id: { in: rooms } } });
+        }
+    });
+
     it('lets competing real workers complete the database phase once without Auth access', async () => {
         const { id, notificationId } = await fixture('DATABASE', true);
         const results = await Promise.all([service().resumeAccountDeletion(id), service(otherDb).resumeAccountDeletion(id)]);
