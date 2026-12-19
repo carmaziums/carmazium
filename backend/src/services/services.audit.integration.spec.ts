@@ -1,3 +1,4 @@
+import { ServiceOperationsService } from './service-operations.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ServiceJobAlertsService } from './service-job-alerts.service';
 import { eligibleJobProviderWhere } from './service-job-alert-eligibility';
@@ -50,6 +51,35 @@ integration('TradeXchange: real PostgreSQL transactions, synthetic Stripe only',
     payments = { getStripeClient: async () => stripe, refreshConnectAccountReadiness: jest.fn().mockResolvedValue({ ready: true, accountId: 'acct_synthetic' }) };
     service = new ServicesService(db, notify as any, email as any, payments as any, config as any);
   });
+  it('persists provider acceptance across fresh connections without crossing accounts or capabilities', async () => {
+    const delivery = await db.contractorCapability.findUniqueOrThrow({
+      where: { contractorId_serviceType: { contractorId: provider.id, serviceType: 'DELIVERY' } },
+    });
+    const inspection = await db.contractorCapability.findUniqueOrThrow({
+      where: { contractorId_serviceType: { contractorId: provider.id, serviceType: 'INSPECTION' } },
+    });
+    const ops = new ServiceOperationsService(db, service, notify as any);
+    const input = { businessName: 'Synthetic Trade QA', businessAddress: 'Synthetic CI address', phone: '07700900123',
+      registeredBusiness: true, accepted: true };
+    await expect(ops.declareProviderBusiness(outsider.id, delivery.id, input)).rejects.toThrow();
+    await expect(ops.declareProviderBusiness(providerUser.id, delivery.id, { ...input, accepted: false })).rejects.toThrow();
+    const first = await ops.declareProviderBusiness(providerUser.id, delivery.id, input);
+    expect(first.verification.declarationCurrent).toBe(true);
+    const fresh = new PrismaService();
+    try {
+      const reloaded = new ServiceOperationsService(fresh, service, notify as any);
+      const response = await reloaded.providerCapabilityVerification(providerUser.id, delivery.id);
+      expect(response.verification.declarationCurrent).toBe(true);
+      expect(response.verification.declaration).toEqual(first.verification.declaration);
+      expect(response.verification.declaration).toMatchObject({
+        businessName: input.businessName, acceptedBy: providerUser.id, acceptedAt: expect.any(String),
+      });
+      expect((await reloaded.providerCapabilityVerification(providerUser.id, inspection.id)).verification.declaration).toEqual(inspection.providerDeclaration);
+      await expect(reloaded.providerCapabilityVerification(outsider.id, delivery.id)).rejects.toThrow();
+    } finally {
+      await fresh.$disconnect();
+    }
+  }, 30000);
   it('gates dealer work on KYC, confirmed £1 payment and the relevant opt-out in real PostgreSQL', async () => {
     const dealer = await db.dealerProfile.findUniqueOrThrow({ where: { userId: providerUser.id } });
     const cap = await db.contractorCapability.findUniqueOrThrow({ where: { contractorId_serviceType: { contractorId: provider.id, serviceType: 'INSPECTION' } } });
