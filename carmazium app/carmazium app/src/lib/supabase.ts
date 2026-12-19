@@ -26,33 +26,43 @@ export const hybridStorageAdapter = {
       AsyncStorage.getItem(key),
     ]);
     if (!securePart && !restPart) return null;
+    let secure, rest;
     try {
-      const secure = securePart ? JSON.parse(securePart) : {};
-      const rest = restPart ? JSON.parse(restPart) : {};
-      return JSON.stringify({ ...rest, ...secure });
+      secure = securePart ? JSON.parse(securePart) : {};
+      rest = restPart ? JSON.parse(restPart) : {};
     } catch {
-      // Corrupt half — fall back to whichever part is still valid rather than
-      // failing the whole session read.
-      return restPart ?? securePart ?? null;
+      // PKCE verifiers are opaque, non-JSON values stored only in SecureStore.
+      return restPart ? null : securePart;
     }
+    if (rest && typeof rest === 'object' && ('provider_token' in rest || 'provider_refresh_token' in rest)) {
+      delete rest.provider_token;
+      delete rest.provider_refresh_token;
+      await AsyncStorage.setItem(key, JSON.stringify(rest));
+    }
+    const combined = { ...rest, ...secure };
+    delete combined.provider_token;
+    delete combined.provider_refresh_token;
+    return JSON.stringify(combined);
   },
   setItem: async (key: string, value: string): Promise<void> => {
+    let parsed;
     try {
-      const parsed = JSON.parse(value);
-      const secure: Record<string, unknown> = {};
-      const rest: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(parsed)) {
-        if ((SECURE_SESSION_FIELDS as readonly string[]).includes(k)) secure[k] = v;
-        else rest[k] = v;
-      }
-      await Promise.all([
-        SecureStore.setItemAsync(key, JSON.stringify(secure)),
-        AsyncStorage.setItem(key, JSON.stringify(rest)),
-      ]);
+      parsed = JSON.parse(value);
     } catch {
-      // Not JSON (shouldn't happen for Supabase's session blob) — keep prior behavior.
       await SecureStore.setItemAsync(key, value);
+      return;
     }
+    const secure: Record<string, unknown> = {};
+    const rest: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (k === 'provider_token' || k === 'provider_refresh_token') continue;
+      if ((SECURE_SESSION_FIELDS as readonly string[]).includes(k)) secure[k] = v;
+      else rest[k] = v;
+    }
+    await Promise.all([
+      SecureStore.setItemAsync(key, JSON.stringify(secure)),
+      AsyncStorage.setItem(key, JSON.stringify(rest)),
+    ]);
   },
   removeItem: async (key: string): Promise<void> => {
     await Promise.all([

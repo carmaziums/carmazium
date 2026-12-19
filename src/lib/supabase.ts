@@ -7,7 +7,47 @@ if (!supabaseUrl || !supabaseAnonKey) {
     console.error('Missing Supabase environment variables - Image upload will fail');
 }
 
-export const supabase = createClient(supabaseUrl || 'https://missing-url.supabase.co', supabaseAnonKey || 'missing-key');
+// Do not persist third-party credentials alongside the web session.
+function withoutProviderTokens(value: string) {
+    if (!value.includes('provider_token') && !value.includes('provider_refresh_token')) return value;
+    try {
+        const record = JSON.parse(value);
+        if (record && typeof record === 'object' && 'access_token' in record) {
+            delete record.provider_token;
+            delete record.provider_refresh_token;
+            return JSON.stringify(record);
+        }
+    } catch { /* The PKCE verifier is plain text. */ }
+    return value;
+}
+
+function sessionStorageAdapter() {
+    if (typeof window === 'undefined') return undefined;
+    try {
+        const store = window.localStorage;
+        const probe = 'carmazium.storage.probe.' + Math.random();
+        store.setItem(probe, '1');
+        store.removeItem(probe);
+        return {
+            getItem(key: string) {
+                const value = store.getItem(key);
+                if (!value) return value;
+                const filtered = withoutProviderTokens(value);
+                if (filtered !== value) store.setItem(key, filtered);
+                return filtered;
+            },
+            setItem(key: string, value: string) { store.setItem(key, withoutProviderTokens(value)); },
+            removeItem(key: string) { store.removeItem(key); },
+        };
+    } catch {
+        // Let Supabase use its memory fallback when browser storage is blocked.
+        return undefined;
+    }
+}
+
+export const supabase = createClient(supabaseUrl || 'https://missing-url.supabase.co', supabaseAnonKey || 'missing-key', {
+    auth: { storage: sessionStorageAdapter() },
+});
 
 
 async function getAuthenticatedUserId(): Promise<string | null> {
