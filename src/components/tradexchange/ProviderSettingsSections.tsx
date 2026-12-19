@@ -40,13 +40,16 @@ export function ProviderBusinessPaymentsSection({
  const [accountAddress,setAccountAddress]=React.useState(dealer?.businessAddress??"")
  const [fields,setFields]=React.useState({businessName:"",businessAddress:"",phone:"",registeredBusiness:false})
  const [accepted,setAccepted]=React.useState(false)
+ const savedDeclaration=detail?.verification.declaration;
+ const savedAcceptance=Boolean(detail?.capabilityId===cap?.id&&detail?.serviceType===service&&detail?.verification.declarationCurrent&&savedDeclaration?.acceptedAt&&savedDeclaration.businessName===fields.businessName&&savedDeclaration.businessAddress===fields.businessAddress&&savedDeclaration.phone===fields.phone&&savedDeclaration.registeredBusiness===fields.registeredBusiness);
+ const changeDeclaration=(patch:Partial<typeof fields>)=>{setAccepted(false);setFields(previous=>({...previous,...patch}));};
  const generation=React.useRef(0)
 
  React.useEffect(()=>{
   setAccountName(dealer?.companyName??"");setAccountPhone(dealer?.phone??"");setAccountAddress(dealer?.businessAddress??"")
  },[dealer?.companyName,dealer?.phone,dealer?.businessAddress])
  React.useEffect(()=>{
-  setDetail(null);setMessage("");setError("")
+  setDetail(null);setAccepted(false);setMessage("");setError("")
   if(!expanded||!cap){generation.current++;return}
   let active=true;const request=++generation.current;setLoading(true)
   getCapabilityVerification(cap.id).then(next=>{
@@ -71,11 +74,12 @@ export function ProviderBusinessPaymentsSection({
   finally{setBusy(false)}
  }
  const saveDeclaration=async()=>{
-  if(!cap||!detail||!accepted||!fields.registeredBusiness)return
+  if(busy||!cap||!detail||detail.capabilityId!==cap.id||detail.serviceType!==service||savedAcceptance||!accepted||!fields.registeredBusiness)return
   setBusy(true);setError("");setMessage("")
   try{
-   const result=await submitProviderDeclaration(cap.id,{...fields,accepted:true})
-   setDetail(result);setAccepted(false);setMessage("Declaration saved. Your existing application was updated.")
+   const request=generation.current; const result=await submitProviderDeclaration(cap.id,{...fields,accepted:true})
+   if(request!==generation.current)return; if(result.capabilityId!==cap.id||result.serviceType!==service||!result.verification.declarationCurrent)throw Error("Saved declaration could not be confirmed. Reload and try again.");
+   const saved=result.verification.declaration; if(!saved?.acceptedAt)throw Error("Saved acceptance could not be confirmed."); setFields({businessName:saved.businessName,businessAddress:saved.businessAddress,phone:saved.phone,registeredBusiness:saved.registeredBusiness}); setDetail(result);setAccepted(false);setMessage("Declaration saved. Your existing application was updated.")
   }catch(e){setError(e instanceof Error?e.message:"Declaration could not be saved")}
   finally{setBusy(false)}
  }
@@ -116,19 +120,19 @@ export function ProviderBusinessPaymentsSection({
    <div className="rounded-xl border border-[var(--border-default)] p-4 space-y-3">
     <h3 className="font-semibold">Service declaration</h3>
     <p className={quiet}>Confirm the business responsible for each service once. Previously submitted declarations will be shown here.</p>
-    <div className="flex flex-wrap gap-2">{(["DELIVERY","INSPECTION"] as const).map(type=><Button key={type} variant={service===type?"default":"outline"} onClick={()=>setService(type)}>{type==="DELIVERY"?"Delivery & recovery":"Inspection"}</Button>)}</div>
+    <div className="flex flex-wrap gap-2">{(["DELIVERY","INSPECTION"] as const).map(type=><Button key={type} variant={service===type?"default":"outline"} disabled={busy} onClick={()=>setService(type)}>{type==="DELIVERY"?"Delivery & recovery":"Inspection"}</Button>)}</div>
     {!cap?<p className={quiet}>This service has not been added yet. Use My Services above to apply.</p>
     :loading?<p role="status" className={quiet}>Loading saved declaration…</p>
     :!detail?<p role="alert" className={quiet}>{error||"Verification currently unavailable."}</p>
     :!detail.verification.declarationRequired?<p className={quiet}>No further declaration is requested for this service.</p>
     :<div className="space-y-3">
-      {detail.verification.declarationCurrent&&<p className="text-sm text-emerald-600 dark:text-emerald-300">Declaration already saved. You only need to update it if your business details change.</p>}
-      <label className={labelStyle}>Trading name<input aria-label="Declaration trading name" className={inputStyle} value={fields.businessName} onChange={e=>setFields(f=>({...f,businessName:e.target.value}))} /></label>
-      <label className={labelStyle}>Registered business address<input aria-label="Declaration address" className={inputStyle} value={fields.businessAddress} onChange={e=>setFields(f=>({...f,businessAddress:e.target.value}))} /></label>
-      <label className={labelStyle}>Business phone<input aria-label="Declaration phone" className={inputStyle} value={fields.phone} onChange={e=>setFields(f=>({...f,phone:e.target.value}))} /></label>
-      <label className="flex gap-2 text-sm"><input type="checkbox" checked={fields.registeredBusiness} onChange={e=>setFields(f=>({...f,registeredBusiness:e.target.checked}))} />I confirm the business is registered, including a registered sole trader.</label>
-      <label className="flex gap-2 text-sm"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)} />I confirm these details are accurate and accept responsibility for work undertaken.</label>
-      <Button onClick={()=>void saveDeclaration()} disabled={busy||!accepted||!fields.registeredBusiness||!fields.businessName.trim()||!fields.businessAddress.trim()||!fields.phone.trim()}>Save declaration</Button>
+      {savedAcceptance&&<p className="text-sm text-emerald-600 dark:text-emerald-300">Declaration already saved. You only need to update it if your business details change.</p>}
+      <label className={labelStyle}>Trading name<input aria-label="Declaration trading name" className={inputStyle} value={fields.businessName} disabled={busy} onChange={e=>changeDeclaration({businessName:e.target.value})} /></label>
+      <label className={labelStyle}>Registered business address<input aria-label="Declaration address" className={inputStyle} value={fields.businessAddress} disabled={busy} onChange={e=>changeDeclaration({businessAddress:e.target.value})} /></label>
+      <label className={labelStyle}>Business phone<input aria-label="Declaration phone" className={inputStyle} value={fields.phone} disabled={busy} onChange={e=>changeDeclaration({phone:e.target.value})} /></label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" checked={fields.registeredBusiness} disabled={busy} onChange={e=>changeDeclaration({registeredBusiness:e.target.checked})} />I confirm the business is registered, including a registered sole trader.</label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" checked={savedAcceptance||accepted} disabled={busy||savedAcceptance} onChange={e=>setAccepted(e.target.checked)} />I confirm these details are accurate and accept responsibility for work undertaken.</label>
+      <Button onClick={()=>void saveDeclaration()} disabled={busy||savedAcceptance||!accepted||!fields.registeredBusiness||!fields.businessName.trim()||!fields.businessAddress.trim()||!fields.phone.trim()}>{savedAcceptance?"Declaration accepted":"Save declaration"}</Button>
     </div>}
    </div>
    <div className="rounded-xl border border-[var(--border-default)] p-4 space-y-2">
