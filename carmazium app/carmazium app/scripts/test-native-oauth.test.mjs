@@ -23,6 +23,24 @@ function compile(path, modules, globals) {
   return exports;
 }
 
+
+test('only Apple sends its provider grant to the backend, never the Supabase refresh token', async () => {
+  for (const provider of ['apple','google']) {
+    const requests = [];
+    const h = harness({ enableGrants: true, sendGrant: async (...args) => { requests.push(args); return {ok:true}; },
+      result: { type: 'success', url: callback + tokens + '&provider_refresh_token=fixture-grant' } });
+    assert.equal(await h.signInWithNativeOAuth(provider), 'signed-in');
+    assert.equal(requests.length, provider === 'apple' ? 1 : 0);
+    if (requests.length) {
+      const [url, request] = requests[0];
+      assert.equal(url, 'https://carmazium-hjoh9w.fly.dev/auth/apple-grant');
+      assert.equal(JSON.parse(request.body).refreshToken, 'fixture-grant');
+      assert.equal(request.redirect, 'error');
+      assert.equal(request.headers.Authorization, 'Bearer fixture-access');
+    }
+  }
+});
+
 function harness(options = {}) {
   let state, authListener, oauth;
   let session = options.previousSession ?? null;
@@ -31,6 +49,8 @@ function harness(options = {}) {
   const oauthRequests = [], browserRequests = [], installedSessions = [], exchangedCodes = [], apiCalls = [], passwordRequests = [], signupRequests = [];
   const timers = new Map(); let nextTimer = 0;
   const globals = {
+    process: { env: { EXPO_PUBLIC_APPLE_GRANTS: options.enableGrants ? 'true' : 'false' } },
+    AbortController, fetch: options.sendGrant,
     setTimeout(fn, delay) { timers.set(++nextTimer, { fn, delay }); return nextTimer; },
     clearTimeout(id) { timers.delete(id); },
     console: { warn() {} },

@@ -58,6 +58,7 @@ interface AuthCallback {
   refreshToken: string | null;
   code: string | null;
   recovery: boolean;
+  providerRefresh: string | null;
 }
 
 function parseCallback(url: string, requireOAuth: boolean): AuthCallback {
@@ -89,7 +90,7 @@ function parseCallback(url: string, requireOAuth: boolean): AuthCallback {
   if (!code && (!accessToken || !refreshToken)) {
     throw new Error('The sign-in response was incomplete. Please try again.');
   }
-  return { accessToken, refreshToken, code, recovery };
+  return { accessToken, refreshToken, code, recovery, providerRefresh: requireOAuth ? hash.get('provider_refresh_token') : null };
 }
 
 async function withAuthOwnership<T>(work: () => Promise<T>): Promise<T> {
@@ -101,7 +102,7 @@ async function withAuthOwnership<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-async function finishCallback(callback: AuthCallback, signupRole?: SignupRole): Promise<Exclude<AuthCallbackResult, 'ignored'>> {
+async function finishCallback(callback: AuthCallback, signupRole?: SignupRole, provider?: NativeOAuthProvider): Promise<Exclude<AuthCallbackResult, 'ignored'>> {
   let installedAccountId: string | null = null;
   try {
     // Keep the project's implicit flow and also support a PKCE code. Both
@@ -125,6 +126,25 @@ async function finishCallback(callback: AuthCallback, signupRole?: SignupRole): 
     }
     if (!state.isAuthenticated && !state.pendingEmailVerification) {
       throw new Error('You signed in, but your account could not be loaded. Please try again.');
+    }
+    if (provider === 'apple' && state.isAuthenticated && process.env.EXPO_PUBLIC_APPLE_GRANTS === 'true') {
+      const grant = callback.providerRefresh || result.data.session.provider_refresh_token;
+      if (grant) {
+        const base = (process.env.EXPO_PUBLIC_API_URL || 'https://carmazium-hjoh9w.fly.dev').replace(/\/$/, '');
+        if (base.startsWith('https://')) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 9000);
+          try {
+            const response = await fetch(base + '/auth/apple-grant', {
+              method: 'POST', credentials: 'omit', redirect: 'error', signal: controller.signal,
+              headers: { Authorization: 'Bearer ' + result.data.session.access_token, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ refreshToken: grant }),
+            });
+            if (!response.ok) console.warn('Apple authorisation storage deferred.');
+          } catch { console.warn('Apple authorisation storage unavailable.'); }
+          finally { clearTimeout(timer); }
+        }
+      } else console.warn('Apple did not supply a provider refresh token.');
     }
     return state.isAuthenticated ? 'signed-in' : 'verification-required';
   } catch (error) {
@@ -181,7 +201,7 @@ export async function signInWithNativeOAuth(
 
       rememberCallback(result.url);
       const callback = parseCallback(result.url, true);
-      const completion = await finishCallback(callback, signupRole);
+      const completion = await finishCallback(callback, signupRole, provider);
       // parseCallback(requireOAuth) excludes recovery links for this path.
       if (completion === 'recovery') throw new Error('Please finish signing in again.');
       return completion;
