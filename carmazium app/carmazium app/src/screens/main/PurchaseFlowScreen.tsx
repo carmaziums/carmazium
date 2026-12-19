@@ -439,7 +439,7 @@ export const PurchaseFlowScreen: React.FC<{ navigation?: any; route?: any }> = (
         <View style={styles.paymentNote}>
           <Ionicons name="lock-closed-outline" size={16} color={Colors.accentGreen} />
           <Text style={styles.paymentNoteText}>
-            Secure payment via Stripe. Card, Apple Pay &amp; Google Pay accepted.
+            Stripe will show the payment methods available at checkout.
           </Text>
         </View>
 

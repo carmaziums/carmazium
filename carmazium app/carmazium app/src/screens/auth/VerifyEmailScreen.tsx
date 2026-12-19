@@ -22,10 +22,10 @@ export const VerifyEmailScreen: React.FC = () => {
   const { user, initializeAuth, logout } = useAuthStore();
   const [resending, setResending] = useState(false);
   const [resent, setResent] = useState(false);
+  const [resendError, setResendError] = useState(false);
   const [checking, setChecking] = useState(false);
   const [notVerifiedYet, setNotVerifiedYet] = useState(false);
-  // Matches web's onboarding/page.tsx 60s cooldown between resend taps to
-  // prevent hammering Supabase's rate-limited /auth/v1/otp endpoint.
+  // Match EmailDeliveryService.claimVerification's ten-minute interval.
   const [cooldownSec, setCooldownSec] = useState(0);
 
   useEffect(() => {
@@ -56,6 +56,8 @@ export const VerifyEmailScreen: React.FC = () => {
   const handleResend = async () => {
     if (!user?.email || resending || cooldownSec > 0) return;
     setResending(true);
+    setResendError(false);
+    setResent(false);
     try {
       await apiClient('/auth/send-verification', {
         method: 'POST',
@@ -65,9 +67,9 @@ export const VerifyEmailScreen: React.FC = () => {
         }),
       });
       setResent(true);
-      setCooldownSec(60);
+      setCooldownSec(600);
     } catch {
-      // Silent — resend is best-effort
+      setResendError(true);
     } finally {
       setResending(false);
     }
@@ -99,13 +101,14 @@ export const VerifyEmailScreen: React.FC = () => {
 
       <Text style={styles.title}>Check your inbox</Text>
       <Text style={styles.sub}>
-        We sent a verification link to{'\n'}
+        If this is a new or unverified account, a verification link will be sent to{'\n'}
         <Text style={styles.email}>{user?.email ?? 'your email'}</Text>
       </Text>
       <Text style={styles.hint}>
-        Click the link in that email to activate your account, then come back here — the app will continue automatically.
+        Check your inbox and spam folder. If you already have an account, return to sign in or reset your password. For a new account, open the verification link and return here.
       </Text>
 
+      {resendError && <Text accessibilityRole="alert" style={styles.notVerifiedText}>Could not request a new link. Please try again shortly or contact support.</Text>}
       {checking && (
         <View style={styles.checkingRow}>
           <ActivityIndicator size="small" color={Colors.accent} />
@@ -144,7 +147,7 @@ export const VerifyEmailScreen: React.FC = () => {
             {cooldownSec > 0
               ? `Resend in ${cooldownSec}s`
               : resent
-              ? '✓ Email resent — tap again if you didn’t get it'
+              ? 'Link requested if eligible — try again if needed'
               : 'Resend verification email'}
           </Text>
         )}

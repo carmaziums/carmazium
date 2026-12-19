@@ -158,7 +158,13 @@ export const PostSignupOnboardingScreen: React.FC = () => {
 
   // Step 1 state
   const [resendDisabled, setResendDisabled] = useState(false);
-  const [resendLabel, setResendLabel] = useState('Resend email');
+  const [resendSeconds, setResendSeconds] = useState(0);
+  const resendLabel = resendSeconds > 0 ? 'Resend in ' + resendSeconds + 's' : resendDisabled ? 'Requesting...' : 'Resend email';
+  React.useEffect(() => {
+    if (!resendSeconds) return;
+    const timer = setTimeout(() => setResendSeconds(seconds => seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendSeconds]);
   const [verifyLoading, setVerifyLoading] = useState(false);
   const [verifyWarning, setVerifyWarning] = useState('');
   // Step 2 state — same required account details as web onboarding.
@@ -268,9 +274,9 @@ export const PostSignupOnboardingScreen: React.FC = () => {
   // ── Step 1 handlers ──────────────────────────────────────────────────────
 
   const handleResend = useCallback(async () => {
-    if (!user?.email || resendDisabled) return;
+    if (!user?.email || resendDisabled || resendSeconds > 0) return;
     setResendDisabled(true);
-    setResendLabel('Sent!');
+    setVerifyWarning('');
     try {
       await apiClient('/auth/send-verification', {
         method: 'POST',
@@ -279,21 +285,13 @@ export const PostSignupOnboardingScreen: React.FC = () => {
           redirectTo: 'carmazium://auth/callback',
         }),
       });
+      setResendSeconds(600);
     } catch {
-      // silently ignore — user can try again after cooldown
+      setVerifyWarning('Could not request a new verification email. Please retry or contact support.');
+    } finally {
+      setResendDisabled(false);
     }
-    let remaining = 30;
-    const interval = setInterval(() => {
-      remaining -= 1;
-      if (remaining <= 0) {
-        clearInterval(interval);
-        setResendDisabled(false);
-        setResendLabel('Resend email');
-      } else {
-        setResendLabel(`Resend in ${remaining}s`);
-      }
-    }, 1000);
-  }, [user?.email, resendDisabled]);
+  }, [user?.email, resendDisabled, resendSeconds]);
 
   const handleVerifyCheck = useCallback(async () => {
     setVerifyLoading(true);
@@ -517,9 +515,9 @@ export const PostSignupOnboardingScreen: React.FC = () => {
 
               {/* Resend button */}
               <TouchableOpacity
-                style={[styles.ghostBtn, resendDisabled && styles.ghostBtnDisabled]}
+                style={[styles.ghostBtn, (resendDisabled || resendSeconds > 0) && styles.ghostBtnDisabled]}
                 onPress={handleResend}
-                disabled={resendDisabled}
+                disabled={resendDisabled || resendSeconds > 0}
                 activeOpacity={0.75}
               >
                 <Text style={styles.ghostBtnText}>{resendLabel}</Text>

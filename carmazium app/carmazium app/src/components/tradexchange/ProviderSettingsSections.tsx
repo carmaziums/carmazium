@@ -21,10 +21,10 @@ function Heading({title,subtitle,expanded,onToggle}:{title:string;subtitle:strin
    <Text style={styles.arrow}>{expanded?'−':'+'}</Text>
  </TouchableOpacity>;
 }
-function Entry({label,value,onChange}:{label:string;value:string;onChange:(v:string)=>void}) {
+function Entry({label,value,onChange,disabled=false}:{label:string;value:string;onChange:(v:string)=>void;disabled?:boolean}) {
  return <View style={styles.stack}>
    <Text style={styles.subtitle}>{label}</Text>
-   <TextInput accessibilityLabel={label} style={styles.input} value={value} onChangeText={onChange} placeholderTextColor={Colors.textMuted} maxLength={500}/>
+   <TextInput accessibilityLabel={label} editable={!disabled} style={styles.input} value={value} onChangeText={onChange} placeholderTextColor={Colors.textMuted} maxLength={500}/>
  </View>;
 }
 
@@ -40,6 +40,9 @@ export function ProviderBusinessPaymentsSection({
  const [businessAddress,setBusinessAddress]=useState(dealer?.businessAddress??'');
  const [declaration,setDeclaration]=useState({businessName:'',businessAddress:'',phone:'',registeredBusiness:false});
  const [accepted,setAccepted]=useState(false);
+ const savedDeclaration=detail?.verification.declaration;
+ const savedAcceptance=Boolean(detail?.capabilityId===cap?.id&&detail?.serviceType===service&&detail?.verification.declarationCurrent&&savedDeclaration?.acceptedAt&&savedDeclaration.businessName===declaration.businessName&&savedDeclaration.businessAddress===declaration.businessAddress&&savedDeclaration.phone===declaration.phone&&savedDeclaration.registeredBusiness===declaration.registeredBusiness);
+ const changeDeclaration=(patch:Partial<typeof declaration>)=>{setAccepted(false);setDeclaration(previous=>({...previous,...patch}));};
  const [loading,setLoading]=useState(false);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -51,7 +54,7 @@ export function ProviderBusinessPaymentsSection({
    setBusinessName(dealer?.companyName??'');setBusinessPhone(dealer?.phone??'');setBusinessAddress(dealer?.businessAddress??'');
  },[dealer?.companyName,dealer?.phone,dealer?.businessAddress]);
  useEffect(()=>{
-   setDetail(null);setError('');setNotice('');
+   setDetail(null);setAccepted(false);setError('');setNotice('');
    if(!expanded||!cap){generation.current++;return;}
    const id=++generation.current;let active=true;setLoading(true);
    getCapabilityVerification(cap.id).then(next=>{
@@ -75,11 +78,12 @@ export function ProviderBusinessPaymentsSection({
    finally{setBusy(false);}
  };
  const saveDeclaration=async()=>{
-   if(!cap||!detail||!accepted||!declaration.registeredBusiness)return;
+   if(busy||!cap||!detail||detail.capabilityId!==cap.id||detail.serviceType!==service||savedAcceptance||!accepted||!declaration.registeredBusiness)return;
    setBusy(true);setError('');setNotice('');
    try{
-     const updated=await submitProviderDeclaration(cap.id,{...declaration,accepted:true});
-     setDetail(updated);setAccepted(false);setNotice('Declaration saved to this existing service application.');
+     const request=generation.current; const updated=await submitProviderDeclaration(cap.id,{...declaration,accepted:true});
+     if(request!==generation.current)return; if(updated.capabilityId!==cap.id||updated.serviceType!==service||!updated.verification.declarationCurrent)throw Error('Saved declaration could not be confirmed. Reload and try again.');
+     const saved=updated.verification.declaration; if(!saved?.acceptedAt)throw Error("Saved acceptance could not be confirmed."); setDeclaration({businessName:saved.businessName,businessAddress:saved.businessAddress,phone:saved.phone,registeredBusiness:saved.registeredBusiness}); setDetail(updated);setAccepted(false);setNotice('Declaration saved to this existing service application.');
    }catch(e:any){setError(e?.message||'Could not save declaration.');}
    finally{setBusy(false);}
  };
@@ -105,21 +109,21 @@ export function ProviderBusinessPaymentsSection({
     <Text style={styles.subtitle}>Service declaration</Text>
     <Text style={styles.desc}>Confirm the business responsible for each service. Your existing declarations are reused.</Text>
     <View style={styles.row}>
-      <Button label="Delivery & recovery" variant={service==='DELIVERY'?'primary':'outline'} onPress={()=>setService('DELIVERY')}/>
-      <Button label="Inspection" variant={service==='INSPECTION'?'primary':'outline'} onPress={()=>setService('INSPECTION')}/>
+      <Button label="Delivery & recovery" variant={service==='DELIVERY'?'primary':'outline'} disabled={busy} onPress={()=>setService('DELIVERY')}/>
+      <Button label="Inspection" variant={service==='INSPECTION'?'primary':'outline'} disabled={busy} onPress={()=>setService('INSPECTION')}/>
     </View>
     {!cap?<Text style={styles.desc}>Add this service in My Services before submitting its declaration.</Text>
     :loading?<ActivityIndicator color={Colors.accent} accessibilityLabel="Loading declaration"/>
     :!detail?<Text style={styles.error}>{error||'Declaration unavailable.'}</Text>
     :!detail.verification.declarationRequired?<Text style={styles.desc}>No declaration required for this service.</Text>
     :<View style={styles.stack}>
-      {detail.verification.declarationCurrent&&<Text style={styles.success}>Declaration already saved. Update only if business details change.</Text>}
-      <Entry label="Declaration trading name" value={declaration.businessName} onChange={v=>setDeclaration(d=>({...d,businessName:v}))}/>
-      <Entry label="Declaration address" value={declaration.businessAddress} onChange={v=>setDeclaration(d=>({...d,businessAddress:v}))}/>
-      <Entry label="Declaration phone" value={declaration.phone} onChange={v=>setDeclaration(d=>({...d,phone:v}))}/>
-      <View style={styles.row}><Switch accessibilityLabel="Business registered" value={declaration.registeredBusiness} onValueChange={v=>setDeclaration(d=>({...d,registeredBusiness:v}))}/><Text style={[styles.desc,{flex:1}]}>My business is registered, including a registered sole trader.</Text></View>
-      <View style={styles.row}><Switch accessibilityLabel="Accept service declaration" value={accepted} onValueChange={setAccepted}/><Text style={[styles.desc,{flex:1}]}>I confirm these details and accept responsibility for work undertaken.</Text></View>
-      <Button label="Save declaration" disabled={busy||!accepted||!declaration.registeredBusiness||!declaration.businessName.trim()||!declaration.businessAddress.trim()||!declaration.phone.trim()} onPress={()=>void saveDeclaration()}/>
+      {savedAcceptance&&<Text style={styles.success}>Declaration already saved. Update only if business details change.</Text>}
+      <Entry label="Declaration trading name" value={declaration.businessName} disabled={busy} onChange={v=>changeDeclaration({businessName:v})}/>
+      <Entry label="Declaration address" value={declaration.businessAddress} disabled={busy} onChange={v=>changeDeclaration({businessAddress:v})}/>
+      <Entry label="Declaration phone" value={declaration.phone} disabled={busy} onChange={v=>changeDeclaration({phone:v})}/>
+      <View style={styles.row}><Switch accessibilityLabel="Business registered" value={declaration.registeredBusiness} disabled={busy} onValueChange={v=>changeDeclaration({registeredBusiness:v})}/><Text style={[styles.desc,{flex:1}]}>My business is registered, including a registered sole trader.</Text></View>
+      <View style={styles.row}><Switch accessibilityLabel="Accept service declaration" value={savedAcceptance||accepted} disabled={busy||savedAcceptance} onValueChange={setAccepted}/><Text style={[styles.desc,{flex:1}]}>I confirm these details and accept responsibility for work undertaken.</Text></View>
+      <Button label={savedAcceptance?"Declaration accepted":"Save declaration"} disabled={busy||savedAcceptance||!accepted||!declaration.registeredBusiness||!declaration.businessName.trim()||!declaration.businessAddress.trim()||!declaration.phone.trim()} onPress={()=>void saveDeclaration()}/>
     </View>}
    </View>
    <View style={styles.subcard}>
