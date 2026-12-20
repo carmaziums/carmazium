@@ -14,8 +14,8 @@ const compiled = ts.transpileModule(source, { compilerOptions: {
   module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2022,
 }}).outputText;
 
-for (const os of ['android', 'ios']) {
-  test(os + ' signup matches the website and passes the chosen role to email and social signup', async () => {
+for (const os of ['android', 'ios']) for (const agreement of [true, false]) {
+  test(os + ' agreement=' + agreement + ' signup matches the website and passes the chosen role to email and social signup', async () => {
     const calls = [];
     const store = { isLoading: false, signup: async (...args) => calls.push(['email', args[3]]) };
     const mocks = {
@@ -38,7 +38,7 @@ for (const os of ['android', 'ios']) {
     };
     const exports = {};
     runInNewContext(compiled, { exports, require: id => mocks[id],
-      process: { env: { EXPO_PUBLIC_PARTNER_AGREEMENT_SIGNING_ENABLED: 'true' } } });
+      process: { env: { EXPO_PUBLIC_PARTNER_AGREEMENT_SIGNING_ENABLED: String(agreement) } } });
     let tree;
     await act(async () => { tree = create(React.createElement(exports.SignupScreen, { navigation: {} })); });
     try {
@@ -49,6 +49,10 @@ for (const os of ['android', 'ios']) {
       const social = name => buttons().find(b => b.findAllByType('Text').some(t => t.children.includes('CONTINUE WITH ' + name)));
       assert.equal(radios().length, 2);
       for (const [index, label] of ['Personal Account', 'Dealer / Sole Trader / Partner Account'].entries()) {
+        assert.equal(radios()[index].props.style[0].width, '100%');
+        for (const line of radios()[index].findAllByType('Text')) {
+          assert.ok(!line.props.numberOfLines, 'Account descriptions must wrap without truncation');
+        }
         const [title, hint] = radios()[index].findAllByType('Text').map(t => t.children.join(''));
         assert.equal(title, label);
         assert.ok(web.includes('label: "' + title + '"') && web.includes('sub: "' + hint + '"'));
@@ -58,11 +62,20 @@ for (const os of ['android', 'ios']) {
       await act(async () => tree.root.findAllByType('Input').forEach((input, i) =>
         input.props.onChangeText(['Test', 'test@example.invalid', 'example-test', 'example-test'][i])));
       await tap(buttons().find(b => b.findAllByType('Text').some(t => t.children.includes('Terms'))));
-      assert.equal(cta().props.disabled, true);
-      await tap(buttons().find(b => b.props.accessibilityRole === 'checkbox'));
+      const review = buttons().find(b => b.props.accessibilityRole === 'checkbox');
+      assert.equal(Boolean(review), agreement);
+      assert.equal(cta().props.disabled, agreement);
+      if (agreement) {
+        await tap(social('GOOGLE'));
+        await tap(social('APPLE'));
+        assert.deepEqual(calls, [], 'Neither provider may start before agreement review');
+        await tap(review);
+      }
       for (const [index, role] of [[1, 'DEALER'], [0, 'BUYER']]) {
         await tap(radios()[index]);
         assert.equal(radios()[index].props.accessibilityState.selected, true);
+        assert.equal(radios()[index].props.accessibilityState.checked, true);
+        assert.equal(radios()[1-index].props.accessibilityState.checked, false);
         assert.equal(cta().props.disabled, false);
         await tap(cta());
         await tap(social('GOOGLE'));
