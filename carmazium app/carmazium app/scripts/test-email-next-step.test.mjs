@@ -60,6 +60,7 @@ async function mount({ intro = true, fail = false } = {}) {
     b.findAllByType('Text').some(t => t.children.join('') === name));
   return {
     state, requests, routes, button,
+    pinned: label => !tree.root.findByType('Scroll').findAllByType('Press').includes(button(label)),
     text: () => tree.root.findAllByType('Text').map(t => t.children.join('')).join(' '),
     tap: async label => act(async () => { await button(label).props.onPress(); tree.update(render()); }),
     callback: () => act(async () => { await listener('SIGNED_IN'); tree.update(render()); }),
@@ -67,7 +68,7 @@ async function mount({ intro = true, fail = false } = {}) {
   };
 }
 
-for (const [label, screen] of [['Sign in','Login'], ['Forgot password?','ForgotPassword'], ['Use a different email','Signup']]) {
+for (const [label, screen] of [['Back to sign in','Login'], ['Forgot password?','ForgotPassword'], ['Change email','Signup']]) {
   for (const intro of [true, false]) {
     test(label + ' after verification prompt, intro seen=' + intro, async () => {
       const h = await mount({ intro });
@@ -106,6 +107,28 @@ for (const fail of [false, true]) {
       }]]);
       assert.match(h.text(), fail ? /Could not request/ : /Request received/);
       assert.equal(h.button(fail ? 'Request verification email' : 'Request again in 10 min').props.disabled, !fail);
+      assert.equal(h.state.isAuthenticated, false);
+    } finally { await h.close(); }
+  });
+}
+
+for (const [label, screen] of [['Back to sign in', 'Login'], ['Change email', 'Signup']]) {
+  test(label + ' stays above scrollable content after a failed resend or desktop verification', async () => {
+    const h = await mount({ fail: true });
+    try {
+      await h.tap('Request verification email');
+      await h.tap('Check verification');
+      assert.match(h.text(), /No sign-in session/);
+      assert.match(h.text(), /another device/);
+      for (const action of ['Change email', 'Back to sign in']) {
+        assert.ok(h.pinned(action));
+        assert.equal(h.button(action).props.accessibilityRole, 'button');
+        assert.ok(h.button(action).props.style.minHeight >= 48);
+      }
+      await h.tap(label);
+      assert.deepEqual(h.routes, [['Auth', screen]]);
+      assert.equal(h.requests.length, 1);
+      assert.equal(h.state.pendingEmailVerification, false);
       assert.equal(h.state.isAuthenticated, false);
     } finally { await h.close(); }
   });

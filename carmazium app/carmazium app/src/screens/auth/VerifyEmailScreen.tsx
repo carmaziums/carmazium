@@ -103,79 +103,82 @@ export const VerifyEmailScreen: React.FC<{ onExit: (screen: 'Login' | 'ForgotPas
   };
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={[styles.root, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
-      <Logo style={styles.logo} />
-
-      <View style={styles.iconWrap}>
-        <Ionicons name="mail" size={56} color={Colors.accent} />
+    <View style={[styles.page, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
+      <View style={styles.nav}>
+        <TouchableOpacity accessibilityRole="button" style={styles.navButton} onPress={() => onExit('Login')}>
+          <Text style={styles.navText}>Back to sign in</Text>
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityHint="Return to registration to enter a corrected email address" style={styles.navButton} onPress={() => onExit('Signup')}>
+          <Text style={styles.navText}>Change email</Text>
+        </TouchableOpacity>
       </View>
+      <ScrollView style={styles.page} contentContainerStyle={[styles.root, { paddingTop: 16, paddingBottom: insets.bottom + 24 }]}>
+        <Logo style={styles.logo} />
 
-      <Text accessibilityRole="header" style={styles.title}>Verify your email or sign in</Text>
-      <Text style={styles.email}>{user?.email}</Text>
-      <Text style={styles.sub}>
-        Already verified? Sign in with your password. Signing up again will not send a new link.
-      </Text>
-      <TouchableOpacity accessibilityRole="button" style={styles.primaryBtn} onPress={() => onExit('Login')}>
-        <Text style={styles.primaryBtnText}>Sign in</Text>
-      </TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" style={styles.backBtn} onPress={() => onExit('ForgotPassword')}>
-        <Text style={styles.backBtnText}>Forgot password?</Text>
-      </TouchableOpacity>
-
-      <Text style={styles.hint}>
-        New account? Check your inbox and spam folder. Open the newest verification link on this device.
-      </Text>
-      {resendError && <Text accessibilityRole="alert" style={styles.alert}>Could not request a new link. Please try again shortly or contact support.</Text>}
-      {resent && <Text accessibilityLiveRegion="polite" style={styles.sub}>Request received. Only addresses that still need verification can receive a link. Repeat requests are limited.</Text>}
-      {checkFailed && <Text accessibilityRole="alert" style={styles.alert}>Could not check your session. Please try again or sign in.</Text>}
-      {checking && (
-        <View style={styles.checkingRow}>
-          <ActivityIndicator size="small" color={Colors.accent} />
-          <Text style={styles.checkingText}>Checking…</Text>
+        <View style={styles.iconWrap}>
+          <Ionicons name="mail" size={56} color={Colors.accent} />
         </View>
-      )}
 
-      {noSession && !checking && (
-        <View style={styles.notVerifiedRow}>
-          <Ionicons name="alert-circle-outline" size={16} color={Colors.warning} />
-          <Text style={styles.notVerifiedText}>
-            No sign-in session was found on this device. If you already opened the link, sign in with your password.
-          </Text>
-        </View>
-      )}
+        <Text accessibilityRole="header" style={styles.title}>Verify your email or sign in</Text>
+        <Text style={styles.email}>{user?.email}</Text>
+        <Text style={styles.sub}>
+          Already verified on this or another device? Tap Back to sign in and use your password. Signing up again will not send a new link.
+        </Text>
+        <TouchableOpacity accessibilityRole="button" style={styles.backBtn} onPress={() => onExit('ForgotPassword')}>
+          <Text style={styles.backBtnText}>Forgot password?</Text>
+        </TouchableOpacity>
 
-      <TouchableOpacity
-        accessibilityRole="button"
-        style={styles.secondaryBtn}
-        onPress={handleCheckNow}
-        disabled={checking}
-        activeOpacity={0.8}
-      >
-        <Text style={styles.secondaryBtnText}>Check verification</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={[styles.secondaryBtn, (resending || cooldownSec > 0) && styles.secondaryBtnDisabled]}
-        accessibilityRole="button"
-        onPress={handleResend}
-        disabled={resending || cooldownSec > 0}
-        activeOpacity={0.8}
-      >
-        {resending ? (
-          <ActivityIndicator size="small" color={Colors.textSecondary} />
-        ) : (
-          <Text style={styles.secondaryBtnText}>
-            {cooldownSec > 0
-              ? `Request again in ${Math.ceil(cooldownSec / 60)} min`
-              : 'Request verification email'}
-          </Text>
+        <Text style={styles.hint}>
+          New account? Check your inbox and spam folder. Open the newest link. If the address above is wrong, tap Change email to start again.
+        </Text>
+        {resendError && <Text accessibilityRole="alert" style={styles.alert}>Could not request a new link. Please try again shortly or contact support.</Text>}
+        {resent && <Text accessibilityLiveRegion="polite" style={styles.sub}>Request received. Only addresses that still need verification can receive a link. Repeat requests are limited.</Text>}
+        {checkFailed && <Text accessibilityRole="alert" style={styles.alert}>Could not check your session. Please try again or sign in.</Text>}
+        {checking && (
+          <View style={styles.checkingRow}>
+            <ActivityIndicator size="small" color={Colors.accent} />
+            <Text style={styles.checkingText}>Checking…</Text>
+          </View>
         )}
-      </TouchableOpacity>
 
-      <TouchableOpacity accessibilityRole="button" style={styles.backBtn} onPress={() => onExit('Signup')}>
-        <Text style={styles.backBtnText}>Use a different email</Text>
-      </TouchableOpacity>
-    </ScrollView>
+        {noSession && !checking && (
+          <View style={styles.notVerifiedRow}>
+            <Ionicons name="alert-circle-outline" size={16} color={Colors.warning} />
+            <Text style={styles.notVerifiedText}>
+              No sign-in session was found on this device. If you already opened the link, sign in with your password.
+            </Text>
+          </View>
+        )}
+
+        <TouchableOpacity
+          accessibilityRole="button"
+          style={styles.secondaryBtn}
+          onPress={handleCheckNow}
+          disabled={checking}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.secondaryBtnText}>Check verification</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.secondaryBtn, (resending || cooldownSec > 0) && styles.secondaryBtnDisabled]}
+          accessibilityRole="button"
+          onPress={handleResend}
+          disabled={resending || cooldownSec > 0}
+          activeOpacity={0.8}
+        >
+          {resending ? (
+            <ActivityIndicator size="small" color={Colors.textSecondary} />
+          ) : (
+            <Text style={styles.secondaryBtnText}>
+              {cooldownSec > 0
+                ? `Request again in ${Math.ceil(cooldownSec / 60)} min`
+                : 'Request verification email'}
+            </Text>
+          )}
+        </TouchableOpacity>
+      </ScrollView>
+    </View>
   );
 };
 
@@ -260,18 +263,27 @@ const styles = StyleSheet.create({
     color: Colors.warning,
     lineHeight: 18,
   },
-  primaryBtn: {
-    width: '100%',
-    backgroundColor: Colors.accent,
-    borderRadius: Radius.inline,
-    paddingVertical: 16,
-    alignItems: 'center',
-    marginBottom: 12,
+  nav: {
+    flexDirection: 'row',
+    paddingHorizontal: 8,
+    gap: 8,
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.glassBorder,
   },
-  primaryBtnText: {
+  navButton: {
+    flex: 1,
+    minHeight: 48,
+    padding: 6,
+    justifyContent: 'center',
+    borderRadius: Radius.inline,
+    backgroundColor: Colors.accentAlpha12,
+  },
+  navText: {
     fontFamily: FontFamily.semiBold,
-    fontSize: FontSize.base,
-    color: Colors.onAccent,
+    fontSize: FontSize.sm,
+    color: Colors.textPrimary,
+    textAlign: 'center',
   },
   secondaryBtn: {
     width: '100%',
