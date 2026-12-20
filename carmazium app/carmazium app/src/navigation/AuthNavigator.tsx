@@ -13,7 +13,7 @@ import { useAuthStore } from '../store/authStore';
 export type AuthStackParamList = {
   Onboarding: undefined;
   Login: undefined;
-  Signup: undefined;
+  Signup: { initialRole?: 'DEALER' } | undefined;
   ForgotPassword: undefined;
   ResetPassword: undefined;
   // Registered here too (not just MainStackNavigator) so a pre-signup user can

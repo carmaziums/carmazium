@@ -40,7 +40,7 @@ async function mount({ intro = true, fail = false, readOnly = false, dealer = fa
     '../../constants/colors': { Colors: {} }, '../../constants/typography': { FontFamily: {}, FontSize: {} },
     '../../constants/spacing': { Radius: {} }, '../../store/authStore': { useAuthStore: store },
     '../store/authStore': { useAuthStore: store }, '../constants/colors': { Colors: {} },
-    '../lib/navigationRef': { navigationRef: { isReady: () => true, navigate: (name, args) => routes.push([name, args.screen]) } },
+    '../lib/navigationRef': { navigationRef: { isReady: () => true, navigate: (name, args) => routes.push(args.params ? [name, args.screen, JSON.stringify(args.params)] : [name, args.screen]) } },
     '@react-navigation/native-stack': { createNativeStackNavigator: () => ({
       Navigator: ({ children }) => children,
       Screen: ({ name, children }) => name === 'VerifyEmail' ? children() : null,
@@ -162,5 +162,15 @@ test('the read-only QA build still rejects verification sends before fetch', asy
     await h.tap('Request verification email');
     assert.deepEqual(h.requests, []);
     assert.match(h.text(), /Could not request/);
+  } finally { await h.close(); }
+});
+
+test('Changing a dealer email carries only the role to a fresh form', async () => {
+  const h = await mount({ dealer: true });
+  try {
+    await h.tap('Change email');
+    assert.deepEqual(h.routes, [['Auth', 'Signup', JSON.stringify({ initialRole: 'DEALER' })]]);
+    assert.equal(h.state.user, null);
+    assert.deepEqual(h.requests, []);
   } finally { await h.close(); }
 });

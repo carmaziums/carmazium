@@ -40,6 +40,15 @@ for (const os of ['android', 'ios']) for (const agreement of [true, false]) {
     runInNewContext(compiled, { exports, require: id => mocks[id],
       process: { env: { EXPO_PUBLIC_PARTNER_AGREEMENT_SIGNING_ENABLED: String(agreement) } } });
     let tree;
+    await act(async () => { tree = create(React.createElement(exports.SignupScreen, {
+      navigation: {}, route: { params: { initialRole: 'DEALER' } },
+    })); });
+    try {
+      const radios = tree.root.findAllByType('Press').filter(b => b.props.accessibilityRole === 'radio');
+      assert.equal(radios[1].props.accessibilityState.checked, true);
+      for (const field of tree.root.findAllByType('Input')) assert.equal(field.props.value, '');
+      assert.equal(tree.root.findByType('CTA').props.disabled, true);
+    } finally { await act(async () => tree.unmount()); }
     await act(async () => { tree = create(React.createElement(exports.SignupScreen, { navigation: {} })); });
     try {
       const buttons = () => tree.root.findAllByType('Press');
@@ -48,6 +57,7 @@ for (const os of ['android', 'ios']) for (const agreement of [true, false]) {
       const cta = () => tree.root.findByType('CTA');
       const social = name => buttons().find(b => b.findAllByType('Text').some(t => t.children.includes('CONTINUE WITH ' + name)));
       assert.equal(radios().length, 2);
+      assert.equal(radios()[0].props.accessibilityState.checked, true);
       for (const [index, label] of ['Personal Account', 'Dealer / Sole Trader / Partner Account'].entries()) {
         assert.equal(radios()[index].props.style[0].width, '100%');
         for (const line of radios()[index].findAllByType('Text')) {

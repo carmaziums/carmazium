@@ -27,7 +27,7 @@ import { Elevation, Radius } from '../../constants/spacing';
 import { IconButton } from '../../components/IconButton';
 type Props = NativeStackScreenProps<AuthStackParamList, 'Signup'>;
 
-export const SignupScreen: React.FC<Props> = ({ navigation }) => {
+export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -44,7 +44,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
   //
   // Choosing Partner Account does not make a dealer verified. Dealer bidding
   // and other protected trade tools still require the normal KYC approval.
-  const [role, setRole] = useState<'BUYER' | 'DEALER'>('BUYER');
+  const [role, setRole] = useState<'BUYER' | 'DEALER'>(route?.params?.initialRole === 'DEALER' ? 'DEALER' : 'BUYER');
 
   const [focusedField, setFocusedField] = useState<string | null>(null);
 

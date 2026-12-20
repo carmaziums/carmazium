@@ -43,14 +43,18 @@ export const RootNavigator: React.FC = () => {
 
   // The pending-verification stack has no Auth route. Keep only the intended
   // screen until the signed-out navigator mounts, never an email or password.
-  const verificationExit = useRef<'Login' | 'ForgotPassword' | 'Signup' | null>(null);
+  const verificationExit = useRef<'Login' | 'ForgotPassword' | 'Signup' | 'DealerSignup' | null>(null);
   useEffect(() => {
     if (pendingEmailVerification) return;
     const screen = verificationExit.current;
     verificationExit.current = null;
     if (!screen || isAuthenticated) return;
     if (navigationRef.isReady()) {
-      navigationRef.navigate('Auth', { screen, initial: screen === 'Login' });
+      if (screen === 'DealerSignup') {
+        navigationRef.navigate('Auth', { screen: 'Signup', initial: false, params: { initialRole: 'DEALER' } });
+      } else {
+        navigationRef.navigate('Auth', { screen, initial: screen === 'Login' });
+      }
     }
   }, [pendingEmailVerification, isAuthenticated]);
 
@@ -129,7 +133,7 @@ export const RootNavigator: React.FC = () => {
         // initializeAuth() automatically when the user clicks the link.
         <Stack.Screen name="VerifyEmail">
           {() => <VerifyEmailScreen onExit={screen => {
-            verificationExit.current = screen;
+            verificationExit.current = screen === 'Signup' && accountRole === 'dealer' ? 'DealerSignup' : screen;
             void useAuthStore.getState().logout();
           }} />}
         </Stack.Screen>
