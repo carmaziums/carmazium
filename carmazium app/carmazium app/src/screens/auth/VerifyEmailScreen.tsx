@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   View,
+  ScrollView,
   Text,
   StyleSheet,
   TouchableOpacity,
@@ -17,14 +18,15 @@ import { FontFamily, FontSize } from '../../constants/typography';
 import { Radius } from '../../constants/spacing';
 import { Logo } from '../../components/Logo';
 
-export const VerifyEmailScreen: React.FC = () => {
+export const VerifyEmailScreen: React.FC<{ onExit: (screen: 'Login' | 'ForgotPassword' | 'Signup') => void }> = ({ onExit }) => {
   const insets = useSafeAreaInsets();
-  const { user, initializeAuth, logout } = useAuthStore();
+  const { user, initializeAuth } = useAuthStore();
   const [resending, setResending] = useState(false);
   const [resent, setResent] = useState(false);
   const [resendError, setResendError] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [notVerifiedYet, setNotVerifiedYet] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
+  const [noSession, setNoSession] = useState(false);
   // Match EmailDeliveryService.claimVerification's ten-minute interval.
   const [cooldownSec, setCooldownSec] = useState(0);
 
@@ -34,16 +36,20 @@ export const VerifyEmailScreen: React.FC = () => {
     return () => clearTimeout(t);
   }, [cooldownSec]);
 
-  // ── Listen for Supabase SIGNED_IN event (fired when the user clicks the
+  // Listen for Supabase SIGNED_IN event (fired when the user clicks the
   //    verification link and the deep-link hands control back to the app).
   useEffect(() => {
     let active = true;
     const unsubscribe = subscribeDeferredAuthChanges(
       async (event) => {
         if (event === 'SIGNED_IN') {
+          setCheckFailed(false);
+          setNoSession(false);
           setChecking(true);
           try {
             await initializeAuth();
+          } catch {
+            if (active) setCheckFailed(true);
           } finally {
             if (active) setChecking(false);
           }
@@ -55,6 +61,8 @@ export const VerifyEmailScreen: React.FC = () => {
 
   const handleResend = async () => {
     if (!user?.email || resending || cooldownSec > 0) return;
+    setNoSession(false);
+    setCheckFailed(false);
     setResending(true);
     setResendError(false);
     setResent(false);
@@ -76,39 +84,50 @@ export const VerifyEmailScreen: React.FC = () => {
   };
 
   const handleCheckNow = async () => {
-    setNotVerifiedYet(false);
+    setCheckFailed(false);
+    setNoSession(false);
     setChecking(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const { data: { session }, error } = await supabase.auth.getSession();
+      if (error) throw error;
       if (!session) {
-        // No session — the user hasn't clicked the verification link yet
-        setNotVerifiedYet(true);
+        setNoSession(true);
         return;
       }
       await initializeAuth();
+    } catch {
+      setCheckFailed(true);
     } finally {
       setChecking(false);
     }
   };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
+    <ScrollView style={styles.page} contentContainerStyle={[styles.root, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
       <Logo style={styles.logo} />
 
       <View style={styles.iconWrap}>
         <Ionicons name="mail" size={56} color={Colors.accent} />
       </View>
 
-      <Text style={styles.title}>Check your inbox</Text>
+      <Text accessibilityRole="header" style={styles.title}>Verify your email or sign in</Text>
+      <Text style={styles.email}>{user?.email}</Text>
       <Text style={styles.sub}>
-        If this is a new or unverified account, a verification link will be sent to{'\n'}
-        <Text style={styles.email}>{user?.email ?? 'your email'}</Text>
+        Already verified? Sign in with your password. Signing up again will not send a new link.
       </Text>
-      <Text style={styles.hint}>
-        Check your inbox and spam folder. If you already have an account, return to sign in or reset your password. For a new account, open the verification link and return here.
-      </Text>
+      <TouchableOpacity accessibilityRole="button" style={styles.primaryBtn} onPress={() => onExit('Login')}>
+        <Text style={styles.primaryBtnText}>Sign in</Text>
+      </TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" style={styles.backBtn} onPress={() => onExit('ForgotPassword')}>
+        <Text style={styles.backBtnText}>Forgot password?</Text>
+      </TouchableOpacity>
 
-      {resendError && <Text accessibilityRole="alert" style={styles.notVerifiedText}>Could not request a new link. Please try again shortly or contact support.</Text>}
+      <Text style={styles.hint}>
+        New account? Check your inbox and spam folder. Open the newest verification link on this device.
+      </Text>
+      {resendError && <Text accessibilityRole="alert" style={styles.alert}>Could not request a new link. Please try again shortly or contact support.</Text>}
+      {resent && <Text accessibilityLiveRegion="polite" style={styles.sub}>Request received. Only addresses that still need verification can receive a link. Repeat requests are limited.</Text>}
+      {checkFailed && <Text accessibilityRole="alert" style={styles.alert}>Could not check your session. Please try again or sign in.</Text>}
       {checking && (
         <View style={styles.checkingRow}>
           <ActivityIndicator size="small" color={Colors.accent} />
@@ -116,26 +135,28 @@ export const VerifyEmailScreen: React.FC = () => {
         </View>
       )}
 
-      {notVerifiedYet && !checking && (
+      {noSession && !checking && (
         <View style={styles.notVerifiedRow}>
           <Ionicons name="alert-circle-outline" size={16} color={Colors.warning} />
           <Text style={styles.notVerifiedText}>
-            Email not verified yet — click the link in your inbox first.
+            No sign-in session was found on this device. If you already opened the link, sign in with your password.
           </Text>
         </View>
       )}
 
       <TouchableOpacity
-        style={styles.primaryBtn}
+        accessibilityRole="button"
+        style={styles.secondaryBtn}
         onPress={handleCheckNow}
         disabled={checking}
         activeOpacity={0.8}
       >
-        <Text style={styles.primaryBtnText}>I've verified — continue</Text>
+        <Text style={styles.secondaryBtnText}>Check verification</Text>
       </TouchableOpacity>
 
       <TouchableOpacity
         style={[styles.secondaryBtn, (resending || cooldownSec > 0) && styles.secondaryBtnDisabled]}
+        accessibilityRole="button"
         onPress={handleResend}
         disabled={resending || cooldownSec > 0}
         activeOpacity={0.8}
@@ -145,32 +166,31 @@ export const VerifyEmailScreen: React.FC = () => {
         ) : (
           <Text style={styles.secondaryBtnText}>
             {cooldownSec > 0
-              ? `Resend in ${cooldownSec}s`
-              : resent
-              ? 'Link requested if eligible — try again if needed'
-              : 'Resend verification email'}
+              ? `Request again in ${Math.ceil(cooldownSec / 60)} min`
+              : 'Request verification email'}
           </Text>
         )}
       </TouchableOpacity>
 
-      <TouchableOpacity style={styles.backBtn} onPress={logout} activeOpacity={0.7}>
-        <Ionicons name="arrow-back" size={14} color={Colors.textMuted} style={{ marginRight: 4 }} />
-        <Text style={styles.backBtnText}>Back to sign in</Text>
+      <TouchableOpacity accessibilityRole="button" style={styles.backBtn} onPress={() => onExit('Signup')}>
+        <Text style={styles.backBtnText}>Use a different email</Text>
       </TouchableOpacity>
-    </View>
+    </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: Colors.bgPrimary },
+  alert: { color: Colors.warning, textAlign: 'center', marginBottom: 12 },
   root: {
-    flex: 1,
+    flexGrow: 1,
     backgroundColor: Colors.bgPrimary,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
   },
   logo: {
-    marginBottom: 40,
+    marginBottom: 16,
   },
   iconWrap: {
     width: 96,
@@ -179,7 +199,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.accentAlpha12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 28,
+    marginBottom: 16,
   },
   title: {
     fontFamily: FontFamily.bold,
@@ -197,6 +217,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   email: {
+    textAlign: 'center',
+    marginBottom: 12,
     fontFamily: FontFamily.semiBold,
     color: Colors.textPrimary,
   },
@@ -206,7 +228,7 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     textAlign: 'center',
     lineHeight: 20,
-    marginBottom: 36,
+    marginBottom: 16,
   },
   checkingRow: {
     flexDirection: 'row',
@@ -258,21 +280,26 @@ const styles = StyleSheet.create({
     borderRadius: Radius.inline,
     paddingVertical: 14,
     alignItems: 'center',
-    marginBottom: 28,
+    marginBottom: 10,
   },
   secondaryBtnDisabled: {
     opacity: 0.5,
   },
   secondaryBtnText: {
+    textAlign: 'center',
     fontFamily: FontFamily.regular,
     fontSize: FontSize.sm,
     color: Colors.textSecondary,
   },
   backBtn: {
+    minHeight: 48,
+    justifyContent: 'center',
+    marginBottom: 8,
     flexDirection: 'row',
     alignItems: 'center',
   },
   backBtnText: {
+    textAlign: 'center',
     fontFamily: FontFamily.regular,
     fontSize: FontSize.sm,
     color: Colors.textMuted,

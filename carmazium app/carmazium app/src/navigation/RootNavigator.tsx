@@ -41,6 +41,19 @@ export const RootNavigator: React.FC = () => {
   // MainStackNavigator's screenLayout) and Login/Signup open over the app.
   const guestBrowsing = !isAuthenticated && hasSeenIntro;
 
+  // The pending-verification stack has no Auth route. Keep only the intended
+  // screen until the signed-out navigator mounts, never an email or password.
+  const verificationExit = useRef<'Login' | 'ForgotPassword' | 'Signup' | null>(null);
+  useEffect(() => {
+    if (pendingEmailVerification) return;
+    const screen = verificationExit.current;
+    verificationExit.current = null;
+    if (!screen || isAuthenticated) return;
+    if (navigationRef.isReady()) {
+      navigationRef.navigate('Auth', { screen, initial: screen === 'Login' });
+    }
+  }, [pendingEmailVerification, isAuthenticated]);
+
   // After an explicit sign-out (no saved destination), start again on Home
   // rather than leaving the visitor on an account screen's sign-in prompt.
   const wasAuthenticated = useRef(isAuthenticated);
@@ -114,7 +127,12 @@ export const RootNavigator: React.FC = () => {
         // Signed up but email not yet verified — no real Supabase session exists.
         // Show VerifyEmail screen; it subscribes to onAuthStateChange and calls
         // initializeAuth() automatically when the user clicks the link.
-        <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
+        <Stack.Screen name="VerifyEmail">
+          {() => <VerifyEmailScreen onExit={screen => {
+            verificationExit.current = screen;
+            void useAuthStore.getState().logout();
+          }} />}
+        </Stack.Screen>
       ) : guestBrowsing ? (
         <>
           <Stack.Screen name="Main" component={MainStackNavigator} />
