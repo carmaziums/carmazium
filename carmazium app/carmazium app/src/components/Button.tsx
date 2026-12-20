@@ -65,7 +65,7 @@ export const Button: React.FC<ButtonProps> = ({
 
   // Same rounded geometry, sentence case and neutral outline as the website.
   const shapeStyle = { borderRadius: shape === 'square' || size === 'sm' ? 8 : 12 };
-  const labelColor = variant === 'primary' || variant === 'dark'
+  const labelColor = isDisabled || variant === 'primary' || variant === 'dark'
     ? Colors.onAccent : variant === 'ghost' ? Colors.textSecondary : Colors.textPrimary;
 
   const content = (
@@ -95,7 +95,7 @@ export const Button: React.FC<ButtonProps> = ({
     variant === 'outline' && styles.outline,
     variant === 'dark' && styles.dark,
     variant === 'primary' && styles.primary,
-    isDisabled && (variant === 'primary' || variant === 'dark') && styles.disabled,
+    isDisabled && styles.disabled,
     style,
   ];
 

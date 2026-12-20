@@ -327,12 +327,14 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
 
             {/* Terms checkbox */}
             <TouchableOpacity
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: agreeTerms }}
               style={styles.checkboxContainer}
               activeOpacity={0.8}
               onPress={() => setAgreeTerms(!agreeTerms)}
             >
               <View style={[styles.checkbox, agreeTerms && styles.checkboxChecked]}>
-                {agreeTerms && <Ionicons name="checkmark" size={12} color={Colors.white} />}
+                {agreeTerms && <Ionicons name="checkmark" size={12} color={Colors.onAccent} />}
               </View>
               <Text style={styles.checkboxLabel}>
                 I agree to the{' '}
@@ -346,7 +348,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
               <Text style={styles.boldText} onPress={() => void Linking.openURL('https://www.carmazium.com/business-partner-agreement')}>READ THE COMPLETE BUSINESS PARTNER AGREEMENT</Text>
               <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{checked:reviewedBusinessAgreement}}
                 style={styles.checkboxContainer} onPress={() => setReviewedBusinessAgreement(!reviewedBusinessAgreement)}>
-                <View style={[styles.checkbox, reviewedBusinessAgreement && styles.checkboxChecked]}>{reviewedBusinessAgreement && <Ionicons name="checkmark" size={12} color={Colors.white}/>}</View>
+                <View style={[styles.checkbox, reviewedBusinessAgreement && styles.checkboxChecked]}>{reviewedBusinessAgreement && <Ionicons name="checkmark" size={12} color={Colors.onAccent}/>}</View>
                 <Text style={styles.checkboxLabel}>I understand that an authorised business owner must sign the Master Business Partner Agreement with their legal name before business access.</Text>
               </TouchableOpacity>
             </View> : null}
@@ -359,7 +361,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
                 isLoading={isLoading}
                 disabled={!isFormValid || isGoogleLoading || isAppleLoading}
                 hasChamfer={true}
-                icon={<Ionicons name="arrow-forward" size={16} color={Colors.white} />}
+                icon={<Ionicons name="arrow-forward" size={16} color={Colors.onAccent} />}
                 iconPosition="right"
               />
             </View>
@@ -587,7 +589,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.bgSecondary,
   },
   checkboxChecked: {
-    backgroundColor: Colors.accent,
+    backgroundColor: Colors.actionFill,
     borderColor: Colors.accent,
   },
   checkboxLabel: {

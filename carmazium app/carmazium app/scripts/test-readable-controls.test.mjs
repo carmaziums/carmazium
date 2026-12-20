@@ -90,3 +90,55 @@ for (const [mode, palette] of Object.entries(theme.palettes)) {
     }
   });
 }
+
+function renderAction(file, Colors, props) {
+  const exports = {};
+  const children = [];
+  const mocks = {
+    react: {
+      createElement(type, attributes) {
+        const item = { type, ...attributes };
+        children.push(item);
+        return item;
+      },
+      useState: () => [{ width: 240, height: 52 }, () => {}],
+    },
+    'react-native': {
+      TouchableOpacity: 'Press', Text: 'Text', ActivityIndicator: 'Spinner',
+      View: 'View', StyleSheet: { create: s => s },
+    },
+    'react-native-reanimated': {
+      createAnimatedComponent: component => component,
+      useSharedValue: value => ({ value }), useAnimatedStyle: fn => fn(),
+    },
+    'react-native-svg': { Path: 'Path' },
+    '../constants/typography': { FontFamily: {}, FontSize: {}, LetterSpacing: {} },
+    '../constants/colors': { Colors },
+  };
+  const js = ts.transpile(read('components/' + file + '.tsx'), {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, esModuleInterop: true,
+  });
+  runInNewContext(js, { exports, require: id => mocks[id] });
+  exports[file]({ label: 'Action', onPress() {}, ...props });
+  return type => children.find(c => c.type === type);
+}
+
+for (const [mode, palette] of Object.entries(theme.palettes)) {
+  for (const [component, variants] of [['Button', ['primary', 'dark', 'outline', 'ghost']], ['PrimaryCTA', ['filled', 'outline', 'ghost']]]) {
+    test(mode + ' ' + component + ' disabled variants and loading labels', () => {
+      for (const variant of variants) for (const hasChamfer of component === 'Button' ? [false] : [true, false]) {
+        const view = renderAction(component, palette, { variant, hasChamfer, disabled: true });
+        const press = view('Press');
+        assert.equal(press.disabled, true);
+        assert.equal(press.accessibilityState.disabled, true);
+        const background = hasChamfer ? view('Path').fill : Object.assign({}, ...press.style.flat()).backgroundColor;
+        assert.equal(background, palette.actionDisabled, variant);
+        const ink = Object.assign({}, ...view('Text').style.flat()).color;
+        check(variant, ink, rgb(background));
+      }
+      const loading = renderAction(component, palette, { loading: true, isLoading: true });
+      assert.equal(loading('Press').accessibilityLabel, 'Action');
+      assert.equal(loading('Press').accessibilityState.busy, true);
+    });
+  }
+}

@@ -79,17 +79,19 @@ export const PrimaryCTA: React.FC<PrimaryCTAProps> = ({
     styles[`size_${size}`],
     fullWidth && styles.fullWidth,
     isDisabled && styles.disabled,
-    isDisabled && !hasChamfer && variant === 'filled' && styles.disabledFill,
+    isDisabled && !hasChamfer && styles.disabledFill,
     style,
   ];
 
   const getSvgFillColor = () => {
-    if (variant === 'filled') return isDisabled ? Colors.actionDisabled : Colors.actionFill;
+    if (isDisabled) return Colors.actionDisabled;
+    if (variant === 'filled') return Colors.actionFill;
     if (variant === 'ghost') return Colors.accentSubtle;
     return 'transparent';
   };
 
   const getSvgStrokeColor = () => {
+    if (isDisabled) return 'transparent';
     if (variant === 'outline') return Colors.accent;
     return 'transparent';
   };
@@ -101,6 +103,7 @@ export const PrimaryCTA: React.FC<PrimaryCTAProps> = ({
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ disabled: isDisabled, busy: isLoading }}
       disabled={isDisabled}
       activeOpacity={1}
@@ -121,7 +124,7 @@ export const PrimaryCTA: React.FC<PrimaryCTAProps> = ({
 
       {isLoading ? (
         <ActivityIndicator
-          color={variant === 'filled' ? Colors.onAccent : Colors.accentText}
+          color={isDisabled || variant === 'filled' ? Colors.onAccent : Colors.accentText}
           size="small"
         />
       ) : (
@@ -135,6 +138,7 @@ export const PrimaryCTA: React.FC<PrimaryCTAProps> = ({
               variant === 'filled' && styles.labelFilled,
               variant === 'outline' && styles.labelOutline,
               variant === 'ghost' && styles.labelGhost,
+              isDisabled && styles.labelFilled,
               styles[`labelSize_${size}`],
             ]}
           >
@@ -203,7 +207,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   // States
-  disabledFill: { backgroundColor: Colors.actionDisabled },
+  disabledFill: { backgroundColor: Colors.actionDisabled, borderColor: Colors.actionDisabled },
   disabled: {
     shadowOpacity: 0,
   },
@@ -222,6 +226,8 @@ const styles = StyleSheet.create({
   },
   // Label styles
   label: {
+    flexShrink: 1,
+    textAlign: 'center',
     fontFamily: FontFamily.semiBold,
     letterSpacing: LetterSpacing.wide,
   },

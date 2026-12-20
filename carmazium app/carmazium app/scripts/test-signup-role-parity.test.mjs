@@ -71,8 +71,12 @@ for (const os of ['android', 'ios']) for (const agreement of [true, false]) {
       await tap(radios()[1]);
       await act(async () => tree.root.findAllByType('Input').forEach((input, i) =>
         input.props.onChangeText(['Test', 'test@example.invalid', 'example-test', 'example-test'][i])));
-      await tap(buttons().find(b => b.findAllByType('Text').some(t => t.children.includes('Terms'))));
-      const review = buttons().find(b => b.props.accessibilityRole === 'checkbox');
+      const terms = buttons().find(b => b.findAllByType('Text').some(t => t.children.includes('Terms')));
+      assert.equal(terms.props.accessibilityRole, 'checkbox');
+      assert.equal(terms.props.accessibilityState.checked, false);
+      await tap(terms);
+      assert.equal(terms.props.accessibilityState.checked, true);
+      const review = buttons().find(b => b !== terms && b.props.accessibilityRole === 'checkbox');
       assert.equal(Boolean(review), agreement);
       assert.equal(cta().props.disabled, agreement);
       if (agreement) {
