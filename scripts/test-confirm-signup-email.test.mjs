@@ -16,3 +16,11 @@ test('the action and code remain legible if the client removes backgrounds', () 
   assert.match(html, /<a [^>]*color:#941023;[^>]*text-decoration:underline;/);
   assert.match(html, /<p [^>]*color:#172033;[^>]*>{{ \.Token }}/);
 });
+for (const name of ['change-email', 'magic-link', 'reset-password']) {
+  test(name + ' keeps its own action and does not add a code', () => {
+    const body = readFileSync(new URL('../supabase-email-templates/' + name + '.html', import.meta.url), 'utf8');
+    assert.deepEqual(body.match(/{{.*?}}/g), ['{{ .ConfirmationURL }}']);
+    assert.match(body, /<a href="{{ \.ConfirmationURL }}"[^>]*color:#941023;[^>]*text-decoration:underline;/);
+    assert.doesNotMatch(body, /gradient|Verify my email|creating your CarMazium account/);
+  });
+}
