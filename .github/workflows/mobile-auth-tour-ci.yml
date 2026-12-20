@@ -19,6 +19,8 @@ on:
       - 'carmazium app/carmazium app/scripts/test-guided-tour.test.mjs'
       - 'carmazium app/carmazium app/scripts/test-tour-voice.test.mjs'
       - 'carmazium app/carmazium app/scripts/sync-guided-tour.mjs'
+      - 'carmazium app/carmazium app/scripts/test-signup-role-parity.test.mjs'
+      - 'src/app/auth/signup/page.tsx'
       - 'src/lib/guidedWebsiteTour.ts'
       - '.github/workflows/mobile-auth-tour-ci.yml'
 permissions:
@@ -39,5 +41,5 @@ jobs:
       - run: npm ci
       - run: node --test scripts/test-email-next-step.test.mjs
       - run: node scripts/sync-guided-tour.mjs --check
-      - run: node --test scripts/test-auth-subscription.test.mjs scripts/test-guided-tour.test.mjs scripts/test-tour-voice.test.mjs
+      - run: node --test scripts/test-signup-role-parity.test.mjs scripts/test-auth-subscription.test.mjs scripts/test-guided-tour.test.mjs scripts/test-tour-voice.test.mjs
       - run: npm run typescript
