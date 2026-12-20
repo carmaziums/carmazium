@@ -116,7 +116,7 @@ export const VerifyEmailScreen: React.FC<{ onExit: (screen: 'Login' | 'ForgotPas
         <Logo style={styles.logo} />
 
         <View style={styles.iconWrap}>
-          <Ionicons name="mail" size={56} color={Colors.accent} />
+          <Ionicons name="mail" size={56} color={Colors.accentText} />
         </View>
 
         <Text accessibilityRole="header" style={styles.title}>Verify your email or sign in</Text>
@@ -136,14 +136,14 @@ export const VerifyEmailScreen: React.FC<{ onExit: (screen: 'Login' | 'ForgotPas
         {checkFailed && <Text accessibilityRole="alert" style={styles.alert}>Could not check your session. Please try again or sign in.</Text>}
         {checking && (
           <View style={styles.checkingRow}>
-            <ActivityIndicator size="small" color={Colors.accent} />
+            <ActivityIndicator size="small" color={Colors.accentText} />
             <Text style={styles.checkingText}>Checking…</Text>
           </View>
         )}
 
         {noSession && !checking && (
           <View style={styles.notVerifiedRow}>
-            <Ionicons name="alert-circle-outline" size={16} color={Colors.warning} />
+            <Ionicons name="alert-circle-outline" size={16} color={Colors.warningLight} />
             <Text style={styles.notVerifiedText}>
               No sign-in session was found on this device. If you already opened the link, sign in with your password.
             </Text>
@@ -184,7 +184,7 @@ export const VerifyEmailScreen: React.FC<{ onExit: (screen: 'Login' | 'ForgotPas
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: Colors.bgPrimary },
-  alert: { color: Colors.warning, textAlign: 'center', marginBottom: 12 },
+  alert: { color: Colors.warningLight, textAlign: 'center', marginBottom: 12 },
   root: {
     flexGrow: 1,
     backgroundColor: Colors.bgPrimary,
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: FontFamily.regular,
     fontSize: FontSize.sm,
-    color: Colors.warning,
+    color: Colors.warningLight,
     lineHeight: 18,
   },
   nav: {
@@ -295,7 +295,8 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   secondaryBtnDisabled: {
-    opacity: 0.5,
+    backgroundColor: Colors.bgCard,
+    borderStyle: 'dashed',
   },
   secondaryBtnText: {
     textAlign: 'center',
@@ -311,6 +312,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   backBtnText: {
+    textDecorationLine: 'underline',
     textAlign: 'center',
     fontFamily: FontFamily.regular,
     fontSize: FontSize.sm,

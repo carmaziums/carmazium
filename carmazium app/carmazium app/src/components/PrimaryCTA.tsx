@@ -79,11 +79,12 @@ export const PrimaryCTA: React.FC<PrimaryCTAProps> = ({
     styles[`size_${size}`],
     fullWidth && styles.fullWidth,
     isDisabled && styles.disabled,
+    isDisabled && !hasChamfer && variant === 'filled' && styles.disabledFill,
     style,
   ];
 
   const getSvgFillColor = () => {
-    if (variant === 'filled') return Colors.accent;
+    if (variant === 'filled') return isDisabled ? Colors.actionDisabled : Colors.actionFill;
     if (variant === 'ghost') return Colors.accentSubtle;
     return 'transparent';
   };
@@ -99,6 +100,8 @@ export const PrimaryCTA: React.FC<PrimaryCTAProps> = ({
       onPress={onPress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: isDisabled, busy: isLoading }}
       disabled={isDisabled}
       activeOpacity={1}
       onLayout={handleLayout}
@@ -118,7 +121,7 @@ export const PrimaryCTA: React.FC<PrimaryCTAProps> = ({
 
       {isLoading ? (
         <ActivityIndicator
-          color={variant === 'filled' ? Colors.white : Colors.accent}
+          color={variant === 'filled' ? Colors.onAccent : Colors.accentText}
           size="small"
         />
       ) : (
@@ -167,7 +170,7 @@ const styles = StyleSheet.create({
   },
   // Variants
   filled: {
-    backgroundColor: Colors.accent,
+    backgroundColor: Colors.actionFill,
     shadowColor: Colors.accent,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
@@ -200,8 +203,8 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   // States
+  disabledFill: { backgroundColor: Colors.actionDisabled },
   disabled: {
-    opacity: 0.45,
     shadowOpacity: 0,
   },
   // Inner layout
@@ -223,13 +226,13 @@ const styles = StyleSheet.create({
     letterSpacing: LetterSpacing.wide,
   },
   labelFilled: {
-    color: Colors.white,
+    color: Colors.onAccent,
   },
   labelOutline: {
-    color: Colors.accent,
+    color: Colors.accentText,
   },
   labelGhost: {
-    color: Colors.accent,
+    color: Colors.accentText,
   },
   labelSize_sm: {
     fontSize: FontSize.sm,

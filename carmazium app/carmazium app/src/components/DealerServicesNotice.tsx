@@ -65,7 +65,7 @@ export const DealerServicesNotice: React.FC = () => {
         accessibilityRole="button" accessibilityLabel="Open dealership services settings"
         style={styles.linkButton}
         onPress={() => navigation.navigate('Settings', { section: 'business' })}>
-        <Ionicons name="settings-outline" size={17} color={Colors.accent} />
+        <Ionicons name="settings-outline" size={17} color={Colors.accentText} />
         <Text style={styles.link}>Open Settings</Text>
       </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Dismiss dealership services notice"
@@ -86,8 +86,8 @@ const styles = StyleSheet.create({
   description: { color: Colors.textMuted, fontFamily: FontFamily.regular, fontSize: FontSize.sm, lineHeight: 20 },
   actions: { flexDirection: 'row', gap: 18, flexWrap: 'wrap', alignItems: 'center' },
   linkButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7 },
-  link: { color: Colors.accent, fontFamily: FontFamily.semiBold, fontSize: FontSize.sm, textDecorationLine: 'underline' },
+  link: { color: Colors.accentText, fontFamily: FontFamily.semiBold, fontSize: FontSize.sm, textDecorationLine: 'underline' },
   dismissButton: { minHeight: 44, justifyContent: 'center' },
   dismiss: { color: Colors.textPrimary, fontFamily: FontFamily.semiBold, fontSize: FontSize.sm },
-  error: { color: Colors.error, fontSize: FontSize.sm },
+  error: { color: Colors.errorLight, fontSize: FontSize.sm },
 });

@@ -264,7 +264,7 @@ const CustomTabBar = ({ state, descriptors, navigation }: any) => {
                   focused={isFocused}
                   iconName={isFocused ? config.iconActive : config.icon}
                   iconType={config.iconType}
-                  color={isFocused ? Colors.accent : Colors.tabInactive}
+                  color={isFocused ? Colors.accentText : Colors.tabInactive}
                   size={config.iconType === 'material-community' ? 22 : 20}
                 />
               </View>
@@ -375,7 +375,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   tabLabelActive: {
-    color: Colors.accent,
+    color: Colors.accentText,
   },
   tabLabelInactive: {
     color: Colors.tabInactive,

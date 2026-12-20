@@ -119,7 +119,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 <Ionicons
                   name="mail-outline"
                   size={20}
-                  color={emailFocused ? Colors.accent : Colors.textMuted}
+                  color={emailFocused ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -150,7 +150,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 <Ionicons
                   name="lock-closed-outline"
                   size={20}
-                  color={passwordFocused ? Colors.accent : Colors.textMuted}
+                  color={passwordFocused ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -237,7 +237,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
             {/* Signup Link */}
             <View style={styles.signupRow}>
               <Text style={styles.signupText}>New here? </Text>
-              <TouchableOpacity onPress={() => navigation.navigate('Signup')}>
+              <TouchableOpacity accessibilityRole="link" onPress={() => navigation.navigate('Signup')}>
                 <Text style={styles.signupLink}>Create an account</Text>
               </TouchableOpacity>
             </View>
@@ -298,7 +298,7 @@ const styles = StyleSheet.create({
   titleRed: {
     fontFamily: FontFamily.extraBold,
     fontSize: FontSize['4xl'],
-    color: Colors.accent,
+    color: Colors.accentText,
     letterSpacing: -0.5,
   },
   subtitleText: {
@@ -363,9 +363,10 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   forgotText: {
+    textDecorationLine: 'underline',
     fontFamily: FontFamily.bold,
     fontSize: FontSize.size14,
-    color: Colors.accent,
+    color: Colors.accentText,
   },
   // CTA
   ctaWrapper: {
@@ -420,6 +421,7 @@ const styles = StyleSheet.create({
   },
   // Signup link
   signupRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
@@ -432,9 +434,10 @@ const styles = StyleSheet.create({
   guestBtn: { alignSelf: 'center', marginTop: 16, paddingVertical: 8, paddingHorizontal: 12 },
   guestBtnText: { fontFamily: FontFamily.semiBold, fontSize: FontSize.sm, color: Colors.textMuted, textDecorationLine: 'underline' },
   signupLink: {
+    textDecorationLine: 'underline',
     fontFamily: FontFamily.bold,
     fontSize: FontSize.base,
-    color: Colors.accent,
+    color: Colors.accentText,
   },
   bottomSpacer: {
     height: 60,

@@ -81,11 +81,11 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const getPasswordStrength = (): { activeBars: number; label: string; color: string } => {
     const len = password.length;
-    if (len === 0) return { activeBars: 0, label: '', color: Colors.error };
-    if (len <= 5) return { activeBars: 1, label: 'WEAK', color: Colors.error };
-    if (len <= 7) return { activeBars: 2, label: 'FAIR', color: Colors.warning };
-    if (len <= 10) return { activeBars: 3, label: 'STRONG', color: Colors.success };
-    return { activeBars: 4, label: 'VERY STRONG', color: Colors.success };
+    if (len === 0) return { activeBars: 0, label: '', color: Colors.errorLight };
+    if (len <= 5) return { activeBars: 1, label: 'WEAK', color: Colors.errorLight };
+    if (len <= 7) return { activeBars: 2, label: 'FAIR', color: Colors.warningLight };
+    if (len <= 10) return { activeBars: 3, label: 'STRONG', color: Colors.successLight };
+    return { activeBars: 4, label: 'VERY STRONG', color: Colors.successLight };
   };
 
   const passwordStrength = getPasswordStrength();
@@ -163,7 +163,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
                       <Ionicons
                         name={opt.icon}
                         size={18}
-                        color={selected ? Colors.accent : Colors.textMuted}
+                        color={selected ? Colors.accentText : Colors.textMuted}
                       />
                       <Text style={[styles.roleCardLabel, selected && styles.roleCardLabelActive]}>{opt.label}</Text>
                       <Text style={styles.roleCardHint}>{opt.hint}</Text>
@@ -185,7 +185,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
                 <Ionicons
                   name="person-outline"
                   size={20}
-                  color={focusedField === 'name' ? Colors.accent : Colors.textMuted}
+                  color={focusedField === 'name' ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -215,7 +215,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
                 <Ionicons
                   name="mail-outline"
                   size={20}
-                  color={focusedField === 'email' ? Colors.accent : Colors.textMuted}
+                  color={focusedField === 'email' ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -247,7 +247,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
                 <Ionicons
                   name="lock-closed-outline"
                   size={20}
-                  color={focusedField === 'password' ? Colors.accent : Colors.textMuted}
+                  color={focusedField === 'password' ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -302,7 +302,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
                 <Ionicons
                   name="lock-closed-outline"
                   size={20}
-                  color={focusedField === 'confirmPassword' ? Colors.accent : Colors.textMuted}
+                  color={focusedField === 'confirmPassword' ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -445,7 +445,7 @@ const styles = StyleSheet.create({
   stepIndicator: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.size12,
-    color: Colors.accent,
+    color: Colors.accentText,
     letterSpacing: 2,
     marginBottom: 12,
   },
@@ -463,7 +463,7 @@ const styles = StyleSheet.create({
   titleRed: {
     fontFamily: FontFamily.extraBold,
     fontSize: FontSize['4xl'],
-    color: Colors.accent,
+    color: Colors.accentText,
     letterSpacing: -0.5,
   },
   subtitleText: {
@@ -532,7 +532,7 @@ const styles = StyleSheet.create({
   fieldError: {
     fontFamily: FontFamily.medium,
     fontSize: FontSize.size12,
-    color: Colors.error,
+    color: Colors.errorLight,
     marginTop: 6,
   },
   inputIcon: {
@@ -566,7 +566,7 @@ const styles = StyleSheet.create({
   strengthText: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.xs,
-    color: Colors.success,
+    color: Colors.successLight,
     letterSpacing: 1.5,
   },
   // Checkbox
@@ -647,6 +647,7 @@ const styles = StyleSheet.create({
   },
   // Login link
   loginRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
@@ -657,9 +658,10 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   loginLink: {
+    textDecorationLine: 'underline',
     fontFamily: FontFamily.bold,
     fontSize: FontSize.base,
-    color: Colors.accent,
+    color: Colors.accentText,
   },
   bottomSpacer: {
     height: 60,

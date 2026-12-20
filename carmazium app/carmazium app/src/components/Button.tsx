@@ -95,7 +95,7 @@ export const Button: React.FC<ButtonProps> = ({
     variant === 'outline' && styles.outline,
     variant === 'dark' && styles.dark,
     variant === 'primary' && styles.primary,
-    isDisabled && styles.disabled,
+    isDisabled && (variant === 'primary' || variant === 'dark') && styles.disabled,
     style,
   ];
 
@@ -127,11 +127,12 @@ const styles = StyleSheet.create({
   fullWidth: {
     width: '100%',
   },
-  primary: { backgroundColor: Colors.accent, borderWidth: 1, borderColor: Colors.accent },
+  primary: { backgroundColor: Colors.actionFill, borderWidth: 1, borderColor: Colors.actionFill },
   outline: { backgroundColor: 'transparent', borderWidth: 1, borderColor: Colors.borderHi },
   dark: { backgroundColor: '#0f172a', borderWidth: 1, borderColor: '#334155' },
   disabled: {
-    opacity: 0.45,
+    backgroundColor: Colors.actionDisabled,
+    borderColor: Colors.actionDisabled,
   },
   label: {
     flexShrink: 1,
