@@ -78,9 +78,9 @@ const GUEST_READABLE_GET: RegExp[] = [
   /^\/health(\/|\?|$)/,
 ];
 
-// Unguarded, rate-limited POSTs the website also lets visitors use: MaziuM
-// AI search/chat and reporting an unsafe AI answer.
-const GUEST_POST = [/^\/warranties\/quotes$/, /^\/warranties\/orders\/[0-9a-f-]{36}\/checkout$/, /^\/finance\/referrals$/, /^\/ai\/search$/, /^\/ai\/chat$/, /^\/ai\/report$/, /^\/analytics\/event$/, /^\/analytics\/problem-report$/, /^\/analytics\/heartbeat$/];
+// A pending signup has no bearer token. Only the exact, server-throttled
+// verification POST may be called for that flow, never other auth routes.
+const GUEST_POST = [/^\/auth\/send-verification$/, /^\/warranties\/quotes$/, /^\/warranties\/orders\/[0-9a-f-]{36}\/checkout$/, /^\/finance\/referrals$/, /^\/ai\/search$/, /^\/ai\/chat$/, /^\/ai\/report$/, /^\/analytics\/event$/, /^\/analytics\/problem-report$/, /^\/analytics\/heartbeat$/];
 
 export function isGuestReadable(endpoint: string, method = 'GET'): boolean {
   const m = method.toUpperCase();

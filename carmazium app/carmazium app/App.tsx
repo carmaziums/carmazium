@@ -1,3 +1,4 @@
+import { DeletionNotice } from './src/components/DeletionNotice';
 import React, { useEffect } from 'react';
 import { reportFirstOpenOnce, sendOnlineHeartbeat } from './src/lib/appInsights';
 import { AppUpdatePrompt } from './src/components/AppUpdatePrompt';
@@ -287,6 +288,7 @@ export default function App() {
         </DrawerProvider>
         <StatusBar style={themeStatusBarExpoStyle} />
       </NavigationContainer>
+      <DeletionNotice />
     </SafeAreaProvider>
     </StripeProvider>
     </GestureHandlerRootView>

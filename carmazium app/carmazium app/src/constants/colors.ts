@@ -73,6 +73,10 @@ const darkPalette = {
 
   // ═══ Brand ═════════════════════════════════════════════════════════════════
   accent,
+  // Foreground links on the page and solid fills beneath white text need different reds.
+  accentText: '#FFA3AA',
+  actionFill: accentDeep,
+  actionDisabled: '#475569',
   accentDeep,
   accentGlow: accentHot,
   accentDark,
@@ -450,6 +454,8 @@ const lightPalette: Palette = {
   bgTertiary: lInput,
   // Brand: match the website's deeper light-mode UI red; logo assets stay unchanged.
   accent: '#C91620',
+  accentText: accentDark,
+  actionFill: '#C91620',
   // Text
   textPrimary: lText,
   textSecondary: lText2,

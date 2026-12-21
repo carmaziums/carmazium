@@ -1,3 +1,4 @@
+import { finishConfirmedDeletion } from '../../components/DeletionNotice';
 import { createNativeWorkspaceScope, bindNativeWorkspaceOperations, bindNativeWorkspaceAlert } from '../../lib/nativeWorkspaceScope';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
@@ -702,25 +703,7 @@ export const SettingsScreen: React.FC = () => {
     }
 
     setDeleteModalOpen(false);
-    // Deletion has already succeeded. Keep session cleanup separate so an
-    // unexpected cleanup failure cannot be reported as a failed deletion.
-    // logout clears local auth immediately and tolerates the removed backend
-    // identity; the native alert remains visible after this screen unmounts.
-    let signedOut = true;
-    try {
-      await logout();
-    } catch {
-      signedOut = false;
-    }
-    Alert.alert(
-      'Account deleted',
-      `Your CarMazium account has been deleted. ${signedOut
-        ? 'You are now signed out.'
-        : 'Close and reopen CarMazium to finish signing out on this device.'}`
-      + '\n\nSome transaction, payment and dispute records are retained.'
-      + '\n\nIf you used Sign in with Apple, you can also remove CarMazium in your iPhone Settings: your name → Sign in with Apple → CarMazium → Delete.',
-      [{ text: 'OK' }],
-    );
+    await finishConfirmedDeletion(logout);
   };
   return (
     <View style={styles.container}>

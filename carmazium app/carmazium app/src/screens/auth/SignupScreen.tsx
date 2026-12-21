@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Platform,
   ScrollView,
+  Keyboard,
   StatusBar,
   ActivityIndicator,
 } from 'react-native';
@@ -27,8 +28,16 @@ import { Elevation, Radius } from '../../constants/spacing';
 import { IconButton } from '../../components/IconButton';
 type Props = NativeStackScreenProps<AuthStackParamList, 'Signup'>;
 
-export const SignupScreen: React.FC<Props> = ({ navigation }) => {
-  const [name, setName] = useState('');
+const rolePrompt = 'Select your account type...';
+const signupRoles = [
+  { value: 'BUYER' as const, label: 'Personal Account', hint: 'Buy and sell vehicles as an individual. Auction bidding is for verified motor traders only.', icon: 'person-outline' as const },
+  { value: 'DEALER' as const, label: 'Dealer / Sole Trader / Partner Account', hint: 'For motor dealers, sole traders and automotive businesses. List stock immediately; bidding requires business/KYC verification and service tools require the relevant approval.', icon: 'business-outline' as const },
+];
+
+export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const name = [firstName.trim(), lastName.trim()].join(' ');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -44,7 +53,10 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
   //
   // Choosing Partner Account does not make a dealer verified. Dealer bidding
   // and other protected trade tools still require the normal KYC approval.
-  const [role, setRole] = useState<'BUYER' | 'DEALER'>('BUYER');
+  const [role, setRole] = useState<'BUYER' | 'DEALER' | ''>(route?.params?.initialRole === 'DEALER' ? 'DEALER' : '');
+  const [roleOpen, setRoleOpen] = useState(false);
+  const selectedRole = signupRoles.find(option => option.value === role);
+  const lastNameRef = useRef<TextInput>(null);
 
   const [focusedField, setFocusedField] = useState<string | null>(null);
 
@@ -59,11 +71,17 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
   const [isAppleLoading, setIsAppleLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const busy = isGoogleLoading || isAppleLoading || isLoading;
   const passwordsMatch = confirmPassword.length > 0 && confirmPassword === password;
-  const isFormValid = !!(name && email && password.length >= 8 && passwordsMatch && agreeTerms && (role !== 'DEALER' || !partnerAgreementSignupEnabled || reviewedBusinessAgreement));
+  const isFormValid = !!(role && firstName.trim() && lastName.trim() && email.trim() && password.length >= 8 && passwordsMatch && agreeTerms && (role !== 'DEALER' || !partnerAgreementSignupEnabled || reviewedBusinessAgreement));
 
   const handleOAuthSignIn = async (provider: NativeOAuthProvider) => {
-    if (oauthPending.current || isLoading) return;
+    if (oauthPending.current || busy) return;
+    if (!role) {
+      setRoleOpen(true);
+      setFormError(provider === 'google' ? 'Please select an account type before continuing with Google.' : 'Please select an account type before continuing with Apple.');
+      return;
+    }
     if (partnerAgreementSignupEnabled && role === 'DEALER' && !reviewedBusinessAgreement) {setFormError('Review the Business Partner Agreement before continuing.');return;}
     oauthPending.current = true;
     setFormError(null);
@@ -81,17 +99,17 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
 
   const getPasswordStrength = (): { activeBars: number; label: string; color: string } => {
     const len = password.length;
-    if (len === 0) return { activeBars: 0, label: '', color: Colors.error };
-    if (len <= 5) return { activeBars: 1, label: 'WEAK', color: Colors.error };
-    if (len <= 7) return { activeBars: 2, label: 'FAIR', color: Colors.warning };
-    if (len <= 10) return { activeBars: 3, label: 'STRONG', color: Colors.success };
-    return { activeBars: 4, label: 'VERY STRONG', color: Colors.success };
+    if (len === 0) return { activeBars: 0, label: '', color: Colors.errorLight };
+    if (len <= 5) return { activeBars: 1, label: 'WEAK', color: Colors.errorLight };
+    if (len <= 7) return { activeBars: 2, label: 'FAIR', color: Colors.warningLight };
+    if (len <= 10) return { activeBars: 3, label: 'STRONG', color: Colors.successLight };
+    return { activeBars: 4, label: 'VERY STRONG', color: Colors.successLight };
   };
 
   const passwordStrength = getPasswordStrength();
 
   const handleSignup = async () => {
-    if (!isFormValid || isLoading || oauthPending.current) return;
+    if (!role || !isFormValid || busy || oauthPending.current) return;
     setFormError(null);
     if (password !== confirmPassword) {
       setFormError('Passwords do not match. Please try again.');
@@ -126,12 +144,11 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
 
           {/* Header section */}
           <View style={styles.headerSection}>
-            <Text style={styles.stepIndicator}>STEP 1 OF 3</Text>
             <Text style={styles.titleText}>
-              Create your <Text style={styles.titleRed}>account.</Text>
+              Create <Text style={styles.titleRed}>Account</Text>
             </Text>
             <Text style={styles.subtitleText}>
-              Auction listing is free. Retail listing is £1. Choose the account that matches how you will use CarMazium.
+              Choose Personal Account, or Dealer / Sole Trader / Partner Account for motor trade and business use
             </Text>
           </View>
 
@@ -142,68 +159,63 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
                 <ErrorBanner message={formError} />
               </View>
             ) : null}
-            {/* Account type (AUTH-005) — mobile previously hardcoded BUYER with
-                no way to register as a dealer at all. */}
+            {/* First Name */}
             <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>I AM A</Text>
-              <View style={styles.roleRow}>
-                {([
-                  { value: 'BUYER' as const, label: 'Buyer / Seller', hint: 'Buy and sell vehicles', icon: 'person-outline' as const },
-                  { value: 'DEALER' as const, label: 'Partner Account', hint: 'Trade vehicles; bidding and services require approval', icon: 'business-outline' as const },
-                ]).map(opt => {
-                  const selected = role === opt.value;
-                  return (
-                    <TouchableOpacity
-                      key={opt.value}
-                      style={[styles.roleCard, selected && styles.roleCardActive]}
-                      onPress={() => setRole(opt.value)}
-                      activeOpacity={0.8}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={`${opt.label}. ${opt.hint}`}
-                    >
-                      <Ionicons
-                        name={opt.icon}
-                        size={18}
-                        color={selected ? Colors.accent : Colors.textMuted}
-                      />
-                      <Text style={[styles.roleCardLabel, selected && styles.roleCardLabelActive]}>{opt.label}</Text>
-                      <Text style={styles.roleCardHint}>{opt.hint}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-              {role === 'DEALER' && (
-                <Text style={styles.roleNote}>
-                  Complete business/KYC verification before dealer-auction bidding. Additional service capabilities may require separate approval.
-                </Text>
-              )}
-            </View>
-
-            {/* Full Name */}
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>FULL NAME</Text>
+              <Text style={styles.fieldLabel}>FIRST NAME</Text>
               <View
                 style={[
                   styles.inputWrapper,
-                  focusedField === 'name' && styles.inputFocused,
+                  focusedField === 'firstName' && styles.inputFocused,
                 ]}
               >
                 <Ionicons
                   name="person-outline"
                   size={20}
-                  color={focusedField === 'name' ? Colors.accent : Colors.textMuted}
+                  color={focusedField === 'firstName' ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
+                  autoComplete="given-name"
                   style={styles.input}
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="Alex Thompson"
+                  value={firstName}
+                  onChangeText={setFirstName}
+                  placeholder="John"
                   placeholderTextColor={Colors.inputPlaceholder}
                   autoCapitalize="words"
                   returnKeyType="next"
-                  onFocus={() => setFocusedField('name')}
+                  onFocus={() => setFocusedField('firstName')}
+                  onBlur={() => setFocusedField(null)}
+                  onSubmitEditing={() => lastNameRef.current?.focus()}
+                />
+              </View>
+            </View>
+
+            {/* Last Name */}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>LAST NAME</Text>
+              <View
+                style={[
+                  styles.inputWrapper,
+                  focusedField === 'lastName' && styles.inputFocused,
+                ]}
+              >
+                <Ionicons
+                  name="person-outline"
+                  size={20}
+                  color={focusedField === 'lastName' ? Colors.accentText : Colors.textMuted}
+                  style={styles.inputIcon}
+                />
+                <TextInput
+                  ref={lastNameRef}
+                  autoComplete="family-name"
+                  style={styles.input}
+                  value={lastName}
+                  onChangeText={setLastName}
+                  placeholder="Doe"
+                  placeholderTextColor={Colors.inputPlaceholder}
+                  autoCapitalize="words"
+                  returnKeyType="next"
+                  onFocus={() => setFocusedField('lastName')}
                   onBlur={() => setFocusedField(null)}
                   onSubmitEditing={() => emailRef.current?.focus()}
                 />
@@ -222,7 +234,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
                 <Ionicons
                   name="mail-outline"
                   size={20}
-                  color={focusedField === 'email' ? Colors.accent : Colors.textMuted}
+                  color={focusedField === 'email' ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -230,7 +242,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
                   style={styles.input}
                   value={email}
                   onChangeText={setEmail}
-                  placeholder="your@email.com"
+                  placeholder="john@example.com"
                   placeholderTextColor={Colors.inputPlaceholder}
                   keyboardType="email-address"
                   autoCapitalize="none"
@@ -254,7 +266,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
                 <Ionicons
                   name="lock-closed-outline"
                   size={20}
-                  color={focusedField === 'password' ? Colors.accent : Colors.textMuted}
+                  color={focusedField === 'password' ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -262,7 +274,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
                   style={styles.input}
                   value={password}
                   onChangeText={setPassword}
-                  placeholder="••••••••"
+                  placeholder="Create a password"
                   placeholderTextColor={Colors.inputPlaceholder}
                   secureTextEntry={!showPassword}
                   returnKeyType="next"
@@ -309,7 +321,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
                 <Ionicons
                   name="lock-closed-outline"
                   size={20}
-                  color={focusedField === 'confirmPassword' ? Colors.accent : Colors.textMuted}
+                  color={focusedField === 'confirmPassword' ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -332,41 +344,99 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
               )}
             </View>
 
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>ACCOUNT TYPE</Text>
+              <TouchableOpacity
+                style={styles.roleToggle}
+                accessibilityRole="button"
+                accessibilityLabel="Account Type"
+                accessibilityValue={{ text: selectedRole?.label ?? rolePrompt }}
+                accessibilityHint={selectedRole?.hint ?? 'Choose an account type before registering.'}
+                accessibilityState={{ expanded: roleOpen, disabled: busy }}
+                disabled={busy}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setRoleOpen(open => !open);
+                }}
+              >
+                <View style={styles.roleCopy}>
+                  <Text style={styles.roleCardLabel}>{selectedRole?.label ?? rolePrompt}</Text>
+                  {selectedRole && <Text style={styles.roleCardHint}>{selectedRole.hint}</Text>}
+                </View>
+                <Ionicons name={roleOpen ? 'chevron-up' : 'chevron-down'} size={20} color={Colors.textSecondary} />
+              </TouchableOpacity>
+              {roleOpen && <View style={styles.roleRow} accessibilityRole="radiogroup">
+                {signupRoles.map(opt => {
+                  const selected = role === opt.value;
+                  return (
+                    <TouchableOpacity
+                      key={opt.value}
+                      style={[styles.roleCard, selected && styles.roleCardActive]}
+                      onPress={() => {
+                        if (role !== opt.value) setReviewedBusinessAgreement(false);
+                        setRole(opt.value);
+                        setFormError(null);
+                        setRoleOpen(false);
+                      }}
+                      disabled={busy}
+                      activeOpacity={0.8}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected, checked: selected, disabled: busy }}
+                      accessibilityLabel={opt.label + '. ' + opt.hint}
+                    >
+                      <Ionicons name={selected ? 'checkmark' : opt.icon} size={18} color={Colors.textPrimary} />
+                      <View style={styles.roleCopy}>
+                        <Text style={[styles.roleCardLabel, selected && styles.roleCardLabelActive]}>{opt.label}</Text>
+                        <Text style={styles.roleCardHint}>{opt.hint}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>}
+              {role === 'DEALER' && (
+                <Text style={styles.roleGuidance}>Create your account, confirm your email, then complete the business verification appropriate to your business type. Auction bidding needs KYC approval; delivery and inspection work need separate service approval. Sole traders do not need Companies House registration.</Text>
+              )}
+            </View>
+
             {/* Terms checkbox */}
             <TouchableOpacity
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: agreeTerms }}
               style={styles.checkboxContainer}
               activeOpacity={0.8}
               onPress={() => setAgreeTerms(!agreeTerms)}
             >
               <View style={[styles.checkbox, agreeTerms && styles.checkboxChecked]}>
-                {agreeTerms && <Ionicons name="checkmark" size={12} color={Colors.white} />}
+                {agreeTerms && <Ionicons name="checkmark" size={12} color={Colors.onAccent} />}
               </View>
               <Text style={styles.checkboxLabel}>
-                I agree to the{' '}
-                <Text style={styles.boldText} onPress={() => navigation.navigate('Terms')}>Terms</Text> and{' '}
-                <Text style={styles.boldText} onPress={() => navigation.navigate('PrivacyPolicy')}>Privacy Policy</Text>.
+                By creating or continuing with an account, you acknowledge the{' '}
+                <Text style={styles.boldText} onPress={() => navigation.navigate('PrivacyPolicy')}>Privacy Policy</Text> and agree to the{' '}
+                <Text style={styles.boldText} onPress={() => navigation.navigate('Terms')}>Terms &amp; Conditions</Text>.
               </Text>
             </TouchableOpacity>
 
             {role === 'DEALER' && partnerAgreementSignupEnabled ? <View>
-              <Text style={styles.checkboxLabel}>Partner Accounts must electronically sign the full business agreement after email verification, before using trade services.</Text>
-              <Text style={styles.boldText} onPress={() => void Linking.openURL('https://www.carmazium.com/business-partner-agreement')}>READ THE COMPLETE BUSINESS PARTNER AGREEMENT</Text>
+              <Text style={styles.checkboxLabel}>All Partner Accounts must sign the full Master Business Partner Agreement after authenticated registration, before trading or adding paid services.</Text>
+              <Text style={styles.boldText} onPress={() => void Linking.openURL('https://www.carmazium.com/business-partner-agreement')}>Read and download the complete agreement</Text>
               <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{checked:reviewedBusinessAgreement}}
                 style={styles.checkboxContainer} onPress={() => setReviewedBusinessAgreement(!reviewedBusinessAgreement)}>
-                <View style={[styles.checkbox, reviewedBusinessAgreement && styles.checkboxChecked]}>{reviewedBusinessAgreement && <Ionicons name="checkmark" size={12} color={Colors.white}/>}</View>
-                <Text style={styles.checkboxLabel}>I understand that an authorised business owner must sign the Master Business Partner Agreement with their legal name before business access.</Text>
+                <View style={[styles.checkbox, reviewedBusinessAgreement && styles.checkboxChecked]}>{reviewedBusinessAgreement && <Ionicons name="checkmark" size={12} color={Colors.onAccent}/>}</View>
+                <Text style={styles.checkboxLabel}>I understand that a business owner must review and electronically sign this agreement with their legal name and authority before using Partner services.</Text>
               </TouchableOpacity>
             </View> : null}
+
+            <Text style={styles.confirmationNotice}>Please verify an email/password signup within 30 days. Unused, unverified signups are then automatically removed; you can register again.</Text>
 
             {/* CTA Button */}
             <View style={styles.ctaWrapper}>
               <PrimaryCTA
-                label="CONTINUE"
+                label="Create Account"
                 onPress={handleSignup}
                 isLoading={isLoading}
                 disabled={!isFormValid || isGoogleLoading || isAppleLoading}
                 hasChamfer={true}
-                icon={<Ionicons name="arrow-forward" size={16} color={Colors.white} />}
+                icon={<Ionicons name="arrow-forward" size={16} color={Colors.onAccent} />}
                 iconPosition="right"
               />
             </View>
@@ -383,35 +453,37 @@ export const SignupScreen: React.FC<Props> = ({ navigation }) => {
               style={[styles.googleBtn, isGoogleLoading && styles.googleBtnDisabled]}
               activeOpacity={0.8}
               onPress={() => handleOAuthSignIn('google')}
-              disabled={isGoogleLoading || isAppleLoading || isLoading}
+              disabled={busy}
             >
               {isGoogleLoading ? (
                 <ActivityIndicator size="small" color={Colors.white} />
               ) : (
                 <GoogleIcon size={18} />
               )}
-              <Text style={styles.googleBtnText}>CONTINUE WITH GOOGLE</Text>
+              <Text style={styles.googleBtnText}>Google</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={[styles.googleBtn, isAppleLoading && styles.googleBtnDisabled]}
               activeOpacity={0.8}
               onPress={() => handleOAuthSignIn('apple')}
-              disabled={isGoogleLoading || isAppleLoading || isLoading}
+              disabled={busy}
             >
               {isAppleLoading ? (
                 <ActivityIndicator size="small" color={Colors.white} />
               ) : (
                 <AppleIcon size={18} color={Colors.white} />
               )}
-              <Text style={styles.googleBtnText}>CONTINUE WITH APPLE</Text>
+              <Text style={styles.googleBtnText}>Apple</Text>
             </TouchableOpacity>
+
+            <Text style={styles.confirmationNotice}>Motor dealers, sole traders and automotive service businesses use one Partner Account and add services from the Partner Dashboard.</Text>
 
             {/* Login Link */}
             <View style={styles.loginRow}>
               <Text style={styles.loginText}>Already have an account? </Text>
               <TouchableOpacity onPress={() => navigation.navigate('Login')}>
-                <Text style={styles.loginLink}>Sign in</Text>
+                <Text style={styles.loginLink}>Log In</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -452,7 +524,7 @@ const styles = StyleSheet.create({
   stepIndicator: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.size12,
-    color: Colors.accent,
+    color: Colors.accentText,
     letterSpacing: 2,
     marginBottom: 12,
   },
@@ -470,7 +542,7 @@ const styles = StyleSheet.create({
   titleRed: {
     fontFamily: FontFamily.extraBold,
     fontSize: FontSize['4xl'],
-    color: Colors.accent,
+    color: Colors.accentText,
     letterSpacing: -0.5,
   },
   subtitleText: {
@@ -492,10 +564,26 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     marginBottom: 8,
   },
-  roleRow: { flexDirection: 'row', gap: 10 },
+  roleRow: { gap: 8, marginTop: 8 },
+  roleToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 56,
+    gap: 10,
+    padding: 12,
+    borderRadius: Radius.inline,
+    borderColor: Colors.inputBorder,
+    borderWidth: 1,
+    backgroundColor: Colors.bgSecondary,
+  },
+  roleCopy: { flex: 1, gap: 4 },
+  roleGuidance: { fontSize: 14, lineHeight: 20, color: Colors.textSecondary, marginTop: 12 },
+  confirmationNotice: { fontSize: 14, lineHeight: 20, color: Colors.textSecondary, marginBottom: 20 },
   roleCard: {
-    flex: 1,
-    gap: 4,
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     paddingVertical: 12,
     paddingHorizontal: 12,
     borderRadius: Radius.inline,
@@ -517,14 +605,9 @@ const styles = StyleSheet.create({
   roleCardLabelActive: { color: Colors.white },
   roleCardHint: {
     fontFamily: FontFamily.regular,
-    fontSize: FontSize.xs,
-    color: Colors.textMuted,
-  },
-  roleNote: {
-    fontFamily: FontFamily.regular,
-    fontSize: FontSize.xs,
-    color: Colors.textMuted,
-    marginTop: 8,
+    fontSize: 14,
+    lineHeight: 20,
+    color: Colors.textSecondary,
   },
   inputWrapper: {
     flexDirection: 'row',
@@ -545,7 +628,7 @@ const styles = StyleSheet.create({
   fieldError: {
     fontFamily: FontFamily.medium,
     fontSize: FontSize.size12,
-    color: Colors.error,
+    color: Colors.errorLight,
     marginTop: 6,
   },
   inputIcon: {
@@ -579,7 +662,7 @@ const styles = StyleSheet.create({
   strengthText: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.xs,
-    color: Colors.success,
+    color: Colors.successLight,
     letterSpacing: 1.5,
   },
   // Checkbox
@@ -600,10 +683,11 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.bgSecondary,
   },
   checkboxChecked: {
-    backgroundColor: Colors.accent,
+    backgroundColor: Colors.actionFill,
     borderColor: Colors.accent,
   },
   checkboxLabel: {
+    flexShrink: 1,
     fontFamily: FontFamily.medium,
     fontSize: FontSize.size14,
     color: Colors.textSecondary,
@@ -660,6 +744,7 @@ const styles = StyleSheet.create({
   },
   // Login link
   loginRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
@@ -670,9 +755,10 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   loginLink: {
+    textDecorationLine: 'underline',
     fontFamily: FontFamily.bold,
     fontSize: FontSize.base,
-    color: Colors.accent,
+    color: Colors.accentText,
   },
   bottomSpacer: {
     height: 60,
