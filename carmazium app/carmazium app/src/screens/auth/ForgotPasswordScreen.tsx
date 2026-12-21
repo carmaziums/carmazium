@@ -112,7 +112,7 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ navigation }) => {
                     <Ionicons
                       name="mail-outline"
                       size={20}
-                      color={emailFocused ? Colors.accent : Colors.textMuted}
+                      color={emailFocused ? Colors.accentText : Colors.textMuted}
                       style={styles.inputIcon}
                     />
                     <TextInput
@@ -205,7 +205,7 @@ const styles = StyleSheet.create({
   titleAccent: {
     fontFamily: FontFamily.extraBold,
     fontSize: FontSize['4xl'],
-    color: Colors.accent,
+    color: Colors.accentText,
     letterSpacing: -0.5,
   },
   subtitleText: {
@@ -256,7 +256,7 @@ const styles = StyleSheet.create({
   errorText: {
     fontFamily: FontFamily.medium,
     fontSize: FontSize.sm,
-    color: Colors.error,
+    color: Colors.errorLight,
     marginTop: 8,
   },
   ctaWrapper: {
@@ -293,9 +293,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   backToSignInText: {
+    textDecorationLine: 'underline',
     fontFamily: FontFamily.bold,
     fontSize: FontSize.base,
-    color: Colors.accent,
+    color: Colors.accentText,
   },
   bottomSpacer: {
     height: 60,

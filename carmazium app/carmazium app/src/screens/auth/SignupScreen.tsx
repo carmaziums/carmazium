@@ -99,11 +99,11 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const getPasswordStrength = (): { activeBars: number; label: string; color: string } => {
     const len = password.length;
-    if (len === 0) return { activeBars: 0, label: '', color: Colors.error };
-    if (len <= 5) return { activeBars: 1, label: 'WEAK', color: Colors.error };
-    if (len <= 7) return { activeBars: 2, label: 'FAIR', color: Colors.warning };
-    if (len <= 10) return { activeBars: 3, label: 'STRONG', color: Colors.success };
-    return { activeBars: 4, label: 'VERY STRONG', color: Colors.success };
+    if (len === 0) return { activeBars: 0, label: '', color: Colors.errorLight };
+    if (len <= 5) return { activeBars: 1, label: 'WEAK', color: Colors.errorLight };
+    if (len <= 7) return { activeBars: 2, label: 'FAIR', color: Colors.warningLight };
+    if (len <= 10) return { activeBars: 3, label: 'STRONG', color: Colors.successLight };
+    return { activeBars: 4, label: 'VERY STRONG', color: Colors.successLight };
   };
 
   const passwordStrength = getPasswordStrength();
@@ -171,7 +171,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
                 <Ionicons
                   name="person-outline"
                   size={20}
-                  color={focusedField === 'firstName' ? Colors.accent : Colors.textMuted}
+                  color={focusedField === 'firstName' ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -202,7 +202,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
                 <Ionicons
                   name="person-outline"
                   size={20}
-                  color={focusedField === 'lastName' ? Colors.accent : Colors.textMuted}
+                  color={focusedField === 'lastName' ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -234,7 +234,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
                 <Ionicons
                   name="mail-outline"
                   size={20}
-                  color={focusedField === 'email' ? Colors.accent : Colors.textMuted}
+                  color={focusedField === 'email' ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -266,7 +266,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
                 <Ionicons
                   name="lock-closed-outline"
                   size={20}
-                  color={focusedField === 'password' ? Colors.accent : Colors.textMuted}
+                  color={focusedField === 'password' ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -321,7 +321,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
                 <Ionicons
                   name="lock-closed-outline"
                   size={20}
-                  color={focusedField === 'confirmPassword' ? Colors.accent : Colors.textMuted}
+                  color={focusedField === 'confirmPassword' ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -400,12 +400,14 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
 
             {/* Terms checkbox */}
             <TouchableOpacity
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: agreeTerms }}
               style={styles.checkboxContainer}
               activeOpacity={0.8}
               onPress={() => setAgreeTerms(!agreeTerms)}
             >
               <View style={[styles.checkbox, agreeTerms && styles.checkboxChecked]}>
-                {agreeTerms && <Ionicons name="checkmark" size={12} color={Colors.white} />}
+                {agreeTerms && <Ionicons name="checkmark" size={12} color={Colors.onAccent} />}
               </View>
               <Text style={styles.checkboxLabel}>
                 By creating or continuing with an account, you acknowledge the{' '}
@@ -419,7 +421,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
               <Text style={styles.boldText} onPress={() => void Linking.openURL('https://www.carmazium.com/business-partner-agreement')}>Read and download the complete agreement</Text>
               <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{checked:reviewedBusinessAgreement}}
                 style={styles.checkboxContainer} onPress={() => setReviewedBusinessAgreement(!reviewedBusinessAgreement)}>
-                <View style={[styles.checkbox, reviewedBusinessAgreement && styles.checkboxChecked]}>{reviewedBusinessAgreement && <Ionicons name="checkmark" size={12} color={Colors.white}/>}</View>
+                <View style={[styles.checkbox, reviewedBusinessAgreement && styles.checkboxChecked]}>{reviewedBusinessAgreement && <Ionicons name="checkmark" size={12} color={Colors.onAccent}/>}</View>
                 <Text style={styles.checkboxLabel}>I understand that a business owner must review and electronically sign this agreement with their legal name and authority before using Partner services.</Text>
               </TouchableOpacity>
             </View> : null}
@@ -434,7 +436,7 @@ export const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
                 isLoading={isLoading}
                 disabled={!isFormValid || isGoogleLoading || isAppleLoading}
                 hasChamfer={true}
-                icon={<Ionicons name="arrow-forward" size={16} color={Colors.white} />}
+                icon={<Ionicons name="arrow-forward" size={16} color={Colors.onAccent} />}
                 iconPosition="right"
               />
             </View>
@@ -522,7 +524,7 @@ const styles = StyleSheet.create({
   stepIndicator: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.size12,
-    color: Colors.accent,
+    color: Colors.accentText,
     letterSpacing: 2,
     marginBottom: 12,
   },
@@ -540,7 +542,7 @@ const styles = StyleSheet.create({
   titleRed: {
     fontFamily: FontFamily.extraBold,
     fontSize: FontSize['4xl'],
-    color: Colors.accent,
+    color: Colors.accentText,
     letterSpacing: -0.5,
   },
   subtitleText: {
@@ -626,7 +628,7 @@ const styles = StyleSheet.create({
   fieldError: {
     fontFamily: FontFamily.medium,
     fontSize: FontSize.size12,
-    color: Colors.error,
+    color: Colors.errorLight,
     marginTop: 6,
   },
   inputIcon: {
@@ -660,7 +662,7 @@ const styles = StyleSheet.create({
   strengthText: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.xs,
-    color: Colors.success,
+    color: Colors.successLight,
     letterSpacing: 1.5,
   },
   // Checkbox
@@ -681,7 +683,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.bgSecondary,
   },
   checkboxChecked: {
-    backgroundColor: Colors.accent,
+    backgroundColor: Colors.actionFill,
     borderColor: Colors.accent,
   },
   checkboxLabel: {
@@ -742,6 +744,7 @@ const styles = StyleSheet.create({
   },
   // Login link
   loginRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
@@ -752,9 +755,10 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   loginLink: {
+    textDecorationLine: 'underline',
     fontFamily: FontFamily.bold,
     fontSize: FontSize.base,
-    color: Colors.accent,
+    color: Colors.accentText,
   },
   bottomSpacer: {
     height: 60,

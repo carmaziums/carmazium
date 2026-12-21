@@ -79,16 +79,19 @@ export const PrimaryCTA: React.FC<PrimaryCTAProps> = ({
     styles[`size_${size}`],
     fullWidth && styles.fullWidth,
     isDisabled && styles.disabled,
+    isDisabled && !hasChamfer && styles.disabledFill,
     style,
   ];
 
   const getSvgFillColor = () => {
-    if (variant === 'filled') return Colors.accent;
+    if (isDisabled) return Colors.actionDisabled;
+    if (variant === 'filled') return Colors.actionFill;
     if (variant === 'ghost') return Colors.accentSubtle;
     return 'transparent';
   };
 
   const getSvgStrokeColor = () => {
+    if (isDisabled) return 'transparent';
     if (variant === 'outline') return Colors.accent;
     return 'transparent';
   };
@@ -99,6 +102,9 @@ export const PrimaryCTA: React.FC<PrimaryCTAProps> = ({
       onPress={onPress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: isDisabled, busy: isLoading }}
       disabled={isDisabled}
       activeOpacity={1}
       onLayout={handleLayout}
@@ -118,7 +124,7 @@ export const PrimaryCTA: React.FC<PrimaryCTAProps> = ({
 
       {isLoading ? (
         <ActivityIndicator
-          color={variant === 'filled' ? Colors.white : Colors.accent}
+          color={isDisabled || variant === 'filled' ? Colors.onAccent : Colors.accentText}
           size="small"
         />
       ) : (
@@ -132,6 +138,7 @@ export const PrimaryCTA: React.FC<PrimaryCTAProps> = ({
               variant === 'filled' && styles.labelFilled,
               variant === 'outline' && styles.labelOutline,
               variant === 'ghost' && styles.labelGhost,
+              isDisabled && styles.labelFilled,
               styles[`labelSize_${size}`],
             ]}
           >
@@ -167,7 +174,7 @@ const styles = StyleSheet.create({
   },
   // Variants
   filled: {
-    backgroundColor: Colors.accent,
+    backgroundColor: Colors.actionFill,
     shadowColor: Colors.accent,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
@@ -200,8 +207,8 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   // States
+  disabledFill: { backgroundColor: Colors.actionDisabled, borderColor: Colors.actionDisabled },
   disabled: {
-    opacity: 0.45,
     shadowOpacity: 0,
   },
   // Inner layout
@@ -219,17 +226,19 @@ const styles = StyleSheet.create({
   },
   // Label styles
   label: {
+    flexShrink: 1,
+    textAlign: 'center',
     fontFamily: FontFamily.semiBold,
     letterSpacing: LetterSpacing.wide,
   },
   labelFilled: {
-    color: Colors.white,
+    color: Colors.onAccent,
   },
   labelOutline: {
-    color: Colors.accent,
+    color: Colors.accentText,
   },
   labelGhost: {
-    color: Colors.accent,
+    color: Colors.accentText,
   },
   labelSize_sm: {
     fontSize: FontSize.sm,
