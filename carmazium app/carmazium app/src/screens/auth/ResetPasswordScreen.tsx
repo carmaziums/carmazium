@@ -129,7 +129,7 @@ export const ResetPasswordScreen: React.FC<{ navigation?: any }> = ({ navigation
                     <Ionicons
                       name="lock-closed-outline"
                       size={20}
-                      color={newFocused ? Colors.accent : Colors.textMuted}
+                      color={newFocused ? Colors.accentText : Colors.textMuted}
                       style={styles.inputIcon}
                     />
                     <TextInput
@@ -158,7 +158,7 @@ export const ResetPasswordScreen: React.FC<{ navigation?: any }> = ({ navigation
                     <Ionicons
                       name="lock-closed-outline"
                       size={20}
-                      color={confirmFocused ? Colors.accent : Colors.textMuted}
+                      color={confirmFocused ? Colors.accentText : Colors.textMuted}
                       style={styles.inputIcon}
                     />
                     <TextInput
@@ -243,7 +243,7 @@ const styles = StyleSheet.create({
   titleAccent: {
     fontFamily: FontFamily.extraBold,
     fontSize: FontSize['4xl'],
-    color: Colors.accent,
+    color: Colors.accentText,
     letterSpacing: -0.5,
   },
   subtitleText: {
@@ -294,7 +294,7 @@ const styles = StyleSheet.create({
   validationError: {
     fontFamily: FontFamily.medium,
     fontSize: FontSize.size12,
-    color: Colors.error,
+    color: Colors.errorLight,
     marginBottom: 16,
     marginTop: -8,
   },
@@ -305,7 +305,7 @@ const styles = StyleSheet.create({
   submitError: {
     fontFamily: FontFamily.medium,
     fontSize: FontSize.sm,
-    color: Colors.error,
+    color: Colors.errorLight,
     textAlign: 'center',
     marginBottom: 16,
   },
@@ -343,7 +343,7 @@ const styles = StyleSheet.create({
   signInBtnText: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.base,
-    color: Colors.accent,
+    color: Colors.accentText,
     letterSpacing: 0.5,
   },
   backRow: {
@@ -353,7 +353,7 @@ const styles = StyleSheet.create({
   backLink: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.base,
-    color: Colors.accent,
+    color: Colors.accentText,
   },
   bottomSpacer: {
     height: 60,

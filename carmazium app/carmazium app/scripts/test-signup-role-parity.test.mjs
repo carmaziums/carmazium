@@ -82,7 +82,10 @@ for (const os of ['android', 'ios']) for (const agreement of [true, false]) {
       await act(async () => inputs.forEach((input, i) =>
         input.props.onChangeText([' Test ', ' Person ', 'test@example.invalid', 'example-test', 'example-test'][i])));
       const terms = buttons().find(b => b.findAllByType('Text').some(t => t.children.includes('Terms & Conditions')));
+      assert.equal(terms.props.accessibilityRole, 'checkbox');
+      assert.equal(terms.props.accessibilityState.checked, false);
       await tap(terms);
+      assert.equal(terms.props.accessibilityState.checked, true);
       assert.equal(cta().props.disabled, true);
       await tap(cta());
       await tap(social('Google'));

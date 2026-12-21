@@ -65,7 +65,7 @@ export const Button: React.FC<ButtonProps> = ({
 
   // Same rounded geometry, sentence case and neutral outline as the website.
   const shapeStyle = { borderRadius: shape === 'square' || size === 'sm' ? 8 : 12 };
-  const labelColor = variant === 'primary' || variant === 'dark'
+  const labelColor = isDisabled || variant === 'primary' || variant === 'dark'
     ? Colors.onAccent : variant === 'ghost' ? Colors.textSecondary : Colors.textPrimary;
 
   const content = (
@@ -127,11 +127,12 @@ const styles = StyleSheet.create({
   fullWidth: {
     width: '100%',
   },
-  primary: { backgroundColor: Colors.accent, borderWidth: 1, borderColor: Colors.accent },
+  primary: { backgroundColor: Colors.actionFill, borderWidth: 1, borderColor: Colors.actionFill },
   outline: { backgroundColor: 'transparent', borderWidth: 1, borderColor: Colors.borderHi },
   dark: { backgroundColor: '#0f172a', borderWidth: 1, borderColor: '#334155' },
   disabled: {
-    opacity: 0.45,
+    backgroundColor: Colors.actionDisabled,
+    borderColor: Colors.actionDisabled,
   },
   label: {
     flexShrink: 1,

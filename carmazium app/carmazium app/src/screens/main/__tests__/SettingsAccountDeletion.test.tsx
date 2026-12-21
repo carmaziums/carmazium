@@ -1,5 +1,6 @@
+import { DeletionNotice } from '../../../components/DeletionNotice';
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, View, Text } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SettingsScreen } from '../SettingsScreen';
 import { apiClient } from '../../../lib/apiClient';
@@ -85,7 +86,7 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 async function openDeletion() {
-  const ui = render(<SettingsScreen />);
+  const ui = render(<View><SettingsScreen /><DeletionNotice /></View>);
   await act(async () => {});
   fireEvent.press(ui.getByRole('button', { name: 'Delete account' }));
   return ui;
@@ -106,11 +107,12 @@ test('opening, mistyping or cancelling deletion never sends a destructive reques
   fireEvent.press(ui.getByRole('button', { name: 'Permanently delete my account' }));
   fireEvent.press(ui.getByText('Cancel'));
   expect(deleteRequests()).toHaveLength(0);
+  expect(ui.queryByText('Account deleted')).toBeNull();
   expect(mockLogout).not.toHaveBeenCalled();
   expect(ui.queryByText('Delete your account?')).toBeNull();
 });
 
-test('confirmed deletion sends one request, then shows success only after sign-out completes', async () => {
+test('confirmed deletion sends one request, and keeps the receipt through Settings unmount and logout', async () => {
   const pendingDelete = deferred<{ success: boolean }>();
   const pendingLogout = deferred<void>();
   const ui = await openDeletion();
@@ -122,15 +124,23 @@ test('confirmed deletion sends one request, then shows success only after sign-o
   expect(deleteRequests()).toEqual([['/users/me', {
     method: 'DELETE', body: JSON.stringify({ confirmation: 'DELETE' }),
   }]]);
+  expect(ui.queryByText('Account deleted')).toBeNull();
   expect(mockLogout).not.toHaveBeenCalled();
   expect(Alert.alert).not.toHaveBeenCalled();
 
   await act(async () => pendingDelete.resolve({ success: true }));
   expect(mockLogout).toHaveBeenCalledTimes(1);
   expect(Alert.alert).not.toHaveBeenCalled();
+  ui.rerender(<View><Text>Sign in to continue</Text><DeletionNotice /></View>);
+  expect(ui.getByText('Account deleted')).toBeTruthy();
+  expect(ui.getByText(/Signing out/)).toBeTruthy();
+  expect(ui.queryByText('OK')).toBeNull();
   await act(async () => pendingLogout.resolve(undefined));
-  expect(Alert.alert).toHaveBeenCalledWith('Account deleted', expect.stringContaining('You are now signed out.'), [{ text: 'OK' }]);
-  expect(Alert.alert).toHaveBeenCalledWith('Account deleted', expect.stringContaining('If you used Sign in with Apple'), [{ text: 'OK' }]);
+  expect(ui.getByText(/You are now signed out/)).toBeTruthy();
+  expect(ui.getByText(/If you used Sign in with Apple/)).toBeTruthy();
+  fireEvent.press(ui.getByRole('button', { name: 'OK' }));
+  await waitFor(() => expect(ui.queryByText('Account deleted')).toBeNull());
+  expect(ui.getByText('Sign in to continue')).toBeTruthy();
   expect(ui.queryByText('Delete your account?')).toBeNull();
 });
 
@@ -140,6 +150,7 @@ test('server refusal remains visible and allows a deliberate retry without claim
   request.mockRejectedValueOnce(new Error('You have a live auction in progress. Please wait for it to end before deleting your account.'));
   fireEvent.press(ui.getByRole('button', { name: 'Permanently delete my account' }));
   await ui.findByText(/You have a live auction in progress/);
+  expect(ui.queryByText('Account deleted')).toBeNull();
   expect(mockLogout).not.toHaveBeenCalled();
   expect(Alert.alert).not.toHaveBeenCalled();
 
@@ -147,6 +158,8 @@ test('server refusal remains visible and allows a deliberate retry without claim
   fireEvent.press(ui.getByRole('button', { name: 'Permanently delete my account' }));
   await waitFor(() => expect(mockLogout).toHaveBeenCalledTimes(1));
   expect(deleteRequests()).toHaveLength(2);
+  fireEvent.press(await ui.findByRole('button', { name: 'OK' }));
+  await waitFor(() => expect(ui.queryByText('Account deleted')).toBeNull());
 });
 
 test.each([undefined, {}, { success: false }])('an unconfirmed server response %p cannot sign out or claim deletion', async response => {
@@ -155,6 +168,7 @@ test.each([undefined, {}, { success: false }])('an unconfirmed server response %
   request.mockResolvedValueOnce(response);
   fireEvent.press(ui.getByRole('button', { name: 'Permanently delete my account' }));
   await ui.findByText('Account deletion was not confirmed. Please try again.');
+  expect(ui.queryByText('Account deleted')).toBeNull();
   expect(mockLogout).not.toHaveBeenCalled();
   expect(Alert.alert).not.toHaveBeenCalled();
 });
@@ -164,7 +178,10 @@ test('a local sign-out failure does not falsely report that the completed accoun
   fireEvent.changeText(ui.getByLabelText('Account deletion confirmation'), 'DELETE');
   mockLogout.mockRejectedValueOnce(new Error('synthetic cleanup failure'));
   fireEvent.press(ui.getByRole('button', { name: 'Permanently delete my account' }));
-  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Account deleted', expect.stringContaining('Close and reopen CarMazium'), [{ text: 'OK' }]));
+  await ui.findByText(/Close and reopen CarMazium/);
+  expect(ui.getByText('Account deleted')).toBeTruthy();
+  fireEvent.press(ui.getByRole('button', { name: 'OK' }));
+  await waitFor(() => expect(ui.queryByText('Account deleted')).toBeNull());
   expect(deleteRequests()).toHaveLength(1);
   expect(ui.queryByText('Delete your account?')).toBeNull();
 });
