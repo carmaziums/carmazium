@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-12-19",
+  "reviewedAt": "2026-12-21",
   "sources": {
     "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
     "backend/prisma/schema.prisma": "06be4b86945e8f4482d43d2daaa0f46a7c60f7a86321dca78ea227de592478b0",
@@ -35,7 +35,7 @@
     "backend/src/services/services.service.ts": "42cc7357072784532f53af3fc72527c2ec334406280e60fb09d20e5e982e0000",
     "backend/src/services/warranty-retail-tariff.ts": "f61a609b1a5fdaea532e92b4b9f0da0b17fd91f0d5ae1f4153ed39765aedbf10",
     "backend/src/tasks/unverified-account-cleanup.service.ts": "d56627c60be6ed21159fbdf6180f4417d2e67fd3b0d0f0a19646940b6d0f9318",
-    "carmazium app/carmazium app/App.tsx": "2fddf50b76afce33b0cf8b098cd9f9b5b5c3176baf2b28d849ac8ded8a814aea",
+    "carmazium app/carmazium app/App.tsx": "20a52170e0b2e1981e594fcbed7aaccd60325b92f3ce858f71d1aa46b024f8c6",
     "carmazium app/carmazium app/src/components/AndroidUpdateSettings.tsx": "633c7a73f80ebe49422c61907de4a296c39bd8e12eee953cb30723f289b4afdc",
     "carmazium app/carmazium app/src/components/AppUpdatePrompt.tsx": "e8c4c029d2230e3a12944208ca0aacd5794577b3fe3d63909d74fcd8e6f20a13",
     "carmazium app/carmazium app/src/components/BusinessDashboardCards.tsx": "c242a564812a84411f4cd302b678d03ddceff3fae035baa8adafa9ac0bb18050",
@@ -60,7 +60,7 @@
     "carmazium app/carmazium app/src/screens/main/DealerWebParityOverview.tsx": "63b97745454daf2131c7430fb9e148116c71a120094ce9f00247056ac211ba01",
     "carmazium app/carmazium app/src/screens/main/PartnerDashboardScreen.tsx": "bcc5323d95f59c8b1f25d93319aad8c382e3491766c5bbd3a120c1bd1434dcc0",
     "carmazium app/carmazium app/src/screens/main/ProviderOverviewScreen.tsx": "b7b030243735817e6fdd6bb58d6b43aa87526bfdb73a56bc4b4a39224e9689e6",
-    "carmazium app/carmazium app/src/screens/main/SettingsScreen.tsx": "b0776ac6e431960172eeb883f4afe8e4d568448789b305c60bc894927b419b21",
+    "carmazium app/carmazium app/src/screens/main/SettingsScreen.tsx": "a7d982f38e0ac239671bb50ccdb33e358e8e3688be3a504c5287064c1839ee79",
     "carmazium app/carmazium app/src/store/workspaceStore.ts": "7ca51df69df0a5b3eb85c3bcc41f6d8a0a3d88dac52be4c59831d641180dbb7b",
     "docs/privacy/ACCOUNT_DELETION_RETENTION.md": "fc5e72b46344a699116df3575b657d888d8b2dfd5751ec3defd4a2b2bf752077",
     "src/app/auctions/live/[id]/page.tsx": "17ff1551e007285f0ee9b18e1bbec23d2fa5f5cd5abfe11fdced11c833722b45",
