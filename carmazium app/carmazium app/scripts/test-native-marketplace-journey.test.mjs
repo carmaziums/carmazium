@@ -110,7 +110,7 @@ test('duplicate comparison and booking taps issue one request each',async t=>{
  const book=h.button('Create direct booking').props.onPress;await act(async()=>{book();book();});assert.equal(h.calls.filter(c=>c.path.endsWith('/booking')).length,1);
 });
 test('expired comparison hides provider-price actions',async t=>{
- const h=await harness(t);await h.press('Compare journey prices');await h.advance(700000);assert.match(h.text(),/Comparison expired/);assert.equal(h.button('View provider and get quote'),undefined);
+ const h=await harness(t);await h.press('Compare journey prices');assert.match(h.text(),/Comparison valid until/);assert.match(h.text(),/Availability is provisional; this is not a booking/);assert.match(h.text(),/Estimated total/);await h.advance(700000);assert.match(h.text(),/Comparison expired/);assert.doesNotMatch(h.text(),/Comparison valid until|Estimated total/);assert.equal(h.button('View provider and get quote'),undefined);
 });
 test('back from shared profile retains journey inputs',async t=>{
  const h=await harness(t);await h.set('Collection postcode','B2 2AA');await h.press('Compare journey prices');await h.press('View provider and get quote');await h.press('Back to providers');assert.equal(h.field('Collection postcode').props.value,'B2 2AA');

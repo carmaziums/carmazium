@@ -157,7 +157,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
         return () => clearTimeout(timer);
     }, [comparison, now]);
     const expired = !!comparison && (!liveUntil(comparison.expiresAt) || now >= Date.parse(comparison.expiresAt));
-    const cards = comparison && !expired ? comparison.items : catalogue?.items.map(provider => ({ provider, package: null, price: null })) || [];
+    const cards = comparison ? (expired ? [] : comparison.items) : catalogue?.items.map(provider => ({ provider, package: null, price: null })) || [];
     const result = comparison || catalogue;
     const noun = comparison ? 'price' : 'provider';
     const resultCount = result ? result.total + ' matching ' + noun + (result.total === 1 ? '' : 's') : '';
@@ -168,7 +168,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
         onSelect({ businessUserId: provider.businessUserId, category: provider.category, revisionId: provider.id, journey });
     }
     return <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" style={s.page} contentContainerStyle={s.content}>
-    <MarketButton label="Back to TradeXchange" outline onPress={onClose}/><Text accessibilityRole="header" style={s.title}>Find. Compare. Calculate. Book.</Text>
+    <MarketButton label="Back to TradeXchange" outline onPress={onClose}/><View style={{ backgroundColor: '#111c31', borderRadius: 16, borderLeftWidth: 4, borderLeftColor: '#e6323a', padding: 18, gap: 8 }}><Text style={{ color: '#fda4af', fontSize: 14, fontWeight: '700' }}>TRADEXCHANGE / JOURNEY CALCULATOR</Text><Text accessibilityRole="header" style={[s.title, { color: '#ffffff' }]}>Find. Compare. Calculate. Book.</Text><Text style={[s.body, { color: '#f1f5f9' }]}>One journey. Published provider prices. Your choice.</Text></View>
     <Text style={s.body}>Choose a provider's published prices. No competitive service bidding.</Text>
     <NativeSavedControls saved={saved} savedOnly={savedOnly} visibleProviders={cards.map(item => item.provider)}
         onSignIn={() => onSignIn({ ...details, category })}
@@ -196,6 +196,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
     <MarketError message={request.error}/><Text accessibilityLiveRegion="polite" style={s.body}>{request.busy ? 'Checking current providers and prices…' : result ? `Page ${result.page}: ${resultCount}` : ''}</Text>
     <MarketButton label={list ? 'Show grid' : 'Show list'} outline onPress={() => setList(v => !v)}/>
     {comparison && <Text accessibilityLiveRegion="polite" style={s.body}>{expired ? 'Comparison expired. Compare again before selecting a price.' : comparison.message}</Text>}
+    {comparison && !expired && <View style={[s.card, { padding: 12 }]}><Text style={[s.body, { fontWeight: '700' }]}>Comparison valid until {new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(comparison.expiresAt))} (UK time). Availability is provisional; this is not a booking.</Text></View>}
     {(comparison?.unavailablePriceCount || 0) > 0 && <Text style={[s.body, { fontWeight: '700' }]}>{comparison!.unavailablePriceCount} matching options could not be priced and are not included in these results.</Text>}
     {comparison && !expired && <NativeRoutingAttribution routeMiles={comparison.routeMiles} attribution={comparison.attribution}/>}
     {category === 'inspection' && comparison && <Text style={s.body}>Package scope varies. Review the included checks and duration before choosing.</Text>}
@@ -203,7 +204,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
     <View style={s.row}>{cards.map((item, index) => <View key={item.provider.id + ':' + (item.package?.id || index)} style={[s.card, { width: !list && width >= 700 && fontScale <= 1.25 ? '48%' : '100%' }]}>
       <ProviderSummary provider={item.provider}/>
       {'window' in item && item.window && <Text style={[s.body,{fontWeight:'700'}]}>{windowLabel(item.window)}</Text>}
-      {item.price && <View style={[s.card, { gap: 4, padding: 12 }]}><Text style={[s.body, { fontWeight: '700' }]}>Estimated total</Text><Text style={s.total}>{money(item.price.grossPence)}</Text><Text style={s.body}>Review the full breakdown below. Confirm the full address and availability before booking.</Text></View>}
+      {item.price && <View style={{ backgroundColor: '#111c31', borderRadius: 12, borderLeftWidth: 4, borderLeftColor: '#e6323a', gap: 6, padding: 16 }}><Text style={[s.body, { color: '#ffffff', fontWeight: '700' }]}>Estimated total</Text><Text style={[s.total, { color: '#ffffff' }]}>{money(item.price.grossPence)}</Text><Text style={[s.body, { color: '#f1f5f9' }]}>Review the full breakdown below. Confirm the full address and availability before booking.</Text></View>}
       {item.price && <NativePriceBreakdown price={item.price} serviceLabel={item.package ? 'Package price' : 'Mileage / service charge'} showTotal={false}/>}
       {item.package && <View style={{ gap: 8 }}><Text style={s.title}>{item.package.name}</Text><Text style={s.body}>{item.package.durationMinutes} minutes · {item.package.description}</Text>{item.package.includedChecks.map((check, i) => <Text key={i} style={s.body}>• {check}</Text>)}</View>}
       <MarketButton label="View provider and get quote" onPress={() => select(item.provider, item.price ? item as ComparisonItem : undefined)}/>
