@@ -297,3 +297,10 @@ test('first-address quotations retain disabled capacity and reject non-string id
   await firstAddresses(h);await act(async()=>h.submit());assert.equal(h.renderer.root.findAllByType('availability').length,0);
  }
 });
+
+test('capacity summary presents the verified window and historical expiry without implying payment',async t=>{
+ const q=quote(),h=await harness(t,async path=>path.includes('/availability?')?windows():held(q),{initial:q});
+ assert.match(h.text(),/Service scheduling/);assert.match(h.text(),/Holding capacity does not take payment/);
+ await h.hold();assert.match(h.text(),/Held service window/);assert.match(h.text(),/2026-12-10/);assert.match(h.text(),/UK time/);assert.deepEqual(h.routes,[]);
+ h.advance(700000);await act(async()=>h.tick());assert.match(h.text(),/Previous service window \(reference only\)/);assert.equal(h.button('Create direct booking'),undefined);
+});

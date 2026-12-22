@@ -304,3 +304,15 @@ test('native estimate hierarchy preserves server amount and separates published 
  await h.press('View provider and get quote');
  assert.ok(h.button('Calculate price'));
 });
+
+test('capacity presentation separates a temporary hold from a confirmed booking',async t=>{
+ const h=await harness(t);await openQuote(h);
+ assert.match(h.text(),/Service scheduling/);
+ assert.match(h.text(),/Holding capacity does not take payment/);
+ await hold(h);
+ assert.match(h.text(),/Held service window/);
+ assert.match(h.text(),/2026-12-10/);
+ assert.match(h.text(),/UK time/);
+ assert.match(h.text(),/Changing the quotation will not extend this hold/);
+ assert.equal(h.bookings.length,0);
+});

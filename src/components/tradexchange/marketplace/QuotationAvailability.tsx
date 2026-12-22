@@ -121,13 +121,13 @@ function AvailabilityForm({ quote, selectedVehicle, initialDate }: { quote: Quot
         setDate(value); setWindows(null); setSelected(''); setAccepted(false); setBusy(false); setError('')
     }
     return <section className="space-y-3 border-t border-[var(--border-default)] pt-4" aria-label="Check service availability">
-        <h4 className="text-lg font-bold">Check availability</h4>
+        <div className="rounded-xl border-l-4 border-[#e6323a] bg-[#111c31] p-4 text-white sm:p-5"><p className="text-xs font-bold uppercase tracking-wider text-[#f1f5f9]">Service scheduling</p><h4 className="mt-1 text-xl font-bold">{cancelled ? 'Hold released' : hold ? expired ? 'Hold expired' : 'Capacity held' : expired ? 'Quotation expired' : 'Check availability'}</h4><p className="mt-2 text-sm leading-relaxed text-[#f1f5f9]">Choose a service window, hold capacity, then create your booking.</p></div>
         <p>Availability and booking depend on the current server settings. Holding capacity does not take payment.</p>
         {!eligible ? <p role="status">Confirm the full addresses and recalculate before checking availability.</p> :
             cancelled ? <p role="status">Your hold has been released. Recalculate to continue.</p> :
             hold ? <div role="status" className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-3 text-[var(--text-primary)]">
-                <p className="font-semibold">{expired ? 'This quotation or hold has expired. Recalculate for a new booking; an interrupted booking can still be recovered.' : 'Capacity held until ' + new Date(hold.expiresAt).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' }) + ' (UK time)'}</p>
-                <p className="my-2">{hold.message} Changing the quotation will not extend this hold.</p>
+                <p className="font-semibold">{expired ? 'This quotation or hold has expired. Recalculate for a new booking; an interrupted booking can still be recovered.' : 'Capacity held until ' + new Date(hold.expiresAt).toLocaleString('en-GB', { timeZone: 'Europe/London' }) + ' (UK time)'}</p>
+                <div className="my-3 space-y-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] p-3"><p className="text-sm font-semibold">{expired ? 'Previous service window (reference only)' : 'Held service window'}</p><p className="break-words text-lg font-bold">{hold.date} / {clock(hold.startMinute)} - {clock(hold.endMinute)} (UK time)</p></div><p className="my-2">{hold.message} Changing the quotation will not extend this hold.</p>
                 <Button type="button" className="min-h-12 bg-[#c91620] text-white hover:bg-[#a9121b] disabled:opacity-100 disabled:bg-[var(--bg-input)] disabled:text-[var(--text-primary)]" disabled={busy} onClick={cancel}>Release hold</Button>
                 {(!expired || bookingAttempted) && hold.bookingAvailable === true && <form onSubmit={book} className="mt-4 space-y-3">
                     {selectedVehicle.listingId && <p>Booking for your selected CarMazium vehicle.</p>}
