@@ -36,3 +36,33 @@ export function assertFollowupApproval(expected:ReturnType<typeof captureFollowu
     if (!row || captureFollowupApproval(row).some((value,index)=>value!==expected[index]))
         throw new ConflictException('Payment fee accounting requires reconciliation.');
 }
+
+type InitialRefundApproval = {
+    id:string; status:string; jobId:string; paymentId:string; adminId:string;
+    outcome:string; externalReference:string|null; createdAt:Date; completedAt:Date|null;
+};
+
+export function selectInitialRefundOperation<T extends InitialRefundApproval>(rows:readonly T[],jobId:string,paymentId:string,reference:string|null,outcome:string):T|undefined {
+    const conflict=()=>new ConflictException('Payment fee accounting requires reconciliation.');
+    if (rows.length>1) throw conflict();
+    const row=rows[0];
+    if (!row) return undefined;
+    const id=(value:unknown):value is string=>typeof value==='string' && value.length>0 && value.trim()===value;
+    if (!id(row.id) || !id(row.adminId) || !id(row.jobId) || !id(row.paymentId) ||
+        row.jobId!==jobId || row.paymentId!==paymentId ||
+        !['REFUND','PARTIAL_REFUND'].includes(row.outcome) || row.outcome!==outcome ||
+        typeof row.externalReference!=='string' || !/^qa-refund-v1:[1-9][0-9]{0,9}:[a-f0-9]{64}$/.test(row.externalReference) ||
+        row.externalReference!==reference || !['STARTED','REQUIRES_RECONCILIATION'].includes(row.status) ||
+        row.completedAt!==null || !(row.createdAt instanceof Date) || !Number.isFinite(row.createdAt.getTime())) throw conflict();
+    return row;
+}
+
+export function captureInitialRefundApproval(row:InitialRefundApproval) {
+    selectInitialRefundOperation([row],row.jobId,row.paymentId,row.externalReference,row.outcome);
+    return Object.freeze([row.id,row.jobId,row.paymentId,row.adminId,row.outcome,row.externalReference,row.createdAt.getTime()] as const);
+}
+
+export function assertInitialRefundApproval(expected:ReturnType<typeof captureInitialRefundApproval>,row:InitialRefundApproval|undefined) {
+    if (!row || captureInitialRefundApproval(row).some((value,index)=>value!==expected[index]))
+        throw new ConflictException('Payment fee accounting requires reconciliation.');
+}

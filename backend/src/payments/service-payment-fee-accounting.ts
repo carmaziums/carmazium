@@ -1,5 +1,5 @@
 import { PriorRefund, RefundReview, reconcileSandboxRefund } from './sandbox-customer-refund';
-import { selectPendingRefundOperation, captureFollowupApproval, assertFollowupApproval } from './followup-refund-operation';
+import { selectPendingRefundOperation, captureFollowupApproval, assertFollowupApproval, selectInitialRefundOperation, captureInitialRefundApproval, assertInitialRefundApproval } from './followup-refund-operation';
 import { PROVIDER_FEE_POLICY_V2_VERSION, PROVIDER_FEE_POLICY_V2_SHA256, PROVIDER_FEE_POLICY_V2_TEXT } from '../services/provider-fee-policy.document';
 import { reviewedRecovery, reviewCustomerChargePosition } from './customer-charge-review';
 import { verifiedMovements, reviewAdjustments, reviewTransferPosition } from './service-adjustment-review';
@@ -692,6 +692,7 @@ function refundReference(plan:Plan,service:number) {
 }
 
 type RefundOperation={id:string;status:string;externalReference:string|null;createdAt:Date;outcome:string};
+type InitialRefundOperation=RefundOperation & {jobId:string;paymentId:string;adminId:string;completedAt:Date|null};
 export async function executeSandboxCustomerRefund(db:PrismaService,config:SandboxConfig,stripe:import('stripe').default,
     jobId:string,adminId:string,input:unknown,ready:(destination:string)=>Promise<boolean>) {
     const body=input as {reference?:unknown;confirm?:unknown;approveTransferPence?:unknown};
@@ -727,12 +728,10 @@ export async function executeSandboxCustomerRefund(db:PrismaService,config:Sandb
             refundReference(plan,service)!==reference) throw conflict();
         const refund=customerChargeRefund({...plan.price,currency:'GBP'},0,service);
         const outcome=refund.remainingCustomerPence===0?'REFUND':'PARTIAL_REFUND';
-        const rows=await tx.$queryRaw<RefundOperation[]>(Prisma.sql`
-            SELECT id,status,"externalReference","createdAt",outcome FROM service_settlement_operations
+        const rows=await tx.$queryRaw<InitialRefundOperation[]>(Prisma.sql`
+            SELECT id,status,"externalReference","createdAt",outcome,"jobId","paymentId","adminId","completedAt" FROM service_settlement_operations
             WHERE "paymentId"=${paymentId} AND "jobId"=${jobId} FOR UPDATE`);
-        const op=rows[0];
-        if (rows.length>1 || (op && (op.externalReference!==reference || op.outcome!==outcome ||
-            !['STARTED','REQUIRES_RECONCILIATION'].includes(op.status)))) throw conflict();
+        const op=selectInitialRefundOperation(rows,jobId,paymentId,reference,outcome);
         if (!released) {
             const current=await tx.servicePayment.findUniqueOrThrow({where:{id:paymentId},select:{stripeTransferId:true}});
             if (current.stripeTransferId!==(op ? refundClaim : null)) throw conflict();
@@ -761,14 +760,15 @@ export async function executeSandboxCustomerRefund(db:PrismaService,config:Sandb
         const note='Requested sandbox refund of '+refundMoney(state.refund.customerRefundPence)+' including '+
             refundMoney(state.refund.chargeRefundPence)+' of the customer service charge. Planned transfer reversal '+
             refundMoney(recovery)+'. Approved new supplier transfer '+refundMoney(revised)+'.';
-        const [op]=await tx.$queryRaw<RefundOperation[]>(Prisma.sql`
+        const [op]=await tx.$queryRaw<InitialRefundOperation[]>(Prisma.sql`
             INSERT INTO service_settlement_operations ("jobId","paymentId","adminId",outcome,status,note,"externalReference","updatedAt")
             VALUES (${jobId},${paymentId},${adminId},${state.outcome},'STARTED',${note},${reference},CURRENT_TIMESTAMP)
-            RETURNING id,status,"externalReference","createdAt",outcome`);
+            RETURNING id,status,"externalReference","createdAt",outcome,"jobId","paymentId","adminId","completedAt"`);
         return {...state,op};
     });
+    const approvalBinding=captureInitialRefundApproval(op);
     const recheck=async(tx:Db)=>{
-        if ((await scoped(tx)).op?.id!==op.id) throw conflict();
+        assertInitialRefundApproval(approvalBinding,(await scoped(tx)).op);
     };
     try {
         const settled=await reconcileSandboxRefund(stripe,{

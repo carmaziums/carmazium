@@ -1,4 +1,4 @@
-import { selectPendingRefundOperation, captureFollowupApproval, assertFollowupApproval } from './followup-refund-operation';
+import { selectPendingRefundOperation, captureFollowupApproval, assertFollowupApproval, captureInitialRefundApproval, assertInitialRefundApproval, selectInitialRefundOperation } from './followup-refund-operation';
 
 const fixture=()=>({
     id:'operation-a',status:'STARTED',jobId:'job-a',paymentId:'payment-a',adminId:'admin-a',
@@ -53,5 +53,39 @@ describe('immutable in-flight follow-up refund approval',()=>{
         const row=fixture(), binding=captureFollowupApproval(row);
         row.createdAt.setTime(0);
         expect(()=>assertFollowupApproval(binding,row)).toThrow();
+    });
+});
+
+describe('immutable initial refund approval',()=>{
+    const initial=()=>({...fixture(),externalReference:'qa-refund-v1:4000:'+'a'.repeat(64)});
+    it('allows a valid pending initial approval and a reconciliation status transition',()=>{
+        const row=initial(), binding=captureInitialRefundApproval(row);
+        expect(selectInitialRefundOperation([row],row.jobId,row.paymentId,row.externalReference,row.outcome)).toBe(row);
+        expect(assertInitialRefundApproval(binding,{...row,status:'REQUIRES_RECONCILIATION'})).toBeUndefined();
+    });
+    it.each([
+        {id:'other'}, {jobId:'other'}, {paymentId:'other'}, {adminId:'other'},
+        {outcome:'REFUND'}, {externalReference:'qa-refund-v1:1:'+'b'.repeat(64)},
+        {createdAt:new Date(0)}, {completedAt:new Date()}, {status:'SUCCEEDED'},
+    ])('rejects altered approval after interrupted network operation %p',patch=>{
+        const row=initial(), binding=captureInitialRefundApproval(row);
+        expect(()=>assertInitialRefundApproval(binding,{...row,...patch})).toThrow();
+    });
+    it('rejects missing approval after network wait',()=>{
+        expect(()=>assertInitialRefundApproval(captureInitialRefundApproval(initial()),undefined)).toThrow();
+    });
+    it('rejects duplicate, completed, mismatched or malformed first approvals',()=>{
+        const row=initial();
+        const select=(rows:typeof row[])=>selectInitialRefundOperation(rows,row.jobId,row.paymentId,row.externalReference,row.outcome);
+        expect(select([])).toBeUndefined();
+        expect(()=>select([row,row])).toThrow();
+        for(const patch of [{completedAt:new Date()},{adminId:' '},{id:' '},{createdAt:new Date(NaN)},{paymentId:'other'},{jobId:'other'}]) {
+            expect(()=>select([{...row,...patch}])).toThrow();
+        }
+    });
+    it('preserves scalar timestamp binding even if the Date changes',()=>{
+        const row=initial(), binding=captureInitialRefundApproval(row);
+        row.createdAt.setTime(0);
+        expect(()=>assertInitialRefundApproval(binding,row)).toThrow();
     });
 });
