@@ -29,9 +29,11 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
     const b=scope.binding, prior=scope.prior ?? [];
     // Validate all approved monetary amounts before any reversal or refund write.
     const pence=(n:number)=>Number.isSafeInteger(n) && n>=0;
+    const approvalId=(id:unknown):id is string=>typeof id==="string" && id.length>0 && id.trim()===id;
+    if (b.testMode!==true || !approvalId(scope.operationId)) throw stop();
     if (!pence(b.grossPence) || !b.grossPence || !pence(scope.returnToCustomer) || !scope.returnToCustomer ||
         !pence(scope.transferred) || scope.transferred>b.grossPence || !pence(scope.recoverFromTransfer) ||
-        !pence(scope.revisedTransfer) || !scope.operationId ||
+        !pence(scope.revisedTransfer) ||
         prior.length>=100 || (prior.length && (!scope.transferId || scope.revisedTransfer))) throw stop();
     for (const row of prior) {
         if (!pence(row.customer) || !row.customer || !pence(row.reversed) || !pence(row.revisedTransfer) ||
@@ -41,7 +43,7 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
     // every other historical approval before reusing any Stripe idempotency key.
     const operations=new Set<string>([scope.operationId]);
     for (const row of prior) {
-        if (!row.operationId || operations.has(row.operationId)) throw stop();
+        if (!approvalId(row.operationId) || operations.has(row.operationId)) throw stop();
         operations.add(row.operationId);
     }
     const previousCustomer=prior.reduce((n,r)=>n+r.customer,0);
@@ -67,7 +69,7 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
     // Read again after each write. A lost response is recovered from canonical
     // lists on the next attempt, with the same key if no object exists yet.
     for (let step=0;step<3;step++) {
-        if (!b.testMode || (await stripe.balance.retrieve({},options)).livemode!==false) throw stop();
+        if (b.testMode!==true || (await stripe.balance.retrieve({},options)).livemode!==false) throw stop();
         const fee=await readServiceProcessingFeeEvidence(stripe,b);
         if (fee.status!=='VERIFIED' || fee.chargeId!==scope.chargeId ||
             fee.balanceTransactionId!==scope.feeId || fee.processingFeePence!==scope.processing) throw stop();

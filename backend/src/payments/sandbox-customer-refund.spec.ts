@@ -143,3 +143,35 @@ describe('bounded cumulative refund and reversal evidence',()=>{
         expect(check).not.toHaveBeenCalled();
     });
 });
+
+describe('strict refund approval boundary',()=>{
+    it.each([' ', ' second', 'second ', 123])('rejects malformed current approval identity %p before Stripe access',async operationId=>{
+        const {stripe,scope}=fixture();
+        scope.operationId=operationId;
+        const check=jest.fn(async()=>undefined);
+        stripe.balance.retrieve=jest.fn(stripe.balance.retrieve);
+        await expect(reconcileSandboxRefund(stripe,scope,check)).rejects.toThrow();
+        expect(stripe.balance.retrieve).not.toHaveBeenCalled();
+        expect(check).not.toHaveBeenCalled();
+        expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
+        expect(stripe.refunds.create).not.toHaveBeenCalled();
+    });
+    it.each([' ', ' first', 'first ', 123])('rejects malformed historical approval identity %p before Stripe access',async operationId=>{
+        const {stripe,scope}=fixture();
+        scope.prior[0].operationId=operationId;
+        const check=jest.fn(async()=>undefined);
+        stripe.balance.retrieve=jest.fn(stripe.balance.retrieve);
+        await expect(reconcileSandboxRefund(stripe,scope,check)).rejects.toThrow();
+        expect(stripe.balance.retrieve).not.toHaveBeenCalled();
+        expect(check).not.toHaveBeenCalled();
+    });
+    it.each(['true',1,false,undefined])('requires explicit boolean sandbox evidence %p',async testMode=>{
+        const {stripe,scope}=fixture();
+        scope.binding.testMode=testMode;
+        const check=jest.fn(async()=>undefined);
+        stripe.balance.retrieve=jest.fn(stripe.balance.retrieve);
+        await expect(reconcileSandboxRefund(stripe,scope,check)).rejects.toThrow();
+        expect(stripe.balance.retrieve).not.toHaveBeenCalled();
+        expect(check).not.toHaveBeenCalled();
+    });
+});
