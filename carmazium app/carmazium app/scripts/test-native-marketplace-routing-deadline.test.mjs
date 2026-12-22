@@ -7,6 +7,8 @@ import { runInNewContext } from 'node:vm';
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 import ts from 'typescript';
+import { create as createStore } from 'zustand';
+import { decode } from 'base64-arraybuffer';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const src = resolve(dirname(fileURLToPath(import.meta.url)), '../src');
@@ -27,17 +29,20 @@ function compile(file, modules, globals = {}) {
     }, ...globals });
   return exports;
 }
-function clientHarness({ token = 'synthetic-token', readOnly = false } = {}) {
+const syntheticToken = 'fixture.' + Buffer.from(JSON.stringify({sub:'synthetic-user'})).toString('base64url') + '.fixture';
+function clientHarness({ token = syntheticToken, readOnly = false } = {}) {
   const calls = [], scheduled = [], cleared = [], bridges = [], redirects = [];
-  let elapsed = 0, sequence = 0, version = 1, currentToken = token, serve = async () => ok({ data: {} });
+  let elapsed = 0, sequence = 0, currentToken = token, serve = async () => ok({ data: {} });
   const timers = new Map();
-  const workspace = { getWorkspaceSnapshot: () => ({ version, selected: 'personal', userId: 'synthetic-user' }),
-    workspaceHeaders: () => ({ 'X-Carmazium-Workspace': 'personal' }),
-    assertWorkspaceVersion: expected => { if (expected !== version) throw Error('WORKSPACE_CHANGED'); },
-    assertWorkspaceReady() {} };
+  const model = compile('lib/nativeWorkspace.ts', {});
+  const workspace = compile('store/workspaceStore.ts', { 'zustand': { create: createStore }, '../lib/nativeWorkspace': model });
+  const store = workspace.useWorkspaceStore;
+  store.getState().reconcileProfile({ id: 'synthetic-user', role: 'DEALER', dealerProfile: { id: 'synthetic-business', companyName: 'Synthetic', isVerified: true } });
+  assert.equal(store.getState().selectWorkspace('personal'), true);
   const client = compile('lib/apiClient.ts', {
-    './nativeWorkspace': workspace,
-    './nativeWorkspaceCompatibility': { ensureNativeWorkspace: async (...args) => bridges.push(args) },
+    '../store/workspaceStore': workspace,
+    './workspaceCompatibility': { ensureNativeWorkspaceSupport: async (...args) => bridges.push(args) },
+    'base64-arraybuffer': { decode },
     './supabase': { getAccessToken: async () => currentToken },
     './authEvents': { emitAuthRedirect: () => redirects.push(true) }, './network': { isOnline: () => true },
   }, {
@@ -48,7 +53,7 @@ function clientHarness({ token = 'synthetic-token', readOnly = false } = {}) {
   });
   const contract = compile('lib/tradeMarketplace.ts', { './apiClient': client });
   return { ...client, contract, calls, scheduled, cleared, bridges, redirects, timers,
-    serve(fn) { serve = fn; }, setToken(value) { currentToken = value; }, changeWorkspace() { version++; },
+    serve(fn) { serve = fn; }, setToken(value) { currentToken = value; }, changeWorkspace() { assert.equal(store.getState().selectWorkspace('dealer:synthetic-business'), true); },
     advance(ms) { elapsed += ms; for (const [id, timer] of [...timers]) if (timer.at <= elapsed) { timers.delete(id); timer.callback(); } } };
 }
 function provider(kind = 'ordinary', category = 'delivery') {
@@ -126,7 +131,7 @@ test('native comparison gets30s while ordinary API helpers retain10s and request
   const { url, options } = h.calls[0];
   assert.equal(url, 'https://synthetic.invalid/services/marketplace/comparison');
   assert.equal(options.method, 'POST'); assert.deepEqual(JSON.parse(options.body), comparisonInput);
-  assert.equal(options.headers.get('Authorization'), 'Bearer synthetic-token');
+  assert.equal(options.headers.get('Authorization'), 'Bearer ' + syntheticToken);
   assert.equal(options.headers.get('X-Carmazium-Workspace'), 'personal');
   assert.equal(options.headers.get('Content-Type'), 'application/json');
   assert.equal(Object.hasOwn(options, 'timeoutMs'), false);
@@ -208,4 +213,21 @@ test('editing a required address removes the old price and full-address recalcul
   await h.press('Calculate price');
   assert.equal(h.calls.length, 2); assert.equal(JSON.parse(h.calls[1].options.body).collectionAddress, '30 Updated Road, B19 1ES');
   assert.deepEqual(h.scheduled, [30000, 30000]);
+});
+
+test('premium quotation distinguishes expiry and labels the UK-time deadline', async t => {
+  const h = await quoteHarness(t);
+  await h.press('Calculate price');
+  assert.match(h.text(), /Estimated total/);
+  assert.match(h.text(), /#111c31/);
+  assert.match(h.text(), /Review the itemised price before checking availability/);
+  assert.match(h.text(), /Valid until/);
+  assert.match(h.text(), /UK time/);
+  assert.match(h.text(), /No payment has been requested/);
+  h.serve(async () => ok({data: {id:'quote-expired', expiresAt:new Date(Date.now()-1000).toISOString(),
+    precision:'POSTCODE_ESTIMATE',reservationAvailable:false,price,routeMiles:50,attribution:'Synthetic routing',message:'Synthetic quote'}}));
+  await h.press('Calculate price');
+  assert.match(h.text(), /Estimate expired/);
+  assert.match(h.text(), /Previous price breakdown for reference only/);
+  assert.equal(h.button('Recalculate for these addresses'), undefined);
 });

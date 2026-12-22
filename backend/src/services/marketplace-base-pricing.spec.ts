@@ -234,6 +234,35 @@ describe('Approved operating-base provider-leg pricing consumer', () => {
         await expect(f.service.quote('customer', 'revision', { ...input, [key]: 'caller' })).rejects.toBeInstanceOf(BadRequestException);
         expect(f.scope.approvedBaseRoute).not.toHaveBeenCalled();
     });
+
+    it.each([
+        { leg: 'DESTINATION_TO_BASE' }, { precision: 'POSTCODE_ESTIMATE' },
+        { distanceMillimetres: -1 }, { distanceMillimetres: 1.5 },
+        { distanceMillimetres: 100_000_000_001 }, { distanceMillimetres: NaN },
+    ])('rejects inconsistent full-address base-leg evidence %p before persistence', async override => {
+        const f = setup();
+        f.scope.approvedBaseRoute.mockResolvedValueOnce({
+            leg: 'BASE_TO_COLLECTION', distanceMillimetres: 10 * M, source: 'GOOGLE_ROUTES',
+            attribution: 'Synthetic route', precision: 'ADDRESS_ESTIMATE', ...override,
+        });
+        await expect(f.service.quote('customer', 'revision', input)).rejects.toBeInstanceOf(ServiceUnavailableException);
+        expect(f.scope.approvedBaseRoute).toHaveBeenCalledTimes(1);
+        expect(f.scope.addressRoute).not.toHaveBeenCalled();
+        expect(f.db.$executeRaw).not.toHaveBeenCalled();
+        expect(f.scope.dispose).toHaveBeenCalledTimes(1);
+    });
+    it.each([
+        { collectionPostcode: 'SW1A 1AA' }, { destinationPostcode: 'SW1A 1AA' },
+        { precision: 'POSTCODE_ESTIMATE' }, { distanceMillimetres: -1 },
+        { distanceMillimetres: 100_000_000_001 },
+    ])('rejects inconsistent main route evidence %p for a base-aware quote', async override => {
+        const f = setup();
+        f.scope.addressRoute.mockResolvedValueOnce({ ...road, ...override });
+        await expect(f.service.quote('customer', 'revision', input)).rejects.toBeInstanceOf(ServiceUnavailableException);
+        expect(f.db.$executeRaw).not.toHaveBeenCalled();
+        expect(f.scope.dispose).toHaveBeenCalledTimes(1);
+    });
+
     it('rechecks the nationwide base stamp after address routing before insertion', async () => {
         const f = setup();
         f.scope.addressRoute.mockImplementation(async () => { f.bases.resolveApprovedBases.mockResolvedValue(new Map()); return road; });

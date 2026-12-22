@@ -112,3 +112,34 @@ describe('immutable cumulative reversal credits',()=>{
         expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
     });
 });
+
+
+describe('bounded cumulative refund and reversal evidence',()=>{
+    it.each([-1,0,0.5,NaN,Infinity])('rejects invalid customer refund pence %p before any write',async amount=>{
+        const {stripe,scope}=fixture();
+        scope.returnToCustomer=amount;
+        const check=jest.fn(async()=>undefined);
+        await expect(reconcileSandboxRefund(stripe,scope,check)).rejects.toThrow();
+        expect(check).not.toHaveBeenCalled();
+        expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
+        expect(stripe.refunds.create).not.toHaveBeenCalled();
+    });
+    it.each([-1,0.5,NaN,Infinity])('rejects invalid reversal pence %p before any write',async amount=>{
+        const {stripe,scope}=fixture();
+        scope.recoverFromTransfer=amount;
+        const check=jest.fn(async()=>undefined);
+        await expect(reconcileSandboxRefund(stripe,scope,check)).rejects.toThrow();
+        expect(check).not.toHaveBeenCalled();
+        expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
+        expect(stripe.refunds.create).not.toHaveBeenCalled();
+    });
+    it('rejects a truncated reversal list even when a known reversal is present',async()=>{
+        const {stripe,scope,transfer}=fixture();
+        transfer.reversals.has_more=true;
+        stripe.transfers.listReversals=jest.fn(async()=>transfer.reversals);
+        const check=jest.fn(async()=>undefined);
+        await expect(reconcileSandboxRefund(stripe,scope,check)).rejects.toThrow();
+        expect(stripe.transfers.listReversals).toHaveBeenCalledTimes(1);
+        expect(check).not.toHaveBeenCalled();
+    });
+});

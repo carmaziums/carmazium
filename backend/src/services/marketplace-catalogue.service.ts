@@ -592,10 +592,21 @@ export class MarketplaceCatalogueService {
             for (const leg of wanted) {
                 const measured = await scope.approvedBaseRoute(row.operatingBase!,
                     leg === 'BASE_TO_COLLECTION' ? collectionEndpoint! : destinationEndpoint!, leg);
+                if (!measured || measured.leg !== leg || measured.precision !== 'ADDRESS_ESTIMATE' ||
+                    !Number.isSafeInteger(measured.distanceMillimetres) || measured.distanceMillimetres < 0 ||
+                    measured.distanceMillimetres > 100_000_000_000) {
+                    throw new ServiceUnavailableException('The provider road leg could not be verified. Please calculate a fresh quotation.');
+                }
                 baseLegs.push({ leg: measured.leg, distanceMillimetres: measured.distanceMillimetres });
             }
+            const route = destination ? await scope.addressRoute(collection, destination, collectionAddress, destinationAddress!) : null;
+            if (destination && (!route || route.collectionPostcode !== collection || route.destinationPostcode !== destination ||
+                route.precision !== 'ADDRESS_ESTIMATE' || !Number.isSafeInteger(route.distanceMillimetres) ||
+                route.distanceMillimetres < 0 || route.distanceMillimetres > 100_000_000_000)) {
+                throw new ServiceUnavailableException('The address-specific road route could not be verified. Please calculate a fresh quotation.');
+            }
             return {
-                route: destination ? await scope.addressRoute(collection, destination, collectionAddress, destinationAddress!) : null,
+                route,
                 inspectionAddress: destination ? null : { attribution: 'Address verification by Google Maps' },
                 baseLegs,
             };
