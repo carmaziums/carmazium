@@ -69,3 +69,19 @@ test('all four categories use canonical service anchors and no legacy bidding',(
     }
 })
 export {render,provider,React,ProviderCard}
+
+test('web and native catalogue policy: malformed published transport rates never become a displayed price',()=>{
+    for(const model of [{kind:'MILEAGE',pencePerMile:Infinity},{kind:'MILEAGE',pencePerMile:-1},{kind:'FIXED',pricePence:NaN},{kind:'FIXED',pricePence:2.5}]) {
+        const p=provider({pricing:{...provider().pricing,model}})
+        assert.equal(priceLabel(p),'Calculate your price')
+        assert.doesNotMatch(render({pricing:p.pricing}),/Infinity|NaN/)
+    }
+})
+test('web and native catalogue policy: malformed review counts, averages and verification are not trusted',()=>{
+    for(const rating of [{average:Infinity,count:3},{average:4.7,count:-1},{average:6,count:3},{average:4.7,count:2.5}]) {
+        const html=render({rating,verified:'true'})
+        assert.match(html,/Account rating unavailable/)
+        assert.doesNotMatch(html,/Overall account rating|Verified vehicle delivery provider|Infinity/)
+    }
+    assert.match(render({rating:{average:5,count:1}}),/Overall account rating 5.0\/5 \(1 review\)/)
+})
