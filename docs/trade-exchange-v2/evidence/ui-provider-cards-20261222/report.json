@@ -1,0 +1,66 @@
+{
+  "mode": "Offline rendered React provider cards with actual CSS and synthetic data; no live or native acceptance",
+  "checks": [
+    {
+      "name": "provider-1440-light-100",
+      "width": 1440,
+      "scrollWidth": 1434,
+      "overflow": [],
+      "cards": 4,
+      "nestedActions": 0,
+      "ctaHeights": [
+        48,
+        48,
+        48,
+        48
+      ],
+      "images": true
+    },
+    {
+      "name": "provider-390-light-100",
+      "width": 390,
+      "scrollWidth": 384,
+      "overflow": [],
+      "cards": 4,
+      "nestedActions": 0,
+      "ctaHeights": [
+        48,
+        48,
+        48,
+        48
+      ],
+      "images": true
+    },
+    {
+      "name": "provider-390-dark-100",
+      "width": 390,
+      "scrollWidth": 384,
+      "overflow": [],
+      "cards": 4,
+      "nestedActions": 0,
+      "ctaHeights": [
+        48,
+        48,
+        48,
+        48
+      ],
+      "images": true
+    },
+    {
+      "name": "provider-320-dark-130",
+      "width": 320,
+      "scrollWidth": 314,
+      "overflow": [],
+      "cards": 4,
+      "nestedActions": 0,
+      "ctaHeights": [
+        93.5625,
+        93.5625,
+        93.5625,
+        93.5625
+      ],
+      "images": true
+    }
+  ],
+  "passed": true
+}
