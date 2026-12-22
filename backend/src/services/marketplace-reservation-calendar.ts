@@ -24,6 +24,12 @@ export function londonMinuteToUtc(date: string, minute: number): Date | null {
         .filter(d => { const p = localParts(d); return p.date === targetDate && p.minute === targetMinute; });
     return matches.length === 1 ? matches[0] : null;
 }
+/** Package duration is elapsed time, not the difference between UK clock labels. */
+export function fitsReservationDuration(window: { startsAt: string; endsAt: string }, durationMinutes: number): boolean {
+    const elapsed = Date.parse(window.endsAt) - Date.parse(window.startsAt);
+    return Number.isSafeInteger(durationMinutes) && durationMinutes >= 0 &&
+        Number.isFinite(elapsed) && elapsed > 0 && elapsed >= durationMinutes * 60_000;
+}
 export function reservationWindows(config: OfferingConfiguration, date: string, insuranceExpires: Date, now = new Date()) {
     requireReservationDate(date, now);
     // Missing or malformed verification evidence must never advertise or reserve capacity.
