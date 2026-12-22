@@ -21,6 +21,14 @@ function setup(rows = [row('A')], flags: Record<string, string> = { TRADEXCHANGE
     return { db, service, route };
 }
 describe('Shared journey provider comparison', () => {
+    it.each([null, {}, {distanceMillimetres: -1}, {distanceMillimetres: 1.5}, {distanceMillimetres: NaN}, {distanceMillimetres: Infinity}, {distanceMillimetres: 100_000_000_001}])('rejects invalid shared road evidence before comparing even fixed prices %#', async invalid => {
+        const { service, db, route } = setup();
+        route.mockResolvedValue(invalid);
+        await expect(service.compare(request())).rejects.toBeInstanceOf(ServiceUnavailableException);
+        expect(db.$queryRaw).toHaveBeenCalledTimes(1);
+        expect(db.$executeRaw).not.toHaveBeenCalled();
+        expect(db.$transaction).not.toHaveBeenCalled();
+    });
     it.each(['delivery', 'collection', 'recovery'])('compares %s totals including VAT/base/minimum with one route and no writes', async category => {
         const first = row('A', 5000), second = row('B', 4000);
         first.category = second.category = category as any;
