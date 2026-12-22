@@ -64,7 +64,7 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
         if (charge.balance_transaction!==scope.feeId || disputes.data.length!==(bank?1:0) ||
             (bank && (disputes.data[0].id!==bank.id || disputes.data[0].status!==bank.status || refunds.data.length!==prior.length+1)) ||
             refunds.data.length>prior.length+1) throw stop();
-        const movements=verifiedMovements({chargeId:scope.chargeId,paymentIntentId:b.paymentIntentId,
+        const movements=verifiedMovements({chargeId:scope.chargeId,paymentIntentId:b.paymentIntentId,balanceTransactionId:scope.feeId,
             grossPence:b.grossPence,processingFeePence:scope.processing,testMode:true},charge,refunds,disputes,!!bank,bank?'FINAL_REMAINDER_REVIEW':undefined);
         if (refunds.data.some(r=>r.status==='pending') ||
             (movements.status==='REVIEW_REQUIRED' && movements.reason==='MOVEMENT_PENDING'))

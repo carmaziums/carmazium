@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import type { ApprovedOperatingBase } from './business-operating-base.service';
 import { coversLocation, type ServiceLocation } from './marketplace-coverage';
+import { normaliseUkPostcode } from './service-validation';
 import type { OfferingCategory, OfferingConfiguration } from './marketplace-offering-config';
 import type { PricingRule, RouteLeg } from './marketplace-pricing';
 
@@ -25,7 +26,10 @@ export function coversOfferingLocation(coverage: OfferingConfiguration['collecti
     base?: ApprovedOperatingBase, provisional = false): boolean {
     if (!coverage) return false;
     if (coverage.kind !== 'BASE_RADIUS') return coversLocation(coverage, location);
-    if (!base) return false;
+    // Provisional means only the property location is unverified, not that the
+    // provider's authority, configured radius or customer postcode may be invalid.
+    if (!validApprovedOperatingBase(base) || !normaliseUkPostcode(location.postcode) ||
+        !Number.isSafeInteger(coverage.miles) || coverage.miles < 1 || coverage.miles > 1000) return false;
     if (provisional) return true;
     return coversLocation({ kind: 'RADIUS', centre: base.point, miles: coverage.miles }, location);
 }
@@ -43,6 +47,16 @@ function validStamp(value: unknown): value is OperatingBaseStamp {
         Number.isSafeInteger(stamp.revision) && (stamp.revision as number) > 0 && (stamp.revision as number) <= 2147483647;
 }
 
+/** Recheck the transient snapshot against the same bounds as the approved-base
+ * capture and stamp contracts; a matching stamp alone cannot validate its point. */
+export function validApprovedOperatingBase(base?: ApprovedOperatingBase): base is ApprovedOperatingBase {
+    if (!base || !validStamp(operatingBaseStamp(base)) || !base.point) return false;
+    const { latitude, longitude, accuracyMetres } = base.point;
+    return Number.isFinite(latitude) && latitude >= 49 && latitude <= 61 &&
+        Number.isFinite(longitude) && longitude >= -9 && longitude <= 2.5 &&
+        Number.isFinite(accuracyMetres) && accuracyMetres >= 1 && accuracyMetres <= 100;
+}
+
 /** Only new admissions require a matching approved base. Accepted obligations are independent. */
 export function assertQuotationOperatingBase(input: {
     category: OfferingCategory; configuration: OfferingConfiguration; businessId: string; operatingBase?: ApprovedOperatingBase;
@@ -52,7 +66,7 @@ export function assertQuotationOperatingBase(input: {
     const saved = details && typeof details === 'object' && !Array.isArray(details)
         ? (details as Record<string, unknown>).operatingBaseAuthority : undefined;
     const base = input.operatingBase;
-    if (!base || !validStamp(saved) || saved.businessId !== input.businessId || saved.businessId !== base.businessId ||
+    if (!validApprovedOperatingBase(base) || !validStamp(saved) || saved.businessId !== input.businessId || saved.businessId !== base.businessId ||
         saved.submissionId !== base.submissionId || saved.revision !== base.revision) {
         throw new ConflictException('The provider’s operating base changed. Calculate a new quotation before reserving or booking.');
     }

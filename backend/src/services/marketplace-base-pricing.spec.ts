@@ -72,6 +72,23 @@ describe('Approved operating-base provider-leg pricing consumer', () => {
         await expect(f.service.quote('customer', 'revision', input)).rejects.toBeInstanceOf(ConflictException);
         expect(f.scope.verifyProperty).not.toHaveBeenCalled();
     });
+    it.each([
+        { ...base(), point: { ...point, latitude: Infinity } },
+        { ...base(), point: { ...point, accuracyMetres: 0 } },
+        { ...base(), submissionId: '' },
+        { ...base(), businessId: 'other' },
+    ])('excludes an invalid depot from nationwide provider-leg discovery and pricing (%j)', async invalid => {
+        const f = setup();
+        f.bases.resolveApprovedBases.mockResolvedValue(new Map([['business', invalid]]));
+        expect((await f.service.list({})).items).toEqual([]);
+        expect((await f.service.compare(comparison)).total).toBe(0);
+        await expect(f.service.quote('customer', 'revision', input)).rejects.toBeInstanceOf(ConflictException);
+        expect(f.scope.approvedBasePostcodeRoutes).not.toHaveBeenCalled();
+        expect(f.scope.approvedBaseRoute).not.toHaveBeenCalled();
+        expect(f.scope.verifyProperty).not.toHaveBeenCalled();
+        expect(f.db.$executeRaw).not.toHaveBeenCalled();
+    });
+
     it('fails the entire enabled comparison when the authority resolver is missing', async () => {
         const f = setup(undefined, {}, false);
         await expect(f.service.compare(comparison)).rejects.toBeInstanceOf(ServiceUnavailableException);

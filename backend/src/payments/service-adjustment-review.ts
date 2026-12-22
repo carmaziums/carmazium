@@ -1,7 +1,7 @@
 import { moneyPence, splitMarketplaceGross } from '../services/marketplace-money';
 import { calculateProviderProcessingSettlement, PROVIDER_PROCESSING_POLICY } from '../services/marketplace-provider-fees';
 
-type Original = { chargeId: string; paymentIntentId: string; grossPence: number; processingFeePence: number; testMode: boolean };
+type Original = { chargeId: string; paymentIntentId: string; balanceTransactionId: string; grossPence: number; processingFeePence: number; testMode: boolean };
 const review = (reason: string) => ({ status: 'REVIEW_REQUIRED' as const, reason });
 const ref = (value: any) => typeof value === 'string' ? value : value?.id;
 const id = (value: unknown, prefix: string) => typeof value === 'string' && value.startsWith(prefix) && value.length > prefix.length && value.length <= 255;
@@ -28,15 +28,18 @@ function movement(row: any, source: string, seen: Set<string>) {
 
 /** Read-only, cumulative per-charge figures. Never a transfer instruction or an invoice. */
 export function verifiedMovements(original: Original, charge: any, refunds: any, disputes: any, supplierBearsWonFee = false, overlap?: 'FINAL_REMAINDER_REVIEW') {
-    const { chargeId, paymentIntentId, grossPence, processingFeePence, testMode } = original;
+    const { chargeId, paymentIntentId, balanceTransactionId, grossPence, processingFeePence, testMode } = original;
     if (charge?.object !== 'charge' || charge.id !== chargeId || ref(charge.payment_intent) !== paymentIntentId ||
+        !id(balanceTransactionId,'txn_') || ref(charge.balance_transaction) !== balanceTransactionId ||
         charge.currency !== 'gbp' || charge.livemode !== !testMode || charge.status !== 'succeeded' ||
         charge.amount !== grossPence || charge.amount_captured !== grossPence || charge.paid !== true || charge.captured !== true)
         return review('CHARGE');
     if (!complete(refunds) || !complete(disputes)) return review('INCOMPLETE_HISTORY');
-    const seen = new Set<string>();
+    // The original processing debit cannot also be a refund credit or dispute movement.
+    const seen = new Set<string>([balanceTransactionId]);
     let refunded = 0, credits = 0, lost = 0, disputeFees = 0;
     try {
+        if (moneyPence(grossPence) === 0 || moneyPence(processingFeePence) > grossPence || typeof testMode !== 'boolean') return review('ORIGINAL_AMOUNT');
         const bound = (item: any) => ref(item.charge) === chargeId && ref(item.payment_intent) === paymentIntentId &&
             item.currency === 'gbp' && moneyPence(item.amount) > 0 && !seen.has(item.id);
         for (const refund of refunds.data) {

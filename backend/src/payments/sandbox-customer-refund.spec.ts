@@ -66,3 +66,15 @@ it('blocks writes when earlier approval evidence differs or a credit is pending'
     expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
     expect(stripe.refunds.create).not.toHaveBeenCalled();
 });
+
+
+it('never sends another refund or reversal when earlier refund reuses the original processing movement',async()=>{
+    const {stripe,scope,refunds}=fixture();
+    refunds[0].balance_transaction.id=scope.feeId;
+    const check=jest.fn(async()=>undefined);
+    await expect(reconcileSandboxRefund(stripe,scope,check)).rejects.toThrow();
+    expect(check).not.toHaveBeenCalled();
+    expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+    expect(stripe.transfers.create).not.toHaveBeenCalled();
+});
