@@ -8,7 +8,7 @@ import { draftFixture } from './marketplace-offering.test-fixture';
 const base = { businessId: 'shared-business', submissionId: 'private-submission-id', revision: 7,
     point: { latitude: 52.49, longitude: -1.91, accuracyMetres: 10 } };
 const inside = { latitude: 52.495, longitude: -1.9 }, outside = { latitude: 53.49, longitude: -2 };
-const route = { distanceMillimetres: 1609344, attribution: 'Synthetic routing', precision: 'ADDRESS_ESTIMATE' };
+const route = { collectionPostcode: 'B19 1ES', destinationPostcode: 'B20 3AA', distanceMillimetres: 1609344, source: 'GOOGLE_ROUTES', attribution: 'Synthetic routing', precision: 'ADDRESS_ESTIMATE' };
 const input = { collectionPostcode: 'B19 1ES', destinationPostcode: 'B20 3AA', vehicleType: 'CAR', vehicleCondition: 'RUNNING',
     collectionAddress: '10 Synthetic Road B19 1ES', destinationAddress: '20 Synthetic Road B20 3AA' };
 function row(): CatalogueRow {
