@@ -27,7 +27,16 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
     const bank=scope.finalDispute;
     if (bank && (recheck || ready)) throw stop();
     const b=scope.binding, prior=scope.prior ?? [];
-    if (prior.length>=100 || (prior.length && (!scope.transferId || scope.revisedTransfer))) throw stop();
+    // Validate all approved monetary amounts before any reversal or refund write.
+    const pence=(n:number)=>Number.isSafeInteger(n) && n>=0;
+    if (!pence(b.grossPence) || !b.grossPence || !pence(scope.returnToCustomer) || !scope.returnToCustomer ||
+        !pence(scope.transferred) || scope.transferred>b.grossPence || !pence(scope.recoverFromTransfer) ||
+        !pence(scope.revisedTransfer) || !scope.operationId ||
+        prior.length>=100 || (prior.length && (!scope.transferId || scope.revisedTransfer))) throw stop();
+    for (const row of prior) {
+        if (!pence(row.customer) || !row.customer || !pence(row.reversed) || !pence(row.revisedTransfer) ||
+            row.customer>b.grossPence || row.reversed>scope.transferred || row.revisedTransfer>b.grossPence) throw stop();
+    }
     // Each completed approval must be distinct from the current approval and
     // every other historical approval before reusing any Stripe idempotency key.
     const operations=new Set<string>([scope.operationId]);
