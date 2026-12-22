@@ -1,5 +1,11 @@
 # Production dashboard and progress — 2 December 2026
 
+## Director reconciliation - 22 December 2026, 23:00 UK
+
+Current acceptance: 34/48, 64.88095238% weighted, 35.11904762% remaining. Original issue counts #1047 3/5, #1048 6/6, #1049 4/6, #1050 4/5, #1051 7/7, #1052 4/7, #1053 0/2, #1054 3/4, #1055 3/6. The 16 December item 2 acceptance in #1055 supersedes the historical 63.21% table below. #1056 is unweighted; procedural constraints excluded.
+
+Director reviewed exact-parent engine commit 8ce07506: comparison and reservation use actual elapsed inspection duration, including BST spring/fall boundaries. Independently replayed comparison and calendar suites: 75/75 pass, zero skipped. Initial inline Jest JSON failed to parse; isolated config file corrected it. Diagnostics disabled; no integrated DB or signed client proof. No formal criterion added. UI 337e2dcf and payments c0c9cbf0 await independent review. Main 285e8fd1, feature 659bd769, draft #1061 nonmergeable; integration has two unresolved files, preserved. No production changes or live funds.
+
 ## Released
 PR #1059 pricing previously merged at 99d82a6491570bd8594fdb3a2d9178c74c12c08b. Named competitor figures still require equivalent VAT/mandatory-fee confirmation.
 

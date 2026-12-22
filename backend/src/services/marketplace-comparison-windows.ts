@@ -1,6 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import type { CatalogueRow } from './marketplace-catalogue.service';
-import { londonMinuteToUtc, requireReservationDate, reservationWindows } from './marketplace-reservation-calendar';
+import { fitsReservationDuration, londonMinuteToUtc, requireReservationDate, reservationWindows } from './marketplace-reservation-calendar';
 
 const london = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'});
 const day = (date:Date) => {
@@ -55,7 +55,7 @@ export async function comparisonWindows(db:PrismaClient,rows:CatalogueRow[],pref
                     .sort((a,b)=>a.startMinute-b.startMinute);
                 cache.set(key,windows);
             }
-            const window=windows.find(w=>w.endMinute-w.startMinute>=duration);
+            const window=windows.find(w=>fitsReservationDuration(w,duration));
             if (window) return {date,startsAt:window.startsAt,endsAt:window.endsAt};
         }
         return null;
