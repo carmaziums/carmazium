@@ -449,6 +449,7 @@ export class MarketplaceCatalogueService {
                     route = await scope.postcodeRoute(collectionPostcode, destinationPostcode);
                 } finally { scope.dispose(); }
             } else route = await this.routing.postcodeRoute(collectionPostcode, destinationPostcode);
+            if (!route || !Number.isSafeInteger(route.distanceMillimetres) || route.distanceMillimetres < 0 || route.distanceMillimetres > 100_000_000_000) throw new ServiceUnavailableException('The shared road route could not be verified. Please compare again.');
         }
         // Recheck the full candidate set after routing, before any price order.
         const refreshed = route ? (await this.eligibleRows(filters, savedByActorId)).eligible.filter(works) : candidates;
@@ -650,6 +651,7 @@ export class MarketplaceCatalogueService {
         const route = baseResult ? baseResult.route : destination ? (collectionAddress && destinationAddress
             ? await this.routing.addressRoute(collection, destination, collectionAddress, destinationAddress)
             : await this.routing.postcodeRoute(collection, destination)) : null;
+        if (destination && (!route || !Number.isSafeInteger(route.distanceMillimetres) || route.distanceMillimetres < 0 || route.distanceMillimetres > 100_000_000_000)) throw new ServiceUnavailableException('The road route could not be verified. Please calculate a fresh quotation.');
         // Fixed inspection prices still need a verified property before capacity can be held.
         // Postcode-only package comparisons remain available without a geocoding call.
         const inspectionAddress = baseResult ? baseResult.inspectionAddress : row.category === 'inspection' && collectionAddress
