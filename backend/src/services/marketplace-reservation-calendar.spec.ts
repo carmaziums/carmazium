@@ -19,6 +19,12 @@ describe('Marketplace reservation dates and UK clock changes', () => {
         expect(londonMinuteToUtc('2027-10-31', 90)).toBeNull();
         expect(londonMinuteToUtc('2027-03-28', 150)?.toISOString()).toBe('2027-03-28T01:30:00.000Z');
     });
+    it.each([null, undefined, new Date(NaN), '2027-01-01T00:00:00Z'])('fails closed for absent or invalid insurance expiry %s', expires => {
+        expect(reservationWindows(draftFixture(), '2026-12-07', expires as Date, now)).toEqual([]);
+    });
+    it('accepts a valid insurance expiry exactly at the window end', () => {
+        expect(reservationWindows(draftFixture(), '2026-12-07', new Date('2026-12-07T17:00:00Z'), now)).toHaveLength(1);
+    });
     it('applies working day, holidays, future insurance and elapsed starts', () => {
         const c = draftFixture(), expires = new Date('2027-01-01T00:00:00Z');
         expect(reservationWindows(c, '2026-12-07', expires, now)).toHaveLength(1);

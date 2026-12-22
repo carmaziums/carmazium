@@ -26,6 +26,8 @@ export function londonMinuteToUtc(date: string, minute: number): Date | null {
 }
 export function reservationWindows(config: OfferingConfiguration, date: string, insuranceExpires: Date, now = new Date()) {
     requireReservationDate(date, now);
+    // Missing or malformed verification evidence must never advertise or reserve capacity.
+    if (!(insuranceExpires instanceof Date) || !Number.isFinite(insuranceExpires.getTime())) return [];
     if (!config.availability || config.availability.unavailableDates.includes(date)) return [];
     const day = new Date(date + 'T12:00:00Z').getUTCDay();
     return config.availability.weekly.filter(w => w.day === day).flatMap(w => {
