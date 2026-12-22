@@ -175,3 +175,46 @@ describe('strict refund approval boundary',()=>{
         expect(check).not.toHaveBeenCalled();
     });
 });
+
+describe('interrupted refund authority and write window',()=>{
+    it.each([new Date(0), new Date(NaN), 'not-a-date', new Date(Date.now()+3600000)])(
+        'rejects invalid or expired approval timestamp %p before write authority',async createdAt=>{
+        const {stripe,scope}=fixture();
+        scope.createdAt=createdAt;
+        const check=jest.fn(async()=>undefined);
+        await expect(reconcileSandboxRefund(stripe,scope,check)).rejects.toMatchObject({
+            guidance:expect.stringContaining('write window has closed'),
+        });
+        expect(check).not.toHaveBeenCalled();
+        expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
+        expect(stripe.refunds.create).not.toHaveBeenCalled();
+    });
+    it('rechecks authority after the reversal and recovers without repeating it',async()=>{
+        const {stripe,scope}=fixture();
+        const check=jest.fn(async()=>undefined)
+            .mockResolvedValueOnce(undefined).mockRejectedValueOnce(Error('administrator revoked'));
+        await expect(reconcileSandboxRefund(stripe,scope,check)).rejects.toThrow('administrator revoked');
+        expect(check).toHaveBeenCalledTimes(2);
+        expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1);
+        expect(stripe.refunds.create).not.toHaveBeenCalled();
+        await expect(reconcileSandboxRefund(stripe,scope)).rejects.toThrow();
+        expect(stripe.refunds.create).not.toHaveBeenCalled();
+        await expect(reconcileSandboxRefund(stripe,scope,check)).rejects.toThrow('lost response');
+        scope.createdAt=new Date(0);
+        expect(await reconcileSandboxRefund(stripe,scope)).toMatchObject({refundId:'re_second',reversalId:'trr_second'});
+        expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1);
+        expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+        expect(stripe.transfers.createReversal.mock.calls[0][2].idempotencyKey).toBe('qa-customer-second-reversal');
+        expect(stripe.refunds.create.mock.calls[0][1].idempotencyKey).toBe('qa-customer-second-refund');
+    });
+    it('checks the write window again after waiting for authority',async()=>{
+        const {stripe,scope}=fixture();
+        const check=jest.fn(async()=>{scope.createdAt.setTime(0);});
+        await expect(reconcileSandboxRefund(stripe,scope,check)).rejects.toMatchObject({
+            guidance:expect.stringContaining('write window has closed'),
+        });
+        expect(check).toHaveBeenCalledTimes(1);
+        expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
+        expect(stripe.refunds.create).not.toHaveBeenCalled();
+    });
+});

@@ -54,10 +54,16 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
     const options={timeout:8000,maxNetworkRetries:0};
     const write=async (kind:string)=>{
         if (!recheck) throw stop();
+        const assertWriteWindow=()=>{
+            const age=scope.createdAt instanceof Date ? Date.now()-scope.createdAt.getTime() : NaN;
+            if (!Number.isFinite(age) || age<0 || age>=23*3600000)
+                throw new RefundReview('The write window has closed. Check Stripe and reconcile existing movements. No new request can be sent from this operation.');
+        };
+        // Reject stale authority before consulting the administrator and again
+        // after the awaited recheck, which may cross the write deadline.
+        assertWriteWindow();
         await recheck();
-        const age=Date.now()-scope.createdAt.getTime();
-        if (!Number.isFinite(age) || age<0 || Date.now()>=refundWriteDeadline(scope.createdAt).getTime())
-            throw new RefundReview('The write window has closed. Check Stripe and reconcile existing movements. No new request can be sent from this operation.');
+        assertWriteWindow();
         return {...options,idempotencyKey:'qa-customer-'+scope.operationId+'-'+kind};
     };
     const requireDestination=async()=>{
