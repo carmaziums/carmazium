@@ -64,6 +64,27 @@ describe('Explicit current Google Routes adapter', () => {
         await expect(new MarketplaceRoadRouting(http,config).addressRoute(...addresses)).rejects.toThrow('UK property');
         expect(http.post).not.toHaveBeenCalled();
     });
+    it.each([false, true])('rejects contradictory postcode identity before routing (property=%s)', async full => {
+        const http = client(full);
+        http.get.mockReset().mockResolvedValueOnce(place('B19 1ES', 'same_place', full))
+            .mockResolvedValueOnce(place('SW1A 1AA', 'same_place', full));
+        const routing = new MarketplaceRoadRouting(http, config);
+        await expect(full ? routing.addressRoute(...addresses) : routing.postcodeRoute(addresses[0], addresses[1]))
+            .rejects.toThrow('inconsistent');
+        expect(http.get).toHaveBeenCalledTimes(2);
+        expect(http.post).not.toHaveBeenCalled();
+    });
+    it('allows two address spellings for the same verified place and postcode', async () => {
+        const http = client(true);
+        http.get.mockReset().mockResolvedValueOnce(place('B19 1ES', 'same_place', true))
+            .mockResolvedValueOnce(place('B19 1ES', 'same_place', true));
+        http.post.mockResolvedValue(route(0));
+        const result = await new MarketplaceRoadRouting(http, config).addressRoute(
+            'B19 1ES', 'B19 1ES', '10 Example Road B19 1ES', '10 Example Rd B19 1ES');
+        expect(result.distanceMillimetres).toBe(0);
+        expect(http.get).toHaveBeenCalledTimes(2);
+        expect(http.post).toHaveBeenCalledTimes(1);
+    });
     it('does not route when the destination fails validation',async()=>{
         const http=client();http.get.mockReset().mockResolvedValueOnce(place('B19 1ES','synthetic_from'))
             .mockResolvedValueOnce(place('SW1A 2AA','synthetic_to'));

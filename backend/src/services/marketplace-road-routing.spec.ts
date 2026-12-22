@@ -72,6 +72,12 @@ describe('Road quotations fail closed and use existing integration only', () => 
         await expect(new MarketplaceRoadRouting(http, config).postcodeRoute('B19 1ES', 'SW1A 1AA')).rejects.toThrow('could not confirm');
         expect(http.get).toHaveBeenCalledTimes(1);
     });
+    it('rejects one place ID claiming two different property postcodes before requesting distance', async () => {
+        const http = { get: jest.fn().mockResolvedValueOnce(property('B19 1ES', 'same_place'))
+            .mockResolvedValueOnce(property('SW1A 1AA', 'same_place')).mockResolvedValueOnce(matrix()) };
+        await expect(new MarketplaceRoadRouting(http, config).addressRoute(...addresses)).rejects.toThrow('inconsistent');
+        expect(http.get).toHaveBeenCalledTimes(2);
+    });
     it('verifies both properties and routes by those place IDs, without exposing geocoder content', async () => {
         const http = resolvedHttp();
         const result = await new MarketplaceRoadRouting(http, config).addressRoute(...addresses);
@@ -120,7 +126,7 @@ describe('Road quotations fail closed and use existing integration only', () => 
     });
     it('accepts range-interpolated property results as estimates, never exact service access guarantees', async () => {
         const response = property(); response.data.results[0].geometry.location_type = 'RANGE_INTERPOLATED';
-        const http = { get: jest.fn().mockResolvedValueOnce(response).mockResolvedValueOnce(property('SW1A 1AA')).mockResolvedValueOnce(matrix()) };
+        const http = { get: jest.fn().mockResolvedValueOnce(response).mockResolvedValueOnce(property('SW1A 1AA', 'test_place_2')).mockResolvedValueOnce(matrix()) };
         expect((await new MarketplaceRoadRouting(http, config).addressRoute(...addresses)).precision).toBe('ADDRESS_ESTIMATE');
     });
     it('resolves identical endpoints once and still requests an actual driving distance', async () => {
@@ -130,7 +136,7 @@ describe('Road quotations fail closed and use existing integration only', () => 
         expect(http.get.mock.calls[1][1].params.origins).toBe(http.get.mock.calls[1][1].params.destinations);
     });
     it('rechecks the matrix endpoint even after geocoding', async () => {
-        const http = { get: jest.fn().mockResolvedValueOnce(property()).mockResolvedValueOnce(property('SW1A 1AA'))
+        const http = { get: jest.fn().mockResolvedValueOnce(property()).mockResolvedValueOnce(property('SW1A 1AA', 'test_place_2'))
             .mockResolvedValueOnce(matrix(100, 'Wrong location B18 1AA, UK')) };
         await expect(new MarketplaceRoadRouting(http, config).addressRoute(...addresses)).rejects.toThrow('could not confirm');
         expect(http.get).toHaveBeenCalledTimes(3);
