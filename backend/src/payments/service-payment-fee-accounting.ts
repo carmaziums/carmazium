@@ -1061,7 +1061,7 @@ async function executeFollowup(db:PrismaService,config:SandboxConfig,stripe:impo
         const note='Additional sandbox refund '+refundMoney(state.next.customerRefundPence)+
             ' including '+refundMoney(state.next.chargeRefundPence)+' of the customer charge. Reverse '+
             refundMoney(state.next.supplierReductionPence)+' from the existing transfer. No new supplier payment.';
-        const pendingRows=await tx.$queryRaw<Followup[]>(Prisma.sql`
+        const [op]=await tx.$queryRaw<Followup[]>(Prisma.sql`
             INSERT INTO service_followup_refunds (id,"jobId","paymentId","adminId","priorPence","previousReversal",
                 "servicePence",outcome,status,approval,"externalReference",note)
             VALUES (${randomUUID()},${jobId},${paymentId},${adminId},${state.snapshot.refund.customerRefundPence},
