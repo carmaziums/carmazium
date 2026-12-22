@@ -28,6 +28,13 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
     if (bank && (recheck || ready)) throw stop();
     const b=scope.binding, prior=scope.prior ?? [];
     if (prior.length>=100 || (prior.length && (!scope.transferId || scope.revisedTransfer))) throw stop();
+    // Each completed approval must be distinct from the current approval and
+    // every other historical approval before reusing any Stripe idempotency key.
+    const operations=new Set<string>([scope.operationId]);
+    for (const row of prior) {
+        if (!row.operationId || operations.has(row.operationId)) throw stop();
+        operations.add(row.operationId);
+    }
     const previousCustomer=prior.reduce((n,r)=>n+r.customer,0);
     const previousReversed=prior.reduce((n,r)=>n+r.reversed,0);
     if (previousCustomer+scope.returnToCustomer>b.grossPence ||
@@ -123,7 +130,7 @@ export async function reconcileSandboxRefund(stripe: Stripe, scope: {
                 throw new RefundReview('The transfer reversal credit is pending. Check its availability in Stripe before resuming this operation.');
             if (credit.object!=='balance_transaction' || credit.id!==txn || credit.source!==t.id ||
                 credit.type!=='transfer_refund' || credit.reporting_category!=='transfer_reversal' ||
-                credit.status!=='available' || credit.currency!=='gbp' || credit.fee!==0 ||
+                credit.status!=='available' || credit.currency!=='gbp' || credit.exchange_rate != null || credit.fee!==0 ||
                 !Array.isArray(credit.fee_details) || credit.fee_details.length ||
                 credit.amount!==amount || credit.net!==credit.amount) throw stop();
         };
