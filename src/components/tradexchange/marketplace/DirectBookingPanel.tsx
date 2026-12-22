@@ -85,14 +85,24 @@ function BookingDetails({ jobId, onChange }: { jobId: string; onChange: () => un
         }
     }
     return <section className="my-5 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4 sm:p-5" aria-label="Direct booking">
-        <p className="text-xs font-bold uppercase text-[var(--text-muted)]">Direct service booking</p>
+        <div className="rounded-xl border-l-4 border-[#e6323a] bg-[#111c31] p-4 text-white sm:p-5">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#f1f5f9]">Direct service booking</p>
+            {booking ? <>
+                <h2 className="mt-2 break-words text-xl font-bold">{labels[booking.status] ?? booking.status.replaceAll('_', ' ')}</h2>
+                <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-[#f1f5f9]">{['CANCELLED', 'EXPIRED'].includes(booking.status) ? 'Historical booking total' : 'Agreed booking total'}</p>
+                <p className="mt-1 break-words text-2xl font-bold">{['CANCELLED', 'EXPIRED'].includes(booking.status) ? 'Original price ' : ''}{money(booking.grossPence)}</p>
+            </> : <p className="mt-2 text-sm text-[#f1f5f9]">Check the current booking status before taking action.</p>}
+        </div>
         {booking ? <>
-            <h2 className="mt-2 text-xl font-bold">{labels[booking.status] ?? booking.status.replaceAll('_', ' ')}</h2>
             <p className="mt-2 text-sm">{booking.message}</p>
             {booking.testMode && <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-950">Sandbox testing only. No real payment or service is authorised.</p>}
-            <p className="my-3 text-2xl font-bold">{['CANCELLED', 'EXPIRED'].includes(booking.status) ? 'Original price ' : ''}{money(booking.grossPence)}</p>
             {booking.customerServiceChargePence != null && booking.supplierPricePence != null &&
-                <p>Includes {money(booking.supplierPricePence)} for the service and {money(booking.customerServiceChargePence)} for the 3% customer service charge. Refunds include the same proportion of the charge.</p>}
+                <div className="my-3 space-y-2 rounded-xl border border-[var(--border-default)] p-3 text-sm">
+                    <p className="font-semibold">Price breakdown</p>
+                    <p className="flex flex-wrap justify-between gap-2"><span>Service price</span><strong>{money(booking.supplierPricePence)}</strong></p>
+                    <p className="flex flex-wrap justify-between gap-2"><span>3% customer service charge</span><strong>{money(booking.customerServiceChargePence)}</strong></p>
+                    <p>Refunds include the same proportion of the charge.</p>
+                </div>}
             {booking.viewer === 'provider' && <p className="mb-3 text-sm">{['CANCELLED', 'EXPIRED'].includes(booking.status) ? 'Original allocation (for reference only)' : 'Provider allocation'}: {money(booking.providerPence)} · CarMazium commission: {money(booking.platformFeePence)}. Subject to approved tax and payment arrangements.</p>}
             {['AWAITING_PROVIDER', 'AWAITING_PAYMENT'].includes(booking.status) && <p className="mb-3 text-sm">Response/payment deadline: {new Date(booking.deadline).toLocaleString('en-GB', { timeZone: 'Europe/London' })} (UK time).</p>}
             <div className="flex flex-wrap gap-3">

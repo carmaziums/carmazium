@@ -121,14 +121,24 @@ export function DirectBookingPanel({ jobId, onChange }: { jobId: string; onChang
     }
   }
   return <View style={styles.card} accessibilityLabel="Direct service booking">
-    <Text style={styles.heading}>Direct service booking</Text>
+    <View style={styles.summary}>
+      <Text style={styles.heading}>Direct service booking</Text>
+      {booking ? <>
+        <Text accessibilityRole="header" style={styles.title}>{labels[booking.status] || booking.status.replaceAll('_', ' ')}</Text>
+        <Text style={styles.heading}>{['CANCELLED', 'EXPIRED'].includes(booking.status) ? 'Historical booking total' : 'Agreed booking total'}</Text>
+        <Text style={styles.total}>{['CANCELLED', 'EXPIRED'].includes(booking.status) ? 'Original price ' : ''}{formatPence(booking.grossPence)}</Text>
+      </> : <Text style={styles.summaryBody}>Check the current booking status before taking action.</Text>}
+    </View>
     {booking ? <>
-      <Text accessibilityRole="header" style={styles.title}>{labels[booking.status] || booking.status.replaceAll('_', ' ')}</Text>
       <Text style={styles.body}>{booking.message}</Text>
       {booking.testMode && <Text style={styles.notice}>Sandbox testing only. No real payment or service is authorised.</Text>}
-      <Text style={styles.total}>{['CANCELLED', 'EXPIRED'].includes(booking.status) ? 'Original price ' : ''}{formatPence(booking.grossPence)}</Text>
       {booking.customerServiceChargePence != null && booking.supplierPricePence != null &&
-        <Text style={styles.body}>Includes {formatPence(booking.supplierPricePence)} for the service and {formatPence(booking.customerServiceChargePence)} for the 3% customer service charge. Refunds include the same proportion of the charge.</Text>}
+        <View style={styles.breakdown}>
+          <Text style={styles.body}>Price breakdown</Text>
+          <View style={styles.priceRow}><Text style={styles.body}>Service price</Text><Text style={styles.amount}>{formatPence(booking.supplierPricePence)}</Text></View>
+          <View style={styles.priceRow}><Text style={styles.body}>3% customer service charge</Text><Text style={styles.amount}>{formatPence(booking.customerServiceChargePence)}</Text></View>
+          <Text style={styles.body}>Refunds include the same proportion of the charge.</Text>
+        </View>}
       {booking.viewer === 'provider' && <Text style={styles.body}>{['CANCELLED', 'EXPIRED'].includes(booking.status) ? 'Original allocation (for reference only)' : 'Provider allocation'}: {formatPence(booking.providerPence)} · CarMazium commission: {formatPence(booking.platformFeePence)}. Bank settlement is separate.</Text>}
       {['AWAITING_PROVIDER', 'AWAITING_PAYMENT'].includes(booking.status) && <Text style={styles.body}>{expired ? 'The response/payment deadline has passed. Refresh for the current status.' : 'Response/payment deadline: ' + new Date(booking.deadline).toLocaleString('en-GB', { timeZone: 'Europe/London' }) + ' (UK time).'}</Text>}
       {booking.viewer === 'customer' && awaitingPayment && booking.paymentAvailable === true && booking.testMode === true &&
@@ -145,10 +155,15 @@ export function DirectBookingPanel({ jobId, onChange }: { jobId: string; onChang
 }
 const styles = StyleSheet.create({
   card: { backgroundColor: Colors.bgCard, borderColor: Colors.borderHi, borderWidth: 1, borderRadius: 16, padding: 16, gap: 12 },
-  heading: { color: Colors.textSecondary, fontSize: 16, fontWeight: '700' },
-  title: { color: Colors.textPrimary, fontSize: 21, fontWeight: '700' },
+  summary: { backgroundColor: '#111c31', borderLeftWidth: 4, borderLeftColor: '#e6323a', borderRadius: 12, padding: 16, gap: 8 },
+  heading: { color: '#f1f5f9', fontSize: 16, fontWeight: '700' },
+  summaryBody: { color: '#f1f5f9', fontSize: 16, lineHeight: 24 },
+  breakdown: { borderWidth: 1, borderColor: Colors.borderHi, borderRadius: 12, padding: 12, gap: 8 },
+  priceRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
+  amount: { color: Colors.textPrimary, fontSize: 16, fontWeight: '700' },
+  title: { color: '#ffffff', fontSize: 21, fontWeight: '700' },
   body: { color: Colors.textPrimary, fontSize: 16, lineHeight: 24 },
-  total: { color: Colors.textPrimary, fontSize: 28, fontWeight: '700' },
+  total: { color: '#ffffff', fontSize: 28, fontWeight: '700' },
   notice: { color: Colors.textPrimary, backgroundColor: Colors.bgSurface, padding: 12, borderRadius: 10, fontSize: 16, lineHeight: 24 },
   action: { opacity: 1, backgroundColor: Colors.accentDeep, minHeight: 48 },
   outline: { opacity: 1, minHeight: 48 },
