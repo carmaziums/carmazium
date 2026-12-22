@@ -60,14 +60,20 @@ describe('Dealer-enriched MaziuM vehicle descriptions', () => {
             dealerProfile: { findUnique: jest.fn().mockResolvedValue(null) },
             dealerStaff: { findMany: jest.fn().mockResolvedValue([]) },
         };
-        const service = new AiService({ get: () => 'test-key' } as any, prisma);
+        const service = new AiService({
+            get: (key: string) => key === 'OPENAI_API_KEY' ? 'test-key'
+                : key === 'OPENAI_LISTING_DESCRIPTION_MODEL' ? 'listing-model-v2'
+                    : undefined,
+        } as any, prisma);
+        const completionCreate = jest.fn().mockResolvedValue({
+            choices: [{ message: { content: 'Reliable hatchback.\n\nFind us at 12 Example Street, B19 1ES or seller.co.uk.\n\nManual gearbox.' } }],
+        });
         (service as any).openai = {
-            chat: { completions: { create: jest.fn().mockResolvedValue({
-                choices: [{ message: { content: 'Reliable hatchback.\n\nFind us at 12 Example Street, B19 1ES or seller.co.uk.\n\nManual gearbox.' } }],
-            }) } },
+            chat: { completions: { create: completionCreate } },
             moderations: { create: jest.fn().mockResolvedValue({ results: [{ flagged: false }] }) },
         };
         const { text } = await service.generateDescription({ make: 'Ford' }, 'owner-id');
+        expect(completionCreate.mock.calls[0][0].model).toBe('listing-model-v2');
         expect(text).toContain('Reliable hatchback.\n\n');
         expect(text).toContain('\n\nManual gearbox.');
         expect(text).not.toContain('12 Example Street');
