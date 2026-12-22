@@ -50,6 +50,13 @@ it('subtracts a prior transfer and counts each confirmed reversal once',()=>{
         transfer_group:'service-job-j',metadata:{serviceJobId:'j',servicePaymentId:'p'},amount:8930,amount_reversed:4000,
         reversed:false,reversals:list(reversal)};
     expect(reviewTransferPosition(scope,list(transfer),-1670)).toMatchObject({differenceBeforeOtherRecoveriesPence:-6600});
+    // The diagnostic must not publish invalid or unbounded penny allocations.
+    for (const net of [NaN, Infinity, 1.5, 10001, -2147483648])
+        expect(reviewTransferPosition(scope,list(transfer),net).status).toBe('REVIEW_REQUIRED');
+    for (const grossPence of [NaN, Infinity, 10000.5, 2147483648])
+        expect(reviewTransferPosition({...scope,grossPence},list(transfer),-1670).status).toBe('REVIEW_REQUIRED');
+    expect(reviewTransferPosition({...scope,testMode:undefined as any},list(transfer),-1670).status).toBe('REVIEW_REQUIRED');
+    expect(reviewTransferPosition(scope,list(transfer),-2147483647).status).toBe('REVIEW_REQUIRED');
     for(const history of [list(),list(transfer,transfer),list({...transfer,destination:'acct_b'}),
         list({...transfer,reversals:list(reversal,reversal)}),list({...transfer,amount_reversed:0})])
         expect(reviewTransferPosition(scope,history,-1670).status).toBe('REVIEW_REQUIRED');

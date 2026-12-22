@@ -119,6 +119,12 @@ type TransferScope = { jobId: string; paymentId: string; chargeId: string; desti
 /** Subtract only the net amount already sent for this booking. A positive or
  * negative difference still needs review of any off-platform collections. */
 export function reviewTransferPosition(scope: TransferScope, transfers: any, supplierNet: number) {
+    try {
+        if (!moneyPence(scope.grossPence) || typeof scope.testMode !== 'boolean' ||
+            typeof scope.released !== 'boolean' || supplierNet > scope.grossPence) return review('TRANSFER_AMOUNT');
+        moneyPence(Math.abs(supplierNet));
+        if (typeof supplierNet !== 'number') return review('TRANSFER_AMOUNT');
+    } catch { return review('TRANSFER_AMOUNT'); }
     if (!complete(transfers) || transfers.data.length > 1) return review('TRANSFER_HISTORY');
     const transfer = transfers.data[0];
     let sent = 0, reversed = 0;
@@ -145,6 +151,8 @@ export function reviewTransferPosition(scope: TransferScope, transfers: any, sup
         if ((scope.reversalId && !seen.has(scope.reversalId)) || reversed > sent ||
             reversed !== transfer.amount_reversed || transfer.reversed !== (sent === reversed)) return review('REVERSAL_TOTAL');
     }
+    const difference = supplierNet - sent + reversed;
+    try { moneyPence(Math.abs(difference)); } catch { return review('TRANSFER_AMOUNT'); }
     return { status: 'ALLOCATION_ONLY' as const, transferredPence: sent, reversedPence: reversed,
-        differenceBeforeOtherRecoveriesPence: supplierNet - sent + reversed };
+        differenceBeforeOtherRecoveriesPence: difference };
 }
