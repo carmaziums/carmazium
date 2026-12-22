@@ -1,5 +1,5 @@
 import { PriorRefund, RefundReview, reconcileSandboxRefund } from './sandbox-customer-refund';
-import { selectPendingRefundOperation } from './followup-refund-operation';
+import { selectPendingRefundOperation, captureFollowupApproval, assertFollowupApproval } from './followup-refund-operation';
 import { PROVIDER_FEE_POLICY_V2_VERSION, PROVIDER_FEE_POLICY_V2_SHA256, PROVIDER_FEE_POLICY_V2_TEXT } from '../services/provider-fee-policy.document';
 import { reviewedRecovery, reviewCustomerChargePosition } from './customer-charge-review';
 import { verifiedMovements, reviewAdjustments, reviewTransferPosition } from './service-adjustment-review';
@@ -836,7 +836,7 @@ function refundFromTotal(price:ReturnType<typeof storedCustomerCharge>,total:num
     throw conflict();
 }
 
-type Followup=RefundOperation & {priorPence:number;previousReversal:string|null;servicePence:number;approval:string;jobId:string;completedAt:Date|null};
+type Followup=RefundOperation & {priorPence:number;previousReversal:string|null;servicePence:number;approval:string;jobId:string;paymentId:string;adminId:string;completedAt:Date|null};
 async function completedRefundSnapshot(db:Db,config:SandboxConfig,paymentId:string,allowPending=false) {
     if (!customerCheckoutTest(config)) throw conflict();
     await assertSandboxDatabase(db,config);
@@ -1068,8 +1068,9 @@ async function executeFollowup(db:PrismaService,config:SandboxConfig,stripe:impo
                 ${state.snapshot.reversalId},${service},${state.outcome},'STARTED',${reference},${reference},${note}) RETURNING *`);
         return {...state,op};
     });
+    const approvalBinding=captureFollowupApproval(op);
     const recheck=async(tx:Db)=>{
-        if ((await scoped(tx)).op?.id!==op.id) throw conflict();
+        assertFollowupApproval(approvalBinding,(await scoped(tx)).op);
     };
     try {
         const result=await reconcileSandboxRefund(stripe,{
