@@ -1,4 +1,5 @@
 import { PriorRefund, RefundReview, reconcileSandboxRefund } from './sandbox-customer-refund';
+import { selectPendingRefundOperation } from './followup-refund-operation';
 import { PROVIDER_FEE_POLICY_V2_VERSION, PROVIDER_FEE_POLICY_V2_SHA256, PROVIDER_FEE_POLICY_V2_TEXT } from '../services/provider-fee-policy.document';
 import { reviewedRecovery, reviewCustomerChargePosition } from './customer-charge-review';
 import { verifiedMovements, reviewAdjustments, reviewTransferPosition } from './service-adjustment-review';
@@ -835,7 +836,7 @@ function refundFromTotal(price:ReturnType<typeof storedCustomerCharge>,total:num
     throw conflict();
 }
 
-type Followup=RefundOperation & {priorPence:number;previousReversal:string|null;servicePence:number;approval:string;jobId:string};
+type Followup=RefundOperation & {priorPence:number;previousReversal:string|null;servicePence:number;approval:string;jobId:string;completedAt:Date|null};
 async function completedRefundSnapshot(db:Db,config:SandboxConfig,paymentId:string,allowPending=false) {
     if (!customerCheckoutTest(config)) throw conflict();
     await assertSandboxDatabase(db,config);
@@ -861,6 +862,7 @@ async function completedRefundSnapshot(db:Db,config:SandboxConfig,paymentId:stri
         SELECT * FROM service_followup_refunds WHERE "paymentId"=${paymentId} ORDER BY "priorPence"`);
     const pending=later.filter(r=>r.status!=='SUCCEEDED');
     if (pending.length && (!allowPending || pending.length!==1 || pending[0]!==later[later.length-1])) throw conflict();
+    selectPendingRefundOperation(pending,b.jobId);
     const done=later.filter(r=>r.status==='SUCCEEDED');
     const last=done[done.length-1] ?? op;
     if (ops.length!==1 || op.status!=='SUCCEEDED' || !op.externalReference || last.externalReference!==p.stripeRefundId ||
@@ -1040,8 +1042,9 @@ async function executeFollowup(db:PrismaService,config:SandboxConfig,stripe:impo
             followupReference(snapshot,service)!==reference) throw conflict();
         const next=customerChargeRefund({...snapshot.price,currency:'GBP'},snapshot.refund.serviceRefundPence,service);
         const outcome=next.remainingCustomerPence?'PARTIAL_REFUND':'REFUND';
-        const [op]=await tx.$queryRaw<Followup[]>(Prisma.sql`
+        const pendingRows=await tx.$queryRaw<Followup[]>(Prisma.sql`
             SELECT * FROM service_followup_refunds WHERE "paymentId"=${paymentId} AND status<>'SUCCEEDED' FOR UPDATE`);
+        const op=selectPendingRefundOperation(pendingRows,jobId);
         if (op && (op.jobId!==jobId || op.approval!==reference || op.externalReference!==reference ||
             op.priorPence!==snapshot.refund.customerRefundPence || op.servicePence!==service ||
             op.previousReversal!==snapshot.reversalId || op.outcome!==outcome)) throw conflict();
@@ -1058,7 +1061,7 @@ async function executeFollowup(db:PrismaService,config:SandboxConfig,stripe:impo
         const note='Additional sandbox refund '+refundMoney(state.next.customerRefundPence)+
             ' including '+refundMoney(state.next.chargeRefundPence)+' of the customer charge. Reverse '+
             refundMoney(state.next.supplierReductionPence)+' from the existing transfer. No new supplier payment.';
-        const [op]=await tx.$queryRaw<Followup[]>(Prisma.sql`
+        const pendingRows=await tx.$queryRaw<Followup[]>(Prisma.sql`
             INSERT INTO service_followup_refunds (id,"jobId","paymentId","adminId","priorPence","previousReversal",
                 "servicePence",outcome,status,approval,"externalReference",note)
             VALUES (${randomUUID()},${jobId},${paymentId},${adminId},${state.snapshot.refund.customerRefundPence},
