@@ -56,23 +56,41 @@ export async function matchConnectPayout(db:PrismaService, stripe:Stripe, key:st
         return p.status;
     };
     await current();
-    let cursor:string|undefined;
+    const creditPence = await readUniquePayoutCredit(
+        cursor => read(()=>stripe.balanceTransactions.list({payout:payoutId,limit:100,
+            ...(cursor ? {starting_after:cursor} : {})},scope())),
+        destinationPayment, transfer.amount);
+    const status = await current();
+    if (JSON.stringify(await binding(db,jobId))!==JSON.stringify(original)) throw review();
+    return {payoutId,status,live,creditPence,checkedAt:new Date().toISOString()};
+}
+
+// A first-page match is not unique evidence if later pages cannot be read.
+// Bound the complete scan; reject inconsistent or incomplete lists rather
+// than silently reporting an ambiguous credit. This is not a payout sum.
+export async function readUniquePayoutCredit(
+    pageReader: (cursor?: string) => Promise<Stripe.ApiList<Stripe.BalanceTransaction>>,
+    destinationPayment: string, expectedAmount: number,
+): Promise<number> {
+    let cursor:string|undefined, creditPence:number|undefined;
     const seen = new Set<string>();
     for (let page=0;page<5;page++) {
-        const rows = await read(()=>stripe.balanceTransactions.list({payout:payoutId,limit:100,
-            ...(cursor ? {starting_after:cursor} : {})},scope()));
-        if (rows.object!=='list' || !Array.isArray(rows.data) || !rows.data.length) throw review();
+        const rows = await pageReader(cursor);
+        if (!rows || rows.object!=='list' || typeof rows.has_more!=='boolean' ||
+            !Array.isArray(rows.data) || !rows.data.length || rows.data.length>100) throw review();
         for (const row of rows.data) {
-            if (!row.id || seen.has(row.id)) throw review();
+            if (!row || typeof row.id!=='string' || !row.id || seen.has(row.id)) throw review();
             seen.add(row.id);
             if (reference(row.source)!==destinationPayment) continue;
-            if (row.object!=='balance_transaction' || row.currency!=='gbp' || row.amount!==transfer.amount ||
+            if (creditPence!==undefined || row.object!=='balance_transaction' ||
+                row.currency!=='gbp' || row.amount!==expectedAmount ||
                 !['payment','charge'].includes(row.type) || row.status!=='available') throw review();
-            const status = await current();
-            if (JSON.stringify(await binding(db,jobId))!==JSON.stringify(original)) throw review();
-            return {payoutId,status,live,creditPence:row.amount,checkedAt:new Date().toISOString()};
+            creditPence = row.amount;
         }
-        if (!rows.has_more) break;
+        if (!rows.has_more) {
+            if (creditPence===undefined) throw review();
+            return creditPence;
+        }
         cursor = rows.data[rows.data.length-1].id;
     }
     throw review();
