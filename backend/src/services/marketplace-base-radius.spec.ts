@@ -54,6 +54,35 @@ describe('Approved-base radius quotations and provisional catalogue', () => {
         expect((await f.service.list({})).items).toEqual([]);
         await expect(f.service.quote('customer', 'revision', input)).rejects.toBeInstanceOf(ConflictException);
     });
+    it.each([
+        { ...base, point: { ...base.point, latitude: NaN } },
+        { ...base, point: { ...base.point, accuracyMetres: 101 } },
+        { ...base, revision: 0 },
+        { ...base, businessId: 'another-business' },
+        { ...base, submissionId: '' },
+    ])('hides a malformed or foreign base from unfiltered discovery and prevents paid quotation work (%j)', async invalid => {
+        const f = setup();
+        f.bases.resolveApprovedBases.mockResolvedValue(new Map([[base.businessId, invalid]]));
+        expect((await f.service.list({})).items).toEqual([]);
+        expect((await f.service.list({ collectionPostcode: input.collectionPostcode })).items).toEqual([]);
+        await expect(f.service.quote('customer', 'revision', input)).rejects.toBeInstanceOf(ConflictException);
+        expect(f.scope.verifyProperty).not.toHaveBeenCalled();
+        expect(f.scope.addressRoute).not.toHaveBeenCalled();
+        expect(f.db.$executeRaw).not.toHaveBeenCalled();
+        // Existing accepted obligations remain independent of later base invalidation.
+        await expect(f.service.lockExistingBookingRevision(f.db as any, 'revision', 'owner')).resolves.toMatchObject({ id: 'revision' });
+    });
+    it('rejects a same-revision base whose point becomes invalid during address routing', async () => {
+        const f = setup();
+        f.scope.addressRoute.mockImplementation(async () => {
+            f.bases.resolveApprovedBases.mockResolvedValue(new Map([[base.businessId, { ...base, point: { ...base.point, longitude: Infinity } }]]));
+            return route;
+        });
+        await expect(f.service.quote('customer', 'revision', input)).rejects.toBeInstanceOf(ConflictException);
+        expect(f.db.$executeRaw).not.toHaveBeenCalled();
+        expect(f.scope.dispose).toHaveBeenCalledTimes(1);
+    });
+
     it('includes opt-in radius SQL candidates without a postcode-centroid test', () => {
         const off = catalogueCoveragePredicate('collectionCoverage', 'B19 1ES');
         const on = catalogueCoveragePredicate('collectionCoverage', 'B19 1ES', true);

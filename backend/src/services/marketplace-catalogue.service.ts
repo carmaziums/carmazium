@@ -14,7 +14,7 @@ import { OfferingCategory, OfferingConfiguration, OFFERING_CATEGORIES, offeringM
 import { calculateMarketplacePrice, createQuotationSnapshot, MILLIMETRES_PER_MILE, PriceContext } from './marketplace-pricing';
 import { ApplicablePricingRule, resolveMarketplacePricingAdjustments, validateAdjustmentApplicability } from './marketplace-pricing-context';
 import { BusinessOperatingBaseService, type ApprovedOperatingBase } from './business-operating-base.service';
-import { assertQuotationOperatingBase, baseLegPricingSupported, coversOfferingLocation, operatingBaseStamp, providerBaseLegs, publicQuotationDetails, requiresOperatingBase } from './marketplace-operating-base-coverage';
+import { assertQuotationOperatingBase, baseLegPricingSupported, coversOfferingLocation, operatingBaseStamp, providerBaseLegs, publicQuotationDetails, requiresOperatingBase, validApprovedOperatingBase } from './marketplace-operating-base-coverage';
 import { MarketplaceDiscovery, DISCOVERY_KEYS, DISCOVERY_ATTRIBUTION, type DiscoveryQuery } from './marketplace-discovery';
 import { indexedDiscoveryRows } from './marketplace-discovery-index';
 import { catalogueCoveragePredicate, catalogueVehiclePredicate, catalogueVehicleConditionPredicate } from './marketplace-catalogue-filters';
@@ -80,7 +80,7 @@ export function marketplaceEligibility(row: CatalogueRow, now = new Date(), requ
     if (requireOperatingBase && (
         (requiresOperatingBase(row.category, row.configuration) && !row.radiusCoverageEnabled) ||
         (requiresOperatingBase(row.category, row.configuration, row.baseLegPricingEnabled) &&
-            (!row.operatingBase || row.operatingBase.businessId !== row.businessId)))) reasons.push('verifiedOperatingCoordinates');
+            (!validApprovedOperatingBase(row.operatingBase) || row.operatingBase.businessId !== row.businessId)))) reasons.push('verifiedOperatingCoordinates');
     if (!publicOperatingArea(row.businessAddress)) reasons.push('operatingPostcode');
     const rules = row.category === 'inspection' ? row.configuration.inspectionPackages.map(p => p.pricing) : row.configuration.pricing ? [row.configuration.pricing] : [];
     if (rules.some(p => p.model.kind === 'HOURLY' || (providerBaseLegs(p).length > 0 &&
