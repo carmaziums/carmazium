@@ -78,3 +78,37 @@ it('never sends another refund or reversal when earlier refund reuses the origin
     expect(stripe.refunds.create).not.toHaveBeenCalled();
     expect(stripe.transfers.create).not.toHaveBeenCalled();
 });
+
+describe('immutable cumulative reversal credits',()=>{
+    it.each([0.97,1,0])('does not accept a converted prior reversal credit %p',async exchange_rate=>{
+        const {stripe,scope}=fixture();
+        const read=stripe.balanceTransactions.retrieve;
+        stripe.balanceTransactions.retrieve=async(id:string)=>({...await read(id),exchange_rate});
+        const check=jest.fn(async()=>undefined);
+        await expect(reconcileSandboxRefund(stripe,scope,check)).rejects.toThrow();
+        expect(check).not.toHaveBeenCalled();
+        expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
+        expect(stripe.refunds.create).not.toHaveBeenCalled();
+    });
+    it('does not reuse a completed approval identity for a new partial refund',async()=>{
+        const {stripe,scope,refunds,transfer}=fixture();
+        scope.prior[0].operationId=scope.operationId;
+        refunds[0].metadata=metadata(scope.operationId);
+        transfer.reversals.data[0].metadata=metadata(scope.operationId);
+        const check=jest.fn(async()=>undefined);
+        await expect(reconcileSandboxRefund(stripe,scope,check)).rejects.toThrow();
+        expect(check).not.toHaveBeenCalled();
+        expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
+        expect(stripe.refunds.create).not.toHaveBeenCalled();
+    });
+    it('accepts an explicit null exchange rate for canonical GBP reversal credit',async()=>{
+        const {stripe,scope}=fixture();
+        const read=stripe.balanceTransactions.retrieve;
+        stripe.balanceTransactions.retrieve=async(id:string)=>({...await read(id),exchange_rate:null});
+        const check=jest.fn(async()=>undefined);
+        await expect(reconcileSandboxRefund(stripe,scope,check)).rejects.toThrow('lost response');
+        expect(await reconcileSandboxRefund(stripe,scope)).toMatchObject({refundId:'re_second',reversalId:'trr_second'});
+        expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1);
+        expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+    });
+});
