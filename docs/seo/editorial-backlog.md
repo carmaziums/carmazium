@@ -6,7 +6,7 @@ The owner now authorises publication of verified, substantive, unique articles a
 
 Use authorised laptop DESKTOP-LPIB4R3 and its existing authenticated CarMazium Super Admin Chrome session as the primary working environment. Use cloud tools only when necessary. Recover and reuse an existing original cover; do not regenerate it. Use normal authorised download and CMS media workflows. Preserve original artwork and verify the actual saved preview after reload. The CMS may encode the source as WebP and generate responsive variants.
 
-Morning: complete one UK motor-dealer article. Evening: complete one UK private-buyer or private-seller article, alternating the audience according to the last completed evening article. Complete the oldest incomplete article for the relevant audience before creating another. Keep dealer and private topic queues independent. Retain both existing daily tasks and their established Europe/London schedules. A failed run does not consume a topic or advance the audience rotation. Do not create extra articles simply to make up a count.
+Unified editorial policy — 22 December 2026 (supersedes the previous two-task schedule): One SEO and Editorial Director task runs daily at 19:00 Europe/London and prioritises one new, independently verified publication before routine technical SEO and reporting. Rotate BUYERS → DEALERS → SELLERS → BUYERS, starting with a buyer after the 20 December seller publication unless later evidence changes the resume point. Finish the oldest relevant unfinished article first. Retain both topic sections and all historical records in this one queue, but do not reactivate the separate morning or technical SEO tasks. A failed run does not consume a topic or advance the audience rotation. Do not create extra articles simply to make up a count. Rechecking an existing publication, a refresh or a draft is not a new publication. The quality, access, independence and indexing gates below remain in force.
 
 Every article must contain 1,800–2,800 substantive UK-specific words, authoritative current sources, H2/H3 headings, useful FAQs, meaningful internal Markdown links, exactly four relevant tags, an optimised SEO title and meta description, a unique slug, author CarMazium Team and noIndex=false. Provide one original professional CarMazium-branded 1600×900 cover photograph. Verify the source dimensions, CMS upload, saved preview and actual CMS SEO-readiness display after reload. Independently verify publication status and public URL after publication; record the timestamp, canonical/index directives, article schema, working cover and discovery in sitemap/RSS. Treat indexing requests, crawl eligibility, actual indexing and rankings as separate facts.
 
@@ -26,7 +26,11 @@ The CMS has eight equal checks in BlogPostForm.tsx: rendered search title 30–6
 
 Track verified organic clicks, impressions, CTR, query/page positions, relevant conversions and indexing using dated scopes and reporting periods. The 3 December CMS baseline is 942/984 checks (95.73%), covering the then-current 123 active articles. Retain it as historical. The saved 2 December GSC measurement covers Web/UK for the www URL-prefix property, 3–30 November: 433 clicks, 36.5k rounded impressions, 1.2% CTR and average position 22.4. These are not current values or evidence of this publication's effect. Conversion data remains unverified unless a new reliable measurement is obtained.
 
-### Latest verified state
+### Latest verified state — 22 December 2026
+
+The public blog index and both 20 December articles were retrieved successfully on 22 December: https://www.carmazium.com/blog/car-dealer-auction-buying-approval-limits-uk and https://www.carmazium.com/blog/selling-used-full-hybrid-car-uk. Both display publication date 20 December 2026 and cover references. The 21 December editorial report recorded 126 published posts and zero drafts; those aggregate counts and actual CMS readiness have not been remeasured in this check. Google indexing remains unconfirmed. No new article was published in this run. Next audience: buyer, subject to complete current inventory and authenticated CMS availability. Separate earlier tasks remain paused; the unified task's publication-first requirements apply.
+
+### Historical verified state — 7 December 2026
 
 Both existing articles are now published and their live pages independently verified. The complete public inventory at `2026-12-07T11:13:47.876Z` contains 124 published articles and 124 distinct slugs, with no exact duplicate titles or full bodies. Fresh CMS-rubric measurement: 951/992 checks passed (95.87%), comprising 83 articles at 100% and 41 at 88%. All 41 remaining failures are the literal primary-tag wording check; substantive topic fit was reviewed. The independently reloaded admin list at approximately 11:17 UK displayed 124 total posts; reconciliation with the complete public inventory confirms 124 active, 124 PUBLISHED and zero DRAFT records.
 
@@ -35,7 +39,7 @@ The dealer handover article and the two-wheel-set buyer article are both PUBLISH
 ## Morning — UK dealers (50 candidates)
 | Order | Working topic | Primary search intent | Status | Production slug/date |
 |---:|---|---|---|---|
-| 1 | Stock purchasing authority limits and dual approval | dealer auction buying approval limits | DRAFT — persisted 9 Dec; cover and authenticated CMS verification pending | car-dealer-auction-buying-approval-limits-uk |
+| 1 | Stock purchasing authority limits and dual approval | dealer auction buying approval limits | PUBLISHED — live public article independently retrieved 22 Dec; actual CMS readiness and Google indexing not remeasured | car-dealer-auction-buying-approval-limits-uk / 20 Dec 2026 |
 | 2 | Retail versus wholesale exit decision for aged cars | dealer wholesale exit decision | Proposed | — |
 | 3 | Gross margin return on inventory investment by vehicle segment | used car dealer GMROI | Proposed | — |
 | 4 | How to reconcile auction invoices against supplier statements | dealer auction invoice reconciliation | Proposed | — |
@@ -139,7 +143,7 @@ The dealer handover article and the two-wheel-set buyer article are both PUBLISH
 | 48 | Selling a car while arranging a replacement vehicle | sell car before replacement | Proposed | — |
 | 49 | How to remove personal data from a car before selling | delete personal data car sale | Proposed | — |
 | 50 | How to cancel a car insurance policy after a sale | cancel car insurance after sale | Proposed | — |
-| 51 | Selling a Full Hybrid Car in the UK: Service Evidence, Battery Cover and Price | selling a used full hybrid car UK | DRAFT — database readback verified 8 Dec; cover and CMS readiness pending | selling-used-full-hybrid-car-uk / ID 1a8a5712-b64e-448d-b8b3-749d3ca29531 |
+| 51 | Selling a Full Hybrid Car in the UK: Service Evidence, Battery Cover and Price | selling a used full hybrid car UK | PUBLISHED — live public article independently retrieved 22 Dec; actual CMS readiness and Google indexing not remeasured | selling-used-full-hybrid-car-uk / 20 Dec 2026 |
 
 The below-reserve topic is conditional on checking existing auction articles and current production rules, including recorded offer timestamp; do not alter auction rules. Other private topics similarly require checking general buyer guides for overlap. For dealer topics prioritise acquisition and advertising economics; cite exact current platform terms and avoid unverified competitor rates.
 
