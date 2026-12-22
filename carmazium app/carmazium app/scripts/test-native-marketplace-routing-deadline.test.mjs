@@ -209,3 +209,20 @@ test('editing a required address removes the old price and full-address recalcul
   assert.equal(h.calls.length, 2); assert.equal(JSON.parse(h.calls[1].options.body).collectionAddress, '30 Updated Road, B19 1ES');
   assert.deepEqual(h.scheduled, [30000, 30000]);
 });
+
+test('premium quotation distinguishes expiry and labels the UK-time deadline', async t => {
+  const h = await quoteHarness(t);
+  await h.press('Calculate price');
+  assert.match(h.text(), /Estimated total/);
+  assert.match(h.text(), /#111c31/);
+  assert.match(h.text(), /Review the itemised price before checking availability/);
+  assert.match(h.text(), /Valid until/);
+  assert.match(h.text(), /UK time/);
+  assert.match(h.text(), /No payment has been requested/);
+  h.serve(async () => ok({data: {id:'quote-expired', expiresAt:new Date(Date.now()-1000).toISOString(),
+    precision:'POSTCODE_ESTIMATE',reservationAvailable:false,price,routeMiles:50,attribution:'Synthetic routing',message:'Synthetic quote'}}));
+  await h.press('Calculate price');
+  assert.match(h.text(), /Estimate expired/);
+  assert.match(h.text(), /Previous price breakdown for reference only/);
+  assert.equal(h.button('Recalculate for these addresses'), undefined);
+});
