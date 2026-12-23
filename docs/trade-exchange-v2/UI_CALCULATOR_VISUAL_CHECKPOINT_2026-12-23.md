@@ -1,0 +1,7 @@
+﻿# UI & Apps - calculator visual checkpoint, 23 December 2026
+
+Source: 337e2dcf2ec97df3380fd646ffe13d4635bb9992; work/tradexchange-ui-apps. Director 03:00 handoff and original #1054/#1055 gates checked. No new acceptance; last Director score 34/48 (64.88%).
+
+Finish prior pending work: shorten running vehicle label to Driveable consistently on web and native, preserving RUNNING wire value. Six saved synthetic browser layout checks reviewed (1440, 390, 320 at 130% text; light/dark): report passed, no viewport overflow, actions at least 52px, price and held-window disclosures. Visual script syntax and git diff check passed. Previous run reported 103/103 offline regression tests and web typecheck; this run completed full native tsc --noEmit --incremental false with exit 0. Static browser evidence uses fixture data, not authenticated integration, actual provider availability or signed Android/iPhone acceptance.
+
+Evidence: evidence/ui-calculator-20261223/report.json and six PNGs; reproduction: scripts/qa/verify-tradexchange-calculator-visual.mjs. No authorization, pricing, booking API, flags or navigation changes. Director staged redesign and other worktrees untouched. Director to reconcile these two UI label changes with overlapping staged components. Next: verify auction/retail/standalone handoff against integrated auth branch, then signed device journeys and owner visual approval. No production changes, releases or spend.

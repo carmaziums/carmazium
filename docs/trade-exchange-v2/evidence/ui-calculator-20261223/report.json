@@ -1,0 +1,480 @@
+{
+  "mode": "Offline actual React comparison and capacity components, actual site CSS/button variants, synthetic local fixture and provider placeholder; static markup in browser, no real session, API or native acceptance",
+  "checks": [
+    {
+      "name": "calculator-1440-light-100",
+      "width": 1440,
+      "scrollWidth": 1434,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 52
+        },
+        {
+          "text": "Check availability",
+          "height": 52
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 52
+        },
+        {
+          "text": "Release hold",
+          "height": 52
+        },
+        {
+          "text": "Create direct booking",
+          "height": 52
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.671875
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.671875
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 50,
+          "width": 424.484375
+        },
+        {
+          "height": 48,
+          "width": 596
+        },
+        {
+          "height": 50,
+          "width": 570
+        },
+        {
+          "height": 74,
+          "width": 570
+        }
+      ]
+    },
+    {
+      "name": "calculator-1440-dark-100",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 52
+        },
+        {
+          "text": "Check availability",
+          "height": 52
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 52
+        },
+        {
+          "text": "Release hold",
+          "height": 52
+        },
+        {
+          "text": "Create direct booking",
+          "height": 52
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.671875
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.671875
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 50,
+          "width": 424.484375
+        },
+        {
+          "height": 48,
+          "width": 596
+        },
+        {
+          "height": 50,
+          "width": 570
+        },
+        {
+          "height": 74,
+          "width": 570
+        }
+      ]
+    },
+    {
+      "name": "calculator-390-light-100",
+      "width": 390,
+      "scrollWidth": 384,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 52
+        },
+        {
+          "text": "Check availability",
+          "height": 52
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 52
+        },
+        {
+          "text": "Release hold",
+          "height": 52
+        },
+        {
+          "text": "Create direct booking",
+          "height": 52
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 50,
+          "width": 352
+        },
+        {
+          "height": 48,
+          "width": 352
+        },
+        {
+          "height": 50,
+          "width": 326
+        },
+        {
+          "height": 74,
+          "width": 326
+        }
+      ]
+    },
+    {
+      "name": "calculator-390-dark-100",
+      "width": 390,
+      "scrollWidth": 390,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 52
+        },
+        {
+          "text": "Check availability",
+          "height": 52
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 52
+        },
+        {
+          "text": "Release hold",
+          "height": 52
+        },
+        {
+          "text": "Create direct booking",
+          "height": 52
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 48,
+          "width": 306
+        },
+        {
+          "height": 48,
+          "width": 306
+        },
+        {
+          "height": 48,
+          "width": 306
+        },
+        {
+          "height": 48,
+          "width": 306
+        },
+        {
+          "height": 48,
+          "width": 306
+        },
+        {
+          "height": 48,
+          "width": 306
+        },
+        {
+          "height": 48,
+          "width": 306
+        },
+        {
+          "height": 50,
+          "width": 358
+        },
+        {
+          "height": 48,
+          "width": 358
+        },
+        {
+          "height": 50,
+          "width": 332
+        },
+        {
+          "height": 74,
+          "width": 332
+        }
+      ]
+    },
+    {
+      "name": "calculator-320-light-130",
+      "width": 320,
+      "scrollWidth": 314,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 85.1875
+        },
+        {
+          "text": "Check availability",
+          "height": 59.1875
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 85.1875
+        },
+        {
+          "text": "Release hold",
+          "height": 59.1875
+        },
+        {
+          "text": "Create direct booking",
+          "height": 85.1875
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 64.375,
+          "width": 273.734375
+        },
+        {
+          "height": 62.390625,
+          "width": 273.734375
+        },
+        {
+          "height": 64.375,
+          "width": 240.546875
+        },
+        {
+          "height": 95.5625,
+          "width": 240.546875
+        }
+      ]
+    },
+    {
+      "name": "calculator-320-dark-130",
+      "width": 320,
+      "scrollWidth": 320,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 85.1875
+        },
+        {
+          "text": "Check availability",
+          "height": 59.1875
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 59.1875
+        },
+        {
+          "text": "Release hold",
+          "height": 59.1875
+        },
+        {
+          "text": "Create direct booking",
+          "height": 59.1875
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 62.390625,
+          "width": 212.03125
+        },
+        {
+          "height": 62.390625,
+          "width": 212.03125
+        },
+        {
+          "height": 62.390625,
+          "width": 212.03125
+        },
+        {
+          "height": 62.390625,
+          "width": 212.03125
+        },
+        {
+          "height": 62.390625,
+          "width": 212.03125
+        },
+        {
+          "height": 62.390625,
+          "width": 212.03125
+        },
+        {
+          "height": 62.390625,
+          "width": 212.03125
+        },
+        {
+          "height": 64.375,
+          "width": 278.40625
+        },
+        {
+          "height": 62.390625,
+          "width": 278.40625
+        },
+        {
+          "height": 64.375,
+          "width": 245.21875
+        },
+        {
+          "height": 95.5625,
+          "width": 245.21875
+        }
+      ]
+    }
+  ],
+  "passed": true
+}
