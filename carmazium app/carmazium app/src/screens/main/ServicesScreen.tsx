@@ -67,7 +67,7 @@ export const ServicesScreen: React.FC<{ route?: { params?: { marketplace?: Nativ
     return () => { active = false; };
   }, [current, userId, refresh]));
   // Guest access to public information remains available; the existing guest gate protects paid-job forms.
-  const enabled = (flag?: keyof Availability) => marketplaceExperienceEnabled && (flag === 'DELIVERY' || flag === 'INSPECTION') || !flag || !current || (availability !== null && availability[flag] !== false);
+  const enabled = (flag?: keyof Availability) => !flag || !current || (marketplaceExperienceEnabled && (flag === 'DELIVERY' || flag === 'INSPECTION') ? availability?.[flag] === true : availability !== null && availability[flag] !== false);
   const openService = (path: string) => {
     const service = SERVICES.find(item => item.path === path);
     if (!service || !enabled(service.flag)) return;
@@ -90,7 +90,7 @@ export const ServicesScreen: React.FC<{ route?: { params?: { marketplace?: Nativ
     else if (current && !specialist) navigation.navigate('PartnerDashboard');
     else navigation.navigate('PartnerGuide');
   };
-  if (marketplaceExperienceEnabled && marketplace) return <View style={[styles.container,{paddingTop:insets.top,paddingBottom:insets.bottom}]}><StatusBar barStyle={themeStatusBarStyle} translucent backgroundColor="transparent"/><NativeMarketplace key={JSON.stringify([userId,marketplace])} initial={marketplace} signedIn={current}
+  if (marketplaceExperienceEnabled && marketplace && enabled(marketplace.category === 'inspection' ? 'INSPECTION' : 'DELIVERY')) return <View style={[styles.container,{paddingTop:insets.top,paddingBottom:insets.bottom}]}><StatusBar barStyle={themeStatusBarStyle} translucent backgroundColor="transparent"/><NativeMarketplace key={JSON.stringify([userId,marketplace])} initial={marketplace} signedIn={current}
     onClose={()=>{setMarketplace(null);navigation.setParams({marketplace:undefined});}}
     onSignIn={entry=>openSignIn(navigation,'Login',{name:'Services',params:{marketplace:entry}})}
     onBooked={jobId=>navigation.navigate('CustomerServiceJobDetail',{jobId})}/></View>;
