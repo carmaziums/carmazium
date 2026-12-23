@@ -316,3 +316,20 @@ test('capacity presentation separates a temporary hold from a confirmed booking'
  assert.match(h.text(),/Changing the quotation will not extend this hold/);
  assert.equal(h.bookings.length,0);
 });
+
+test('accepted retail purchase retains only its offer identity through native delivery booking',async t=>{
+ const retail={listingId:selectedVehicle.listingId,sourceOfferId:'44444444-4444-4444-8444-444444444444',vehicleRegistration:'AB12CDE',vehicleDetails:'Example selected car'};
+ const h=await harness(t,{entry:retail});await openQuote(h);await hold(h);
+ assert.equal(h.field('Vehicle registration').props.value,retail.vehicleRegistration);
+ await h.press('Create direct booking');
+ assert.deepEqual(h.bookings,['job-delivery']);
+ assert.deepEqual(h.calls.find(c=>c.path.endsWith('/booking')).body,{...retail,acceptedGrossPence:6250});
+ for(const c of h.calls.filter(c=>c.path.endsWith('/quotations')||c.path.endsWith('/comparison')||c.path.endsWith('/holds')))for(const key of Object.keys(retail))assert.equal(key in c.body,false,key);
+});
+test('standalone native delivery booking carries no purchase identifiers',async t=>{
+ const h=await harness(t);await openQuote(h);await hold(h);await h.set('Vehicle registration','TEST123');await h.press('Create direct booking');
+ assert.deepEqual(h.bookings,['job-delivery']);
+ const body=h.calls.find(c=>c.path.endsWith('/booking')).body;
+ for(const key of ['listingId','sourceAuctionId','sourceOfferId']) assert.equal(key in body,false,key);
+ assert.equal(body.vehicleRegistration,'TEST123');
+});
