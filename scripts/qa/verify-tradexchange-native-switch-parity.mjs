@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
+import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import path from 'node:path'
 const root=path.resolve(import.meta.dirname,'../..')
@@ -8,18 +8,7 @@ const web=requireFrom('package.json'), native=requireFrom('carmazium app/carmazi
 function requireFrom(file){return createRequire(path.join(root,file))}
 const ts=web('typescript'),React=native('react'),{act,create}=native('react-test-renderer')
 globalThis.IS_REACT_ACT_ENVIRONMENT=true
-const ref=process.env.TRADEXCHANGE_UI_SOURCE||'7921f541dc8560c5ac2305c4c94e740d98bac7f4'
-const source=execFileSync('git',['show',ref+':carmazium app/carmazium app/src/screens/main/ServicesScreen.tsx'],{cwd:root,encoding:'utf8'})
-const original=source
-function proposeSignedInGate(source){
- const before="marketplaceExperienceEnabled && (flag === 'DELIVERY' || flag === 'INSPECTION') || !flag || !current || (availability !== null && availability[flag] !== false)"
- const after="!flag || !current || (marketplaceExperienceEnabled && (flag === 'DELIVERY' || flag === 'INSPECTION') ? availability?.[flag] === true : availability !== null && availability[flag] !== false)"
- const oldEntry="if (marketplaceExperienceEnabled && marketplace) return"
- const newEntry="if (marketplaceExperienceEnabled && marketplace && enabled(marketplace.category === 'inspection' ? 'INSPECTION' : 'DELIVERY')) return"
- for(const [a,b] of [[before,after],[oldEntry,newEntry]]){assert.equal(source.split(a).length,2);source=source.replace(a,b)}
- return source
-}
-const input=process.env.TRADEXCHANGE_UI_PROPOSED==='1'?proposeSignedInGate(original):original
+const input=readFileSync(path.join(root,'carmazium app/carmazium app/src/screens/main/ServicesScreen.tsx'),'utf8')
 
 const code=ts.transpileModule(input,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText
 const nav={navigate(){},setParams(){},goBack(){}}
@@ -47,7 +36,7 @@ for(const delivery of [true,false])for(const inspection of [true,false]){
   }finally{await act(async()=>tree.unmount())}
  })
 }
-for(const category of ['delivery','inspection'])test('native disabled route entry '+category,async()=>{
+for(const category of ['delivery','collection','recovery','inspection'])test('native disabled route entry '+category,async()=>{
  const tree=await mount(false,false,{category})
  try{assert.equal(tree.root.findAllByType('NativeMarketplace').length,0,'disabled category still opens marketplace presentation')}finally{await act(async()=>tree.unmount())}
 })
