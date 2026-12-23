@@ -71,6 +71,28 @@ describe('Inspection reservation elapsed duration', () => {
         expect(tx.marketplaceCapacityHold.create).toHaveBeenCalledTimes(fits ? 1 : 0);
     });
 });
+describe('Inspection capacity hold conversion', () => {
+    it.each([
+        ['2027-03-28', 120, 'pack', true], ['2027-03-28', 121, 'pack', false],
+        ['2027-10-31', 240, 'pack', true], ['2027-10-31', 241, 'pack', false],
+        ['2027-04-04', 180, 'pack', true], ['2027-04-04', 181, 'pack', false],
+        ['2027-04-04', 30, 'removed', false], ['2027-04-04', 30, undefined, false],
+        ['2027-04-04', 0, 'pack', false],
+    ] as const)('checks the immutable inspection package on %s (%s minutes, %s)', async (date, durationMinutes, packageId, fits) => {
+        const record = row('Inspector');
+        record.category = 'inspection';
+        record.verificationExpiresAt = new Date('2027-12-01T00:00:00Z');
+        record.configuration.availability!.weekly = [{day:0,startMinute:0,endMinute:180,capacity:2}];
+        record.configuration.inspectionPackages = [{id:'pack',name:'Inspection',description:'Inspection scope',includedChecks:['Brakes'],durationMinutes,vehicleTypes:['CAR'],pricing:record.configuration.pricing!}];
+        const hold = {id:'hold',serviceDate:new Date(date),startMinute:0,endMinute:180,quotation:{details:{packageId}}};
+        const tx = {marketplaceCapacityHold:{findMany:jest.fn().mockResolvedValue([{id:'hold',capacityLimit:2}])},
+            serviceJob:{findMany:jest.fn().mockResolvedValue([])}};
+        const service = new MarketplaceReservationsService({} as any,{} as any,{} as any);
+        const conversion = service.assertConvertibleCapacity(tx as any, record, hold, new Date('2027-03-01T00:00:00Z'));
+        if (fits) await expect(conversion).resolves.toBeUndefined();
+        else await expect(conversion).rejects.toThrow();
+    });
+});
 describe('Shared journey provider comparison', () => {
     it.each([null, {}, {distanceMillimetres: -1}, {distanceMillimetres: 1.5}, {distanceMillimetres: NaN}, {distanceMillimetres: Infinity}, {distanceMillimetres: 100_000_000_001}])('rejects invalid shared road evidence before comparing even fixed prices %#', async invalid => {
         const { service, db, route } = setup();

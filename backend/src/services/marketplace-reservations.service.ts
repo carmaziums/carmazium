@@ -47,13 +47,19 @@ export class MarketplaceReservationsService {
         }));
         return { windows, busy };
     }
-    async assertConvertibleCapacity(tx: Prisma.TransactionClient, row: CatalogueRow, hold: { id: string; serviceDate: Date; startMinute: number; endMinute: number }, now: Date) {
+    async assertConvertibleCapacity(tx: Prisma.TransactionClient, row: CatalogueRow, hold: { id: string; serviceDate: Date; startMinute: number; endMinute: number; quotation: { details: unknown } }, now: Date) {
         const date = hold.serviceDate.toISOString().slice(0, 10);
         const { windows, busy } = await this.options(tx, row, date, now);
         const window = windows.find(w => w.startMinute === hold.startMinute && w.endMinute === hold.endMinute);
         if (!window || busy.unscheduled || !busy.holds.some(h => h.id === hold.id) ||
             busy.count > Math.min(window.capacity, ...busy.holds.map(h => h.capacityLimit)))
             throw new ConflictException('Capacity changed. Choose another service date.');
+        if (row.category === 'inspection') {
+            const details = hold.quotation?.details as { packageId?: unknown } | null | undefined;
+            const pack = typeof details?.packageId === 'string' && row.configuration.inspectionPackages.find(p => p.id === details.packageId);
+            if (!pack || pack.durationMinutes < 1 || !fitsReservationDuration(window, pack.durationMinutes))
+                throw new ConflictException('This inspection does not fit the service window. Calculate a new quotation.');
+        }
     }
     async availability(userId: string, id: string, dateInput: unknown) {
         this.enabled();
