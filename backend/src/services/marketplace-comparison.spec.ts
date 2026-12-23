@@ -28,6 +28,7 @@ describe('Inspection comparison elapsed duration', () => {
         ['2027-03-28', 120, true], ['2027-03-28', 121, false],
         ['2027-10-31', 240, true], ['2027-10-31', 241, false],
         ['2027-04-04', 180, true], ['2027-04-04', 181, false],
+        ['2027-04-04', 0, false], ['2027-04-04', undefined, false],
     ] as const)('matches actual elapsed minutes on %s for a %s-minute package', async (date, duration, fits) => {
         const record = row('Inspector');
         record.category = 'inspection';
@@ -45,6 +46,7 @@ describe('Inspection reservation elapsed duration', () => {
     it.each([
         ['2027-03-28', 120, true], ['2027-03-28', 121, false],
         ['2027-10-31', 240, true], ['2027-10-31', 241, false],
+        ['2027-03-28', 0, false],
     ] as const)('advertises and holds only sufficient elapsed minutes on %s for %s', async (date, durationMinutes, fits) => {
         jest.useFakeTimers({ now: new Date('2027-03-01T00:00:00Z') });
         jest.spyOn(ServiceCustomerPermissionsService.prototype, 'runtime').mockResolvedValue({customerId:'customer'} as any);

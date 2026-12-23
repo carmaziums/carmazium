@@ -57,7 +57,7 @@ export class MarketplaceReservationsService {
         if (row.category === 'inspection') {
             const details = hold.quotation?.details as { packageId?: unknown } | null | undefined;
             const pack = typeof details?.packageId === 'string' && row.configuration.inspectionPackages.find(p => p.id === details.packageId);
-            if (!pack || pack.durationMinutes < 1 || !fitsReservationDuration(window, pack.durationMinutes))
+            if (!pack || !fitsReservationDuration(window, pack.durationMinutes))
                 throw new ConflictException('This inspection does not fit the service window. Calculate a new quotation.');
         }
     }

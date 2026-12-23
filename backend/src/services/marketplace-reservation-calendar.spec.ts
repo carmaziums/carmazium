@@ -1,4 +1,4 @@
-import { londonMinuteToUtc, requireReservationDate, reservationWindows } from './marketplace-reservation-calendar';
+import { fitsReservationDuration, londonMinuteToUtc, requireReservationDate, reservationWindows } from './marketplace-reservation-calendar';
 import { draftFixture } from './marketplace-offering.test-fixture';
 describe('Marketplace reservation dates and UK clock changes', () => {
     const now = new Date('2026-12-02T12:00:00Z');
@@ -24,6 +24,13 @@ describe('Marketplace reservation dates and UK clock changes', () => {
     });
     it('accepts a valid insurance expiry exactly at the window end', () => {
         expect(reservationWindows(draftFixture(), '2026-12-07', new Date('2026-12-07T17:00:00Z'), now)).toHaveLength(1);
+    });
+    it.each([0, -1, 1.5, NaN, Infinity, undefined, null, '60', 1441, 1500])('rejects invalid package duration %s even during a 25-hour autumn day', duration => {
+        const window = { startsAt: '2027-10-30T23:00:00Z', endsAt: '2027-11-01T00:00:00Z' };
+        expect(fitsReservationDuration(window, duration)).toBe(false);
+    });
+    it('accepts the configured maximum on a 25-hour autumn day', () => {
+        expect(fitsReservationDuration({ startsAt: '2027-10-30T23:00:00Z', endsAt: '2027-11-01T00:00:00Z' }, 1440)).toBe(true);
     });
     it('applies working day, holidays, future insurance and elapsed starts', () => {
         const c = draftFixture(), expires = new Date('2027-01-01T00:00:00Z');
