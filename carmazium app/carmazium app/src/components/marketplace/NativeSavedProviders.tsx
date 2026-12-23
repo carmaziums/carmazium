@@ -12,7 +12,7 @@ export function NativeProviderSave({ provider, saved, onSignIn, showRefresh = fa
     const selected = saved.ids.has(provider.businessId), pending = saved.pending.has(provider.businessId), uncertain = saved.uncertain.has(provider.businessId);
     return <View style={{ gap: 8 }}>
         <MarketButton label={pending ? 'Updating saved provider…' : uncertain ? 'Refresh to confirm saved state' : selected ? 'Saved provider · Remove' : 'Save provider'} outline
-            accessibilityLabel={(selected ? 'Remove ' : 'Save ') + provider.businessName + (selected ? ' from saved providers' : ' for your account')}
+            accessibilityLabel={pending ? 'Updating saved state for ' + provider.businessName : uncertain ? 'Refresh to confirm saved state for ' + provider.businessName : (selected ? 'Remove ' : 'Save ') + provider.businessName + (selected ? ' from saved providers' : ' for your account')}
             disabled={!saved.ready || saved.loading || pending || uncertain}
             onPress={() => void saved.setSaved(provider.businessId, !selected, saved.actorId!)}/>
         <Text style={s.body}>Saved for your account. This is not shared with your business.</Text>
@@ -49,7 +49,7 @@ export function NativeSavedManager({ saved, visibleProviders }: { saved: SavedPr
                     <Text style={[s.body, { fontWeight: '700' }]}>{name || 'Saved provider ' + number}</Text>
                     {!name && <Text style={s.body}>Details are not shown in the current results.</Text>}
                     <MarketButton label={saved.pending.has(id) ? 'Removing…' : saved.uncertain.has(id) ? 'Refresh to confirm' : 'Remove'} outline
-                        accessibilityLabel={'Remove ' + (name || 'saved provider ' + number)}
+                        accessibilityLabel={(saved.pending.has(id) ? 'Removing ' : saved.uncertain.has(id) ? 'Refresh to confirm saved state for ' : 'Remove ') + (name || 'saved provider ' + number)}
                         disabled={saved.loading || saved.pending.has(id) || saved.uncertain.has(id)}
                         onPress={() => void saved.setSaved(id, false, saved.actorId!)}/>
                 </View>;
