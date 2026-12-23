@@ -155,7 +155,7 @@ export class MarketplaceRoadRouting {
     createRequestContext(): MarketplaceRoutingRequest {
         const endpoints = new Map<string, Promise<VerifiedMarketplaceEndpoint>>();
         const properties = new Map<VerifiedMarketplaceEndpoint, string>();
-        const placePostcodes = new Map<string, string>();
+        const placeEvidence = new Map<string, { postcode: string; point: VerifiedMarketplaceEndpoint['point'] }>();
         const baseLegs = new Map<string, Promise<MarketplaceBaseRoadLeg>>();
         const matrixPlans = new Map<string, Promise<readonly MarketplaceBasePostcodeResult[]>>();
         const deadline = Date.now() + REQUEST_DEADLINE_MS;
@@ -170,7 +170,7 @@ export class MarketplaceRoadRouting {
             endedError = error;
             clearTimeout(timer);
             controller.abort(error);
-            endpoints.clear(); properties.clear(); placePostcodes.clear(); baseLegs.clear(); matrixPlans.clear();
+            endpoints.clear(); properties.clear(); placeEvidence.clear(); baseLegs.clear(); matrixPlans.clear();
             rejectEnded(error);
         };
         const timer = setTimeout(() => end(new ServiceUnavailableException('The road routing request timed out. Please try again.')), REQUEST_DEADLINE_MS);
@@ -190,16 +190,18 @@ export class MarketplaceRoadRouting {
             if (endpoints.size >= MAX_REQUEST_ENDPOINTS) throw new ServiceUnavailableException('Too many locations for one road routing request.');
             const pending = scoped(this.propertyEndpoint(address, postcode, propertyRequired, active).then(endpoint => {
                 active();
-                // A single verified place cannot represent two different postcodes
+                // A verified place must have consistent postcode and geometry
                 // in this operation. Reject contradictory geocoder evidence before
-                // requesting a road measurement; same-postcode aliases remain valid.
-                const priorPostcode = placePostcodes.get(endpoint.placeId);
-                if (priorPostcode !== undefined && priorPostcode !== postcode) {
+                // requesting a road measurement; consistent aliases remain valid.
+                const prior = placeEvidence.get(endpoint.placeId);
+                if (prior && (prior.postcode !== postcode ||
+                    prior.point.latitude !== endpoint.point.latitude ||
+                    prior.point.longitude !== endpoint.point.longitude)) {
                     const error = new ServiceUnavailableException('The address verification service returned inconsistent locations. Please try again.');
                     end(error);
                     throw error;
                 }
-                placePostcodes.set(endpoint.placeId, postcode);
+                placeEvidence.set(endpoint.placeId, { postcode, point: endpoint.point });
                 if (propertyRequired) properties.set(endpoint, postcode);
                 return endpoint;
             }));
