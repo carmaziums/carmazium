@@ -2,7 +2,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, BadgeCheck, Calculator, Search, ShieldCheck, MapPin, CheckCircle2, Gavel, Banknote } from 'lucide-react'
 import { TradeXchangeAccountActions, TradeXchangePartnerAction } from '../TradeXchangeAccountActions'
-import { financeServiceEnabled, warrantyServiceEnabled } from '@/lib/featureFlags'
+import { deliveryServiceEnabled, inspectionServiceEnabled, financeServiceEnabled, warrantyServiceEnabled } from '@/lib/featureFlags'
 import { PageJsonLd, SEO_SITE, SEO_TRADEXCHANGE } from '@/components/seo/PageJsonLd'
 const categories = [
     { title: 'Vehicle Delivery', href: '/services/delivery?kind=delivery', photo: 'delivery', position: '50% 55%', description: 'Professional vehicle delivery to your chosen destination.' },
@@ -10,6 +10,7 @@ const categories = [
     { title: 'Vehicle Recovery', href: '/services/delivery?kind=recovery', photo: 'recovery', position: '50% 65%', description: 'Find recovery specialists and check vehicle suitability.' },
     { title: 'Vehicle Inspection', href: '/services/inspection', photo: 'inspection', position: '50% 50%', description: 'Book independent checks at the vehicle’s location.' },
 ]
+const categoryEnabled = (category: typeof categories[number]) => category.photo === 'inspection' ? inspectionServiceEnabled : deliveryServiceEnabled
 const relatedServices = [
     { title: 'Vehicle auctions', href: '/auctions/how-it-works', description: 'Free seller listings. Auction bidding is available to verified motor dealers only.', Icon: Gavel, enabled: true },
     { title: 'Vehicle finance', href: '/services/finance', description: 'Explore finance through participating vehicles and selected partners. Subject to approval.', Icon: Banknote, enabled: financeServiceEnabled },
@@ -22,7 +23,7 @@ export function TradeServicesHome() {
             about={SEO_TRADEXCHANGE} type="CollectionPage"
             mainEntity={{ "@type": "ItemList", "@id": SEO_SITE + "/auctions#service-directory",
                 name: "Trade Exchange automotive services",
-                itemListElement: categories.map((category, index) => ({ "@type": "ListItem", position: index + 1, url: SEO_SITE + category.href, name: category.title })) }} />
+                itemListElement: categories.filter(categoryEnabled).map((category, index) => ({ "@type": "ListItem", position: index + 1, url: SEO_SITE + category.href, name: category.title })) }} />
         <header className="relative isolate overflow-hidden bg-slate-950 text-white">
             <Image src="/assets/images/trade-exchange/delivery.webp" alt="" fill priority sizes="100vw" className="object-cover object-[65%_center]" />
             <div className="absolute inset-0 bg-gradient-to-b from-slate-950/95 via-slate-950/80 to-slate-950/90 lg:bg-gradient-to-r lg:from-slate-950 lg:via-slate-950/85 lg:to-slate-950/20" aria-hidden="true" />
@@ -40,10 +41,15 @@ export function TradeServicesHome() {
         <div className="mx-auto max-w-7xl space-y-8 px-5 py-8 sm:px-8 sm:py-12">
             <div><p className="text-sm font-bold uppercase tracking-widest text-primary">Explore the marketplace</p><h2 className="mt-2 text-3xl font-black font-heading tracking-tight sm:text-4xl">What do you need today?</h2><p className="mt-2 text-[var(--text-secondary)]">Find. Compare. Calculate. Book.</p></div>
         <section id="request-services" aria-label="Automotive services" className="scroll-mt-24 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {categories.map((c, i) => <Link key={c.photo} href={c.href} className="group flex flex-col overflow-hidden rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] shadow-sm transition-shadow hover:shadow-xl hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
+            {categories.map((c, i) => {
+            const enabled = categoryEnabled(c)
+            const style = "group flex flex-col overflow-hidden rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] shadow-sm transition-shadow hover:shadow-xl hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+            const content = <>
                 <div className="relative aspect-[16/10] overflow-hidden bg-[var(--bg-input)]"><Image src={`/assets/images/trade-exchange/${c.photo}.webp`} alt="" fill sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 25vw" priority={i === 0} className="object-cover transition-transform duration-300 motion-safe:group-hover:scale-105" style={{ objectPosition: c.position }} /></div>
-                <div className="flex flex-1 flex-col p-5"><h2 className="text-xl font-bold">{c.title}</h2><p className="mt-2 mb-5 text-[var(--text-secondary)] leading-relaxed">{c.description}</p><span className="mt-auto flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-3 py-3 font-bold text-white">Browse Providers <ArrowRight size={17} aria-hidden="true" /></span></div>
-            </Link>)}
+                <div className="flex flex-1 flex-col p-5"><h2 className="text-xl font-bold">{c.title}</h2><p className="mt-2 mb-5 text-[var(--text-secondary)] leading-relaxed">{c.description}</p><span className={"mt-auto flex min-h-12 items-center justify-center gap-2 rounded-xl px-3 py-3 font-bold " + (enabled ? "bg-primary text-white" : "bg-[var(--bg-input)] text-[var(--text-secondary)]")}>{enabled ? <>Browse Providers <ArrowRight size={17} aria-hidden="true" /></> : 'Temporarily unavailable'}</span></div>
+</>
+            return enabled ? <Link key={c.photo} href={c.href} className={style}>{content}</Link> : <article key={c.photo} className={style.replace(/\b(?:hover|focus-visible):[^ ]+/g, "").trim()}>{content}</article>
+        })}
         </section>
             <section aria-label="Marketplace features" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {[{ Icon: BadgeCheck, label: 'Verified businesses' }, { Icon: Calculator, label: 'Compare published prices' }, { Icon: ShieldCheck, label: 'Clear service terms' }].map(({Icon, label}) => {
