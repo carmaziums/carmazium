@@ -953,6 +953,58 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     }
     const vehicleBooking = { acceptedGrossPence: 5000, vehicleRegistration: 'TEST 123', vehicleDetails: 'Synthetic passenger car' };
 
+    it('preserves comparison-to-property price continuity through exact accepted capacity and booking', async () => {
+        const f = await reservationFixture(), bookings = bookingService(f);
+        const name = 'Repricing journey ' + randomUUID();
+        await db.dealerProfile.update({ where: { userId: owner }, data: { companyName: name } });
+        const journey = { collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'RUNNING' };
+        jest.spyOn((f.market as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({
+            collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE',
+            distanceMillimetres: 2 * 1609344, attribution: 'Synthetic route',
+        }));
+        const route = jest.spyOn((f.market as any).routing, 'addressRoute');
+        const property = { ...journey, collectionAddress: '10 Synthetic Road B19 1ES', destinationAddress: '20 Synthetic Road SW1A 1AA' };
+        const comparison = await f.market.compare({ ...journey, name, category: 'delivery', preferredDate: f.date });
+        expect(comparison.items.find(item => item.provider.id === f.revision.id)?.price.grossPence).toBe(5000);
+        expect(await db.marketplaceQuotationSnapshot.count({ where: { revisionId: f.revision.id } })).toBe(0);
+        const estimate = await f.market.quote(outsider, f.revision.id, journey);
+        route.mockResolvedValueOnce({ collectionPostcode: 'B20 3AA', destinationPostcode: journey.destinationPostcode,
+            precision: 'ADDRESS_ESTIMATE', distanceMillimetres: 50 * 1609344, attribution: 'Synthetic route' });
+        await expect(f.market.quote(outsider, f.revision.id, property)).rejects.toBeInstanceOf(ServiceUnavailableException);
+        route.mockRejectedValueOnce(new ServiceUnavailableException('Synthetic unavailable route'));
+        await expect(f.market.quote(outsider, f.revision.id, property)).rejects.toBeInstanceOf(ServiceUnavailableException);
+        expect(await db.marketplaceQuotationSnapshot.count({ where: { revisionId: f.revision.id } })).toBe(1);
+        route.mockImplementation(async (...args: any[]) => ({
+            collectionPostcode: args[0], destinationPostcode: args[1], precision: 'ADDRESS_ESTIMATE',
+            distanceMillimetres: 50 * 1609344, attribution: 'Synthetic route',
+        }));
+        const final = await f.market.quote(outsider, f.revision.id, property);
+        expect(estimate.price.grossPence).toBe(5000);
+        expect(final.price.grossPence).toBe(6250);
+        await expect(f.holds.reserve(outsider, estimate.id, f.request)).rejects.toBeInstanceOf(ConflictException);
+        await expect(f.holds.reserve(outsider, final.id, f.request)).rejects.toBeInstanceOf(ConflictException);
+        const exact = { ...f.request, acceptedGrossPence: final.price.grossPence };
+        await db.contractorCapability.update({ where: { id: cap }, data: { verificationStatus: 'REVERIFICATION_REQUIRED' } });
+        await expect(f.holds.reserve(outsider, final.id, exact)).rejects.toBeInstanceOf(ConflictException);
+        expect(await db.marketplaceCapacityHold.count({ where: { quotationId: { in: [estimate.id, final.id] } } })).toBe(0);
+        await db.contractorCapability.update({ where: { id: cap }, data: { verificationStatus: 'VERIFIED' } });
+        const hold = await f.holds.reserve(outsider, final.id, exact);
+        expect((await f.holds.reserve(outsider, final.id, exact)).id).toBe(hold.id);
+        await expect(bookings.create(outsider, hold.id, vehicleBooking)).rejects.toBeInstanceOf(ConflictException);
+        const accepted = { ...vehicleBooking, acceptedGrossPence: final.price.grossPence };
+        const booking = await bookings.create(outsider, hold.id, accepted);
+        expect(booking).toMatchObject({ grossPence: 6250, platformFeePence: final.price.platformFeePence, providerPence: final.price.contractorPence, paymentAvailable: false });
+        expect((await bookings.create(outsider, hold.id, accepted)).jobId).toBe(booking.jobId);
+        expect(await db.servicePayment.count({ where: { jobId: booking.jobId } })).toBe(0);
+        expect(await db.serviceQuote.count({ where: { jobId: booking.jobId } })).toBe(0);
+        const original = await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: estimate.id } });
+        const repriced = await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: final.id } });
+        expect((original.snapshot as any).price).toEqual(estimate.price);
+        expect((repriced.snapshot as any).price).toEqual(final.price);
+        expect(original.details).toMatchObject({ precision: 'POSTCODE_ESTIMATE' });
+        expect(repriced.details).toMatchObject({ precision: 'ADDRESS_ESTIMATE' });
+    });
+
     async function selectedPurchase(kind: 'auction' | 'offer') {
         const listing = await db.listing.create({ data: { sellerId: owner, title: 'Synthetic purchased vehicle', slug: randomUUID(),
             price: 1000, images: [], videoUrls: [], vrm: 'TEST123', status: kind === 'auction' ? 'SOLD' : 'OFFER_ACCEPTED' } });
