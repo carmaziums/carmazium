@@ -19,5 +19,11 @@
   ],
   "regions": [
     "lhr1"
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "feat/tradexchange-direct-bookings": false,
+      "work/tradexchange-integration-20261222": false
+    }
+  }
 }
