@@ -40,7 +40,7 @@ async function harness(t,options={}){
    if(name==='react-native')return {View:'View',Text:'Text',TextInput:'TextInput',ScrollView:'ScrollView',StyleSheet:{create:x=>x},useWindowDimensions:()=>({width:320,fontScale:1.3}),Share:{share:async()=>{}}};
    if(name.endsWith('/authStore'))return {useAuthStore};
    if(name.endsWith('/useNativeWorkspace'))return {useNativeWorkspace:()=>state.workspace};
-   if(name.endsWith('/nativeWorkspace'))return {getWorkspaceSnapshot:()=>state.workspace};
+   if(name.endsWith('/tradeWorkspaceAdapter'))return {getWorkspaceSnapshot:()=>state.workspace};
    if(name.endsWith('/apiClient'))return {apiClient};
    if(name.endsWith('/colors'))return {Colors:{}};
    if(name.endsWith('/Button'))return {Button:props=>React.createElement('Button',props)};
