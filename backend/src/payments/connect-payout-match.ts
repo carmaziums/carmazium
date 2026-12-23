@@ -83,8 +83,11 @@ export async function readUniquePayoutCredit(
             seen.add(row.id);
             if (reference(row.source)!==destinationPayment) continue;
             if (creditPence!==undefined || row.object!=='balance_transaction' ||
-                row.currency!=='gbp' || row.amount!==expectedAmount ||
+                row.currency!=='gbp' || row.amount!==expectedAmount || row.exchange_rate != null ||
+                !Number.isSafeInteger(row.fee) || row.fee<0 || row.fee>row.amount ||
+                !Number.isSafeInteger(row.net) || row.net!==row.amount-row.fee ||
                 !['payment','charge'].includes(row.type) || row.status!=='available') throw review();
+            // The API reports original gross credit only, never the net bank receipt.
             creditPence = row.amount;
         }
         if (!rows.has_more) {
