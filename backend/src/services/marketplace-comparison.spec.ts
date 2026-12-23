@@ -96,6 +96,56 @@ describe('Inspection capacity hold conversion', () => {
     });
 });
 describe('Shared journey provider comparison', () => {
+    describe('Emergency transport comparison cost gate', () => {
+        const flag = 'NEXT_PUBLIC_FEATURE_DELIVERY';
+        const inspectionFlag = 'NEXT_PUBLIC_FEATURE_INSPECTION';
+        let original: string | undefined;
+        let originalInspection: string | undefined;
+        beforeEach(() => {
+            original = process.env[flag];
+            originalInspection = process.env[inspectionFlag];
+            process.env[flag] = 'true';
+            process.env[inspectionFlag] = 'false';
+        });
+        afterEach(() => {
+            if (original === undefined) delete process.env[flag]; else process.env[flag] = original;
+            if (originalInspection === undefined) delete process.env[inspectionFlag]; else process.env[inspectionFlag] = originalInspection;
+        });
+        it.each(['delivery', 'collection', 'recovery'] as const)('rejects paused %s before paid routing or writes', async category => {
+            const record = row('A'); record.category = category;
+            const { service, db, route } = setup([record]);
+            process.env[flag] = 'false';
+            await expect(service.compare({ ...request(), category })).rejects.toBeInstanceOf(ServiceUnavailableException);
+            expect(route).not.toHaveBeenCalled();
+            expect(db.$executeRaw).not.toHaveBeenCalled();
+            expect(db.$transaction).not.toHaveBeenCalled();
+        });
+        it('rejects a comparison if transport pauses during the shared road request', async () => {
+            const { service, db, route } = setup();
+            route.mockImplementation(async () => {
+                process.env[flag] = 'false';
+                return { collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 80_467_200, attribution: 'Synthetic route' };
+            });
+            await expect(service.compare(request())).rejects.toBeInstanceOf(ServiceUnavailableException);
+            expect(route).toHaveBeenCalledTimes(1);
+            expect(db.$executeRaw).not.toHaveBeenCalled();
+        });
+        it('preserves read-only inspection package comparison during an inspection pause', async () => {
+            const record = row('Inspector'); record.category = 'inspection';
+            const rule = record.configuration.pricing!;
+            record.configuration.pricing = null; record.configuration.destinationCoverage = null;
+            record.configuration.inspectionPackages = [
+                { id: 'basic', name: 'Basic', description: 'Basic scope', includedChecks: ['Brakes'], durationMinutes: 30, vehicleTypes: ['CAR'], pricing: rule },
+            ];
+            const { service, route, db } = setup([record]);
+            const result = await service.compare({ category: 'inspection', collectionPostcode: 'B19 1ES', vehicleType: 'CAR' });
+            expect(result.total).toBe(1);
+            expect(result).toMatchObject({ bookingAvailable: false, reservationAvailable: false });
+            expect(route).not.toHaveBeenCalled();
+            expect(db.$executeRaw).not.toHaveBeenCalled();
+        });
+    });
+
     it.each([null, {}, {distanceMillimetres: -1}, {distanceMillimetres: 1.5}, {distanceMillimetres: NaN}, {distanceMillimetres: Infinity}, {distanceMillimetres: 100_000_000_001}])('rejects invalid shared road evidence before comparing even fixed prices %#', async invalid => {
         const { service, db, route } = setup();
         route.mockResolvedValue(invalid);

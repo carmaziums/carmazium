@@ -121,6 +121,52 @@ describe('Approved operating-base provider-leg pricing consumer', () => {
         expect(marketplaceEligibility({ ...record, baseLegPricingEnabled: true, operatingBase: base() }))
             .toContain('advancedPricingAutomation');
     });
+    it.each(['delivery', 'collection', 'recovery'] as const)('stops %s comparison before any matrix call if paused during base lookup', async category => {
+        const flag = 'NEXT_PUBLIC_FEATURE_DELIVERY';
+        const original = process.env[flag];
+        process.env[flag] = 'true';
+        try {
+            const record = row(); record.category = category;
+            const f = setup([record]);
+            f.bases.resolveApprovedBases.mockImplementationOnce(async ids => {
+                process.env[flag] = 'false';
+                return new Map(ids.map(id => [id, base(id)]));
+            });
+            await expect(f.service.compare({ ...comparison, category })).rejects.toBeInstanceOf(ServiceUnavailableException);
+            expect(f.bases.resolveApprovedBases).toHaveBeenCalledTimes(1);
+            expect(f.scope.approvedBasePostcodeRoutes).not.toHaveBeenCalled();
+            expect(f.scope.postcodeRoute).not.toHaveBeenCalled();
+            expect(f.scope.dispose).not.toHaveBeenCalled();
+            expect(f.db.$executeRaw).not.toHaveBeenCalled();
+            expect(f.db.$transaction).not.toHaveBeenCalled();
+        } finally {
+            if (original === undefined) delete process.env[flag]; else process.env[flag] = original;
+        }
+    });
+    it.each(['delivery', 'collection', 'recovery'] as const)('stops %s comparison after an in-flight matrix returns while paused', async category => {
+        const flag = 'NEXT_PUBLIC_FEATURE_DELIVERY';
+        const original = process.env[flag];
+        process.env[flag] = 'true';
+        try {
+            const record = row(); record.category = category;
+            const f = setup([record]);
+            const matrix = f.scope.approvedBasePostcodeRoutes.getMockImplementation()!;
+            f.scope.approvedBasePostcodeRoutes.mockImplementationOnce(async (...args) => {
+                const result = await matrix(...args);
+                process.env[flag] = 'false';
+                return result;
+            });
+            await expect(f.service.compare({ ...comparison, category })).rejects.toBeInstanceOf(ServiceUnavailableException);
+            expect(f.scope.approvedBasePostcodeRoutes).toHaveBeenCalledTimes(1);
+            expect(f.scope.postcodeRoute).not.toHaveBeenCalled();
+            expect(f.scope.dispose).toHaveBeenCalledTimes(1);
+            expect(f.db.$queryRaw).toHaveBeenCalledTimes(1);
+            expect(f.db.$executeRaw).not.toHaveBeenCalled();
+            expect(f.db.$transaction).not.toHaveBeenCalled();
+        } finally {
+            if (original === undefined) delete process.env[flag]; else process.env[flag] = original;
+        }
+    });
     it('prices all 500 bases before global ordering and pagination with bounded resolver batches', async () => {
         const records = Array.from({ length: 500 }, (_, n) => row('revision-' + n, 'business-' + n)), f = setup(records);
         f.scope.approvedBasePostcodeRoutes.mockImplementation(async requests => requests.map((request, index) => ({

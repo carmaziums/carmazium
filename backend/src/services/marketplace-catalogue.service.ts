@@ -402,6 +402,9 @@ export class MarketplaceCatalogueService {
         if (order==='earliest' && this.config.get('TRADEXCHANGE_CAPACITY_HOLDS_ENABLED')!=='true')
             throw new BadRequestException('Calendar comparison is unavailable. Choose lowest total or nearest instead.');
         const category = body.category as OfferingCategory;
+        // Directory/profile reads and offline inspection package comparisons remain available.
+        // Transport comparison consumes routing credits even though it creates no quotation.
+        if (category !== 'inspection') assertServiceAcceptingNewRequests('DELIVERY');
         // A broken enabled matrix configuration must fail the whole comparison,
         // never make provider-leg offers silently disappear from price ordering.
         if (category !== 'inspection' && this.basePricingEnabled()) {
@@ -442,10 +445,12 @@ export class MarketplaceCatalogueService {
         let baseDistances = new Map<string, PriceContext['routeLegs']>();
         let route: Awaited<ReturnType<MarketplaceRoadRouting['postcodeRoute']>> | null = null;
         if (destinationPostcode && candidates.length) {
+            assertServiceAcceptingNewRequests('DELIVERY');
             if (baseBindings.size) {
                 const scope = this.routing.createRequestContext();
                 try {
                     baseDistances = await this.postcodeBasePricing(scope, candidates, collectionPostcode, destinationPostcode);
+                    assertServiceAcceptingNewRequests('DELIVERY');
                     route = await scope.postcodeRoute(collectionPostcode, destinationPostcode);
                 } finally { scope.dispose(); }
             } else route = await this.routing.postcodeRoute(collectionPostcode, destinationPostcode);
@@ -509,6 +514,7 @@ export class MarketplaceCatalogueService {
         if (body.comparisonVersion !== undefined && body.comparisonVersion !== comparisonVersion) {
             throw new ConflictException('The available offers or prices changed. Compare again to see the latest results from page one.');
         }
+        if (category !== 'inspection') assertServiceAcceptingNewRequests('DELIVERY');
         const calculatedAt = new Date();
         const expires=Math.min(calculatedAt.getTime()+15*60_000,items[0]?.window ? Date.parse(items[0].window.startsAt) : Infinity);
         if (expires<=calculatedAt.getTime()) throw new ConflictException('Availability changed. Please compare again.');
