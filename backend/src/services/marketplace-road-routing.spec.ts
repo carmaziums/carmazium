@@ -78,6 +78,26 @@ describe('Road quotations fail closed and use existing integration only', () => 
         await expect(new MarketplaceRoadRouting(http, config).addressRoute(...addresses)).rejects.toThrow('inconsistent');
         expect(http.get).toHaveBeenCalledTimes(2);
     });
+    it.each(['DISTANCE_MATRIX', 'ROUTES'] as const)('rejects contradictory coordinates for one same-postcode place before %s routing', async api => {
+        const first = property('B19 1ES', 'same_place');
+        const second = property('B19 1ES', 'same_place');
+        second.data.results[0].geometry.location.lat = 53.5;
+        const http = { get: jest.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second)
+            .mockResolvedValueOnce(matrix(100, 'B19 1ES, UK', 'B19 1ES, UK')),
+            post: jest.fn().mockResolvedValue({data:{routes:[{distanceMeters:100,legs:[{distanceMeters:100}]}]}}) };
+        const routing = new MarketplaceRoadRouting(http, {...config, routingApi:api});
+        await expect(routing.addressRoute('B19 1ES', 'B19 1ES', addresses[2], '20 Example Road B19 1ES')).rejects.toThrow('inconsistent');
+        expect(http.get).toHaveBeenCalledTimes(2);
+        expect(http.post).not.toHaveBeenCalled();
+    });
+    it('allows consistent same-postcode aliases of the same place', async () => {
+        const http = {get:jest.fn().mockResolvedValueOnce(property('B19 1ES','same_place'))
+            .mockResolvedValueOnce(property('B19 1ES','same_place')).mockResolvedValueOnce(matrix(0,'B19 1ES, UK','B19 1ES, UK'))};
+        const result = await new MarketplaceRoadRouting(http,config).addressRoute('B19 1ES','B19 1ES',addresses[2],'10 Example Road Birmingham B19 1ES');
+        expect(result.distanceMillimetres).toBe(0);
+        expect(http.get).toHaveBeenCalledTimes(3);
+    });
+
     it('verifies both properties and routes by those place IDs, without exposing geocoder content', async () => {
         const http = resolvedHttp();
         const result = await new MarketplaceRoadRouting(http, config).addressRoute(...addresses);
@@ -252,5 +272,38 @@ describe('UK property geometry boundary', () => {
         const http={get:jest.fn().mockResolvedValue(response)}, request=new MarketplaceRoadRouting(http,config).createRequestContext();
         try { await expect(request.verifyProperty('B19 1ES',addresses[2])).rejects.toThrow('UK property'); expect(http.get).toHaveBeenCalledTimes(1); }
         finally { request.dispose(); }
+    });
+});
+
+describe('Directed road request cost boundary', () => {
+    it('shares concurrent identical postcode estimates but never across request scopes', async () => {
+        const http = { get: jest.fn().mockResolvedValue(matrix()) };
+        const budget = { consume: jest.fn().mockResolvedValue(undefined) };
+        const routing = new MarketplaceRoadRouting(http, config, budget);
+        const request = routing.createRequestContext();
+        try {
+            const result = await Promise.all([
+                request.postcodeRoute('b191es', 'sw1a1aa'),
+                request.postcodeRoute('B19 1ES', 'SW1A 1AA'),
+            ]);
+            expect(result[0]).toEqual(result[1]);
+            expect(http.get).toHaveBeenCalledTimes(1);
+            expect(budget.consume).toHaveBeenCalledTimes(1);
+        } finally { request.dispose(); }
+        await routing.postcodeRoute('B19 1ES', 'SW1A 1AA');
+        expect(http.get).toHaveBeenCalledTimes(2);
+        expect(budget.consume).toHaveBeenCalledTimes(2);
+    });
+    it('does not repeat an uncertain ordinary route inside one logical operation', async () => {
+        const http = { get: jest.fn().mockRejectedValue(new Error('synthetic upstream failure')) };
+        const budget = { consume: jest.fn().mockResolvedValue(undefined) };
+        const request = new MarketplaceRoadRouting(http, config, budget).createRequestContext();
+        try {
+            for (let attempt = 0; attempt < 2; attempt++) {
+                await expect(request.postcodeRoute('B19 1ES', 'SW1A 1AA')).rejects.toThrow('The road route could not be verified');
+            }
+            expect(http.get).toHaveBeenCalledTimes(1);
+            expect(budget.consume).toHaveBeenCalledTimes(1);
+        } finally { request.dispose(); }
     });
 });
