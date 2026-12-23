@@ -280,3 +280,13 @@ test('web ignores an old checkout after switching jobs and rejects mismatched bo
   assert.equal(h.button('Continue to sandbox checkout'),undefined);
   assert.match(h.content(),/Booking status is unavailable/);
 });
+
+for(const theme of ['light','dark'])test('premium booking shows itemised agreed total without enabling payment '+theme,async t=>{
+ const h=await harness(t,async()=>reply({grossPence:10300,supplierPricePence:10000,customerServiceChargePence:300,paymentAvailable:false}),{theme});
+ assert.match(h.text(),/Agreed booking total/);assert.match(h.text(),/Price breakdown/);assert.match(h.text(),/3% customer service charge/);assert.equal(h.button('Continue to sandbox checkout'),undefined);
+ for(const node of h.tree.root.findAllByType('Text')){const a=luminance(flatten(node.props.style).color),b=luminance(background(node));assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5);}
+});
+test('web booking shows historical total and separately itemised service charge',async t=>{
+ const h=await webBooking(t,async()=>reply({grossPence:10300,supplierPricePence:10000,customerServiceChargePence:300,paymentAvailable:false,status:'EXPIRED',canCancel:false}));
+ assert.match(h.content(),/Historical booking total/);assert.match(h.content(),/Original price/);assert.match(h.content(),/Price breakdown/);assert.match(h.content(),/3% customer service charge/);assert.equal(h.button('Continue to sandbox checkout'),undefined);
+});

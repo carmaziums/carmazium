@@ -150,3 +150,37 @@ test('sign-in preserves the selected vehicle and resets prior quotation state',a
  assert.ok(component.length>0);assert.equal(component[0].props.selectedVehicle.vehicleRegistration,'AB12CDE');
 });
 
+
+test('accepted retail purchase preserves offer identity through full-address delivery booking',async t=>{
+ const offer='44444444-4444-4444-8444-444444444444';
+ const query=new URLSearchParams({kind:'delivery',sourceOfferId:offer,listingId:selected.listingId,registration:'ab12 cde',vehicleTitle:selected.vehicleDetails}).toString();
+ const h=await harness(t,{query});
+ const comparison=h.root.findByProps({'aria-labelledby':'compare-service-prices'});
+ await h.set(comparison,'Collection postcode','B19 1ES');
+ await h.set(comparison,'Destination postcode','B1 1AA');
+ await h.set(comparison,'Vehicle type','CAR');await h.submit(comparison);
+ const href=comparison.findByType('a').props.href;
+ const link=new URL(href,'https://www.carmazium.com');
+ assert.equal(link.searchParams.get('sourceOfferId'),offer);
+ assert.equal(link.searchParams.has('sourceAuctionId'),false);
+ await h.open(href);await h.submit(h.root);
+ const addresses=h.root.findByProps({'aria-label':'Confirm service addresses'});
+ await h.set(addresses,'Full collection address','10 Example Road');
+ await h.set(addresses,'Full destination address','20 Example Road');await h.submit(addresses);
+ const availability=h.root.findByProps({'aria-label':'Check service availability'});
+ await h.set(availability,'Preferred service date',new Date(Date.now()+10*86400000).toISOString().slice(0,10));await h.submit(availability);
+ await h.set(availability,'Available service window','540');
+ await act(async()=>availability.findAllByType('input').find(n=>n.props.type==='checkbox').props.onChange({target:{checked:true}}));
+ await h.click(availability,'Hold capacity temporarily');
+ await h.submit(availability);
+ assert.deepEqual(h.routes,['/services/jobs/job-1']);
+ assert.deepEqual(h.calls.find(c=>c.path.endsWith('/booking')).body,{sourceOfferId:offer,listingId:selected.listingId,vehicleRegistration:'AB12CDE',vehicleDetails:selected.vehicleDetails,acceptedGrossPence:6250});
+ for(const c of h.calls.filter(c=>!c.path.endsWith('/booking'))) assert.doesNotMatch(JSON.stringify(c),/44444444|11111111|AB12CDE|Example selected car/);
+});
+test('standalone service link drops previous purchase context on the same route',async t=>{
+ const h=await harness(t);
+ await h.changeLink('?kind=delivery');
+ const url=new URL(providerLink(h.root).props.href,'https://www.carmazium.com');
+ for(const key of ['listingId','sourceAuctionId','sourceOfferId','registration','vehicleTitle']) assert.equal(url.searchParams.has(key),false,key);
+ assert.equal(h.root.findAllByProps({'aria-label':'Selected vehicle'}).length,0);
+});

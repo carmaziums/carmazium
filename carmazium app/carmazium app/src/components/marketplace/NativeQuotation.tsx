@@ -211,13 +211,13 @@ export function NativeCapacity({ quote, initialDate = '', vehicle = {}, onBooked
             return;
         onBooked(bookedJobId);
     }
-    return <View style={{ gap: 12 }}><Text accessibilityRole="header" style={s.title}>{bookedJobId ? 'Booking created' : 'Check availability'}</Text>
+    return <View style={{ gap: 12 }}><View style={{ backgroundColor: '#111c31', borderLeftWidth: 4, borderLeftColor: '#e6323a', borderRadius: 12, padding: 16, gap: 8 }}><Text style={[s.body, { color: '#f1f5f9', fontWeight: '700' }]}>Service scheduling</Text><Text accessibilityRole="header" style={[s.title, { color: '#ffffff' }]}>{bookedJobId ? 'Booking created' : released ? 'Hold released' : hold ? expired ? 'Hold expired' : 'Capacity held' : expired ? 'Quotation expired' : 'Check availability'}</Text><Text style={[s.body, { color: '#f1f5f9' }]}>Choose a service window, hold capacity, then create your booking. Holding capacity does not take payment.</Text></View>
     {bookedJobId ? <View style={{ gap: 12 }}>
       <Text style={s.body}>Your direct booking has been created. View the booking for its current status.</Text>
       <MarketButton label="View booking" disabled={request.busy} onPress={viewBooking}/>
     </View> : !eligible ? <Text style={s.body}>Address confirmation and server availability are required.</Text> : released ? <Text style={s.body}>Your hold has been released. Recalculate to continue.</Text> : hold ? <View style={{ gap: 12 }}>
-      <Text style={s.body}>{expired ? 'The quotation or hold expired. Only an existing booking can be recovered.' : 'Capacity held until ' + new Date(hold.expiresAt).toLocaleTimeString('en-GB', { timeZone: 'Europe/London' }) + ' (UK time).'}</Text>
-      <Text style={s.body}>{hold.message}</Text><MarketButton label="Release hold" outline disabled={request.busy} onPress={release}/>
+      <Text style={s.body}>{expired ? 'The quotation or hold expired. Only an existing booking can be recovered.' : 'Capacity held until ' + new Date(hold.expiresAt).toLocaleString('en-GB', { timeZone: 'Europe/London' }) + ' (UK time).'}</Text>
+      <View style={[s.card, { gap: 4 }]}><Text style={s.body}>{expired ? 'Previous service window (reference only)' : 'Held service window'}</Text><Text style={s.title}>{hold.date} / {time(hold.startMinute)} - {time(hold.endMinute)} (UK time)</Text></View><Text style={s.body}>{hold.message} Changing the quotation will not extend this hold.</Text><MarketButton label="Release hold" outline disabled={request.busy} onPress={release}/>
       {hold.bookingAvailable === true && (!expired || bookingAttempted) && <>
         {vehicle.listingId && <Text style={s.body}>Selected CarMazium vehicle. Listing access and registration are checked when booking.</Text>}
         <MarketField label="Vehicle registration" value={registration} maxLength={15} disabled={request.busy || bookingAttempted} onChange={setRegistration}/>
