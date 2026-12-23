@@ -177,3 +177,21 @@ for(const count of [0,1]) test('heading and footer agree for '+count+' marketpla
  await h.press('Compare journey prices');
  check(count?'price':'prices');
 });
+
+test('review refresh reloads the canonical provider rating without altering personal bookmarks or purchase context',async t=>{
+ const h=await harness(t,{ids:new Map([[actor,[business]]])});
+ await h.press('View provider and get quote');
+ assert.equal(h.renderer.root.findByType('Review').props.profileUserId,providerUser);
+ assert.match(h.text(),/No account reviews yet/);
+ h.state.override=c=>{
+  if(c.url==='/profiles/'+providerUser)return {data:{id:providerUser,displayName:'Visible provider',accountLabel:'Business',business:{id:business,companyName:'Visible provider'},rating:{average:4.5,count:2},badges:[]}};
+ };
+ h.state.rows=[{...provider(),rating:{average:4.5,count:2}}];
+ await act(async()=>h.renderer.root.findByType('Review').props.onSaved());
+ assert.match(h.text(),/Overall account rating 4\.5\/5 \(2 reviews\)/);
+ assert.equal(h.renderer.root.findByType('Review').props.profileUserId,providerUser);
+ assert.equal(h.renderer.root.findByType('Quote').props.initial.listingId,entry.listingId);
+ assert.equal(h.current.ids.has(business),true);
+ assert.equal(h.writes().length,0);
+ assert.equal(h.state.calls.filter(c=>c.url==='/profiles/'+providerUser).length,2);
+});
