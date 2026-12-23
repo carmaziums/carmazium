@@ -1,5 +1,4 @@
-import { NativeWorkspaceSelector } from './NativeWorkspaceSelector';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +7,7 @@ import { Colors } from '../constants/colors';
 import { FontFamily, FontSize } from '../constants/typography';
 import { Elevation, Radius } from '../constants/spacing';
 import { useAuthStore } from '../store/authStore';
+import { captureWorkspace, useWorkspaceStore, workspaceIsCurrent } from '../store/workspaceStore';
 import { HamburgerButton } from './HamburgerButton';
 import { Logo } from './Logo';
 import { openSignIn } from './SignInRequired';
@@ -40,25 +40,38 @@ export const WebsiteTopBar: React.FC = () => {
   const initial = (user?.firstName?.trim()?.charAt(0)
     || user?.email?.trim()?.charAt(0)
     || (role === 'dealer' ? 'D' : 'C')).toUpperCase();
-  const viewRole = useAuthStore(s => s.role);
+  const workspace = useWorkspaceStore(s => s.profileVerified ? s.selected : null);
+  const hasMultipleWorkspaces = useWorkspaceStore(s => s.profileVerified && s.choices.length > 1);
   const logout = useAuthStore(s => s.logout);
   const { setSiteMenuTop, closeDrawer } = useDrawer();
   const [accountOpen, setAccountOpen] = useState(false);
   const [headerBottom, setHeaderBottom] = useState(0);
   const themeMode = resolveThemeMode(getThemePreference());
+  const generation = useWorkspaceStore(s => s.generation);
+  const renderedScope = captureWorkspace();
+  useEffect(() => { setAccountOpen(false); }, [generation]);
 
   // Website avatar dropdown: Signed in as · Dashboard · Account Settings ·
   // Theme · Sign Out.
-  const goAccount = (fn: () => void) => { setAccountOpen(false); closeDrawer(); setTimeout(fn, 120); };
+  const goAccount = (fn: () => void) => {
+    const snapshot = renderedScope;
+    if (!snapshot.profileVerified || !workspaceIsCurrent(snapshot)) return;
+    setAccountOpen(false); closeDrawer();
+    setTimeout(() => {
+      if (snapshot.profileVerified && workspaceIsCurrent(snapshot)) fn();
+    }, 120);
+  };
   const openDashboard = () => goAccount(() => navigation.navigate('Main', {
     screen: 'Tabs',
-    params: { screen: viewRole === 'dealer' && (role === 'dealer' || user?.isDealerStaff) ? 'DealerHome' : 'Profile' },
+    params: { screen: workspace?.kind === 'dealer' ? 'DealerHome' : 'Profile' },
   }));
   const confirmSignOut = () => {
     setAccountOpen(false);
+    const snapshot = renderedScope;
+    if (!snapshot.profileVerified || !workspaceIsCurrent(snapshot)) return;
     Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: () => { closeDrawer(); void logout(); } },
+      { text: 'Sign Out', style: 'destructive', onPress: () => { if (snapshot.profileVerified && workspaceIsCurrent(snapshot)) { closeDrawer(); void logout(); } } },
     ]);
   };
 
@@ -143,7 +156,10 @@ export const WebsiteTopBar: React.FC = () => {
               <Ionicons name="car-outline" size={19} color={Colors.textSecondary} />
               <Text style={styles.dropdownText}>Dashboard</Text>
             </TouchableOpacity>
-            <NativeWorkspaceSelector scroll={false} onSelected={() => { setAccountOpen(false); closeDrawer(); }} />
+            {hasMultipleWorkspaces && <TouchableOpacity style={styles.dropdownRow} onPress={openDashboard} accessibilityRole="button">
+              <Ionicons name="swap-horizontal-outline" size={19} color={Colors.textSecondary}/>
+              <Text style={styles.dropdownText}>Personal and Work workspaces</Text>
+            </TouchableOpacity>}
             <TouchableOpacity
               style={styles.dropdownRow}
               onPress={() => goAccount(() => navigation.navigate('Settings'))}

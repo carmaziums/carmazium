@@ -31,8 +31,8 @@ import { IconButton } from '../../components/IconButton';
 import { CarListing, formatPrice } from '../../data/listings';
 import { useWatchlistStore } from '../../store/watchlistStore';
 import { useAuthStore } from '../../store/authStore';
+import { useWorkspaceStore } from '../../store/workspaceStore';
 import { getListingById } from '../../lib/listingsApi';
-import { getSavedAuctionIdForListing } from '../../lib/watchlistApi';
 import { MainStackParamList } from '../../navigation/MainStackNavigator';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
@@ -51,14 +51,12 @@ type ViewMode = 'grid' | 'list';
 // ─── Saved Screen ─────────────────────────────────────────────────────────────
 
 export const SavedScreen: React.FC = () => {
-  const accountRole = useAuthStore(s => s.accountRole);
-  const role = useAuthStore(s => s.role);
-  return accountRole === 'dealer' && role === 'dealer' ? <DealerSavedScreen /> : <PersonalSavedScreen />;
+  const dealerWorkspace = useWorkspaceStore(s => s.selected?.kind === 'dealer');
+  return dealerWorkspace ? <DealerSavedScreen /> : <PersonalSavedScreen />;
 };
 
 const PersonalSavedScreen: React.FC = () => {
   const navigation = useNavigation<NavProp>();
-  const accountRole = useAuthStore(s => s.accountRole);
   const insets = useSafeAreaInsets();
   const { fontScale, width: liveWidth } = useWindowDimensions();
   const columns = fontScale >= 1.3 || liveWidth < 640 ? 1 : liveWidth >= 1024 ? 3 : 2;
@@ -96,21 +94,10 @@ const PersonalSavedScreen: React.FC = () => {
       if (listing.listingType === 'AUCTION') {
         // A general watchlist result intentionally lacks trade-auction state.
         // Never route a trade auction through the retail purchase details.
-        if (accountRole !== 'dealer') {
-          Alert.alert('Dealer account required', 'Only verified motor traders can open trade auctions.');
-          return;
-        }
-        try {
-          const auctionId = listing.auction?.id
-            ?? await getSavedAuctionIdForListing(listing.id);
-          if (!auctionId) {
-            Alert.alert('Auction unavailable', 'This saved auction is no longer available. Check Live Auctions.');
-            return;
-          }
-          navigation.navigate('AuctionDeepLink', { auctionId });
-        } catch {
-          Alert.alert('Unable to open auction', 'Check your connection and dealer verification, then try again.');
-        }
+        Alert.alert('Choose your Work workspace', 'Trade auctions are available through a verified dealership workspace. Choose the business in your dashboard before opening its saved auctions.', [
+          { text: 'Close', style: 'cancel' },
+          { text: 'Open dashboard', onPress: () => navigation.navigate('Tabs', { screen: 'Profile' }) },
+        ]);
         return;
       }
       if (openingRef.current) return;
@@ -131,7 +118,7 @@ const PersonalSavedScreen: React.FC = () => {
         setOpeningListing(false);
       }
     },
-    [navigation, accountRole]
+    [navigation]
   );
 
   const displayedListings = [...savedListings]

@@ -29,4 +29,4 @@ FOR EACH ROW EXECUTE FUNCTION public.enforce_verified_dealer_role();
 -- statement-break
 CREATE CONSTRAINT TRIGGER verified_dealer_user_role_integrity
 AFTER UPDATE OF role, "deletedAt" ON public.users DEFERRABLE INITIALLY DEFERRED
-FOR EACH ROW EXECUTE FUNCTION public.enforce_verified_dealer_role();
+FOR EACH ROW WHEN (NEW."deletedAt" IS NULL) EXECUTE FUNCTION public.enforce_verified_dealer_role();

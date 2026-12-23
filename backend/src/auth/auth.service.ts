@@ -648,7 +648,12 @@ export class AuthService {
         const frontend = new URL(resolveFrontendUrl(process.env.FRONTEND_URL));
         let requested: URL | undefined;
         try { requested = new URL(redirectTo, frontend); } catch { /* use safe default */ }
-        if (requested?.origin !== frontend.origin || requested?.pathname !== '/auth/callback') {
+        // Native verification/resend uses this exact callback. Do not allow a
+        // scheme prefix, other native routes, or caller-supplied query/hash
+        // parameters (including account-role intent). Keep the web allowlist.
+        const isNativeVerificationCallback = redirectTo === 'carmazium://auth/callback';
+        if (!isNativeVerificationCallback &&
+            (requested?.origin !== frontend.origin || requested?.pathname !== '/auth/callback')) {
             redirectTo = `${frontend.origin}/auth/callback?redirect_to=%2Fauth%2Fonboarding`;
         }
         const { data, error } = await this.supabase.auth.admin.generateLink({
@@ -662,80 +667,25 @@ export class AuthService {
             throw new Error(error?.message || 'Failed to generate verification link');
         }
 
-        const verificationUrl = data.properties.action_link;
-        const firstName = data.user?.user_metadata?.first_name || data.user?.user_metadata?.firstName;
-        const name = firstName || email.split('@')[0];
-
+        const verificationUrl = data.properties.action_link
+            .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const sent = await this.emailService.sendBrandedEmail({
             to: email,
-            subject: `${name}, please verify your CarMazium email`,
+            subject: 'Verify your CarMazium email',
             bodyHtml: `
-                <!-- Icon -->
-                <div style="text-align: center; margin-bottom: 28px;">
-                    <div style="display: inline-block; width: 64px; height: 64px; background: rgba(237,28,36,0.1); border: 1px solid rgba(237,28,36,0.25); border-radius: 50%;">
-                        <div style="line-height: 64px; font-size: 28px;">✉️</div>
-                    </div>
-                </div>
-
-                <!-- Heading -->
-                <h1 style="margin: 0 0 8px; font-family: 'Poppins', 'Segoe UI', sans-serif; font-size: 28px; font-weight: 800; color: #ffffff; letter-spacing: -0.02em; text-align: center;">
-                    Confirm your email
-                </h1>
-                <p style="margin: 0 0 32px; font-size: 15px; color: #94a3b8; line-height: 1.6; text-align: center;">
-                    Hi <strong style="color: #ffffff;">${name}</strong> — one quick step to activate your account.
-                </p>
-
-                <!-- Divider -->
-                <div style="height: 1px; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.08), transparent); margin: 0 0 32px;"></div>
-
-                <!-- What happens next -->
-                <p style="margin: 0 0 16px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: #64748b;">
-                    What happens after verification
-                </p>
-                <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="margin-bottom: 36px;">
-                    <tr>
-                        <td width="28" valign="top" style="padding: 6px 0;">
-                            <div style="width: 20px; height: 20px; background: rgba(237,28,36,0.1); border: 1px solid rgba(237,28,36,0.2); border-radius: 6px; text-align: center; line-height: 20px; font-size: 11px; color: #ed1c24;">✓</div>
-                        </td>
-                        <td style="padding: 6px 0 6px 12px; color: #cbd5e1; font-size: 14px; line-height: 1.5;">Complete the required account-holder details for your CarMazium profile</td>
-                    </tr>
-                    <tr>
-                        <td width="28" valign="top" style="padding: 6px 0;">
-                            <div style="width: 20px; height: 20px; background: rgba(237,28,36,0.1); border: 1px solid rgba(237,28,36,0.2); border-radius: 6px; text-align: center; line-height: 20px; font-size: 11px; color: #ed1c24;">✓</div>
-                        </td>
-                        <td style="padding: 6px 0 6px 12px; color: #cbd5e1; font-size: 14px; line-height: 1.5;">See a getting-started guide explaining the buying, selling or business tools available to your account type</td>
-                    </tr>
-                    <tr>
-                        <td width="28" valign="top" style="padding: 6px 0;">
-                            <div style="width: 20px; height: 20px; background: rgba(237,28,36,0.1); border: 1px solid rgba(237,28,36,0.2); border-radius: 6px; text-align: center; line-height: 20px; font-size: 11px; color: #ed1c24;">✓</div>
-                        </td>
-                        <td style="padding: 6px 0 6px 12px; color: #cbd5e1; font-size: 14px; line-height: 1.5;">Partner/trade tools that require KYC or capability approval remain protected until those checks are completed</td>
-                    </tr>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#ffffff" style="background-color:#ffffff;color:#172033;border-radius:8px;">
+                    <tr><td style="padding:20px 14px;font-family:Arial,Helvetica,sans-serif;color:#172033;">
+                        <h1 style="margin:0 0 12px;font-size:23px;line-height:30px;color:#172033;">Verify your email</h1>
+                        <p style="margin:0 0 18px;font-size:16px;line-height:24px;color:#25344b;">Use this new link to finish setting up your CarMazium account.</p>
+                        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                            <tr><td align="center" bgcolor="#fff1f2" style="background-color:#fff1f2;border:2px solid #b51223;border-radius:8px;">
+                                <a href="${verificationUrl}" style="display:block;padding:15px 6px;font-size:17px;line-height:24px;font-weight:bold;color:#941023;text-decoration:underline;">Verify my email</a>
+                            </td></tr>
+                        </table>
+                        <p style="margin:18px 0 0;font-size:15px;line-height:22px;color:#36465d;">Keep this link private. If you requested several links, use the newest one.</p>
+                        <p style="margin:14px 0 0;font-size:14px;line-height:21px;color:#36465d;">Unused signups that remain unverified are automatically removed after 30 days. If you did not request this email, you can ignore it.</p>
+                    </td></tr>
                 </table>
-
-                <!-- CTA -->
-                <div style="text-align: center; margin: 0 0 28px;">
-                    <a href="${verificationUrl}" target="_blank"
-                       style="display: inline-block; padding: 18px 56px; background: linear-gradient(135deg, #ed1c24, #c41920); color: #ffffff; text-decoration: none; font-weight: 800; font-size: 15px; letter-spacing: 0.06em; text-transform: uppercase; border-radius: 12px; box-shadow: 0 8px 25px rgba(237,28,36,0.4);">
-                        Verify My Email →
-                    </a>
-                </div>
-
-                <!-- Fallback link -->
-                <p style="margin: 0 0 8px; font-size: 12px; color: #475569; text-align: center; line-height: 1.6;">
-                    Button not working? Copy and paste this link into your browser:
-                </p>
-                <p style="margin: 0 0 28px; font-size: 11px; color: #3b82f6; text-align: center; word-break: break-all; line-height: 1.6;">
-                    ${verificationUrl}
-                </p>
-
-                <!-- Security note -->
-                <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05); border-radius: 12px; padding: 16px; text-align: center;">
-                    <p style="margin: 0; font-size: 12px; color: #475569; line-height: 1.6;">
-                        This link expires in <strong style="color: #64748b;">24 hours</strong>. If you didn't create a CarMazium account, you can safely ignore this email.
-                        Unused signups that remain unverified are automatically removed after 30 days. You can register again if your signup expires.
-                    </p>
-                </div>
             `,
         });
 

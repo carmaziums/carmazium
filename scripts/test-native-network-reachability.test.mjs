@@ -59,15 +59,25 @@ test('monitor and banner recover after a failed probe without leaking listeners'
   assert.equal(listeners.size, 0);
 });
 function client(fetchImpl) {
-  const workspace = load('nativeWorkspace', {});
-  // Connectivity checks run after the signed-in profile has been verified.
-  workspace.hydrateWorkspaceProfile({ id: 'network-test-user', role: 'BUYER' });
+  // Reachability is independent of scope selection. Keep this fixture signed
+  // in to one stable, valid identity; workspace cancellation/probe behavior is
+  // exercised by the actual-store workspace regression suite.
+  const snapshot = { userId: 'network-test-user', header: 'personal', generation: 1, profileVerified: true };
+  const token = 'test.' + Buffer.from(JSON.stringify({ sub: snapshot.userId })).toString('base64url') + '.signature';
   return load('apiClient', {
-    './nativeWorkspace': workspace,
-    './nativeWorkspaceCompatibility': load('nativeWorkspaceCompatibility', {}, fetchImpl),
-    './supabase': { getAccessToken: async () => 'unit-test-token' },
+    './supabase': { getAccessToken: async () => token },
     './authEvents': { emitAuthRedirect() { throw new Error('Unexpected auth redirect'); } },
     './network': { isOnline: () => false },
+    '../store/workspaceStore': {
+      captureWorkspace: () => snapshot,
+      workspaceIsCurrent: value => value === snapshot,
+      workspaceChangedError: () => new Error('WORKSPACE_CHANGED'),
+      useWorkspaceStore: { getState: () => snapshot, subscribe: () => () => {} },
+    },
+    './workspaceCompatibility': { ensureNativeWorkspaceSupport: async (_url, suppliedToken, suppliedSnapshot) => {
+      assert.equal(suppliedToken, token); assert.equal(suppliedSnapshot, snapshot);
+    } },
+    'base64-arraybuffer': { decode: value => Uint8Array.from(Buffer.from(value, 'base64')).buffer },
   }, fetchImpl).apiClient;
 }
 test('a stale offline flag never blocks a successful API request', async () => {

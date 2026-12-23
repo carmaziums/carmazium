@@ -1,7 +1,8 @@
 import { verifiedMovements, reviewAdjustments, reviewTransferPosition } from './service-adjustment-review';
-const original = { chargeId:'ch_a', paymentIntentId:'pi_a', grossPence:10000, processingFeePence:170, testMode:true };
+import { reviewedRecovery } from './customer-charge-review';
+const original = { chargeId:'ch_a', paymentIntentId:'pi_a', balanceTransactionId:'txn_original', grossPence:10000, processingFeePence:170, testMode:true };
 const charge = { object:'charge', id:'ch_a', payment_intent:'pi_a', currency:'gbp', livemode:false, status:'succeeded',
-    amount:10000, amount_captured:10000, paid:true, captured:true, amount_refunded:0, refunded:false, disputed:true };
+    balance_transaction:'txn_original', amount:10000, amount_captured:10000, paid:true, captured:true, amount_refunded:0, refunded:false, disputed:true };
 const list = (...data:any[]) => ({object:'list',has_more:false,data});
 const movement = (source:string, amount:number, fee:number, suffix='a') => ({
     object:'balance_transaction',id:'txn_'+suffix,source,amount,fee,net:amount-fee,currency:'gbp',status:'available',
@@ -49,6 +50,13 @@ it('subtracts a prior transfer and counts each confirmed reversal once',()=>{
         transfer_group:'service-job-j',metadata:{serviceJobId:'j',servicePaymentId:'p'},amount:8930,amount_reversed:4000,
         reversed:false,reversals:list(reversal)};
     expect(reviewTransferPosition(scope,list(transfer),-1670)).toMatchObject({differenceBeforeOtherRecoveriesPence:-6600});
+    // The diagnostic must not publish invalid or unbounded penny allocations.
+    for (const net of [NaN, Infinity, 1.5, 10001, -2147483648])
+        expect(reviewTransferPosition(scope,list(transfer),net).status).toBe('REVIEW_REQUIRED');
+    for (const grossPence of [NaN, Infinity, 10000.5, 2147483648])
+        expect(reviewTransferPosition({...scope,grossPence},list(transfer),-1670).status).toBe('REVIEW_REQUIRED');
+    expect(reviewTransferPosition({...scope,testMode:undefined as any},list(transfer),-1670).status).toBe('REVIEW_REQUIRED');
+    expect(reviewTransferPosition(scope,list(transfer),-2147483647).status).toBe('REVIEW_REQUIRED');
     for(const history of [list(),list(transfer,transfer),list({...transfer,destination:'acct_b'}),
         list({...transfer,reversals:list(reversal,reversal)}),list({...transfer,amount_reversed:0})])
         expect(reviewTransferPosition(scope,history,-1670).status).toBe('REVIEW_REQUIRED');
@@ -95,4 +103,51 @@ it('allocates only a confirmed net fee on a win with the new supplier agreement'
     expect(read(true)).toMatchObject({status:'VERIFIED',lost:0,disputeFees:900});
     won.balance_transactions[1].status='pending';
     expect(read(true)).toEqual({status:'REVIEW_REQUIRED',reason:'MOVEMENT_PENDING'});
+});
+
+
+describe('combined refund and final bank adjustment evidence',()=>{
+    const paid={...original,grossPence:10300,processingFeePence:278};
+    const current={...charge,amount:10300,amount_captured:10300,amount_refunded:4120};
+    const refund={object:'refund',id:'re_a',charge:'ch_a',payment_intent:'pi_a',currency:'gbp',amount:4120,
+        status:'succeeded',balance_transaction:movement('re_a',-4120,-58,'refund')};
+    const dispute={...loss,amount:6180,balance_transactions:[movement('dp_a',-6180,2000,'bank')]};
+    const read=(c:any=current,r:any=refund,d:any=dispute)=>verifiedMovements(paid,c,list(r),list(d),true,'FINAL_REMAINDER_REVIEW');
+    it('recognises only the final unrefunded principal with a single cumulative fee credit',()=>{
+        expect(read()).toEqual({status:'VERIFIED',refunded:4120,credits:58,lost:6180,disputeFees:2000});
+        const result=read();
+        if(result.status!=='VERIFIED') throw Error('Expected verified movements');
+        const paidOnce=[{amountPence:220}];
+        expect(reviewedRecovery(paid.processingFeePence,result.credits,paidOnce))
+            .toEqual({retained:220,recovered:220,remainingPence:0});
+        // A later bank adjustment does not create another original processing debit.
+        expect(reviewedRecovery(paid.processingFeePence,result.credits,paidOnce).remainingPence-result.disputeFees).toBe(-2000);
+        expect(read()).toEqual(result);
+    });
+    it('keeps a restored win distinct from a loss and preserves the retained bank fee',()=>{
+        expect(read(current,refund,{...dispute,status:'won',balance_transactions:[
+            ...dispute.balance_transactions,movement('dp_a',6180,-500,'restore')]}))
+            .toEqual({status:'VERIFIED',refunded:4120,credits:58,lost:0,disputeFees:1500});
+    });
+    it.each([1,6179,6181,10300])('withholds ambiguous bank loss amount %i',amount=>{
+        expect(read(current,refund,{...dispute,amount,balance_transactions:[movement('dp_a',-amount,2000,'bank')]}))
+            .toMatchObject({status:'REVIEW_REQUIRED',reason:'REFUND_DISPUTE_OVERLAP'});
+    });
+    it('rejects a refund or dispute reusing the original processing transaction ID',()=>{
+        expect(read(current,{...refund,balance_transaction:{...refund.balance_transaction,id:paid.balanceTransactionId}}))
+            .toMatchObject({status:'REVIEW_REQUIRED',reason:'UNVERIFIED_MOVEMENT'});
+        expect(read(current,refund,{...dispute,balance_transactions:[{...dispute.balance_transactions[0],id:paid.balanceTransactionId}]}))
+            .toMatchObject({status:'REVIEW_REQUIRED',reason:'UNVERIFIED_MOVEMENT'});
+    });
+    it('rejects a dispute reusing a refund transaction ID',()=>{
+        expect(read(current,refund,{...dispute,balance_transactions:[{...dispute.balance_transactions[0],id:refund.balance_transaction.id}]}))
+            .toMatchObject({status:'REVIEW_REQUIRED',reason:'UNVERIFIED_MOVEMENT'});
+    });
+    it.each([null,'txn_other',{id:'txn_other'}])('requires the charge to identify its immutable fee transaction %p',balance_transaction=>{
+        expect(read({...current,balance_transaction})).toEqual({status:'REVIEW_REQUIRED',reason:'CHARGE'});
+    });
+    it.each([-1,0.5,10301])('withholds invalid original processing fee %p',processingFeePence=>{
+        expect(verifiedMovements({...paid,processingFeePence},current,list(refund),list(dispute),true,'FINAL_REMAINDER_REVIEW').status)
+            .toBe('REVIEW_REQUIRED');
+    });
 });

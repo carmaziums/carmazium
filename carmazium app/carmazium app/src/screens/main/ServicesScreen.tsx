@@ -16,6 +16,8 @@ import { NativeMarketplace, type NativeMarketplaceEntry } from '../../components
 import { marketplaceExperienceEnabled } from '../../lib/tradeMarketplace';
 import { openSignIn } from '../../components/SignInRequired';
 import { useAuthStore } from '../../store/authStore';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { WorkspaceSelector } from '../../components/WorkspaceSelector';
 
 type NavProp = NativeStackNavigationProp<MainStackParamList>;
 type Availability = NonNullable<ServiceMarketplaceSettings['availability']>;
@@ -42,8 +44,9 @@ export const ServicesScreen: React.FC<{ route?: { params?: { marketplace?: Nativ
   const { width, fontScale } = useWindowDimensions();
   const userId = useAuthStore(s => s.user?.id);
   const role = useAuthStore(s => s.accountRole);
-  const staff = useAuthStore(s => s.user?.isDealerStaff);
-  const hasDealerProfile = useAuthStore(s => s.user?.hasDealerProfile);
+  const workspace = useWorkspaceStore(s => s.selected);
+  const hasWork = useWorkspaceStore(s => s.choices.some(choice => choice.kind !== 'personal'));
+  const hasOwnedWork = useWorkspaceStore(s => s.choices.some(choice => choice.kind === 'provider' || choice.isOwner));
   const authenticated = useAuthStore(s => s.isAuthenticated);
   const current = authenticated && !!userId;
   const [marketplace,setMarketplace]=useState<NativeMarketplaceEntry|null>(route?.params?.marketplace||null);
@@ -76,11 +79,14 @@ export const ServicesScreen: React.FC<{ route?: { params?: { marketplace?: Nativ
     else navigation.navigate(path === '/services/finance' ? 'Finance' : 'Warranty');
   };
   const specialist = ['finance_partner', 'insurance_partner', 'admin'].includes(role);
-  const staffOnly = current && !!staff && !hasDealerProfile && role !== 'contractor';
-  const businessOwner = current && !staffOnly && (role === 'dealer' || role === 'contractor');
-  const partnerLabel = staffOnly ? 'Open dealer dashboard' : businessOwner ? 'Manage Partner Account' : current && !specialist ? 'Explore Partner Account setup' : 'Explore Partner Accounts';
+  const staffOnly = current && workspace?.kind === 'dealer' && !workspace.isOwner;
+  const workSelected = current && !!workspace && workspace.kind !== 'personal';
+  const businessOwner = workSelected && !staffOnly;
+  const partnerLabel = staffOnly ? 'Open dealer dashboard' : businessOwner ? 'Manage Partner Account'
+    : current && hasWork ? 'Choose your Work workspace' : current && !specialist ? 'Explore Partner Account setup' : 'Explore Partner Accounts';
   const openPartner = () => {
     if (staffOnly) navigation.navigate('Tabs', { screen: 'DealerHome' });
+    else if (current && hasWork && !workSelected) navigation.navigate('Tabs', { screen: 'Profile' });
     else if (current && !specialist) navigation.navigate('PartnerDashboard');
     else navigation.navigate('PartnerGuide');
   };
@@ -120,13 +126,14 @@ export const ServicesScreen: React.FC<{ route?: { params?: { marketplace?: Nativ
           </TouchableOpacity>)}
         </View>
         {current && <View style={styles.card}>
+          <WorkspaceSelector/>
           <Text accessibilityRole="header" style={styles.cardTitle}>Your TradeXchange account</Text>
           <Text style={styles.body}>View your service requests, quotes, completed work and warranty orders.</Text>
           <Button label="My service requests" variant="outline" onPress={() => navigation.navigate('CustomerServiceJobs')} />
           <Button label="My warranties" variant="outline" onPress={() => navigation.navigate('WarrantyOrders')} />
           {enabled('DELIVERY') && <Button label="Request transport" variant="outline" onPress={() => openService('/services/delivery/new')} />}
           {enabled('INSPECTION') && <Button label="Request inspection" variant="outline" onPress={() => openService('/services/inspection/new')} />}
-          {businessOwner && <Button label="Provider Dashboard" variant="outline" onPress={() => navigation.navigate('ProviderOverview')} />}
+          {workSelected && <Button label="Provider Dashboard" variant="outline" onPress={() => navigation.navigate('ProviderOverview')} />}
         </View>}
       </View>
       <View style={styles.section}>
@@ -143,6 +150,7 @@ export const ServicesScreen: React.FC<{ route?: { params?: { marketplace?: Nativ
           <Text style={styles.body}>Use one Partner Account for trading and apply for delivery, collection, recovery or inspection services. Each service requires approval before you can quote.</Text>
           <Text style={styles.detail}>For completed paid transport and inspection jobs, the platform fee is 9% and the provider share is 91%. Payment release is subject to the service terms.</Text>
           <Button label={partnerLabel} onPress={openPartner} />
+          {current && hasWork && !hasOwnedWork && workspace?.kind === 'personal' && <Button label="Set up my own Partner Account" variant="outline" onPress={() => navigation.navigate('PartnerDashboard')}/>}
         </View>
         <View style={styles.card}><Text style={styles.cardTitle}>Finance, warranty and insurance businesses</Text>
           <Text style={styles.body}>These partnerships are arranged directly with CarMazium. Contact our team to discuss products, integration and requirements. They are not paid-job applications.</Text>

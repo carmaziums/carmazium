@@ -1,8 +1,8 @@
-import { useNativeWorkspace } from '../lib/useNativeWorkspace';
 import React, { useEffect, useRef, useState } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { NavigatorScreenParams } from '@react-navigation/native';
 import { useAuthStore } from '../store/authStore';
+import { useWorkspaceStore } from '../store/workspaceStore';
 import { AuthNavigator, AuthStackParamList } from './AuthNavigator';
 import { MainStackNavigator, MainStackParamList } from './MainStackNavigator';
 import { PostSignupOnboardingScreen } from '../screens/auth/PostSignupOnboardingScreen';
@@ -26,11 +26,25 @@ export const RootNavigator: React.FC = () => {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const accountRole = useAuthStore(s => s.accountRole);
   const actorId = useAuthStore(s => s.user?.id);
-  const workspace = useNativeWorkspace();
-  const isPartner = workspace.selected === 'personal' ? false : workspace.selected?.startsWith('dealer:') || accountRole === 'dealer' || accountRole === 'contractor';
-  const [agreementState, setAgreementState] = useState<'checking' | 'accepted' | 'required'>('checking');
+  const workspace = useWorkspaceStore(state => state.selected);
+  const generation = useWorkspaceStore(state => state.generation);
+  const verified = useWorkspaceStore(state => state.profileVerified && state.userId === actorId);
+  const recovery = useAuthStore(s => s.authRecovery);
+  const isPartner = verified && ((accountRole === 'dealer' && workspace?.kind === 'dealer' && workspace.isOwner === true)
+    || (accountRole === 'contractor' && workspace?.kind === 'provider'));
+  const agreementScope = JSON.stringify([actorId, generation]);
+  const scopeCurrent = () => {
+    const current = useWorkspaceStore.getState(), auth = useAuthStore.getState();
+    return current.generation === generation && current.userId === actorId && current.profileVerified
+      && auth.isAuthenticated && !auth.authRecovery && auth.user?.id === actorId;
+  };
+  const [agreement, setAgreement] = useState<{ scope: string; status: 'checking' | 'accepted' | 'required' }>({ scope: '', status: 'checking' });
+  const agreementState = agreement.scope === agreementScope ? agreement.status : 'checking';
+  const setAgreementState = (status: 'checking' | 'accepted' | 'required') => {
+    if (scopeCurrent()) setAgreement({ scope: agreementScope, status });
+  };
   const hasCompletedOnboarding = useAuthStore((s) => s.hasCompletedOnboarding);
-  const requiresAgreementCheck = isAuthenticated && hasCompletedOnboarding && isPartner;
+  const requiresAgreementCheck = isAuthenticated && !recovery && verified && hasCompletedOnboarding && isPartner;
   const pendingEmailVerification = useAuthStore((s) => s.pendingEmailVerification);
   const postLoginRedirect = useAuthStore((s) => s.postLoginRedirect);
   const consumePostLoginRedirect = useAuthStore((s) => s.consumePostLoginRedirect);
@@ -39,6 +53,23 @@ export const RootNavigator: React.FC = () => {
   // intro has been seen. Account-only screens show <SignInRequired /> (see
   // MainStackNavigator's screenLayout) and Login/Signup open over the app.
   const guestBrowsing = !isAuthenticated && hasSeenIntro;
+
+  // The pending-verification stack has no Auth route. Keep only the intended
+  // screen until the signed-out navigator mounts, never an email or password.
+  const verificationExit = useRef<'Login' | 'ForgotPassword' | 'Signup' | 'DealerSignup' | null>(null);
+  useEffect(() => {
+    if (pendingEmailVerification) return;
+    const screen = verificationExit.current;
+    verificationExit.current = null;
+    if (!screen || isAuthenticated) return;
+    if (navigationRef.isReady()) {
+      if (screen === 'DealerSignup') {
+        navigationRef.navigate('Auth', { screen: 'Signup', initial: false, params: { initialRole: 'DEALER' } });
+      } else {
+        navigationRef.navigate('Auth', { screen, initial: screen === 'Login' });
+      }
+    }
+  }, [pendingEmailVerification, isAuthenticated]);
 
   // After an explicit sign-out (no saved destination), start again on Home
   // rather than leaving the visitor on an account screen's sign-in prompt.
@@ -49,7 +80,7 @@ export const RootNavigator: React.FC = () => {
     if (!signedOut || postLoginRedirect || !hasSeenIntro) return;
     const id = setTimeout(() => {
       try {
-        if (navigationRef.isReady()) {
+        if (!useAuthStore.getState().isAuthenticated && navigationRef.isReady()) {
           navigationRef.reset({ index: 0, routes: [{ name: 'Main' as never }] });
         }
       } catch {
@@ -74,19 +105,20 @@ export const RootNavigator: React.FC = () => {
       .then(status => {if(active) setAgreementState(status.accepted ? 'accepted' : 'required')})
       .catch(() => {if(active) setAgreementState('required')});
     return () => {active = false};
-  }, [requiresAgreementCheck, actorId, workspace.version]);
+  }, [requiresAgreementCheck, actorId, generation]);
 
-  const canRestore = isAuthenticated && hasCompletedOnboarding && (!isPartner || agreementState === 'accepted') && !!postLoginRedirect;
+  const canRestore = isAuthenticated && !recovery && verified && hasCompletedOnboarding && (!isPartner || agreementState === 'accepted') && !!postLoginRedirect;
   useEffect(() => {
     if (!canRestore) return;
     // One frame after the stack swap: navigating in the same tick targets the
     // navigator that is being unmounted. The existing deep-link handler in
       // App.tsx defers for the same reason.
     const id = setTimeout(() => {
+      if (!scopeCurrent() || !navigationRef.isReady()) return;
       const target = consumePostLoginRedirect();
       if (!target) return;
       try {
-        if (navigationRef.isReady()) {
+        if (scopeCurrent() && navigationRef.isReady()) {
           (navigationRef.navigate as (name: string, params?: object) => void)('Main', { screen: target.name, params: target.params });
         }
       } catch {
@@ -96,12 +128,14 @@ export const RootNavigator: React.FC = () => {
       }
     }, 300);
     return () => clearTimeout(id);
-  }, [canRestore, consumePostLoginRedirect]);
+  }, [canRestore, consumePostLoginRedirect, actorId, generation, postLoginRedirect]);
 
+  // Never mount a private tree while profile verification is suspended.
+  if (isAuthenticated && (!verified || recovery)) return null;
   return (
     <Stack.Navigator
       // Reset navigation on account/workspace changes and when the intro finishes.
-      key={!isAuthenticated && !hasSeenIntro && !pendingEmailVerification ? 'intro' : 'app-' + workspace.version}
+      key={!isAuthenticated && !hasSeenIntro && !pendingEmailVerification ? 'intro' : 'app-' + generation}
       screenOptions={{
         headerShown: false,
         animation: 'fade',
@@ -112,7 +146,12 @@ export const RootNavigator: React.FC = () => {
         // Signed up but email not yet verified — no real Supabase session exists.
         // Show VerifyEmail screen; it subscribes to onAuthStateChange and calls
         // initializeAuth() automatically when the user clicks the link.
-        <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
+        <Stack.Screen name="VerifyEmail">
+          {() => <VerifyEmailScreen onExit={screen => {
+            verificationExit.current = screen === 'Signup' && accountRole === 'dealer' ? 'DealerSignup' : screen;
+            void useAuthStore.getState().logout();
+          }} />}
+        </Stack.Screen>
       ) : guestBrowsing ? (
         <>
           <Stack.Screen name="Main" component={MainStackNavigator} />

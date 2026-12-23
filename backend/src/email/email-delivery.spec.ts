@@ -83,6 +83,17 @@ describe('verification request boundaries',()=>{
         const s=make();s.delivery.claimVerification.mockResolvedValue(false);
         await s.sendVerificationEmail('pending@example.invalid','https://evil.invalid');expect(s.supabase.auth.admin.generateLink).not.toHaveBeenCalled();
     });
+    it('keeps the resend action readable without gradients and preserves the verification URL',async()=>{
+        const s=make();
+        const link='https://example.invalid/verify?token=example&type=magiclink&redirect_to=carmazium%3A%2F%2Fauth%2Fcallback';
+        s.supabase.auth.admin.generateLink.mockResolvedValue({data:{properties:{action_link:link}}});
+        await s.sendVerificationEmail('pending@example.invalid','carmazium://auth/callback');
+        const {bodyHtml}=s.emailService.sendBrandedEmail.mock.calls[0][0];
+        expect(bodyHtml).toContain('bgcolor="#ffffff"');
+        expect(bodyHtml).toContain('color:#941023;text-decoration:underline;">Verify my email</a>');
+        expect(bodyHtml).not.toMatch(/gradient|[;"]color:\s*#fff(?:fff)?;/i);
+        expect(bodyHtml.match(/href="([^"]+)"/g)).toEqual(['href="'+link.replace(/&/g,'&amp;')+'"']);
+    });
     it('normalizes the address and pins the callback to the configured frontend',async()=>{
         const s=make();await s.sendVerificationEmail(' Pending@Example.invalid ','https://evil.invalid/callback');
         expect(s.supabase.auth.admin.generateLink).toHaveBeenCalledWith(expect.objectContaining({email:'pending@example.invalid',options:{redirectTo:`${new URL(resolveFrontendUrl(process.env.FRONTEND_URL)).origin}/auth/callback?redirect_to=%2Fauth%2Fonboarding`} }));

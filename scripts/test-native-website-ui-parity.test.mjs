@@ -35,7 +35,7 @@ test('web dealer bottom navigation and native route labels have the same informa
   assert.ok(dealerRoutes.includes('label: "Saved"'));
   assert.ok(dealerRoutes.includes('label: "Bids & Offers"'));
   assert.ok(dealerRoutes.includes('label: "Purchases"'));
-  assert.ok(tabs.includes("initialRouteName={dealerMode ? 'DealerHome' : 'Home'}"));
+  assert.ok(tabs.includes("initialRouteName={dealerMode ? 'DealerHome' : isAuthenticated ? 'Profile' : 'Home'}"));
   assert.ok(!tabs.includes("DealerMore"));
   // Website parity: dealer More = dashboard sidebar; elsewhere = header main menu.
   assert.ok(drawer.includes('dealerMode ? dealerDashboard : userDashboard'));
@@ -45,20 +45,27 @@ test('web dealer bottom navigation and native route labels have the same informa
   }
 });
 
-test('role switching and permissions retain secured routes and consumer deep links', () => {
-  const dealerModes = [...tabs.matchAll(/const dealerMode = ([^;]+);/g)];
+test('workspace switching and permissions retain secured routes and consumer deep links', () => {
+  // Exercise both the navigator and the rendered tab bar against the selected scope.
+  const dealerModes = [...tabs.matchAll(/const dealerMode = useWorkspaceStore\(([^;]+)\);/g)];
   assert.equal(dealerModes.length, 2, 'Check both navigator and rendered tab bar');
   for (const [, expression] of dealerModes) {
-    const mode = new Function('role', 'accountRole', 'isDealerStaff', 'return (' + expression + ')');
-    for (const [role, accountRole, staff, expected] of [
-      ['dealer', 'dealer', false, true], ['dealer', 'buyer', true, true],
-      ['dealer', 'contractor', true, true], ['dealer', 'buyer', false, false],
-      ['buyer', 'dealer', false, false], ['buyer', 'buyer', true, false],
-      ['seller', 'dealer', true, false], ['buyer', 'buyer', false, false],
-    ]) assert.equal(mode(role, accountRole, staff), expected,
-      'Work presentation: ' + [role, accountRole, staff].join('/'));
+    const select = new Function('actorId', 'return (' + expression + ')');
+    for (const [verified, userId, kind, actorId, expected] of [
+      [true, 'owner', 'dealer', 'owner', true],
+      [true, 'employee', 'dealer', 'employee', true],
+      [false, 'owner', 'dealer', 'owner', false],
+      [true, 'old', 'dealer', 'new', false],
+      [true, 'owner', 'personal', 'owner', false],
+      [true, 'provider', 'provider', 'provider', false],
+      [false, null, null, null, false],
+    ]) assert.equal(!!select(actorId)({ profileVerified: verified, userId, selected: kind ? { kind } : null }), expected);
   }
+  assert.doesNotMatch(tabs, /role === 'dealer' && accountRole === 'dealer'/);
   assert.ok(tabs.includes("key={dealerMode ? 'dealer-workspace' : 'marketplace-workspace'}"));
+  const application = read('carmazium app/carmazium app/App.tsx');
+  assert.ok(application.includes('const workspaceGeneration = useWorkspaceStore(state => state.generation)'));
+  assert.match(application, /DrawerProvider key=\{[^}]*workspaceGeneration/);
   for (const gate of ["hasPermission('VIEW_INVENTORY')","hasPermission('MANAGE_CRM')","hasPermission('VIEW_TRADE')"]) assert.ok(tabs.includes(gate),gate);
   for (const route of ['Home','Search','Live','Saved','Profile']) {
     assert.ok(tabs.includes('<Tab.Screen name="'+route+'"'));
@@ -76,10 +83,20 @@ test('native shared header follows actual website logo, notification, account an
   assert.ok(bar.includes('<HamburgerButton websiteStyle />'));
   // Themed: bgElevated is #1E293B in the dark palette, white in light.
   assert.ok(bar.includes('backgroundColor: Colors.bgElevated'));
-  assert.ok(bar.includes('<NativeWorkspaceSelector scroll={false}'));
-  assert.ok(app('components/NativeWorkspaceSelector.tsx').includes('const choose = useAuthStore(s => s.chooseWorkspace)') && app('components/NativeWorkspaceSelector.tsx').includes('choose(choice.id)'));
+  assert.ok(bar.includes("hasMultipleWorkspaces && <TouchableOpacity"));
+  assert.ok(bar.includes('Personal and Work workspaces'));
+  assert.ok(bar.includes("const workspace = useWorkspaceStore(s => s.profileVerified ? s.selected : null)"));
+  assert.ok(bar.includes("const hasMultipleWorkspaces = useWorkspaceStore(s => s.profileVerified && s.choices.length > 1)"));
   assert.ok(bar.includes("const role = useAuthStore(s => s.accountRole)"));
+  assert.ok(bar.includes("workspace?.kind === 'dealer' ? 'DealerHome' : 'Profile'"));
+  const workspaceSelector = app('components/WorkspaceSelector.tsx');
+  const workspaceStore = app('store/workspaceStore.ts');
+  assert.ok(workspaceSelector.includes('Choose Personal or Work workspace'));
+  assert.ok(workspaceSelector.includes('current.userId !== userId || current.generation !== generation || !current.selectWorkspace(id)'));
+  assert.ok(workspaceStore.includes('const selected = state.choices.find(choice => choice.id === id)'));
+  assert.ok(workspaceStore.includes('if (!state.profileVerified || !state.userId || !selected) return false'));
   assert.ok(app('lib/nativeWorkspace.ts').includes("id: 'personal'"));
+  assert.doesNotMatch(workspaceSelector, /setAccountRole|\/users\/elevate/);
   assert.ok(!bar.includes('setRole('));
   assert.ok(!bar.includes("setAccountRole"));
   for (const screen of [

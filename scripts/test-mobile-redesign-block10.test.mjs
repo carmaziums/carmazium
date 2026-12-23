@@ -42,20 +42,22 @@ test('every hardcoded drawer and bottom-tab destination resolves to a registered
     [...consumerTabs, ...dealerTabs].sort(),
     'Only the five established consumer routes and five web-matching dealer routes may be mounted',
   );
-  // Work navigation also supports staff whose primary account remains BUYER.
-  // The selected view changes navigation, never the server's tool permissions.
-  const dealerModes = [...tabs.matchAll(/const dealerMode = ([^;]+);/g)];
+  // Exercise both the navigator and the rendered tab bar against the selected scope.
+  const dealerModes = [...tabs.matchAll(/const dealerMode = useWorkspaceStore\(([^;]+)\);/g)];
   assert.equal(dealerModes.length, 2, 'Check both navigator and rendered tab bar');
   for (const [, expression] of dealerModes) {
-    const mode = new Function('role', 'accountRole', 'isDealerStaff', 'return (' + expression + ')');
-    for (const [role, accountRole, staff, expected] of [
-      ['dealer', 'dealer', false, true], ['dealer', 'buyer', true, true],
-      ['dealer', 'contractor', true, true], ['dealer', 'buyer', false, false],
-      ['buyer', 'dealer', false, false], ['buyer', 'buyer', true, false],
-      ['seller', 'dealer', true, false], ['buyer', 'buyer', false, false],
-    ]) assert.equal(mode(role, accountRole, staff), expected,
-      'Work presentation: ' + [role, accountRole, staff].join('/'));
+    const select = new Function('actorId', 'return (' + expression + ')');
+    for (const [verified, userId, kind, actorId, expected] of [
+      [true, 'owner', 'dealer', 'owner', true],
+      [true, 'employee', 'dealer', 'employee', true],
+      [false, 'owner', 'dealer', 'owner', false],
+      [true, 'old', 'dealer', 'new', false],
+      [true, 'owner', 'personal', 'owner', false],
+      [true, 'provider', 'provider', 'provider', false],
+      [false, null, null, null, false],
+    ]) assert.equal(!!select(actorId)({ profileVerified: verified, userId, selected: kind ? { kind } : null }), expected);
   }
+  assert.doesNotMatch(tabs, /role === 'dealer' && accountRole === 'dealer'/);
   assert.match(tabs, /hasPermission\('VIEW_INVENTORY'\)/);
   assert.match(tabs, /hasPermission\('MANAGE_CRM'\)/);
   assert.match(tabs, /hasPermission\('VIEW_TRADE'\)/);

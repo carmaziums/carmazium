@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '../store/authStore';
-import { getWorkspaceSnapshot } from './nativeWorkspace';
+import { getWorkspaceSnapshot } from './tradeWorkspaceAdapter';
 import { useNativeWorkspace } from './useNativeWorkspace';
 import { isSavedProviderId, loadSavedProviders, saveProvider, removeSavedProvider } from './tradeMarketplace';
 

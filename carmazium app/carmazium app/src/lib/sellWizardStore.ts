@@ -2,6 +2,9 @@ import type { DamageEntry } from "./nativeDamageRecords";
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { captureWorkspace, useWorkspaceStore, workspaceChangedError, workspaceIsCurrent } from '../store/workspaceStore';
+import { apiClient } from './apiClient';
+import { getDealerAccess } from './dealerAccessApi';
 
 export interface SellWizardDraft {
   vrm: string;
@@ -55,8 +58,10 @@ export const EMPTY_SELL_DRAFT = {
   lastStep: 1,
 };
 
-export function nativeSellerDraftKey(userId: string): string | null {
-  return /^[a-zA-Z0-9_-]{1,128}$/.test(userId) ? `czm-sell-wizard-v2:${userId}` : null;
+export function nativeSellerDraftKey(userId: string, workspaceId = 'personal'): string | null {
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(userId)) return null;
+  if (!/^(personal|dealer(?::[a-zA-Z0-9_-]{1,128})?|provider)$/.test(workspaceId)) return null;
+  return `czm-sell-wizard-v3:${userId}:${workspaceId}`;
 }
 
 export const useSellWizardStore = create<SellWizardDraft>()(
@@ -104,6 +109,18 @@ export const useSellWizardStore = create<SellWizardDraft>()(
   ),
 );
 
+/** Old screen callbacks may run after the native navigator has been replaced. */
+export function bindSellWizardDraftToWorkspace(snapshot: ReturnType<typeof captureWorkspace>) {
+  const writable = () => workspaceIsCurrent(snapshot) && snapshot.userId !== null
+    && activeDraftOwner === nativeSellerDraftKey(snapshot.userId, snapshot.id ?? 'personal');
+  return {
+    clearDraft: () => { if (writable()) useSellWizardStore.getState().clearDraft(); },
+    updateDraft: (partial: Parameters<SellWizardDraft['updateDraft']>[0]) => {
+      if (writable()) useSellWizardStore.getState().updateDraft(partial);
+    },
+  };
+}
+
 // Serialization avoids overlapping hydration when sign-out/login happens quickly.
 let activeDraftOwner: string | null = null;
 let transitions: Promise<void> = Promise.resolve();
@@ -114,21 +131,106 @@ function queueDraftTransition(work: () => Promise<void>): Promise<void> {
 
 /** Returns false for an unauthenticated/invalid owner; never imports unowned drafts. */
 export async function loadSellWizardDraftForUser(userId: string): Promise<boolean> {
-  const storageKey = nativeSellerDraftKey(userId);
+  const snapshot = captureWorkspace();
+  if (snapshot.userId !== userId) return false;
+  const storageKey = nativeSellerDraftKey(userId, snapshot.id ?? 'personal');
   if (!storageKey) return false;
-  if (activeDraftOwner === userId && useSellWizardStore.persist.hasHydrated()) return true;
+  if (activeDraftOwner === storageKey && useSellWizardStore.persist.hasHydrated()) return true;
   await queueDraftTransition(async () => {
-    if (activeDraftOwner === userId && useSellWizardStore.persist.hasHydrated()) return;
+    if (!workspaceIsCurrent(snapshot)) return;
+    if (activeDraftOwner === storageKey && useSellWizardStore.persist.hasHydrated()) return;
     useSellWizardStore.persist.setOptions({ name: 'czm-sell-wizard-unbound' });
     useSellWizardStore.setState({ ...EMPTY_SELL_DRAFT });
     activeDraftOwner = null;
     useSellWizardStore.persist.setOptions({ name: storageKey });
     await useSellWizardStore.persist.rehydrate();
-    activeDraftOwner = userId;
+    if (!workspaceIsCurrent(snapshot)) {
+      useSellWizardStore.persist.setOptions({ name: 'czm-sell-wizard-unbound' });
+      useSellWizardStore.setState({ ...EMPTY_SELL_DRAFT });
+      return;
+    }
+    activeDraftOwner = storageKey;
     // Cannot attribute old drafts to their rightful account. Purge legacy key.
     await AsyncStorage.removeItem('czm-sell-wizard-draft');
   });
-  return activeDraftOwner === userId;
+  return activeDraftOwner === storageKey && workspaceIsCurrent(snapshot);
+}
+
+function hasSavedDraft(draft: Partial<SellWizardDraft>): boolean {
+  return !!(draft.vrm || draft.make || draft.model || draft.title || draft.savedListingId || (draft.lastStep ?? 1) > 1);
+}
+
+/** Old account-owned drafts have no workplace. Claim one only after an explicit choice. */
+export async function recoverPreviousSellerDraftForUser(userId: string,
+  confirm: (details: { workspaceLabel: string; vehicle: string }) => Promise<boolean>): Promise<boolean> {
+  const snapshot = captureWorkspace();
+  const storageKey = nativeSellerDraftKey(userId, snapshot.id ?? 'personal');
+  if (snapshot.userId !== userId || !storageKey || activeDraftOwner !== storageKey || hasSavedDraft(useSellWizardStore.getState())) return false;
+  const [raw, claimed] = await Promise.all([
+    AsyncStorage.getItem(`czm-sell-wizard-v2:${userId}`),
+    AsyncStorage.getItem(`czm-sell-wizard-v2-recovered:${userId}`),
+  ]);
+  if (!workspaceIsCurrent(snapshot) || !raw || claimed || raw.length > 1_000_000) return false;
+  let previous: Record<string, unknown>;
+  try { previous = JSON.parse(raw)?.state; } catch { return false; }
+  if (!previous || typeof previous !== 'object' || Array.isArray(previous)) return false;
+  const recovered: Record<string, unknown> = {};
+  // Import only known data fields, with the same primitive/array shape. Never
+  // import stored methods or trust an unvalidated listing identity.
+  for (const [key, empty] of Object.entries(EMPTY_SELL_DRAFT)) {
+    const value = previous[key];
+    if (Array.isArray(empty)) {
+      if (Array.isArray(value) && value.length <= 100) {
+        recovered[key] = key === 'damageRecords'
+          ? value.filter(item => item && typeof item === 'object' && !Array.isArray(item))
+          : value.filter(item => typeof item === 'string' && item.startsWith('https://'));
+      }
+    } else if (typeof empty === 'string' && typeof value === 'string' && value.length <= 20_000) recovered[key] = value;
+    else if (typeof empty === 'boolean' && typeof value === 'boolean') recovered[key] = value;
+    else if (empty === null && (value === null || typeof value === 'boolean')) recovered[key] = value;
+  }
+  if (Number.isInteger(previous.lastStep) && Number(previous.lastStep) >= 1 && Number(previous.lastStep) <= 5) recovered.lastStep = previous.lastStep;
+  if (!['CAR', 'HGV', 'MOTORCYCLE'].includes(String(recovered.vehicleType))) recovered.vehicleType = 'CAR';
+  if (!['CLASSIFIED', 'AUCTION', ''].includes(String(recovered.listingType))) recovered.listingType = '';
+  if (previous.savedListingId !== undefined && previous.savedListingId !== null) {
+    if (typeof previous.savedListingId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(previous.savedListingId)) return false;
+    recovered.savedListingId = previous.savedListingId;
+  }
+  if (!hasSavedDraft(recovered)) return false;
+  const workspaceLabel = useWorkspaceStore.getState().selected?.label ?? 'Personal';
+  if (!await confirm({ workspaceLabel, vehicle: [recovered.make, recovered.model, recovered.vrm].filter(Boolean).join(' ') || 'Saved vehicle' })) return false;
+  if (!workspaceIsCurrent(snapshot)) throw workspaceChangedError();
+  if (hasSavedDraft(useSellWizardStore.getState())) return false;
+
+  // Existing backend drafts must belong to the selected workspace and still
+  // be manageable. A public listing read alone is not ownership evidence.
+  if (snapshot.id?.startsWith('dealer')) {
+    const access = await getDealerAccess(true);
+    if (!access.permissions.includes('MANAGE_INVENTORY')) throw new Error('Your workplace role cannot restore a listing draft. Ask the business owner to review it.');
+  }
+  if (recovered.savedListingId) {
+    let belongs = false;
+    for (let page = 1; page <= 10; page++) {
+      const result = await apiClient<{ data: Array<{ id: string }>; pagination: { total: number } }>(`/listings/my?page=${page}&limit=100&includeSold=true`);
+      if (!Array.isArray(result.data)) break;
+      if (result.data.some(listing => listing.id === recovered.savedListingId)) { belongs = true; break; }
+      if (result.data.length < 100 || page * 100 >= result.pagination?.total) break;
+    }
+    if (!belongs) throw new Error('This saved draft could not be confirmed in the selected workspace. Open My Cars or Work inventory to recover the current listing safely. The previous local draft is still preserved.');
+  }
+  let imported = false;
+  await queueDraftTransition(async () => {
+    if (!workspaceIsCurrent(snapshot) || activeDraftOwner !== storageKey) throw workspaceChangedError();
+    if (hasSavedDraft(useSellWizardStore.getState())) return;
+    const state = { ...EMPTY_SELL_DRAFT, ...recovered, declAcknowledged: false };
+    // Do not mark an older draft claimed until its scoped copy is durable.
+    await AsyncStorage.setItem(storageKey, JSON.stringify({ state, version: 0 }));
+    if (!workspaceIsCurrent(snapshot) || activeDraftOwner !== storageKey) throw workspaceChangedError();
+    useSellWizardStore.setState(state);
+    await AsyncStorage.setItem(`czm-sell-wizard-v2-recovered:${userId}`, snapshot.id ?? 'personal');
+    imported = true;
+  });
+  return imported;
 }
 
 /** Clears RAM on sign-out while retaining each owner's separately keyed draft. */

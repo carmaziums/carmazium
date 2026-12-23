@@ -37,7 +37,7 @@ function harness(options={}) {
    if(name==='@react-navigation/native')return {useFocusEffect:callback=>React.useEffect(()=>state.focused?callback():undefined,[callback,state.focused]),useIsFocused:()=>state.focused};
    if(name.endsWith('/servicesApi'))return services;
    if(name.endsWith('/apiClient'))return {apiClient};
-   if(name.endsWith('/nativeWorkspace'))return {getWorkspaceSnapshot:()=>state.snapshot};
+   if(name.endsWith('/tradeWorkspaceAdapter'))return {getWorkspaceSnapshot:()=>state.snapshot};
    if(name.endsWith('/useNativeWorkspace'))return {useNativeWorkspace:()=>state.snapshot};
    if(name.endsWith('/authStore'))return {useAuthStore:select=>select(state.auth)};
    if(name.endsWith('/WebsiteTopBar'))return {WebsiteTopBar:()=>React.createElement('TopBar')};

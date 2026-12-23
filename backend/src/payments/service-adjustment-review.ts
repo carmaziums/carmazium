@@ -1,7 +1,7 @@
 import { moneyPence, splitMarketplaceGross } from '../services/marketplace-money';
 import { calculateProviderProcessingSettlement, PROVIDER_PROCESSING_POLICY } from '../services/marketplace-provider-fees';
 
-type Original = { chargeId: string; paymentIntentId: string; grossPence: number; processingFeePence: number; testMode: boolean };
+type Original = { chargeId: string; paymentIntentId: string; balanceTransactionId: string; grossPence: number; processingFeePence: number; testMode: boolean };
 const review = (reason: string) => ({ status: 'REVIEW_REQUIRED' as const, reason });
 const ref = (value: any) => typeof value === 'string' ? value : value?.id;
 const id = (value: unknown, prefix: string) => typeof value === 'string' && value.startsWith(prefix) && value.length > prefix.length && value.length <= 255;
@@ -28,15 +28,18 @@ function movement(row: any, source: string, seen: Set<string>) {
 
 /** Read-only, cumulative per-charge figures. Never a transfer instruction or an invoice. */
 export function verifiedMovements(original: Original, charge: any, refunds: any, disputes: any, supplierBearsWonFee = false, overlap?: 'FINAL_REMAINDER_REVIEW') {
-    const { chargeId, paymentIntentId, grossPence, processingFeePence, testMode } = original;
+    const { chargeId, paymentIntentId, balanceTransactionId, grossPence, processingFeePence, testMode } = original;
     if (charge?.object !== 'charge' || charge.id !== chargeId || ref(charge.payment_intent) !== paymentIntentId ||
+        !id(balanceTransactionId,'txn_') || ref(charge.balance_transaction) !== balanceTransactionId ||
         charge.currency !== 'gbp' || charge.livemode !== !testMode || charge.status !== 'succeeded' ||
         charge.amount !== grossPence || charge.amount_captured !== grossPence || charge.paid !== true || charge.captured !== true)
         return review('CHARGE');
     if (!complete(refunds) || !complete(disputes)) return review('INCOMPLETE_HISTORY');
-    const seen = new Set<string>();
+    // The original processing debit cannot also be a refund credit or dispute movement.
+    const seen = new Set<string>([balanceTransactionId]);
     let refunded = 0, credits = 0, lost = 0, disputeFees = 0;
     try {
+        if (moneyPence(grossPence) === 0 || moneyPence(processingFeePence) > grossPence || typeof testMode !== 'boolean') return review('ORIGINAL_AMOUNT');
         const bound = (item: any) => ref(item.charge) === chargeId && ref(item.payment_intent) === paymentIntentId &&
             item.currency === 'gbp' && moneyPence(item.amount) > 0 && !seen.has(item.id);
         for (const refund of refunds.data) {
@@ -116,6 +119,12 @@ type TransferScope = { jobId: string; paymentId: string; chargeId: string; desti
 /** Subtract only the net amount already sent for this booking. A positive or
  * negative difference still needs review of any off-platform collections. */
 export function reviewTransferPosition(scope: TransferScope, transfers: any, supplierNet: number) {
+    try {
+        if (!moneyPence(scope.grossPence) || typeof scope.testMode !== 'boolean' ||
+            typeof scope.released !== 'boolean' || supplierNet > scope.grossPence) return review('TRANSFER_AMOUNT');
+        moneyPence(Math.abs(supplierNet));
+        if (typeof supplierNet !== 'number') return review('TRANSFER_AMOUNT');
+    } catch { return review('TRANSFER_AMOUNT'); }
     if (!complete(transfers) || transfers.data.length > 1) return review('TRANSFER_HISTORY');
     const transfer = transfers.data[0];
     let sent = 0, reversed = 0;
@@ -142,6 +151,8 @@ export function reviewTransferPosition(scope: TransferScope, transfers: any, sup
         if ((scope.reversalId && !seen.has(scope.reversalId)) || reversed > sent ||
             reversed !== transfer.amount_reversed || transfer.reversed !== (sent === reversed)) return review('REVERSAL_TOTAL');
     }
+    const difference = supplierNet - sent + reversed;
+    try { moneyPence(Math.abs(difference)); } catch { return review('TRANSFER_AMOUNT'); }
     return { status: 'ALLOCATION_ONLY' as const, transferredPence: sent, reversedPence: reversed,
-        differenceBeforeOtherRecoveriesPence: supplierNet - sent + reversed };
+        differenceBeforeOtherRecoveriesPence: difference };
 }

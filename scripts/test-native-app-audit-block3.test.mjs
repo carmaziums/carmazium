@@ -55,15 +55,23 @@ test('loading failures cannot masquerade as a legitimately empty inventory', () 
 test('saved auctions resolve through dealer-authorised shortlist, never retail details', () => {
   const watchlist = mobile('src/lib/watchlistApi.ts');
   const saved = mobile('src/screens/main/SavedScreen.tsx');
+  const dealerSaved = mobile('src/screens/main/DealerSavedScreen.tsx');
   const auction = mobile('src/lib/auctionApi.ts');
   const controller = backend('src/watchlist/watchlist.controller.ts');
   assert.ok(controller.includes("@Get('auctions')"));
   assert.ok(controller.includes('VerifiedDealerGuard'));
   assert.ok(watchlist.includes('/watchlist/auctions?page=${page}&limit=50&view=all'));
   assert.ok(saved.includes("if (listing.listingType === 'AUCTION')"));
-  assert.ok(saved.includes("accountRole !== 'dealer'"));
-  assert.ok(saved.includes('getSavedAuctionIdForListing(listing.id)'));
-  assert.ok(saved.includes("navigation.navigate('AuctionDeepLink', { auctionId })"));
+  assert.ok(saved.includes("useWorkspaceStore(s => s.selected?.kind === 'dealer')"));
+  assert.ok(saved.includes('return dealerWorkspace ? <DealerSavedScreen /> : <PersonalSavedScreen />'));
+  const personalAuctionBranch = saved.match(/if \(listing\.listingType === 'AUCTION'\) \{([\s\S]*?)\n      \}/)?.[1];
+  assert.ok(personalAuctionBranch, 'Personal saved auctions must have an explicit boundary');
+  assert.ok(personalAuctionBranch.includes('Choose your Work workspace'));
+  assert.ok(personalAuctionBranch.includes('return;'));
+  assert.doesNotMatch(personalAuctionBranch, /VehicleDetail|AuctionDeepLink|getSavedAuctionIdForListing/);
+  assert.ok(dealerSaved.includes('/watchlist/auctions?page='));
+  assert.ok(dealerSaved.includes("if(tab==='auctions'){if(item.listing.auction?.id)navigation.navigate('AuctionDeepLink',{auctionId:item.listing.auction.id});return;}"));
+  assert.ok(dealerSaved.includes("disabled={tab==='auctions'&&!a?.id}"));
   assert.ok(auction.includes("listingType: 'AUCTION'"));
   assert.ok(auction.includes('auction: { id: a.id, status: a.status, endTime: a.endTime }'));
 });

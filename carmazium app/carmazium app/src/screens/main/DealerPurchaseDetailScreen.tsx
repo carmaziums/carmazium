@@ -26,6 +26,7 @@ import { Layout } from '../../constants/layout';
 import { ReconciledPurchaseScreen } from './ReconciledPurchaseScreen';
 import { BuyerCollectedButton } from '../../components/purchases/BuyerCollectedButton';
 import { PurchaseReceiptButton } from '../../components/purchases/PurchaseReceiptButton';
+import { formatEngineDisplacement } from '../../lib/engineDisplacement';
 
 type Nav = NativeStackNavigationProp<MainStackParamList>;
 type DetailRoute = RouteProp<MainStackParamList, 'DealerPurchaseDetail'>;
@@ -299,6 +300,7 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
 
             {detail.listingRecord && (() => {
               const r = detail.listingRecord;
+              const engineDisplacement = formatEngineDisplacement(r.engineSize);
               const photos = r.images.filter(Boolean).map(photoSrc);
               const damagePhotos = r.damage.map(x => x.imageUrl).filter((u): u is string => !!u);
               return (
@@ -335,7 +337,7 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
                   {!!r.firstRegistered && <LabelValue label="First registered" value={r.firstRegistered} />}
                   {!!r.fuelType && <LabelValue label="Fuel" value={r.fuelType} />}
                   {!!r.transmission && <LabelValue label="Transmission" value={r.transmission} />}
-                  {!!r.engineSize && <LabelValue label="Engine" value={`${r.engineSize} cc`} />}
+                  {!!engineDisplacement && <LabelValue label="Engine" value={engineDisplacement} />}
                   {!!r.color && <LabelValue label="Colour" value={r.color} />}
                   {!!r.vin && <LabelValue label="VIN" value={r.vin} />}
                   {!!r.owners && <LabelValue label="Previous owners" value={r.owners} />}

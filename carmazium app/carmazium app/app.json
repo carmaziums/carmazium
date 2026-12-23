@@ -574,7 +574,6 @@
       [
         "@stripe/stripe-react-native",
         {
-          "merchantIdentifier": "merchant.uk.carmazium.app",
           "enableGooglePay": true
         }
       ],

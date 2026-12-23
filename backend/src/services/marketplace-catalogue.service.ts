@@ -14,7 +14,7 @@ import { OfferingCategory, OfferingConfiguration, OFFERING_CATEGORIES, offeringM
 import { calculateMarketplacePrice, createQuotationSnapshot, MILLIMETRES_PER_MILE, PriceContext } from './marketplace-pricing';
 import { ApplicablePricingRule, resolveMarketplacePricingAdjustments, validateAdjustmentApplicability } from './marketplace-pricing-context';
 import { BusinessOperatingBaseService, type ApprovedOperatingBase } from './business-operating-base.service';
-import { assertQuotationOperatingBase, baseLegPricingSupported, coversOfferingLocation, operatingBaseStamp, providerBaseLegs, publicQuotationDetails, requiresOperatingBase } from './marketplace-operating-base-coverage';
+import { assertQuotationOperatingBase, baseLegPricingSupported, coversOfferingLocation, operatingBaseStamp, providerBaseLegs, publicQuotationDetails, requiresOperatingBase, validApprovedOperatingBase } from './marketplace-operating-base-coverage';
 import { MarketplaceDiscovery, DISCOVERY_KEYS, DISCOVERY_ATTRIBUTION, type DiscoveryQuery } from './marketplace-discovery';
 import { indexedDiscoveryRows } from './marketplace-discovery-index';
 import { catalogueCoveragePredicate, catalogueVehiclePredicate, catalogueVehicleConditionPredicate } from './marketplace-catalogue-filters';
@@ -80,7 +80,7 @@ export function marketplaceEligibility(row: CatalogueRow, now = new Date(), requ
     if (requireOperatingBase && (
         (requiresOperatingBase(row.category, row.configuration) && !row.radiusCoverageEnabled) ||
         (requiresOperatingBase(row.category, row.configuration, row.baseLegPricingEnabled) &&
-            (!row.operatingBase || row.operatingBase.businessId !== row.businessId)))) reasons.push('verifiedOperatingCoordinates');
+            (!validApprovedOperatingBase(row.operatingBase) || row.operatingBase.businessId !== row.businessId)))) reasons.push('verifiedOperatingCoordinates');
     if (!publicOperatingArea(row.businessAddress)) reasons.push('operatingPostcode');
     const rules = row.category === 'inspection' ? row.configuration.inspectionPackages.map(p => p.pricing) : row.configuration.pricing ? [row.configuration.pricing] : [];
     if (rules.some(p => p.model.kind === 'HOURLY' || (providerBaseLegs(p).length > 0 &&
@@ -449,6 +449,7 @@ export class MarketplaceCatalogueService {
                     route = await scope.postcodeRoute(collectionPostcode, destinationPostcode);
                 } finally { scope.dispose(); }
             } else route = await this.routing.postcodeRoute(collectionPostcode, destinationPostcode);
+            if (!route || !Number.isSafeInteger(route.distanceMillimetres) || route.distanceMillimetres < 0 || route.distanceMillimetres > 100_000_000_000) throw new ServiceUnavailableException('The shared road route could not be verified. Please compare again.');
         }
         // Recheck the full candidate set after routing, before any price order.
         const refreshed = route ? (await this.eligibleRows(filters, savedByActorId)).eligible.filter(works) : candidates;
@@ -592,10 +593,21 @@ export class MarketplaceCatalogueService {
             for (const leg of wanted) {
                 const measured = await scope.approvedBaseRoute(row.operatingBase!,
                     leg === 'BASE_TO_COLLECTION' ? collectionEndpoint! : destinationEndpoint!, leg);
+                if (!measured || measured.leg !== leg || measured.precision !== 'ADDRESS_ESTIMATE' ||
+                    !Number.isSafeInteger(measured.distanceMillimetres) || measured.distanceMillimetres < 0 ||
+                    measured.distanceMillimetres > 100_000_000_000) {
+                    throw new ServiceUnavailableException('The provider road leg could not be verified. Please calculate a fresh quotation.');
+                }
                 baseLegs.push({ leg: measured.leg, distanceMillimetres: measured.distanceMillimetres });
             }
+            const route = destination ? await scope.addressRoute(collection, destination, collectionAddress, destinationAddress!) : null;
+            if (destination && (!route || route.collectionPostcode !== collection || route.destinationPostcode !== destination ||
+                route.precision !== 'ADDRESS_ESTIMATE' || !Number.isSafeInteger(route.distanceMillimetres) ||
+                route.distanceMillimetres < 0 || route.distanceMillimetres > 100_000_000_000)) {
+                throw new ServiceUnavailableException('The address-specific road route could not be verified. Please calculate a fresh quotation.');
+            }
             return {
-                route: destination ? await scope.addressRoute(collection, destination, collectionAddress, destinationAddress!) : null,
+                route,
                 inspectionAddress: destination ? null : { attribution: 'Address verification by Google Maps' },
                 baseLegs,
             };
@@ -639,6 +651,7 @@ export class MarketplaceCatalogueService {
         const route = baseResult ? baseResult.route : destination ? (collectionAddress && destinationAddress
             ? await this.routing.addressRoute(collection, destination, collectionAddress, destinationAddress)
             : await this.routing.postcodeRoute(collection, destination)) : null;
+        if (destination && (!route || !Number.isSafeInteger(route.distanceMillimetres) || route.distanceMillimetres < 0 || route.distanceMillimetres > 100_000_000_000)) throw new ServiceUnavailableException('The road route could not be verified. Please calculate a fresh quotation.');
         // Fixed inspection prices still need a verified property before capacity can be held.
         // Postcode-only package comparisons remain available without a geocoding call.
         const inspectionAddress = baseResult ? baseResult.inspectionAddress : row.category === 'inspection' && collectionAddress

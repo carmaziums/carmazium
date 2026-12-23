@@ -2,6 +2,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import * as FileSystem from 'expo-file-system/legacy';
 import { decode } from 'base64-arraybuffer';
 import { supabase } from './supabase';
+import { captureWorkspace, workspaceChangedError, workspaceIsCurrent } from '../store/workspaceStore';
 
 const MAX_BYTES = 1.2 * 1024 * 1024; // 1.2 MB conservative target (actual cap is 1.5 MB)
 const MAX_ITERATIONS = 6;
@@ -13,6 +14,7 @@ const MAX_ITERATIONS = 6;
  * Uses manipulateAsync (not the class-based API) for stability on Expo SDK 54.
  */
 export async function convertAndCompress(uri: string): Promise<string> {
+  const snapshot = captureWorkspace();
   let quality = 0.85;
   let currentUri = uri;
 
@@ -29,6 +31,7 @@ export async function convertAndCompress(uri: string): Promise<string> {
     // FileSystem.getInfoAsync returns { exists, uri, size?, ... }
     // We cast to any because the type definition omits the size field
     const info = await FileSystem.getInfoAsync(result.uri);
+    if (!workspaceIsCurrent(snapshot)) throw workspaceChangedError();
     const size: number = (info as any).size ?? 0;
 
     if (size <= MAX_BYTES || i === MAX_ITERATIONS - 1) {
@@ -63,6 +66,7 @@ export async function uploadToStorage(
   path: string,
   contentType: string = 'image/jpeg',
 ): Promise<string> {
+  const snapshot = captureWorkspace();
   if (process.env.EXPO_PUBLIC_QA_READ_ONLY === '1') {
     throw new Error('QA_READ_ONLY: Photo uploads/deletions are disabled in this visual review build.');
   }
@@ -70,6 +74,7 @@ export async function uploadToStorage(
   const base64 = await FileSystem.readAsStringAsync(localUri, {
     encoding: FileSystem.EncodingType.Base64,
   });
+  if (!workspaceIsCurrent(snapshot)) throw workspaceChangedError();
 
   // 2. Convert Base64 to ArrayBuffer
   const arrayBuffer = decode(base64);
@@ -85,6 +90,7 @@ export async function uploadToStorage(
     });
 
   if (error) throw error;
+  if (!workspaceIsCurrent(snapshot)) throw workspaceChangedError();
 
   // 4. Get public URL — getPublicUrl is synchronous (no error field)
   const { data: urlData } = supabase.storage.from(bucket).getPublicUrl(data.path);
@@ -103,12 +109,14 @@ export async function uploadToSignedStorage(
   token: string,
   contentType: string = 'image/jpeg',
 ): Promise<void> {
+  const snapshot = captureWorkspace();
   if (process.env.EXPO_PUBLIC_QA_READ_ONLY === '1') {
     throw new Error('QA_READ_ONLY: Photo uploads/deletions are disabled in this visual review build.');
   }
   const base64 = await FileSystem.readAsStringAsync(localUri, {
     encoding: FileSystem.EncodingType.Base64,
   });
+  if (!workspaceIsCurrent(snapshot)) throw workspaceChangedError();
   const arrayBuffer = decode(base64);
 
   const { error } = await supabase.storage
@@ -118,6 +126,7 @@ export async function uploadToSignedStorage(
     });
 
   if (error) throw error;
+  if (!workspaceIsCurrent(snapshot)) throw workspaceChangedError();
 }
 
 
@@ -130,6 +139,7 @@ export async function deletePublicStorageObject(
   publicUrl: string,
   bucket: string = 'listings',
 ): Promise<void> {
+  const snapshot = captureWorkspace();
   if (process.env.EXPO_PUBLIC_QA_READ_ONLY === '1') {
     throw new Error('QA_READ_ONLY: Photo uploads/deletions are disabled in this visual review build.');
   }
@@ -146,6 +156,7 @@ export async function deletePublicStorageObject(
   const allowedFolders = new Set(['vehicle', 'exterior', 'interior', 'damage']);
 
   const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (!workspaceIsCurrent(snapshot)) throw workspaceChangedError();
   if (authError || !authData.user?.id) {
     throw new Error('Please sign in before deleting vehicle photos.');
   }
@@ -160,4 +171,5 @@ export async function deletePublicStorageObject(
 
   const { error } = await supabase.storage.from(bucket).remove([objectPath]);
   if (error) throw error;
+  if (!workspaceIsCurrent(snapshot)) throw workspaceChangedError();
 }

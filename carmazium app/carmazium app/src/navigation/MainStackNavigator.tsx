@@ -21,6 +21,7 @@ import { DealerKYCScreen } from '../screens/main/DealerKYCScreen';
 // each screen so every entry path is covered — drawer, deep link and
 // notification tap alike, not just the ones that go through a menu.
 import { withDealerGate } from '../components/DealerGate';
+import { WorkspaceBoundary } from '../components/WorkspaceBoundary';
 import { DealerTeamScreen } from '../screens/main/DealerTeamScreen';
 import { DealerOnboardingScreen } from '../screens/main/DealerOnboardingScreen';
 import { DealerOffersScreen } from '../screens/main/DealerOffersScreen';
@@ -79,6 +80,7 @@ import { SellerListingsScreen } from '../screens/seller/SellerListingsScreen';
 import { SellerAuctionsScreen } from '../screens/seller/SellerAuctionsScreen';
 import { AcceptInviteScreen } from '../screens/main/AcceptInviteScreen';
 import { AdminDashboardScreen } from '../screens/admin/AdminDashboardScreen';
+import { AdminCommercialScreen } from '../screens/admin/AdminCommercialScreen';
 import { AdminAuctionsScreen } from '../screens/admin/AdminAuctionsScreen';
 import { AdminTransactionsScreen } from '../screens/admin/AdminTransactionsScreen';
 import { AdminListingsReviewScreen } from '../screens/admin/AdminListingsReviewScreen';
@@ -119,6 +121,7 @@ const GatedDealerFinanceScreen = withDealerGate(DealerFinanceScreen);
 // ADMIN on every /admin route too). Not in GUEST_ROUTES, so signed-out
 // visitors get the sign-in prompt first.
 const GatedAdminDashboardScreen = withAdminGate(AdminDashboardScreen);
+const GatedAdminCommercialScreen = withAdminGate(AdminCommercialScreen);
 const GatedAdminAuctionsScreen = withAdminGate(AdminAuctionsScreen);
 const GatedAdminTransactionsScreen = withAdminGate(AdminTransactionsScreen);
 const GatedAdminListingsReviewScreen = withAdminGate(AdminListingsReviewScreen);
@@ -266,6 +269,7 @@ export type MainStackParamList = {
   AcceptInvite: { token?: string } | undefined;
   // Native admin phase 1 (ADMIN accounts only; other admin sections open the website).
   AdminDashboard: undefined;
+  AdminCommercial: undefined;
   AdminAuctions: undefined;
   AdminTransactions: undefined;
   AdminListingsReview: undefined;
@@ -292,7 +296,7 @@ const Stack = createNativeStackNavigator<MainStackParamList>();
 // guest pushes VehicleDetail or Pricing. Dashboard tabs retain their own
 // role-specific navigation; additional stack-page shortcuts need separate QA.
 const GuestAwareLayout = ({ children, route }: { children: React.ReactNode; route: { name: string; params?: object } }) => (
-  <GuestGate routeName={route.name} routeParams={route.params}>{children}</GuestGate>
+  <GuestGate routeName={route.name} routeParams={route.params}><WorkspaceBoundary routeName={route.name}>{children}</WorkspaceBoundary></GuestGate>
 );
 
 const GuestGate: React.FC<{ routeName: string; routeParams?: object; children: React.ReactNode }> = ({ routeName, routeParams, children }) => {
@@ -534,6 +538,7 @@ export const MainStackNavigator: React.FC = () => {
       <Stack.Screen name="SaleCancellations" component={SaleCancellationsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="AcceptInvite" component={AcceptInviteScreen} options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="AdminDashboard" component={GatedAdminDashboardScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="AdminCommercial" component={GatedAdminCommercialScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="AdminAuctions" component={GatedAdminAuctionsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="AdminTransactions" component={GatedAdminTransactionsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="AdminListingsReview" component={GatedAdminListingsReviewScreen} options={{ animation: 'slide_from_right' }} />

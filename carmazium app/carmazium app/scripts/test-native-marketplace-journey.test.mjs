@@ -110,7 +110,7 @@ test('duplicate comparison and booking taps issue one request each',async t=>{
  const book=h.button('Create direct booking').props.onPress;await act(async()=>{book();book();});assert.equal(h.calls.filter(c=>c.path.endsWith('/booking')).length,1);
 });
 test('expired comparison hides provider-price actions',async t=>{
- const h=await harness(t);await h.press('Compare journey prices');await h.advance(700000);assert.match(h.text(),/Comparison expired/);assert.equal(h.button('View provider and get quote'),undefined);
+ const h=await harness(t);await h.press('Compare journey prices');assert.match(h.text(),/Comparison valid until/);assert.match(h.text(),/Availability is provisional; this is not a booking/);assert.match(h.text(),/Estimated total/);await h.advance(700000);assert.match(h.text(),/Comparison expired/);assert.doesNotMatch(h.text(),/Comparison valid until|Estimated total/);assert.equal(h.button('View provider and get quote'),undefined);
 });
 test('back from shared profile retains journey inputs',async t=>{
  const h=await harness(t);await h.set('Collection postcode','B2 2AA');await h.press('Compare journey prices');await h.press('View provider and get quote');await h.press('Back to providers');assert.equal(h.field('Collection postcode').props.value,'B2 2AA');
@@ -262,4 +262,45 @@ test('lost native booking response keeps recovery and switches to navigation onl
  await openQuote(h);await hold(h);await h.set('Vehicle registration','TEST123');await h.press('Create direct booking');assert.equal(!!h.button('View booking'),false);assert.ok(h.button('Recover direct booking'));
  await h.advance(700000);await h.press('Recover direct booking');assert.ok(h.button('View booking'));assert.equal(!!h.button('Release hold'),false);
  const requests=h.calls.length;await h.press('View booking');assert.equal(h.calls.length,requests);assert.deepEqual(h.bookings,['job-delivery','job-delivery']);
+});
+
+
+function visualProviderFixture(category, mutate) {
+ return (path)=>path.startsWith('/services/marketplace/providers?') ? {data:{items:[mutate(provider(category))],total:1,page:1,pageSize:20}} : undefined;
+}
+test('native catalogue shows published inspection package price without promising a calculated total',async t=>{
+ const h=await harness(t,{category:'inspection'});
+ assert.match(h.text(),/Published pricing/);
+ assert.match(h.text(),/Packages from \u00a3200\.00/);
+ assert.doesNotMatch(h.text(),/Destination coverage|Estimated total/);
+ assert.ok(h.button('View provider and get quote'));
+});
+test('native mixed inspection packages ignore non-fixed and malformed prices',async t=>{
+ const h=await harness(t,{category:'inspection',override:visualProviderFixture('inspection',p=>({...p,inspectionPackages:[p.inspectionPackages[0],{...p.inspectionPackages[0],id:'hourly',pricing:{...rule,model:{kind:'HOURLY',pencePerHour:7000}}},{...p.inspectionPackages[0],id:'invalid',pricing:{...rule,model:{kind:'FIXED',pricePence:-1}}}]}))});
+ assert.match(h.text(),/Fixed-price packages from \u00a3200\.00/);
+ assert.doesNotMatch(h.text(),/Infinity|NaN|\u00a3-0\.01/);
+});
+test('native non-fixed inspection packages request calculation rather than a fictional starting price',async t=>{
+ const h=await harness(t,{category:'inspection',override:visualProviderFixture('inspection',p=>({...p,inspectionPackages:[{...p.inspectionPackages[0],pricing:{...rule,model:{kind:'HOURLY',pencePerHour:7000}}}]}))});
+ assert.match(h.text(),/Calculate your price/);
+ assert.doesNotMatch(h.text(),/Packages from|Infinity/);
+});
+test('native provider card preserves mandatory customer charge and does not invent verification or rating',async t=>{
+ const h=await harness(t,{override:visualProviderFixture('delivery',p=>({...p,customerServiceChargePercent:3,verified:false,rating:{average:Infinity,count:3},coverageRequiresAddress:true}))});
+ assert.match(h.text(),/Calculate total including the 3% customer service charge/);
+ assert.match(h.text(),/Account rating unavailable/);
+ assert.match(h.text(),/Radius coverage is provisional/);
+ assert.doesNotMatch(h.text(),/per mile|Verified vehicle delivery provider|Infinity/);
+ assert.ok(h.button('View provider and get quote'));
+});
+test('native estimate hierarchy preserves server amount and separates published rate from estimated total',async t=>{
+ const h=await harness(t);
+ await h.press('Compare journey prices');
+ assert.match(h.text(),/Published pricing/);
+ assert.match(h.text(),/\u00a31\.25 per mile/);
+ assert.match(h.text(),/Estimated total/);
+ assert.match(h.text(),/\u00a362\.50/);
+ assert.match(h.text(),/Confirm the full address and availability before booking/);
+ await h.press('View provider and get quote');
+ assert.ok(h.button('Calculate price'));
 });

@@ -56,7 +56,17 @@ test('failed comparison removes previous totals and explains the failure',async 
 });
 test('expired comparison hides selectable prices',async t=>{
     const h=await harness(t,async()=>result('Expired',{expiresAt:new Date(0).toISOString()}));
-    await act(async()=>h.submit());assert.match(h.text(),/Comparison expired/);assert.equal(h.renderer.root.findAllByType('a').length,0);
+    await act(async()=>h.submit());assert.match(h.text(),/Comparison expired/);assert.equal(h.renderer.root.findAllByType('a').length,0);assert.doesNotMatch(h.text(),/Comparison valid until|Estimated total/);
+});
+test('comparison presents the server expiry and provisional availability alongside the estimated price',async t=>{
+    const value=result();const h=await harness(t,async()=>value);
+    await act(async()=>h.submit());assert.equal(h.renderer.root.findByType('time').props.dateTime,value.expiresAt);
+    assert.match(h.text(),/Comparison valid until/);assert.match(h.text(),/Availability is provisional; this is not a booking/);assert.match(h.text(),/Estimated total/);
+    assert.match(h.text(),/Confirm the full address and availability before booking/);
+});
+test('malformed comparison expiry cannot display selectable prices or format a date',async t=>{
+    const h=await harness(t,async()=>result('Invalid expiry',{expiresAt:'not-a-date'}));
+    await act(async()=>h.submit());assert.match(h.text(),/Comparison expired/);assert.doesNotMatch(h.text(),/Comparison valid until|Estimated total/);assert.equal(h.renderer.root.findAllByType('a').length,0);
 });
 test('pagination reuses the submitted journey and asks for global page two',async t=>{
     const calls=[];const h=await harness(t,async body=>(calls.push(body),result('Page',{total:21,page:Number(body.page)})));

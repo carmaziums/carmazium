@@ -639,7 +639,7 @@ export const SearchScreen: React.FC = () => {
             },
           },
         ],
-        { cancelable: false },
+        { cancelable: false, onDismiss: () => resolve(false) },
       );
     });
   };

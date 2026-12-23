@@ -73,6 +73,10 @@ const darkPalette = {
 
   // ═══ Brand ═════════════════════════════════════════════════════════════════
   accent,
+  // Foreground links on the page and solid fills beneath white text need different reds.
+  accentText: '#FFA3AA',
+  actionFill: accentDeep,
+  actionDisabled: '#475569',
   accentDeep,
   accentGlow: accentHot,
   accentDark,
@@ -190,8 +194,6 @@ const darkPalette = {
   tabBarBorder: 'rgba(255, 255, 255, 0.14)',
   // Small navigation labels need text contrast, not the decorative brand red.
   tabActive: errorLight,
-  /** Red action text on the body/card surfaces, separate from button fills. */
-  accentText: errorLight,
   tabInactive: '#A3B1C4',
 
   // ═══ Input ═════════════════════════════════════════════════════════════════
@@ -453,6 +455,8 @@ const lightPalette: Palette = {
   bgTertiary: lInput,
   // Brand: match the website's deeper light-mode UI red; logo assets stay unchanged.
   accent: '#C91620',
+  accentText: accentDark,
+  actionFill: '#C91620',
   // Text
   textPrimary: lText,
   textSecondary: lText2,
@@ -525,7 +529,6 @@ const lightPalette: Palette = {
   tabBarBg: 'rgba(255, 255, 255, 0.94)',
   tabBarBorder: lBorder,
   tabActive: accentDeep,
-  accentText: accentDeep,
   tabInactive: lMuted,
   inputBg: lInput,
   inputBorder: lBorder,

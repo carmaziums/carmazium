@@ -17,6 +17,7 @@ function compile(path, modules = {}) {
   return exports;
 }
 const content = compile('lib/guidedTourContent.ts');
+const workspaces = compile('lib/nativeWorkspace.ts');
 const routes = compile('lib/nativeTourRoutes.ts');
 const nativeCompletion = compile('lib/nativeTourCompletion.ts');
 test('native tour keeps the exact approved website copy for narration', () => {
@@ -66,6 +67,8 @@ async function mount({ acknowledged = true, nativeAcknowledged = false, failSave
     },
     '../store/authStore': { useAuthStore: Object.assign(() => auth, { getState: () => auth }) },
     '../store/guidedTourStore': { useGuidedTourStore: () => state },
+    '../store/workspaceStore': { useWorkspaceStore: selector => selector({ selected: { id: 'personal', kind: 'personal' } }) },
+    '../lib/nativeWorkspace': workspaces,
     '../lib/guidedTourContent': content, '../lib/nativeTourRoutes': routes,
     '../lib/navigationRef': { navigationRef: { addListener(event, fn) { onRoute = fn; return () => {}; },
       getCurrentRoute: () => actualRoute, isReady: () => true, navigate: (...args) => nav.push(args) } },
@@ -94,6 +97,7 @@ test('skip only saves the existing introduction preference and replay remains av
   const writes = h.calls.filter(([, options]) => options);
   assert.equal(writes.length, 1); assert.equal(writes[0][0], '/users/me/introduction');
   assert.deepEqual(JSON.parse(writes[0][1].body), { action: 'tour_skipped', version: 2 });
+  assert.ok(h.notices.some(([, message]) => message.includes('Replay App Tour in Account Settings')));
   h.state.replay(h.auth.user.id); await h.rerender();
   assert.equal(h.tree.root.findAllByType('Modal').length, 1);
   await act(async () => h.tree.unmount());
@@ -121,6 +125,7 @@ test('the full native tour advances across every topic without submitting busine
   for (let index = 1; index < steps.length; index++) {
     await h.press(index === 1 ? 'Start tour' : 'Next');
   }
+  assert.ok(h.tree.root.findAllByType('Text').some(node => node.children.join('') === 'In the app, choose Replay App Tour in Account Settings.'));
   assert.equal(h.calls.filter(([, options]) => options).length, 0);
   await h.press('Finish tour');
   assert.equal(h.calls.filter(([path]) => path === '/users/me/introduction').length, 1);

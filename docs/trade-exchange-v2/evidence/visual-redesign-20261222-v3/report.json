@@ -1,0 +1,174 @@
+{
+  "mode": "offline static rendering of actual React components with synthetic feature flags and framework mocks; no real accounts or API calls",
+  "checks": [
+    {
+      "name": "legacy-1440-light",
+      "width": 1440,
+      "scrollWidth": 1434,
+      "heading": "TradeXchange",
+      "headingWidth": 584,
+      "images": [
+        {
+          "src": "/assets/images/live-auction-hero.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/live-auction-hero.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/delivery.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/inspection.webp",
+          "loaded": true
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "legacy-390-light",
+      "width": 390,
+      "scrollWidth": 384,
+      "heading": "TradeXchange",
+      "headingWidth": 344,
+      "images": [
+        {
+          "src": "/assets/images/live-auction-hero.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/live-auction-hero.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/delivery.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/inspection.webp",
+          "loaded": true
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "legacy-320-dark-130",
+      "width": 320,
+      "scrollWidth": 314,
+      "heading": "TradeXchange",
+      "headingWidth": 262,
+      "images": [
+        {
+          "src": "/assets/images/live-auction-hero.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/live-auction-hero.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/delivery.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/inspection.webp",
+          "loaded": true
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "marketplace-1440-light",
+      "width": 1440,
+      "scrollWidth": 1434,
+      "heading": "TradeXchange",
+      "headingWidth": 1216,
+      "images": [
+        {
+          "src": "/assets/images/trade-exchange/delivery.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/delivery.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/collection.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/recovery.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/inspection.webp",
+          "loaded": true
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "marketplace-390-light",
+      "width": 390,
+      "scrollWidth": 384,
+      "heading": "TradeXchange",
+      "headingWidth": 344,
+      "images": [
+        {
+          "src": "/assets/images/trade-exchange/delivery.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/delivery.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/collection.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/recovery.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/inspection.webp",
+          "loaded": true
+        }
+      ],
+      "overflow": []
+    },
+    {
+      "name": "marketplace-320-dark-130",
+      "width": 320,
+      "scrollWidth": 314,
+      "heading": "TradeXchange",
+      "headingWidth": 262,
+      "images": [
+        {
+          "src": "/assets/images/trade-exchange/delivery.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/delivery.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/collection.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/recovery.webp",
+          "loaded": true
+        },
+        {
+          "src": "/assets/images/trade-exchange/inspection.webp",
+          "loaded": true
+        }
+      ],
+      "overflow": []
+    }
+  ],
+  "passed": true
+}

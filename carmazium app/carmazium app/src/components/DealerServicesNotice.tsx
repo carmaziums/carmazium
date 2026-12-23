@@ -7,6 +7,7 @@ import { FontFamily, FontSize } from '../constants/typography';
 import { apiClient } from '../lib/apiClient';
 import { DEALER_SERVICES_NOTICE_VERSION, shouldShowDealerServicesNotice } from '../lib/dealerNoticeRules';
 import { useAuthStore } from '../store/authStore';
+import { useWorkspaceStore } from '../store/workspaceStore';
 
 type ProfileResponse = {
   success: boolean;
@@ -20,13 +21,13 @@ type ProfileResponse = {
 export const DealerServicesNotice: React.FC = () => {
   const navigation = useNavigation<any>();
   const userId = useAuthStore(s => s.user?.id);
-  const accountRole = useAuthStore(s => s.accountRole);
+  const ownerWorkspace = useWorkspaceStore(s => s.selected?.kind === 'dealer' && s.selected.isOwner === true);
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   useFocusEffect(useCallback(() => {
-    if (accountRole !== 'dealer' || !userId) {
+    if (!ownerWorkspace || !userId) {
       setShow(false);
       return;
     }
@@ -36,7 +37,7 @@ export const DealerServicesNotice: React.FC = () => {
       setShow(shouldShowDealerServicesNotice(result.data, userId));
     }).catch(() => { /* No false 'new setup' warning when profile request fails. */ });
     return () => { current = false; };
-  }, [accountRole, userId]));
+  }, [ownerWorkspace, userId]));
 
   const dismiss = async () => {
     if (busy || !userId) return;
@@ -55,7 +56,7 @@ export const DealerServicesNotice: React.FC = () => {
     }
   };
 
-  if (!show || !userId || accountRole !== 'dealer') return null;
+  if (!show || !userId || !ownerWorkspace) return null;
   return <View style={styles.notice} accessibilityRole="summary">
     <Text style={styles.title}>Manage your dealership services in Settings</Text>
     <Text style={styles.description}>Set your listing badges and complete collection, delivery or inspection setup in Account Settings → Business.</Text>
@@ -64,7 +65,7 @@ export const DealerServicesNotice: React.FC = () => {
         accessibilityRole="button" accessibilityLabel="Open dealership services settings"
         style={styles.linkButton}
         onPress={() => navigation.navigate('Settings', { section: 'business' })}>
-        <Ionicons name="settings-outline" size={17} color={Colors.accent} />
+        <Ionicons name="settings-outline" size={17} color={Colors.accentText} />
         <Text style={styles.link}>Open Settings</Text>
       </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Dismiss dealership services notice"
@@ -85,8 +86,8 @@ const styles = StyleSheet.create({
   description: { color: Colors.textMuted, fontFamily: FontFamily.regular, fontSize: FontSize.sm, lineHeight: 20 },
   actions: { flexDirection: 'row', gap: 18, flexWrap: 'wrap', alignItems: 'center' },
   linkButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7 },
-  link: { color: Colors.accent, fontFamily: FontFamily.semiBold, fontSize: FontSize.sm, textDecorationLine: 'underline' },
+  link: { color: Colors.accentText, fontFamily: FontFamily.semiBold, fontSize: FontSize.sm, textDecorationLine: 'underline' },
   dismissButton: { minHeight: 44, justifyContent: 'center' },
   dismiss: { color: Colors.textPrimary, fontFamily: FontFamily.semiBold, fontSize: FontSize.sm },
-  error: { color: Colors.error, fontSize: FontSize.sm },
+  error: { color: Colors.errorLight, fontSize: FontSize.sm },
 });

@@ -1,4 +1,3 @@
-import { useNativeWorkspace } from '../lib/useNativeWorkspace';
 import React, { useEffect, useMemo } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
@@ -34,6 +33,8 @@ import { LegacyPartnerDashboardScreen } from '../screens/account/LegacyPartnerDa
 import { DealerBuyBidScreen } from '../screens/main/DealerBuyBidScreen';
 import { ProviderOverviewScreen } from '../screens/main/ProviderOverviewScreen';
 import { useAuthStore } from '../store/authStore';
+import { captureWorkspace, useWorkspaceStore, workspaceIsCurrent } from '../store/workspaceStore';
+import { WorkspaceBoundary } from '../components/WorkspaceBoundary';
 import { GUEST_TABS, SignInRequired } from '../components/SignInRequired';
 
 // Stable wrapper so the Profile tab's component prop never changes reference,
@@ -48,14 +49,15 @@ const GatedDealerBuyBidTab = withDealerGate(DealerBuyBidScreen, 'VIEW_TRADE');
 const ProfileTabScreen: React.FC<any> = React.memo((props) => {
   const role = useAuthStore((s) => s.role);
   const accountRole = useAuthStore((s) => s.accountRole);
+  const actorId = useAuthStore(s => s.user?.id);
+  const scopeVerified = useWorkspaceStore(s => s.profileVerified && s.userId === actorId);
+  const workspace = useWorkspaceStore(s => s.profileVerified && s.userId === actorId ? s.selected : null);
+  if (!scopeVerified) return null;
+  if (workspace?.kind === 'personal' && !['admin', 'finance_partner', 'insurance_partner'].includes(accountRole)) return <BuyerDashboardScreen {...props} />;
   // Buyers and sellers share the website's personal dashboard, including
   // seller tasks for accounts originally registered as BUYER. Operational
   // business roles retain their own permission-protected workspaces.
-  const isDealerStaff = useAuthStore(s => s.user?.isDealerStaff);
-  const workspace = useNativeWorkspace();
-  if (workspace.selected === 'personal') return <BuyerDashboardScreen {...props} />;
-  if (role === 'dealer' && isDealerStaff) return <DealerProfileScreen {...props} />;
-  if (accountRole === 'contractor') {
+  if (accountRole === 'contractor' && workspace?.kind === 'provider') {
     return <ProviderOverviewScreen {...props} />;
   }
   if (accountRole === 'finance_partner' || accountRole === 'insurance_partner') {
@@ -69,7 +71,7 @@ const ProfileTabScreen: React.FC<any> = React.memo((props) => {
   // existing "View my profile" control, so the preview role still wins for
   // buyer/dealer presentation while accountRole remains authoritative for
   // permissions.
-  if (role === 'dealer') return <DealerProfileScreen {...props} />;
+  if (workspace?.kind === 'dealer') return <DealerProfileScreen {...props} />;
   if (role === 'buyer') return <BuyerDashboardScreen {...props} />;
   return <UnifiedDashboardScreen {...props} />;
 });
@@ -105,7 +107,7 @@ const GuestTabGate: React.FC<{ routeName: string; children: React.ReactNode }> =
   );
 };
 const GuestAwareTabLayout = ({ children, route }: { children: React.ReactNode; route: { name: string } }) => (
-  <GuestTabGate routeName={route.name}>{children}</GuestTabGate>
+  <GuestTabGate routeName={route.name}><WorkspaceBoundary routeName={route.name}>{children}</WorkspaceBoundary></GuestTabGate>
 );
 
 const TAB_CONFIG: {
@@ -186,10 +188,18 @@ const AnimatedTabIcon: React.FC<AnimatedTabIconProps> = React.memo(function Anim
 const CustomTabBar = ({ state, descriptors, navigation }: any) => {
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
-  const role = useAuthStore((s) => s.role);
   const accountRole = useAuthStore((s) => s.accountRole);
-  const isDealerStaff = useAuthStore(s => s.user?.isDealerStaff);
-  const dealerMode = role === 'dealer' && (accountRole === 'dealer' || !!isDealerStaff);
+  const actorId = useAuthStore(s => s.user?.id);
+  const dealerMode = useWorkspaceStore(s => s.profileVerified && s.userId === actorId && s.selected?.kind === 'dealer');
+  const personalMode = useWorkspaceStore(s => s.profileVerified && s.userId === actorId && s.selected?.kind === 'personal');
+  const generation = useWorkspaceStore(s => s.generation);
+  const authenticated = useAuthStore(s => s.isAuthenticated);
+  const renderedScope = useMemo(() => captureWorkspace(), [generation]);
+  const scopeCurrent = () => {
+    const auth = useAuthStore.getState();
+    return workspaceIsCurrent(renderedScope) && auth.user?.id === actorId && auth.isAuthenticated === authenticated
+      && (!authenticated || renderedScope.profileVerified);
+  };
   const { loading: dealerAccessLoading, hasPermission } = useDealerAccess(dealerMode);
   const visibleRoutes = state.routes.filter((route: { name: string }) => {
     if (!dealerMode) return !route.name.startsWith('Dealer');
@@ -206,26 +216,28 @@ const CustomTabBar = ({ state, descriptors, navigation }: any) => {
   const pressHandlers = useMemo(() => {
     const handlers: Record<string, () => void> = {};
     state.routes.forEach((route: any, index: number) => {
+      if (!visibleRoutes.some((visible: { key: string }) => visible.key === route.key)) return;
       handlers[route.key] = () => {
+        if (!scopeCurrent()) return;
         const isFocused = state.index === index;
         const event = navigation.emit({
           type: 'tabPress',
           target: route.key,
           canPreventDefault: true,
         });
-        if (!isFocused && !event.defaultPrevented) {
+        if (scopeCurrent() && !isFocused && !event.defaultPrevented) {
           navigation.navigate(route.name);
         }
       };
     });
     return handlers;
-  }, [state.routes, state.index, navigation]);
+  }, [state.routes, state.index, navigation, visibleRoutes, renderedScope, actorId, authenticated]);
 
   // On the signed-in personal dashboard the website has four role-specific
   // shortcuts, not the five public marketplace tabs. Do not change public
   // Home/Search/Live/Saved navigation; this only applies on Profile.
-  if ((accountRole === 'seller' || accountRole === 'buyer') && state.routes[state.index]?.name === 'Profile') {
-    return <PersonalDashboardBottomNav role={accountRole} activeRoute="Profile" />;
+  if (personalMode && !['admin', 'finance_partner', 'insurance_partner'].includes(accountRole) && state.routes[state.index]?.name === 'Profile') {
+    return <PersonalDashboardBottomNav role={accountRole === 'seller' ? 'seller' : 'buyer'} activeRoute="Profile" />;
   }
 
   return (
@@ -242,7 +254,7 @@ const CustomTabBar = ({ state, descriptors, navigation }: any) => {
       <View style={styles.tabBarInner}>
         {visibleRoutes.map((route: any) => {
           const config = { ...TAB_CONFIG.find((c) => c.name === route.name)! };
-          if (route.name === 'Profile' && accountRole === 'contractor') config.label = 'Provider Dashboard';
+          if (route.name === 'Profile' && accountRole === 'contractor' && !personalMode && renderedScope.profileVerified) config.label = 'Provider Dashboard';
           const isFocused = state.routes[state.index]?.name === route.name;
           const onPress = pressHandlers[route.key];
 
@@ -266,7 +278,7 @@ const CustomTabBar = ({ state, descriptors, navigation }: any) => {
                   focused={isFocused}
                   iconName={isFocused ? config.iconActive : config.icon}
                   iconType={config.iconType}
-                  color={isFocused ? Colors.tabActive : Colors.tabInactive}
+                  color={isFocused ? Colors.accentText : Colors.tabInactive}
                   size={config.iconType === 'material-community' ? 22 : 20}
                 />
               </View>
@@ -290,14 +302,13 @@ const CustomTabBar = ({ state, descriptors, navigation }: any) => {
 };
 
 export const TabNavigator: React.FC = () => {
-  const role = useAuthStore((s) => s.role);
-  const accountRole = useAuthStore((s) => s.accountRole);
-  const isDealerStaff = useAuthStore(s => s.user?.isDealerStaff);
-  const dealerMode = role === 'dealer' && (accountRole === 'dealer' || !!isDealerStaff);
+  const isAuthenticated = useAuthStore(s => s.isAuthenticated);
+  const actorId = useAuthStore(s => s.user?.id);
+  const dealerMode = useWorkspaceStore(s => s.profileVerified && s.userId === actorId && s.selected?.kind === 'dealer');
   return (
     <Tab.Navigator
       key={dealerMode ? 'dealer-workspace' : 'marketplace-workspace'}
-      initialRouteName={dealerMode ? 'DealerHome' : 'Home'}
+      initialRouteName={dealerMode ? 'DealerHome' : isAuthenticated ? 'Profile' : 'Home'}
       tabBar={(props) => <CustomTabBar {...props} />}
       screenOptions={{
         headerShown: false,
@@ -382,7 +393,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   tabLabelActive: {
-    color: Colors.tabActive,
+    color: Colors.accentText,
   },
   tabLabelInactive: {
     color: Colors.tabInactive,

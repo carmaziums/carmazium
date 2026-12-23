@@ -460,7 +460,7 @@ export const HomeScreen: React.FC = () => {
             },
           },
         ],
-        { cancelable: false },
+        { cancelable: false, onDismiss: () => resolve(false) },
       );
     });
   };

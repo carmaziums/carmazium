@@ -3,6 +3,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, StatusBar, StyleSheet, T
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { DashboardCards } from '../../components/DashboardCards';
 import { WebsiteTopBar } from '../../components/WebsiteTopBar';
+import { WorkspaceSelector } from '../../components/WorkspaceSelector';
 import { Button } from '../../components/Button';
 import { Ionicons } from '../../components/BrandIcon';
 import { useTabBarClearance } from '../../hooks/useTabBarClearance';
@@ -89,6 +90,7 @@ export const UnifiedDashboardScreen: React.FC<{ navigation?: any }> = () => {
     <ScrollView contentContainerStyle={{ paddingBottom: clearance }} showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} tintColor={Colors.accent} />}>
       <View style={styles.heading}>
+        <WorkspaceSelector/>
         <Text accessibilityRole="header" style={styles.title}>My Dashboard</Text>
         <Text style={styles.subtitle}>Everything you need to buy, sell and manage your cars in one place.</Text>
       </View>

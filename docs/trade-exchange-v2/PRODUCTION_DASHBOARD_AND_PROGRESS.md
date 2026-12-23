@@ -38,8 +38,8 @@ The table is the current assessment; dated checkpoints below retain their histor
 | Booking/completion #1052 | 10 | 4/7 | 5.71 |
 | Payments/payouts #1053 | 15 | 0/2 | 0.00 |
 | Web/native integration #1054 | 10 | 3/4 | 7.50 |
-| Security/release #1055 | 10 | 2/6 | 3.33 |
-| Total | 100 | | **63.21** |
+| Security/release #1055 | 10 | 3/6 | 5.00 |
+| Total | 100 | 34/48 | **64.88** |
 
 Director update (5 December, original-scope deterministic-pricing reconciliation): **63.21% component acceptance; 36.79% remains**. The first #1050 criterion is accepted under the existing component-evidence standard, adding three points; universal comparison remains open. This is development acceptance, not certification that 63.21% of the marketplace is live. Dealer pricing is outside these Trade Exchange weights; its named comparison remains pending.
 
@@ -389,3 +389,14 @@ The sandbox transfer detail for the refunded case showed GBP 87.65 transferred a
 For the separate payout fixture the connected Dashboard showed the GBP 88.30 destination payment succeeded with zero fee. Stripe marked the manual GBP 88.30 payout paid on 7 December. The linked automatic payout completed on 7 December and contained four credits totalling GBP 268.85, three refunds totalling GBP 136.50 and the GBP 88.30 manual payout debit. This leaves GBP 44.05. The booking's GBP 88.30 credit and GBP 88.30 debit cancel within this batch. None of the GBP 44.05 is an additional payment for this booking.
 
 This supersedes the Dashboard visibility limitation above. It establishes sandbox ledger inclusion only. The read-only recheck now requires both balance transaction IDs, their sources and net amounts, and an exact batch sum. API replay still needs a sandbox credential. No customer bank receipt or live fee schedule is established.
+
+## 22 December 2026 | Four-stream coordination and reviewed integration checkpoint
+
+**34/48 original scored criteria; 64.88% weighted (35.12 points remain).** Recomputed using exact fractions: 5*3/5 + 15*6/6 + 10*4/6 + 15*4/5 + 10*7/7 + 10*4/7 + 15*0/2 + 10*3/4 + 10*3/6 = 64.88095238. The historical 5 December 63.21% paragraph remains historical; the top current table has been corrected. Procedural lines and P2 are unweighted. No new original criterion was accepted.
+
+Reviewed and staged two specialist commits into the Director-owned integration workspace without touching the specialists' worktrees or the original dirty feature checkout:
+- UI: eda6885cd2e696f76633806ea580c83941e8cc39, provider cards and truthful fixed-package price label. Verified separate save controls, genuine ratings, provisional radius, category anchors, and mandatory customer-charge disclosure. Re-ran 38/38 combined rendered web, landing, comparison-loading and navigation/SEO tests on the pending integration tree. UI's four browser screenshots remain synthetic and owner approval/native journeys outstanding.
+- Payments: 5c736821d3a07b86e07b1c6bba304cc69e33988d, unique bounded complete payout-credit evidence. Re-ran 15/15 direct matching tests on the staged integration tree, using existing dependencies read-only, explicit ts-jest transform path and no Jest cache. Initial transform lookup failed because backend dependencies are not installed in the integration workspace; corrected test invocation. This proves local fail-closed matching, not a bank receipt, live Stripe arrangement, actual fees or full reconciliation. No payment objects mutated.
+- Engine: isolated worktree contains two uncommitted coverage implementation/test files. Specialist reports 227/227 tests; this is not independently replayed or integrated. Commit and handoff required, then unfiltered catalogue and full-address boundary work.
+
+Remote git ls-remote confirms feature 659bd769f and main 285e8fd11 (21 main-only commits, 199 feature-only from merge base); current pending merge targets older bf3f01f47. Main-only parse5 security dependency delta remains outstanding. Two files remain unmerged: native authStore (15 conflict blocks) and knowledge source manifest (must review actual facts before regenerating). No full build, integrated CI, signed app, production deployment, live payment, migration or release. UI/Payments specialist commits are staged with the existing web redesign. Next Director checkpoint: reconcile auth initialization and OAuth/logout cleanup barrier in a bounded section, retain canonical actor/workspace invalidation and verification/deletion behavior, then resolve remaining auth conflicts and incorporate newer main. Only after semantic source review regenerate knowledge manifest and run integrated CI. No score inflation.

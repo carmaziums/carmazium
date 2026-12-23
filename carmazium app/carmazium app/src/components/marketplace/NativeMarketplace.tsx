@@ -38,27 +38,55 @@ export function NativeMarketplace({ initial = {}, signedIn, onSignIn, onClose, o
     return selection ? <NativeBusiness key={selection.businessUserId + selection.category} selection={selection} signedIn={signedIn} saved={saved} onSignIn={category => onSignIn({ ...selection.journey, businessUserId: selection.businessUserId, category })} onBack={() => setSelection(null)} onBooked={onBooked}/> :
         <View style={{ flex: 1 }}>{entry.listingId && entry.category !== 'inspection' && <MarketButton label="I'm collecting this car myself" outline onPress={() => setSelfCollection(true)}/>}<NativeDirectory saved={saved} geography={geography} setGeography={setGeography} initial={entry} signedIn={signedIn} onSignIn={onSignIn} onClose={onClose} onSelect={value => { setEntry({ ...value.journey, category: value.category }); setSelection(value); }}/></View>;
 }
+/** Published rates are not calculated totals; match the web card without inventing a minimum. */
+function publishedPriceLabel(provider: ProviderOffering): string {
+    if (provider.customerServiceChargePercent) return 'Calculate total including the 3% customer service charge';
+    const model = provider.pricing?.model;
+    if (model?.kind === 'MILEAGE' && Number.isSafeInteger(model.pencePerMile) && model.pencePerMile >= 0) return money(model.pencePerMile) + ' per mile';
+    if (model?.kind === 'FIXED' && Number.isSafeInteger(model.pricePence) && model.pricePence >= 0) return 'Service price ' + money(model.pricePence);
+    const packages = Array.isArray(provider.inspectionPackages) ? provider.inspectionPackages : []
+    const fixedPackages = packages.flatMap(p => p.pricing.model.kind === 'FIXED' && Number.isSafeInteger(p.pricing.model.pricePence) && p.pricing.model.pricePence >= 0 ? [p.pricing.model.pricePence] : []);
+    if (fixedPackages.length) return (fixedPackages.length === packages.length ? 'Packages' : 'Fixed-price packages') + ' from ' + money(Math.min(...fixedPackages));
+    return 'Calculate your price';
+}
 function ProviderSummary({ provider }: {
     provider: ProviderOffering;
 }) {
-    const rule = provider.pricing, model = rule?.model, rating = provider.rating;
-    return <View style={{ gap: 10 }}>
-    {provider.logo && <PresentedProfileImage uri={provider.logo} fallbackFit="contain" style={{ width: 88, height: 88, backgroundColor: '#fff', borderRadius: 12 }}/>}
-    <Text style={s.title}>{provider.businessName}</Text><Text style={s.body}>{serviceLabels[provider.category]}</Text>
-    <Text style={s.body}>Operating postcode area: {provider.operatingArea || 'Not supplied'}</Text>
-    {!!discoveryLabel(provider) && <Text style={s.body}>{discoveryLabel(provider)}</Text>}
-    <Text style={s.body}>{provider.description}</Text>
-    <Text style={s.body}>{provider.category === 'inspection' ? 'Service' : 'Collection'} coverage: {coverageLabel(provider.collectionCoverage)}</Text>
-    {provider.category !== 'inspection' && <Text style={s.body}>Destination coverage: {coverageLabel(provider.destinationCoverage)}</Text>}
-    {provider.coverageRequiresAddress && <Text style={[s.body, { fontWeight: '700' }]}>Radius coverage is provisional until the full service addresses are checked.</Text>}
-    <Text style={s.body}>{provider.customerServiceChargePercent ? 'Calculate total including the 3% customer service charge' : model?.kind === 'MILEAGE' ? money(model.pencePerMile) + ' per mile' : model?.kind === 'FIXED' ? 'Service price ' + money(model.pricePence) : 'Calculate the price for your service'}</Text>
-    {!provider.customerServiceChargePercent && rule && <Text style={s.body}>Minimum {money(rule.minimumPence)} · Base {money(rule.basePence)} · {rule.tax.mode === 'NONE' ? 'No provider VAT' : rule.tax.mode === 'INCLUSIVE' ? 'VAT included' : 'VAT added at calculation'}</Text>}
-    <Text style={s.body}>{rating && rating.count > 0 && rating.average !== null ? 'Overall account rating ' + rating.average.toFixed(1) + '/5 (' + rating.count + ' reviews)' : 'No account reviews yet'}</Text>
-    <Text style={s.body}>{completedJobsLabel(provider.completedJobs)}</Text>
-    <Text style={s.body}>Across all services. Excludes test, refunded and disputed jobs.</Text>
-    {provider.verified === true && <Text style={s.body}>Verified {provider.category} provider</Text>}
-    <Text style={s.body}>Choose a date to check current capacity.</Text>
-  </View>;
+    const rule = provider.pricing, rating = provider.rating, discovery = discoveryLabel(provider);
+    const hasRating = !!rating && Number.isSafeInteger(rating.count) && rating.count > 0 && typeof rating.average === 'number' && Number.isFinite(rating.average) && rating.average >= 0 && rating.average <= 5;
+    // Fixed dark identity surface follows the cinematic web card in both themes;
+    // the surrounding pricing and details use the existing theme-aware marketplace surfaces.
+    return <View style={{ gap: 14 }}>
+        <View style={{ backgroundColor: '#020617', borderRadius: 14, padding: 16, gap: 12 }}>
+            <Text style={[s.body, { color: '#FECACA', fontWeight: '700' }]}>{serviceLabels[provider.category]}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                {provider.logo && <PresentedProfileImage uri={provider.logo} fallbackFit="contain" style={{ width: 64, height: 64, backgroundColor: '#FFFFFF', borderRadius: 10 }}/>}
+                <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 140, minWidth: 0, gap: 4 }}>
+                    <Text accessibilityRole="header" style={[s.title, { color: '#FFFFFF' }]}>{provider.businessName}</Text>
+                    <Text style={[s.body, { color: '#E2E8F0' }]}>Operating postcode area: {provider.operatingArea || 'Not supplied'}</Text>
+                </View>
+            </View>
+            {provider.verified === true && <Text style={[s.body, { color: '#A7F3D0', fontWeight: '700' }]}>Verified {serviceLabels[provider.category].toLowerCase()} provider</Text>}
+        </View>
+        {!!discovery && <Text style={[s.body, { fontWeight: '700' }]}>{discovery}</Text>}
+        <View style={[s.card, { gap: 6, padding: 12 }]}>
+            <Text style={[s.body, { fontWeight: '700', fontSize: 14 }]}>Published pricing</Text>
+            <Text style={[s.title, { fontSize: 22 }]}>{publishedPriceLabel(provider)}</Text>
+            {!provider.customerServiceChargePercent && rule && <Text style={s.body}>Minimum {money(rule.minimumPence)} {'\u00b7'} Base charge {money(rule.basePence)} {'\u00b7'} {rule.tax.mode === 'NONE' ? 'No provider VAT' : rule.tax.mode === 'INCLUSIVE' ? 'VAT included' : 'VAT added at calculation'}</Text>}
+        </View>
+        {!!provider.description && <Text style={s.body}>{provider.description}</Text>}
+        <View style={{ gap: 10 }}>
+            <View style={{ gap: 2 }}><Text style={[s.body, { fontWeight: '700' }]}>{provider.category === 'inspection' ? 'Service coverage' : 'Collection coverage'}</Text><Text style={s.body}>{coverageLabel(provider.collectionCoverage)}</Text></View>
+            {provider.category !== 'inspection' && <View style={{ gap: 2 }}><Text style={[s.body, { fontWeight: '700' }]}>Destination coverage</Text><Text style={s.body}>{coverageLabel(provider.destinationCoverage)}</Text></View>}
+            {provider.coverageRequiresAddress && <Text style={[s.body, { fontWeight: '700' }]}>Radius coverage is provisional until the full service addresses are checked.</Text>}
+        </View>
+        <View style={{ gap: 4 }}>
+            <Text style={[s.body, { fontWeight: '700' }]}>{hasRating ? 'Overall account rating ' + rating!.average!.toFixed(1) + '/5 (' + rating!.count + (rating!.count === 1 ? ' review)' : ' reviews)') : !rating || rating.count === 0 ? 'No account reviews yet' : 'Account rating unavailable'}</Text>
+            <Text style={[s.body, { fontWeight: '700' }]}>{completedJobsLabel(provider.completedJobs)}</Text>
+            <Text style={s.body}>Across all services. Excludes test, refunded and disputed jobs.</Text>
+        </View>
+        <Text style={s.body}>Choose a date to check working hours. Booking capacity is confirmed separately.</Text>
+    </View>;
 }
 function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn, onClose, onSelect, saved }: {
     saved: SavedProvidersController;
@@ -129,7 +157,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
         return () => clearTimeout(timer);
     }, [comparison, now]);
     const expired = !!comparison && (!liveUntil(comparison.expiresAt) || now >= Date.parse(comparison.expiresAt));
-    const cards = comparison && !expired ? comparison.items : catalogue?.items.map(provider => ({ provider, package: null, price: null })) || [];
+    const cards = comparison ? (expired ? [] : comparison.items) : catalogue?.items.map(provider => ({ provider, package: null, price: null })) || [];
     const result = comparison || catalogue;
     const noun = comparison ? 'price' : 'provider';
     const resultCount = result ? result.total + ' matching ' + noun + (result.total === 1 ? '' : 's') : '';
@@ -140,7 +168,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
         onSelect({ businessUserId: provider.businessUserId, category: provider.category, revisionId: provider.id, journey });
     }
     return <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" style={s.page} contentContainerStyle={s.content}>
-    <MarketButton label="Back to TradeXchange" outline onPress={onClose}/><Text accessibilityRole="header" style={s.title}>Find. Compare. Calculate. Book.</Text>
+    <MarketButton label="Back to TradeXchange" outline onPress={onClose}/><View style={{ backgroundColor: '#111c31', borderRadius: 16, borderLeftWidth: 4, borderLeftColor: '#e6323a', padding: 18, gap: 8 }}><Text style={{ color: '#fda4af', fontSize: 14, fontWeight: '700' }}>TRADEXCHANGE / JOURNEY CALCULATOR</Text><Text accessibilityRole="header" style={[s.title, { color: '#ffffff' }]}>Find. Compare. Calculate. Book.</Text><Text style={[s.body, { color: '#f1f5f9' }]}>One journey. Published provider prices. Your choice.</Text></View>
     <Text style={s.body}>Choose a provider's published prices. No competitive service bidding.</Text>
     <NativeSavedControls saved={saved} savedOnly={savedOnly} visibleProviders={cards.map(item => item.provider)}
         onSignIn={() => onSignIn({ ...details, category })}
@@ -168,6 +196,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
     <MarketError message={request.error}/><Text accessibilityLiveRegion="polite" style={s.body}>{request.busy ? 'Checking current providers and prices…' : result ? `Page ${result.page}: ${resultCount}` : ''}</Text>
     <MarketButton label={list ? 'Show grid' : 'Show list'} outline onPress={() => setList(v => !v)}/>
     {comparison && <Text accessibilityLiveRegion="polite" style={s.body}>{expired ? 'Comparison expired. Compare again before selecting a price.' : comparison.message}</Text>}
+    {comparison && !expired && <View style={[s.card, { padding: 12 }]}><Text style={[s.body, { fontWeight: '700' }]}>Comparison valid until {new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(comparison.expiresAt))} (UK time). Availability is provisional; this is not a booking.</Text></View>}
     {(comparison?.unavailablePriceCount || 0) > 0 && <Text style={[s.body, { fontWeight: '700' }]}>{comparison!.unavailablePriceCount} matching options could not be priced and are not included in these results.</Text>}
     {comparison && !expired && <NativeRoutingAttribution routeMiles={comparison.routeMiles} attribution={comparison.attribution}/>}
     {category === 'inspection' && comparison && <Text style={s.body}>Package scope varies. Review the included checks and duration before choosing.</Text>}
@@ -175,7 +204,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
     <View style={s.row}>{cards.map((item, index) => <View key={item.provider.id + ':' + (item.package?.id || index)} style={[s.card, { width: !list && width >= 700 && fontScale <= 1.25 ? '48%' : '100%' }]}>
       <ProviderSummary provider={item.provider}/>
       {'window' in item && item.window && <Text style={[s.body,{fontWeight:'700'}]}>{windowLabel(item.window)}</Text>}
-      {item.price && <Text style={s.total}>Estimated total {money(item.price.grossPence)}</Text>}
+      {item.price && <View style={{ backgroundColor: '#111c31', borderRadius: 12, borderLeftWidth: 4, borderLeftColor: '#e6323a', gap: 6, padding: 16 }}><Text style={[s.body, { color: '#ffffff', fontWeight: '700' }]}>Estimated total</Text><Text style={[s.total, { color: '#ffffff' }]}>{money(item.price.grossPence)}</Text><Text style={[s.body, { color: '#f1f5f9' }]}>Review the full breakdown below. Confirm the full address and availability before booking.</Text></View>}
       {item.price && <NativePriceBreakdown price={item.price} serviceLabel={item.package ? 'Package price' : 'Mileage / service charge'} showTotal={false}/>}
       {item.package && <View style={{ gap: 8 }}><Text style={s.title}>{item.package.name}</Text><Text style={s.body}>{item.package.durationMinutes} minutes · {item.package.description}</Text>{item.package.includedChecks.map((check, i) => <Text key={i} style={s.body}>• {check}</Text>)}</View>}
       <MarketButton label="View provider and get quote" onPress={() => select(item.provider, item.price ? item as ComparisonItem : undefined)}/>

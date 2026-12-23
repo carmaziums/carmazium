@@ -11,6 +11,7 @@ import { Colors } from '../../constants/colors';
 import { CarListing } from '../../data/listings';
 import { searchListings } from '../../lib/listingsApi';
 import { FUEL_TYPE_LABELS, TRANSMISSION_LABELS } from '../../lib/vehicleLabels';
+import { engineDisplacementCc, formatEngineDisplacement } from '../../lib/engineDisplacement';
 
 type Mode = 'lowest' | 'highest';
 type Row = { label: string; value: (car: CarListing) => string; best?: (car: CarListing) => number | null | undefined; mode?: Mode };
@@ -27,7 +28,7 @@ const rows: { title: string; icon: string; items: Row[] }[] = [
  { title: 'Engine & Performance', icon: 'flash-outline', items: [
   { label: 'Fuel Type', value: c => c.fuelTypeRaw ? FUEL_TYPE_LABELS[c.fuelTypeRaw] ?? c.fuelTypeRaw : c.fuelType || '—' },
   { label: 'Transmission', value: c => c.transmissionRaw ? TRANSMISSION_LABELS[c.transmissionRaw] ?? c.transmissionRaw : c.transmission || '—' },
-  { label: 'Engine Size', value: c => value(c.engineSize, ' cc'), best: c => c.engineSize, mode: 'highest' },
+  { label: 'Engine Size', value: c => formatEngineDisplacement(c.engineSize) || '—', best: c => engineDisplacementCc(c.engineSize), mode: 'highest' },
   { label: 'Power (BHP)', value: c => value(c.bhp, ' bhp'), best: c => c.bhp, mode: 'highest' },
   { label: 'CO₂ Emissions', value: c => value(c.co2Emissions, ' g/km'), best: c => c.co2Emissions }
  ] },

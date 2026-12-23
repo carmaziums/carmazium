@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 const root = path.resolve(import.meta.dirname, '..'), require = createRequire(path.join(root, 'package.json'))
 const ts = require('typescript'), React = require('react'), { renderToStaticMarkup } = require('react-dom/server')
 const site = 'https://www.carmazium.com'
-function app(marketplaceEnabled) {
+function app(marketplaceEnabled, relatedEnabled = true) {
     const cache = new Map()
     function load(file) {
         if (cache.has(file)) return cache.get(file)
@@ -18,7 +18,7 @@ function app(marketplaceEnabled) {
         }).outputText
         const dependencies = name => {
             if (name === '@/lib/tradeMarketplace') return { marketplaceExperienceEnabled: marketplaceEnabled }
-            if (name === '@/lib/featureFlags') return { deliveryServiceEnabled: true, inspectionServiceEnabled: true, financeServiceEnabled: true, warrantyServiceEnabled: true }
+            if (name === '@/lib/featureFlags') return { deliveryServiceEnabled: true, inspectionServiceEnabled: true, financeServiceEnabled: relatedEnabled, warrantyServiceEnabled: relatedEnabled }
             if (name.endsWith('/TradeXchangeAccountActions')) return {
                 TradeXchangeAccountActions: () => null,
                 TradeXchangePartnerAction: () => React.createElement('a', { href: '/become-a-partner' }, 'Become a provider'),
@@ -52,7 +52,7 @@ const categories = [
     ['Vehicle Inspection', '/services/inspection'],
 ]
 
-test('marketplace hub renders its canonical collection, breadcrumb and only the four visible category links', () => {
+test('marketplace hub renders its canonical collection, breadcrumb and four primary service category links', () => {
     const { load, render } = app(true), html = render(load('src/app/auctions/page.tsx').default), nodes = graph(html)
     const page = node(nodes, '/auctions#webpage')
     assert.equal(page['@type'], 'CollectionPage')
@@ -111,3 +111,39 @@ for (const service of ['delivery', 'inspection']) for (const enabled of [false, 
         assert.deepEqual(node(nodes, '/services/' + service + '#breadcrumb').itemListElement.map(item => item.item), [site, site + '/auctions', site + '/services/' + service])
     })
 }
+
+
+test('marketplace redesign retains real related service links without adding them to fixed-price service schema', () => {
+    const { load, render } = app(true)
+    const html = render(load('src/app/auctions/page.tsx').default)
+    const primary = node(graph(html), '/auctions#service-directory')
+    assert.equal(primary.itemListElement.length, 4)
+    for (const href of ['/auctions/how-it-works','/services/finance','/services/warranty']) {
+        assert.ok(html.includes('href="' + href + '"'), href)
+        assert.ok(!primary.itemListElement.some(item => item.url === site + href), href)
+    }
+    assert.match(html,/Auction bidding is available to verified motor dealers only/)
+    assert.match(html,/Direct booking and checkout are not active/)
+    assert.doesNotMatch(html,/href="\/services\/(delivery|inspection)\/new"/)
+})
+
+test('unavailable related services are not navigable from the marketplace', () => {
+    const { load, render } = app(true, false)
+    const html = render(load('src/app/auctions/page.tsx').default)
+    assert.ok(html.includes('href="/auctions/how-it-works"'))
+    assert.doesNotMatch(html,/href="\/services\/(finance|warranty)"/)
+    assert.equal([...html.matchAll(/Temporarily unavailable/g)].length,2)
+})
+
+for (const enabled of [false,true]) test('automotive hero and service-first directory remain visible with marketplace '+enabled, () => {
+    const {load,render}=app(enabled)
+    const html=render(load('src/app/auctions/page.tsx').default)
+    assert.match(html,/The professional marketplace for the motor trade/)
+    assert.match(html,/Trade<span[^>]*>X<\/span>change/)
+    const anchor=enabled?'request-services':'tradexchange-areas'
+    assert.ok(html.includes('href="#'+anchor+'"'))
+    assert.ok(html.includes('id="'+anchor+'"'))
+    assert.match(html,/\/assets\/images\/trade-exchange\/delivery.webp/)
+    assert.match(html,/\/assets\/images\/trade-exchange\/inspection.webp/)
+    assert.ok(html.indexOf('id="'+anchor+'"') < html.indexOf(enabled?'id="provider-business"':'id="tradexchange-fees"'))
+})

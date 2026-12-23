@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { finishConfirmedDeletion } from '../../components/DeletionNotice';
+import { createNativeWorkspaceScope, bindNativeWorkspaceOperations, bindNativeWorkspaceAlert } from '../../lib/nativeWorkspaceScope';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   StatusBar, Alert, TextInput, ActivityIndicator, Switch, AppState, useWindowDimensions,
@@ -11,6 +13,8 @@ import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAuthStore } from '../../store/authStore';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { WorkspaceSelector } from '../../components/WorkspaceSelector';
 import { useGuidedTourStore } from '../../store/guidedTourStore';
 import {FontFamily, FontSize } from '../../constants/typography';
 import { Radius } from '../../constants/spacing';
@@ -75,7 +79,14 @@ const FieldLabel: React.FC<{ label: string }> = ({ label }) => (
 
 // ══════════════════════════ COMPONENT ════════════════════════════
 
+const SETTINGSSCREEN_WORKSPACE_OPERATIONS = { apiClient, convertAndCompress, uploadToStorage, startAddressVerification, confirmAddressVerification, getOrCreateSupportRoom };
+const SETTINGSSCREEN_NATIVE_ALERT = Alert;
+
 export const SettingsScreen: React.FC = () => {
+  const workspaceScope = useRef(createNativeWorkspaceScope()).current;
+  const Alert = useMemo(() => bindNativeWorkspaceAlert(workspaceScope, SETTINGSSCREEN_NATIVE_ALERT), [workspaceScope]);
+  const { apiClient, convertAndCompress, uploadToStorage, startAddressVerification, confirmAddressVerification, getOrCreateSupportRoom } = useMemo(() =>
+    bindNativeWorkspaceOperations(workspaceScope, SETTINGSSCREEN_WORKSPACE_OPERATIONS), [workspaceScope]);
   const insets = useSafeAreaInsets();
   const { width: viewportWidth, fontScale } = useWindowDimensions();
   const singleColumnSettings = useSingleColumnSettings(viewportWidth, fontScale);
@@ -87,9 +98,11 @@ export const SettingsScreen: React.FC = () => {
   const { user, accountRole, updateUser, initializeAuth, logout } = useAuthStore();
   const isDealerAccount = accountRole === 'dealer';
   const isDealerStaff = !!user?.isDealerStaff;
+  const workspace = useWorkspaceStore(state => state.selected);
+  const employeeWorkspace = workspace?.kind === 'dealer' && workspace.isOwner === false;
   // A team member may edit their OWN personal settings, but is not the dealer owner.
   // Do not display ownership-sensitive business forms or KYC entry points to staff.
-  const canManageBusiness = isDealerAccount && !isDealerStaff;
+  const canManageBusiness = isDealerAccount && !employeeWorkspace;
   const setPreviewRole = useAuthStore((st) => st.setRole);
   const [roleSwitching, setRoleSwitching] = useState(false);
   const [publicSummary, setPublicSummary] = useState<PublicProfileSummary | null>(null);
@@ -143,6 +156,7 @@ export const SettingsScreen: React.FC = () => {
   const requestedSection = route.params?.section;
   const resolveCategory = (section: unknown): SettingsCategory =>
     isSettingsCategory(section) && (section !== 'business' || canManageBusiness)
+      && (section !== 'payouts' || !employeeWorkspace)
       ? section : 'personal';
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>(() =>
     resolveCategory(requestedSection)
@@ -157,7 +171,7 @@ export const SettingsScreen: React.FC = () => {
     // A deep link is external input: unknown and dealer-only categories must
     // never land other roles on an empty settings page.
     if (requestedSection) setActiveCategory(resolveCategory(requestedSection));
-  }, [requestedSection, canManageBusiness]);
+  }, [requestedSection, canManageBusiness, employeeWorkspace]);
   useEffect(() => {
     if (!canManageBusiness && activeCategory === 'business') setActiveCategory('personal');
   }, [canManageBusiness, activeCategory]);
@@ -169,7 +183,7 @@ export const SettingsScreen: React.FC = () => {
     ...(canManageBusiness ? [{ id: 'business' as const, label: 'Business profile', icon: 'business-outline' }] : []),
     { id: 'verification', label: 'Verification', icon: 'shield-checkmark-outline' },
     { id: 'notifications', label: 'Notifications & privacy', icon: 'notifications-outline' },
-    { id: 'payouts', label: 'Payouts', icon: 'wallet-outline' },
+    ...(!employeeWorkspace ? [{ id: 'payouts' as const, label: 'Payouts', icon: 'wallet-outline' }] : []),
     { id: 'appearance', label: 'Appearance', icon: 'color-palette-outline' },
     { id: 'security', label: 'Security', icon: 'lock-closed-outline' },
     { id: 'reviews', label: 'Ratings & reviews', icon: 'star-outline' },
@@ -296,7 +310,7 @@ export const SettingsScreen: React.FC = () => {
       allowsMultipleSelection: false,
       quality: 1.0,
     });
-    if (result.canceled || !result.assets?.[0]) return;
+    if (!workspaceScope.isCurrent() || result.canceled || !result.assets?.[0]) return;
     setUploadingPhoto(true);
     try {
       const jpegUri = await convertAndCompress(result.assets[0].uri);
@@ -346,7 +360,7 @@ export const SettingsScreen: React.FC = () => {
       allowsMultipleSelection: false,
       quality: 1.0,
     });
-    if (result.canceled || !result.assets?.[0]) return;
+    if (!workspaceScope.isCurrent() || result.canceled || !result.assets?.[0]) return;
     setUploadingLogo(true);
     try {
       const jpegUri = await convertAndCompress(result.assets[0].uri);
@@ -440,6 +454,7 @@ export const SettingsScreen: React.FC = () => {
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const deletionInFlight = React.useRef(false);
 
   // ── Trader (address) verification state ─────────────────────────
   // Ported from the dead ProfileScreen.tsx (main/ProfileScreen.tsx), which was
@@ -653,22 +668,28 @@ export const SettingsScreen: React.FC = () => {
   // only gate.
   const canConfirmDelete = deleteConfirmText.trim().toUpperCase() === 'DELETE';
 
+  const openDeleteAccount = () => {
+    if (deletionInFlight.current) return;
+    setDeleteConfirmText('');
+    setDeleteError(null);
+    setDeleteModalOpen(true);
+  };
+
   const handleDeleteAccount = async () => {
-    if (!canConfirmDelete || deleting) return;
+    // State updates do not synchronously disable a second tap. Hold the lock
+    // through sign-out so the destructive request can only be sent once.
+    if (!canConfirmDelete || deletionInFlight.current) return;
+    deletionInFlight.current = true;
     setDeleting(true);
     setDeleteError(null);
     try {
-      await apiClient('/users/me', {
+      const result = await apiClient<{ success: boolean }>('/users/me', {
         method: 'DELETE',
         body: JSON.stringify({ confirmation: 'DELETE' }),
       });
-      setDeleteModalOpen(false);
-      // Reuse the normal sign-out path rather than writing a second teardown.
-      // It clears the backend session, Supabase tokens and local state in the
-      // right order, and RootNavigator swaps to the Auth stack off the back of
-      // it. Its POST /auth/logout is best-effort and already tolerant of the
-      // session the server has just destroyed.
-      await logout();
+      if (result?.success !== true) {
+        throw new Error('Account deletion was not confirmed. Please try again.');
+      }
     } catch (err: any) {
       // Surface the server's own message. The backend blocks deletion during a
       // live auction you are selling in or actively bidding on
@@ -676,9 +697,13 @@ export const SettingsScreen: React.FC = () => {
       // actionable — replacing them with a generic failure would strand the
       // user with no idea what to do.
       setDeleteError(err?.message || 'Could not delete your account. Please try again.');
-    } finally {
+      deletionInFlight.current = false;
       setDeleting(false);
+      return;
     }
+
+    setDeleteModalOpen(false);
+    await finishConfirmedDeletion(logout);
   };
   return (
     <View style={styles.container}>
@@ -702,12 +727,14 @@ export const SettingsScreen: React.FC = () => {
             it took a large share of a small screen with larger system fonts. */}
         <View style={[styles.settingsPageHeader, styles.settingsPageHeaderBleed]}>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back to dashboard"
-            onPress={() => navigation.navigate('Tabs', { screen: isDealerAccount ? 'DealerHome' : 'Profile' })}
+            onPress={() => navigation.navigate('Tabs', { screen: workspace?.kind === 'dealer' ? 'DealerHome' : 'Profile' })}
             style={styles.settingsBackLink}>
             <Ionicons name="arrow-back" size={16} color={Colors.accent} />
             <Text style={styles.settingsBackText}>Back to dashboard</Text>
           </TouchableOpacity>
           <Text style={styles.settingsPageTitle}>Account Settings</Text>
+          <WorkspaceSelector/>
+          {employeeWorkspace && <Text style={styles.settingsPageSubtitle}>These are your personal account details. Business setup and payouts belong to the workplace owner. Choose Personal to manage your own payouts.</Text>}
           <Text style={styles.settingsPageSubtitle}>
             {isDealerAccount ? 'One place for your profile, business, notifications, payouts and security.' : 'Manage your personal profile, notifications, payouts and security.'}
           </Text>
@@ -732,6 +759,14 @@ export const SettingsScreen: React.FC = () => {
               style={styles.publicProfileButton}
               onPress={() => navigation.navigate('SellerProfile', { sellerId: user.id })}>
               <Text style={styles.publicProfileButtonText}>View Public Profile</Text>
+            </TouchableOpacity>}
+            {!!user?.id && <TouchableOpacity accessibilityRole="button"
+              accessibilityLabel="Delete account"
+              accessibilityHint="Opens the permanent account deletion confirmation"
+              style={styles.publicProfileButton}
+              disabled={deleting}
+              onPress={openDeleteAccount}>
+              <Text style={[styles.publicProfileButtonText, styles.deleteAccountShortcutText]}>Delete account</Text>
             </TouchableOpacity>}
           </View>
         </View>
@@ -1364,13 +1399,15 @@ export const SettingsScreen: React.FC = () => {
         <View style={styles.dangerCard}>
           <SectionHeader icon="warning-outline" label="DANGER ZONE" />
           <Text style={styles.dangerCopy}>
-            Deleting your account is permanent. Your active listings are withdrawn and your
-            personal details are removed.
+            Deleting your account is permanent. Your CarMazium sign-in account and profile
+            details are removed, and active listings are withdrawn. Some transaction,
+            payment and dispute records are retained.
           </Text>
           <TouchableOpacity
             style={styles.deleteBtn}
             activeOpacity={0.8}
-            onPress={() => { setDeleteConfirmText(''); setDeleteError(null); setDeleteModalOpen(true); }}
+            onPress={openDeleteAccount}
+            disabled={deleting}
             accessibilityRole="button"
             accessibilityLabel="Delete account"
           >
@@ -1508,7 +1545,7 @@ export const SettingsScreen: React.FC = () => {
                     : <Ionicons name="swap-horizontal-outline" size={17} color={Colors.accent} />}
                 </TouchableOpacity>
               </>
-            ) : !isDealerStaff ? (
+            ) : !employeeWorkspace ? (
               <TouchableOpacity style={styles.accountAction}
                 accessibilityRole="button" accessibilityLabel="Create Partner Account"
                 disabled={roleSwitching}
@@ -1587,8 +1624,9 @@ export const SettingsScreen: React.FC = () => {
             </View>
           ) : null}
           <Text style={styles.dangerCopy}>
-            This is permanent and cannot be undone. Your active listings will be withdrawn and
-            your personal details removed. Type DELETE below to confirm.
+            This is permanent and cannot be undone. Your CarMazium sign-in account and
+            profile details will be removed, and active listings withdrawn. Some transaction,
+            payment and dispute records are retained. Type DELETE below to confirm.
           </Text>
           <FieldLabel label="CONFIRMATION" />
           <TextInput
@@ -1596,6 +1634,7 @@ export const SettingsScreen: React.FC = () => {
             value={deleteConfirmText}
             onChangeText={setDeleteConfirmText}
             placeholder="Type DELETE"
+            accessibilityLabel="Account deletion confirmation"
             placeholderTextColor={Colors.iconMuted}
             autoCapitalize="characters"
             autoCorrect={false}
@@ -1724,6 +1763,7 @@ const styles = StyleSheet.create({
   settingsHeaderActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 8 },
   publicProfileButton: { minHeight: 50, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: Colors.bgCard },
   publicProfileButtonText: { fontFamily: FontFamily.bold, fontSize: FontSize.sm, color: Colors.textPrimary },
+  deleteAccountShortcutText: { color: Colors.error },
   replayTourButton: {
     minHeight: 52, marginHorizontal: 20, marginBottom: 14,
     borderRadius: 14, backgroundColor: Colors.accent,
@@ -1788,7 +1828,7 @@ const styles = StyleSheet.create({
   },
   dangerCopy: {
     fontFamily: FontFamily.regular,
-    fontSize: FontSize.size12,
+    fontSize: FontSize.xs,
     color: Colors.textSecondary,
     lineHeight: 18,
     marginTop: 10,
@@ -1807,7 +1847,7 @@ const styles = StyleSheet.create({
   },
   deleteBtnText: {
     fontFamily: FontFamily.bold,
-    fontSize: FontSize.size12,
+    fontSize: FontSize.xs,
     color: Colors.error,
     letterSpacing: 1.1,
   },
@@ -1821,7 +1861,7 @@ const styles = StyleSheet.create({
   },
   deleteConfirmBtnText: {
     fontFamily: FontFamily.bold,
-    fontSize: FontSize.size14,
+    fontSize: FontSize.sm,
     color: Colors.onAccent,
     letterSpacing: 1.1,
   },

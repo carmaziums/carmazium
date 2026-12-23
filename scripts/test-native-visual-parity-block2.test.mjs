@@ -82,10 +82,16 @@ test('dealer route remains named and gated, including Block 6 website-canonical 
   for (const route of ['Home','Search','Live','Saved','Profile']) {
     assert.ok(tabs.includes('<Tab.Screen name="' + route + '"'));
   }
-  // Both menus use the account-bound Personal/business chooser.
-  assert.ok(top.includes('<NativeWorkspaceSelector') && drawer.includes('<NativeWorkspaceSelector'));
+  // The account menu reaches the current dashboard's Personal/Work selector;
+  // selecting a workplace keeps the account role and its permissions intact.
+  assert.ok(top.includes('Personal and Work workspaces'));
+  assert.ok(top.includes("workspace?.kind === 'dealer' ? 'DealerHome' : 'Profile'"));
+  assert.ok(drawer.includes('<WorkspaceSelector/>'));
+  const workspaceSelector = app('components/WorkspaceSelector.tsx');
+  assert.ok(workspaceSelector.includes('Choose Personal or Work workspace'));
+  assert.ok(workspaceSelector.includes('current.selectWorkspace(id)'));
+  assert.doesNotMatch(workspaceSelector, /setAccountRole|\/users\/elevate/);
   assert.ok(app('lib/nativeWorkspace.ts').includes("id: 'personal'"));
-  assert.ok(app('components/NativeWorkspaceSelector.tsx').includes('const choose = useAuthStore(s => s.chooseWorkspace)') && app('components/NativeWorkspaceSelector.tsx').includes('choose(choice.id)'));
   assert.ok(drawer.includes("navigation.navigate('Main'"));
   assert.ok(!drawer.includes("const isActualDealer = role === 'dealer'"));
 });

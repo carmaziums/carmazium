@@ -44,7 +44,7 @@ function fixture(options = {}) {
    if (name === '@react-navigation/native') return { useFocusEffect: callback => React.useEffect(() => state.focused ? callback() : undefined, [callback, state.focused]), useIsFocused: () => state.focused };
    if (name.endsWith('/apiClient')) return { apiClient };
    if (name.endsWith('/servicesApi')) return { getPartnerProfile: async () => copy(state.profile), getMyCapabilities: async () => ({ profile: { id: 'provider' }, capabilities: copy(state.capabilities) }) };
-   if (name.endsWith('/nativeWorkspace')) return { getWorkspaceSnapshot: () => state.scope };
+   if (name.endsWith('/tradeWorkspaceAdapter')) return { getWorkspaceSnapshot: () => state.scope };
    if (name.endsWith('/useNativeWorkspace')) return { useNativeWorkspace: () => state.scope };
    if (name.endsWith('/authStore')) return { useAuthStore: select => select(state.auth) };
    if (name.endsWith('/WebsiteTopBar')) return { WebsiteTopBar: () => null };

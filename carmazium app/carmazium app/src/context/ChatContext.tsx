@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { createChatSocketScope, confirmChatWorkspace } from '../lib/chatSocketScope';
 import { useNativeWorkspace } from '../lib/useNativeWorkspace';
-import { workspaceHeaders, getWorkspaceSnapshot } from '../lib/nativeWorkspace';
+import { workspaceHeaders, getWorkspaceSnapshot } from '../lib/tradeWorkspaceAdapter';
 import { io, Socket } from 'socket.io-client';
 import { useAuthStore } from '../store/authStore';
 import {
@@ -11,6 +11,7 @@ import {
   type ChatMessage,
 } from '../lib/chatApi';
 import { getAccessToken } from '../lib/supabase';
+
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://carmazium-hjoh9w.fly.dev';
 
@@ -49,6 +50,15 @@ const createSendError = (code: string, message: string): Error & { code: string 
 const ChatContext = createContext<ChatContextType | undefined>(undefined);
 
 export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const workspace = useNativeWorkspace();
+  const actor = useAuthStore(s => s.user?.id);
+  // Remount all private chat state and subscriptions on scope change, even
+  // outside App.tsx. Ordinary auth loading changes do not remount navigation.
+  const scopeKey = JSON.stringify([actor, workspace.version]);
+  return <ScopedChatProvider key={scopeKey}>{children}</ScopedChatProvider>;
+};
+
+const ScopedChatProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Selectors, not `const { ... } = useAuthStore()`. The destructured form
   // subscribes this provider to EVERY field in the auth store, so any
   // unrelated write re-rendered it — and since ChatProvider wraps
@@ -65,6 +75,16 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const socketIdentity = useRef<string | null>(null);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const authLoading = useAuthStore((s) => s.isLoading);
+  const authRecovery = useAuthStore((s) => s.authRecovery);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const scopeLive = useCallback(() => {
+    const current = getWorkspaceSnapshot();
+    const auth = useAuthStore.getState();
+    return mounted.current && isAuthenticated && !authLoading && !authRecovery && !!user
+      && auth.isAuthenticated && !auth.isLoading && !auth.authRecovery && auth.user?.id === user.id
+      && current.userId === user.id && current.version === workspace.version;
+  }, [isAuthenticated, authLoading, authRecovery, user?.id, workspace.version]);
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isConnected, setIsConnected] = useState(false);
@@ -84,7 +104,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Initialize socket connection
   useEffect(() => {
-    if (!isAuthenticated || !user || authLoading || workspace.userId !== user.id) {
+    if (!scopeLive() || !user) {
       socketRef.current?.disconnect();
       socketRef.current = null;
       setIsConnected(false);
@@ -97,7 +117,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const probe = new AbortController();
         const probeTimeout = setTimeout(() => probe.abort(), 10000);
     let lease: ReturnType<typeof createChatSocketScope> | undefined;
-    const live = () => !cancelled && currentScope.current === scopeIdentity
+    const live = () => !cancelled && scopeLive() && currentScope.current === scopeIdentity
       && getWorkspaceSnapshot().version === workspace.version && getWorkspaceSnapshot().userId === user.id;
     socketReady.current = false;
 
@@ -119,8 +139,13 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // (re)connection attempt instead of freezing the one captured here —
         // a plain object is never re-evaluated, so a reconnect after Supabase's
         // silent background token refresh would otherwise auth with a stale token.
-        auth: (cb) => { void getAccessToken().then((t) => { if (live()) cb(lease!.auth(t)); })
-          .catch(() => { if (live()) { lease?.close(); socket?.disconnect(); } }); },
+        auth: (cb) => {
+          socketReady.current = false;
+          void getAccessToken().then((t) => {
+            if (!live()) { socket?.disconnect(); return; }
+            cb(lease!.auth(t));
+          }).catch(() => { lease?.close(); socket?.disconnect(); });
+        },
         transports: ['websocket'],
         reconnection: true,
         reconnectionAttempts: 5,
@@ -128,6 +153,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       socket.on('workspace:ready', (data: any) => {
+        if (!live()) return;
         if (!lease?.confirm(data)) { lease?.close(); socketReady.current = false; setIsConnected(false); socket?.disconnect(); return; }
         socketReady.current = true; setIsConnected(true);
       });
@@ -154,7 +180,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       socket.on('message:new', (message: ChatMessage) => {
-        if (!lease?.ready()) return;
+        if (!socketReady.current || !lease?.ready()) return;
         messageCallbacks.current.forEach((cb) => cb(message));
         // Hydrate or refresh unread count / rooms list on new message
         if (message.serviceSide) void refreshUnreadCount();
@@ -169,7 +195,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // partner reads as offline until their next connect/disconnect — which
       // is exactly why the gateway sends it (`chat.gateway.ts:116-124`).
       socket.on('presence:snapshot', (data: { onlineUserIds?: string[] }) => {
-        if (!lease?.ready()) return;
+        if (!socketReady.current || !lease?.ready()) return;
         const incoming = data?.onlineUserIds ?? [];
         setOnlineUserIds((prev) => {
           if (prev.size === incoming.length && incoming.every((id) => prev.has(id))) return prev;
@@ -179,7 +205,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // Incremental changes from then on (`chat.gateway.ts:110-113,162-166`).
       socket.on('presence:update', (data: { userId?: string; online?: boolean }) => {
-        if (!lease?.ready()) return;
+        if (!socketReady.current || !lease?.ready()) return;
         if (!data?.userId) return;
         setOnlineUserIds((prev) => {
           // Return the SAME Set when the event tells us nothing new. A fresh
@@ -196,12 +222,12 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       socket.on('user:typing', (data: any) => {
-        if (!lease?.ready()) return;
+        if (!socketReady.current || !lease?.ready()) return;
         typingCallbacks.current.forEach((cb) => cb(data));
       });
 
       socket.on('messages:read', (data: any) => {
-        if (!lease?.ready()) return;
+        if (!socketReady.current || !lease?.ready()) return;
         readCallbacks.current.forEach((cb) => cb(data));
       });
 
@@ -214,22 +240,22 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
       socketRef.current = socket;
     };
 
-    void connectSocket().catch(() => { if (live()) setIsConnected(false); });
+    void connectSocket().catch(() => { clearTimeout(probeTimeout); lease?.close(); if (live()) setIsConnected(false); });
 
     return () => {
       cancelled = true; probe.abort(); clearTimeout(probeTimeout); lease?.close(); socketReady.current = false;
       socket?.removeAllListeners(); socket?.disconnect();
       socketRef.current = null;
     };
-  }, [user?.id, isAuthenticated, authLoading, scopeIdentity]);
+  }, [user?.id, isAuthenticated, authLoading, authRecovery, scopeIdentity, scopeLive]);
 
   const refreshRooms = useCallback(async () => {
-    if (!user) return;
+    if (!scopeLive()) return;
     const scope = currentScope.current;
     try {
       setIsLoading(true);
       const data = await getChatRooms();
-      if (scope !== currentScope.current) return;
+      if (!scopeLive() || scope !== currentScope.current) return;
       setRooms(data);
     } catch (error) {
       const msg = error instanceof Error ? error.message : '';
@@ -241,42 +267,42 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.error('Failed to fetch rooms:', error);
       }
     } finally {
-      if (scope === currentScope.current) setIsLoading(false);
+      if (scopeLive() && scope === currentScope.current) setIsLoading(false);
     }
-  }, [user, scopeIdentity]);
+  }, [user, scopeIdentity, scopeLive]);
 
   const refreshRoomsSilently = useCallback(async () => {
-    if (!user) return;
+    if (!scopeLive()) return;
     const scope = currentScope.current;
     try {
       const data = await getChatRooms();
-      if (scope !== currentScope.current) return;
+      if (!scopeLive() || scope !== currentScope.current) return;
       setRooms(data);
     } catch (error) {
       console.warn('Failed to refresh rooms silently:', error);
     }
-  }, [user, scopeIdentity]);
+  }, [user, scopeIdentity, scopeLive]);
 
   const refreshUnreadCount = useCallback(async () => {
-    if (!user) return;
+    if (!scopeLive()) return;
     const scope = currentScope.current;
     try {
       const count = await getUnreadCount();
-      if (scope !== currentScope.current) return;
+      if (!scopeLive() || scope !== currentScope.current) return;
       setUnreadCount(count);
     } catch (error) {
       console.error('Failed to fetch unread count:', error);
     }
-  }, [user, scopeIdentity]);
+  }, [user, scopeIdentity, scopeLive]);
 
   // Initial load
   useEffect(() => {
-    if (user && isAuthenticated && !authLoading && !hasInitiallyLoaded.current) {
+    if (scopeLive() && !hasInitiallyLoaded.current) {
       hasInitiallyLoaded.current = true;
       refreshRooms();
       refreshUnreadCount();
     }
-  }, [user, isAuthenticated, authLoading, refreshRooms, refreshUnreadCount]);
+  }, [scopeLive, refreshRooms, refreshUnreadCount]);
 
   // Socket Actions
   const sendMessage = useCallback((
@@ -323,15 +349,16 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const startTyping = useCallback((roomId: string) => {
-    if (socketReady.current && socketScopeCurrent.current() && socketIdentity.current === currentScope.current) socketRef.current?.emit('typing:start', { roomId });
+    if (socketRef.current?.connected && socketReady.current && socketScopeCurrent.current() && socketIdentity.current === currentScope.current) socketRef.current.emit('typing:start', { roomId });
   }, []);
 
   const stopTyping = useCallback((roomId: string) => {
-    if (socketReady.current && socketScopeCurrent.current() && socketIdentity.current === currentScope.current) socketRef.current?.emit('typing:stop', { roomId });
+    if (socketRef.current?.connected && socketReady.current && socketScopeCurrent.current() && socketIdentity.current === currentScope.current) socketRef.current.emit('typing:stop', { roomId });
   }, []);
 
   const markAsRead = useCallback((roomId: string) => {
-    if (socketReady.current && socketScopeCurrent.current() && socketIdentity.current === currentScope.current) socketRef.current?.emit('message:read', { roomId });
+    if (!socketRef.current?.connected || !socketReady.current || !socketScopeCurrent.current() || socketIdentity.current !== currentScope.current) return;
+    socketRef.current.emit('message:read', { roomId });
     // Optimistically decrement count
     setUnreadCount((prev) => Math.max(0, prev - 1));
   }, []);
@@ -364,12 +391,13 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // ChatProvider wraps RootNavigator. All nine functions below are already
   // useCallback'd, so the only things that legitimately change identity are
   // the five state values.
+  const visible = scopeLive();
   const value = useMemo<ChatContextType>(() => ({
-    rooms,
-    unreadCount,
-    onlineUserIds,
-    isConnected,
-    isLoading,
+    rooms: visible ? rooms : [],
+    unreadCount: visible ? unreadCount : 0,
+    onlineUserIds: visible ? onlineUserIds : new Set<string>(),
+    isConnected: visible && isConnected,
+    isLoading: visible && isLoading,
     refreshRooms,
     refreshUnreadCount,
     sendMessage,
@@ -380,7 +408,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
     onTyping,
     onMessagesRead,
   }), [
-    rooms, unreadCount, onlineUserIds, isConnected, isLoading,
+    visible, rooms, unreadCount, onlineUserIds, isConnected, isLoading,
     refreshRooms, refreshUnreadCount, sendMessage, startTyping, stopTyping,
     markAsRead, onNewMessage, onTyping, onMessagesRead,
   ]);

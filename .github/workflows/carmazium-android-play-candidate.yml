@@ -109,8 +109,9 @@ jobs:
           app.expo.android.versionCode=Number(process.env.CARMAZIUM_ANDROID_CANDIDATE_VERSION_CODE);
           fs.writeFileSync('app.json',JSON.stringify(app,null,2)+'\n');
           const eas=JSON.parse(fs.readFileSync('eas.json','utf8'));
+          if(eas.build.production.env.EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED!=='true') throw Error('Production business dashboard flag must be true');
           for(const key of ['EXPO_PUBLIC_API_URL','EXPO_PUBLIC_SUPABASE_URL',
-            'EXPO_PUBLIC_SUPABASE_ANON_KEY','EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY']){
+            'EXPO_PUBLIC_SUPABASE_ANON_KEY','EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY','EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED']){
             const value=eas.build.production.env[key];
             if(!value||/[\r\n]/.test(value))throw Error('Missing production client variable: '+key);
             fs.appendFileSync(process.env.GITHUB_ENV,key+'='+value+'\n');

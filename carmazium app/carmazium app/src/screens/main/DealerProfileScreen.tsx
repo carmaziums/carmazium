@@ -6,6 +6,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Colors, themeStatusBarStyle } from '../../constants/colors';
 import { FontFamily, FontSize } from '../../constants/typography';
 import { WebsiteTopBar } from '../../components/WebsiteTopBar';
+import { WorkspaceSelector } from '../../components/WorkspaceSelector';
 import { DealerServicesNotice } from '../../components/DealerServicesNotice';
 import { DealerUnsoldAuctionNotice } from '../../components/DealerUnsoldAuctionNotice';
 import { DealerWebParityOverview, type DealerHomeDestination } from './DealerWebParityOverview';
@@ -80,6 +81,7 @@ export const DealerProfileScreen: React.FC = () => {
     <WebsiteTopBar />
     <ScrollView contentContainerStyle={{ paddingTop: 32, paddingBottom: tabBarClearance }} showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={false} onRefresh={() => setOverviewRefreshToken(token => token + 1)} tintColor={Colors.accent} />}>
+        <View style={styles.workspace}><WorkspaceSelector/></View>
         {showPhoneBanner && (
           <TouchableOpacity
             style={styles.phoneBanner}
@@ -112,6 +114,7 @@ export const DealerProfileScreen: React.FC = () => {
   </View>;
 };
 const styles = StyleSheet.create({
+  workspace: { marginHorizontal: 20, marginBottom: 16 },
   container: { flex: 1, backgroundColor: Colors.bgPrimary },
   phoneBanner: { marginHorizontal: 20, marginBottom: 16, padding: 14, borderRadius: 14, backgroundColor: Colors.warningAlpha08, borderWidth: 1, borderColor: Colors.warningAlpha15, flexDirection: 'row', alignItems: 'center' },
   phoneBannerTitle: { color: Colors.textPrimary, fontFamily: FontFamily.bold, fontSize: FontSize.base - 1 },

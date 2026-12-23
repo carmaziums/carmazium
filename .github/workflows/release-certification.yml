@@ -49,6 +49,7 @@ on:
       - 'scripts/test-ios-release-candidate.test.mjs'
       - 'scripts/verify-ios-release-candidate.mjs'
       - 'scripts/verify-ios-candidate-archive.py'
+      - 'scripts/ios_archive_entitlements.py'
       - 'scripts/test-ios-candidate-metadata.test.mjs'
       - 'scripts/test-ios-candidate-archive.py'
       - 'scripts/test-google-play-candidate.test.mjs'

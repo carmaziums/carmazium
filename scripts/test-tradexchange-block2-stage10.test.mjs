@@ -58,10 +58,16 @@ test('iPhone and Android share one native TradeXchange app and preserve separate
   assert.ok(app.extra?.eas?.projectId);
   const login = read(originalApp + 'src/screens/auth/LoginScreen.tsx');
   const signup = read(originalApp + 'src/screens/auth/SignupScreen.tsx');
-  assert.match(login, /'google' \| 'apple'/);
-  assert.match(login, /supabase\.auth\.signInWithOAuth/);
-  assert.match(login, /carmazium:\/\/auth\/callback/);
-  assert.match(signup, /provider: 'apple'/);
+  const oauth = read(originalApp + 'src/lib/nativeOAuth.ts');
+  assert.match(login, /signInWithNativeOAuth\(provider\)/);
+  assert.match(signup, /signInWithNativeOAuth\(provider, role\)/);
+  for (const provider of ['google', 'apple']) {
+    assert.ok(login.includes(`handleOAuthLogin('${provider}')`));
+    assert.ok(signup.includes(`handleOAuthSignIn('${provider}')`));
+  }
+  assert.match(oauth, /supabase\.auth\.signInWithOAuth/);
+  assert.match(oauth, /carmazium:\/\/auth\/callback/);
+  assert.match(oauth, /WebBrowser\.openAuthSessionAsync/);
   const linking = read(originalApp + 'src/navigation/linking.ts');
   assert.match(linking, /CustomerServiceJobDetail/);
   assert.match(linking, /ProviderJobDetail/);

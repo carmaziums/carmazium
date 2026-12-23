@@ -6,7 +6,7 @@ import { Button } from '../Button';
 import { Colors } from '../../constants/colors';
 import { useAuthStore } from '../../store/authStore';
 import { useNativeWorkspace } from '../../lib/useNativeWorkspace';
-import { getWorkspaceSnapshot } from '../../lib/nativeWorkspace';
+import { getWorkspaceSnapshot } from '../../lib/tradeWorkspaceAdapter';
 import { getPartnerProfile } from '../../lib/servicesApi';
 import { getOperatingBase, submitOperatingBase, type OperatingBaseAddressSource, type OperatingBaseRecord } from '../../lib/serviceOperationsApi';
 

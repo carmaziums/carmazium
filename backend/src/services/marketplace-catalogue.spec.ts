@@ -19,6 +19,18 @@ function setup(record = row(), flags: Record<string, string> = { TRADEXCHANGE_MA
 const request = () => ({ collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'RUNNING', preferredDate: '2099-01-05' }); // Monday
 
 describe('Marketplace publication and customer quotation boundaries', () => {
+    it.each([null, {}, {distanceMillimetres: -1}, {distanceMillimetres: 1.5}, {distanceMillimetres: NaN}, {distanceMillimetres: Infinity}, {distanceMillimetres: 100_000_000_001}])('rejects invalid ordinary transport road evidence before storing either quote %#', async invalid => {
+        const r = row();
+        r.configuration.pricing!.model = {kind: 'FIXED', pricePence: 6250};
+        r.configuration.pricing!.billableLegs = [];
+        const { service, db } = setup(r, { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
+        jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue(invalid);
+        jest.spyOn((service as any).routing, 'addressRoute').mockResolvedValue(invalid);
+        await expect(service.quote('customer', 'revision', request())).rejects.toBeInstanceOf(ServiceUnavailableException);
+        await expect(service.quote('customer', 'revision', {...request(), collectionAddress: '10 Example Road B19 1ES', destinationAddress: '20 Example Street SW1A 1AA'})).rejects.toBeInstanceOf(ServiceUnavailableException);
+        expect(db.$transaction).not.toHaveBeenCalled();
+        expect(db.$executeRaw).not.toHaveBeenCalled();
+    });
     it('uses shared identity and reduces the operating address to an outward postcode', () => {
         expect(publicOperatingArea('Residential 42 Secret Road Birmingham B19 1ES')).toBe('B19');
         expect(publicOperatingArea('Private street without postcode')).toBeNull();

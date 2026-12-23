@@ -103,6 +103,12 @@ if (missingEnv.length > 0) {
     `Set them in .env (see .env.example) or the shell before building; the production values are in eas.json build.production.env.`
   );
 }
+// Use the same approved dashboard rollout as EAS production/iOS. Local .env
+// files often predate that rollout; they must not quietly ship the old cards.
+const productionDashboard = JSON.parse(readFileSync(path.join(APP_ROOT, 'eas.json'), 'utf8'))
+  .build?.production?.env?.EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED;
+if (productionDashboard !== 'true') fail('Production business dashboard rollout is not configured.');
+process.env.EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED = productionDashboard;
 
 // ── 2. Regenerate the native Android project (also re-applies release
 //      signing via plugins/withAndroidReleaseSigning.js — see that file) ──

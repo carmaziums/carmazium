@@ -116,7 +116,7 @@ export default function OnboardingPage() {
         return process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
     }
 
-    const startCooldown = (seconds = 60) => {
+    const startCooldown = (seconds = 600) => {
         setResendCooldown(seconds)
         if (cooldownRef.current) clearInterval(cooldownRef.current)
         cooldownRef.current = setInterval(() => {
@@ -180,7 +180,7 @@ export default function OnboardingPage() {
             }
 
             setResendSuccess(true)
-            startCooldown(60)
+            startCooldown(600)
             setTimeout(() => setResendSuccess(false), 6000)
         } catch (err: any) {
             setError(err?.message || "Failed to resend verification email. Please try again.")
@@ -279,7 +279,7 @@ export default function OnboardingPage() {
                                 <div className="min-w-0 flex-1">
                                     <h2 className="font-bold text-white">Verify your email</h2>
                                     <p className="mt-1 text-sm leading-relaxed text-gray-300">
-                                        We sent a verification link to <span className="font-semibold text-white">{accountEmail || "your email address"}</span>. You can fill this form now, but email verification is required before it can be submitted.
+                                        If this is a new or unverified account, a verification link will be sent to <span className="font-semibold text-white">{accountEmail || "your email address"}</span>. You can fill this form now, but email verification is required before it can be submitted.
                                         {" "}Unused signups that remain unverified are automatically removed after 30 days. You can register again if your signup expires.
                                     </p>
                                     <Button
@@ -323,7 +323,7 @@ export default function OnboardingPage() {
                     {resendSuccess && (
                         <div className="mb-6 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
                             <CheckCircle2 className="h-4 w-4 shrink-0" />
-                            Verification email sent. Check your inbox and spam folder.
+                            Link requested if eligible. Check your inbox and spam folder. If you already have an account, sign in or reset your password.
                         </div>
                     )}
 

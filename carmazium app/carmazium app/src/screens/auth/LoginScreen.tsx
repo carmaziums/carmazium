@@ -11,12 +11,11 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Linking from 'expo-linking';
 import { Ionicons, GoogleIcon, AppleIcon } from '@/components/BrandIcon';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthStackParamList } from '../../navigation/AuthNavigator';
 import { useAuthStore } from '../../store/authStore';
-import { supabase } from '../../lib/supabase';
+import { signInWithNativeOAuth, type NativeOAuthProvider } from '../../lib/nativeOAuth';
 import { Logo } from '../../components/Logo';
 import { KeyboardStickyView } from '../../components/KeyboardStickyView';
 import { PrimaryCTA } from '../../components/PrimaryCTA';
@@ -36,40 +35,33 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const [passwordFocused, setPasswordFocused] = useState(false);
   const passwordRef = useRef<TextInput>(null);
 
-  const { login, isLoading } = useAuthStore();
+  const login = useAuthStore(state => state.login);
+  const isLoading = useAuthStore(state => state.isLoading);
+  const oauthPending = useRef(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [isAppleLoading, setIsAppleLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const handleOAuthLogin = async (provider: 'google' | 'apple') => {
+  const handleOAuthLogin = async (provider: NativeOAuthProvider) => {
+    if (oauthPending.current || isLoading) return;
+    oauthPending.current = true;
     setFormError(null);
     const setProviderLoading = provider === 'google' ? setIsGoogleLoading : setIsAppleLoading;
     setProviderLoading(true);
     try {
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider,
-        options: {
-          redirectTo: 'carmazium://auth/callback',
-          skipBrowserRedirect: true,
-        },
-      });
-      if (error) throw error;
-      if (data?.url) {
-        await Linking.openURL(data.url);
-      } else {
-        throw new Error(`Could not get ${provider === 'google' ? 'Google' : 'Apple'} sign-in URL.`);
-      }
+      await signInWithNativeOAuth(provider);
     } catch (err: any) {
       setFormError(
         err.message || `Unable to start ${provider === 'google' ? 'Google' : 'Apple'} sign-in.`,
       );
     } finally {
+      oauthPending.current = false;
       setProviderLoading(false);
     }
   };
 
   const handleLogin = async () => {
-    if (!email || !password) return;
+    if (!email || !password || isLoading || oauthPending.current) return;
     setFormError(null);
     try {
       await login(email.trim(), password);
@@ -127,7 +119,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 <Ionicons
                   name="mail-outline"
                   size={20}
-                  color={emailFocused ? Colors.accent : Colors.textMuted}
+                  color={emailFocused ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -158,7 +150,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 <Ionicons
                   name="lock-closed-outline"
                   size={20}
-                  color={passwordFocused ? Colors.accent : Colors.textMuted}
+                  color={passwordFocused ? Colors.accentText : Colors.textMuted}
                   style={styles.inputIcon}
                 />
                 <TextInput
@@ -199,7 +191,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 label="SIGN IN"
                 onPress={handleLogin}
                 isLoading={isLoading}
-                disabled={!email || !password}
+                disabled={!email || !password || isGoogleLoading || isAppleLoading}
                 hasChamfer={true}
               />
             </View>
@@ -245,7 +237,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
             {/* Signup Link */}
             <View style={styles.signupRow}>
               <Text style={styles.signupText}>New here? </Text>
-              <TouchableOpacity onPress={() => navigation.navigate('Signup')}>
+              <TouchableOpacity accessibilityRole="link" onPress={() => navigation.navigate('Signup')}>
                 <Text style={styles.signupLink}>Create an account</Text>
               </TouchableOpacity>
             </View>
@@ -306,7 +298,7 @@ const styles = StyleSheet.create({
   titleRed: {
     fontFamily: FontFamily.extraBold,
     fontSize: FontSize['4xl'],
-    color: Colors.accent,
+    color: Colors.accentText,
     letterSpacing: -0.5,
   },
   subtitleText: {
@@ -371,9 +363,10 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   forgotText: {
+    textDecorationLine: 'underline',
     fontFamily: FontFamily.bold,
     fontSize: FontSize.size14,
-    color: Colors.accent,
+    color: Colors.accentText,
   },
   // CTA
   ctaWrapper: {
@@ -428,6 +421,7 @@ const styles = StyleSheet.create({
   },
   // Signup link
   signupRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
@@ -440,9 +434,10 @@ const styles = StyleSheet.create({
   guestBtn: { alignSelf: 'center', marginTop: 16, paddingVertical: 8, paddingHorizontal: 12 },
   guestBtnText: { fontFamily: FontFamily.semiBold, fontSize: FontSize.sm, color: Colors.textMuted, textDecorationLine: 'underline' },
   signupLink: {
+    textDecorationLine: 'underline',
     fontFamily: FontFamily.bold,
     fontSize: FontSize.base,
-    color: Colors.accent,
+    color: Colors.accentText,
   },
   bottomSpacer: {
     height: 60,

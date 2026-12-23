@@ -1,6 +1,4 @@
-import { NativeWorkspaceSelector } from './NativeWorkspaceSelector';
-import { useNativeWorkspace } from '../lib/useNativeWorkspace';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -47,6 +45,8 @@ const DRAWER_WIDTH = Math.min(SCREEN_WIDTH * 0.82, 320);
 const IS_QA_REVIEW_BUILD = process.env.EXPO_PUBLIC_QA_READ_ONLY === '1';
 
 import { USER_ITEMS, DEALER_ITEMS, PROVIDER_ITEMS, ADMIN_ITEMS, type MenuItem } from '../lib/dashboardNavigation';
+import { captureWorkspace, useWorkspaceStore, workspaceIsCurrent } from '../store/workspaceStore';
+import { WorkspaceSelector } from './WorkspaceSelector';
 
 // Website Stock submenu (DashboardSidebar dealer-stock-submenu).
 const STOCK_SUBMENU: { label: string; status: DealerStockStatus }[] = [
@@ -65,34 +65,43 @@ export const GlobalDrawer: React.FC = () => {
   const user         = useAuthStore((s) => s.user);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const isGuest = !isAuthenticated;
+  const authRecovery = useAuthStore(s => s.authRecovery);
+  const generation = useWorkspaceStore(state => state.generation);
+  const renderedScope = captureWorkspace();
+  const scopeVerified = isAuthenticated && !authRecovery && renderedScope.profileVerified && renderedScope.userId === user?.id;
+  const canAct = () => {
+    const auth = useAuthStore.getState();
+    return workspaceIsCurrent(renderedScope) && auth.isAuthenticated === isAuthenticated
+      && (isGuest ? auth.user?.id === user?.id : scopeVerified && auth.user?.id === renderedScope.userId && !auth.authRecovery);
+  };
   const logout       = useAuthStore((s) => s.logout);
   const [supportLoading, setSupportLoading] = useState(false);
   const [stockOpen, setStockOpen] = useState(false);
 
   const handleContactSupport = async () => {
-    if (supportLoading) return;
+    if (!canAct() || isGuest || supportLoading) return;
     setSupportLoading(true);
     try {
       const room = await getOrCreateSupportRoom();
+      if (!canAct()) return;
       closeDrawer();
       navigation.navigate('Main', { screen: 'ChatScreen', params: { threadId: room.id } });
     } catch (err: any) {
-      Alert.alert('Could not open support', err?.message || 'Please try again in a moment.');
+      if (canAct()) Alert.alert('Could not open support', err?.message || 'Please try again in a moment.');
     } finally {
-      setSupportLoading(false);
+      if (canAct()) setSupportLoading(false);
     }
   };
   const role         = useAuthStore((s) => s.role);
   const accountRole  = useAuthStore((s) => s.accountRole);
-  const workspace = useNativeWorkspace();
   // Real account status, not the buyer-preview toggle (`role`) — a dealer
   // browsing with "VIEW MY PROFILE" would otherwise look like a non-dealer
   // here and get routed back through onboarding/KYC on every tap
   // (mobile-production-readiness-plan.md F38's accountRole fix, extended to
   // this file too).
-  const isActualDealer = accountRole === 'dealer' || !!user?.isDealerStaff;
-  const dealerMode = isActualDealer && role === 'dealer';
-  const isDealerStaff = !!user?.isDealerStaff;
+  const isActualDealer = accountRole === 'dealer';
+  const workspace = useWorkspaceStore(state => scopeVerified ? state.selected : null);
+  const dealerMode = workspace?.kind === 'dealer';
   const {
     loading: dealerAccessLoading,
     hasPermission: hasDealerPermission,
@@ -105,7 +114,7 @@ export const GlobalDrawer: React.FC = () => {
   );
   const canAddVehicle = !dealerAccessLoading && hasDealerPermission('MANAGE_INVENTORY');
   // Service providers (CONTRACTOR accounts) get the website provider sidebar.
-  const isProvider = accountRole === 'contractor' && workspace.selected !== 'personal' && !dealerMode;
+  const isProvider = workspace?.kind === 'provider';
   const insets = useSafeAreaInsets();
   const { height: windowHeight, fontScale } = useWindowDimensions();
   // Website DashboardSidebar opens More above the bottom tabs, across the
@@ -128,7 +137,7 @@ export const GlobalDrawer: React.FC = () => {
   // Header ☰ = website main menu (SiteMenu); bottom More = dashboard sidebar.
   // Guests have no dashboard, so they always get the main menu.
   const showSite = mode === 'site' || isGuest;
-  const dashboardOpen = isOpen && !showSite;
+  const dashboardOpen = isOpen && !showSite && scopeVerified;
 
   useEffect(() => {
     if (dashboardOpen) {
@@ -196,6 +205,14 @@ export const GlobalDrawer: React.FC = () => {
     }
   };
 
+  const previousGeneration = useRef(generation);
+  useEffect(() => {
+    if (previousGeneration.current === generation) return;
+    previousGeneration.current = generation;
+    setStockOpen(false);
+    setSupportLoading(false);
+    closeDrawer();
+  }, [generation, closeDrawer]);
   const activeTab = getActiveTab();
 
   const getCurrentRoute = (): string => {
@@ -217,8 +234,10 @@ export const GlobalDrawer: React.FC = () => {
 
 
   const handleItem = (item: MenuItem) => {
+    if (!canAct() || isGuest) return;
     closeDrawer();
     setTimeout(() => {
+      if (!canAct()) return;
       if (item.action === 'alert') {
         Alert.alert(item.alertTitle!, item.alertMsg!);
         return;
@@ -242,9 +261,11 @@ export const GlobalDrawer: React.FC = () => {
   // identity or device data is transmitted automatically by CarMazium.
   // The user decides whether and where to share the review notes.
   const handleShareQaFeedback = () => {
+    if (!canAct()) return;
     closeDrawer();
     const sourceSha = process.env.EXPO_PUBLIC_QA_COMMIT_SHA || 'unknown';
     setTimeout(() => {
+      if (!canAct()) return;
       void Share.share({
         title: 'CarMazium QA interface feedback',
         message: [
@@ -264,8 +285,10 @@ export const GlobalDrawer: React.FC = () => {
   };
 
   const navigateSite = (target: SiteTarget) => {
+    if (!canAct()) return;
     closeDrawer();
     setTimeout(() => {
+      if (!canAct()) return;
       if (target.web) {
         const native = nativeContentTarget(target.web);
         if (native) navigation.navigate('Main', { screen: native.name as any, params: native.params as any });
@@ -282,12 +305,14 @@ export const GlobalDrawer: React.FC = () => {
   // drawer Modal was dismissing, and on Android it could vanish with it, so
   // tapping Sign Out appeared to do nothing.
   const handleSignOut = () => {
+    if (isGuest || !canAct()) return;
     Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign Out',
         style: 'destructive',
         onPress: () => {
+          if (!canAct()) return;
           closeDrawer();
           void logout();
         },
@@ -310,7 +335,7 @@ export const GlobalDrawer: React.FC = () => {
     .split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w.charAt(0).toUpperCase()).join('') || 'C';
   // Website formatRole(): dealers and contractors are "Partner Account".
   const accountTypeLabel = accountRole === 'admin' ? 'ADMIN ACCOUNT'
-    : (isActualDealer || isDealerStaff || isProvider) ? 'PARTNER ACCOUNT'
+    : (isActualDealer || accountRole === 'contractor') ? 'PARTNER ACCOUNT'
     : 'BUYER/SELLER ACCOUNT';
 
 
@@ -498,7 +523,7 @@ export const GlobalDrawer: React.FC = () => {
         <View style={styles.divider} />
 
         <ScrollView key={`drawer-scroll-${role}`} style={styles.scroll} showsVerticalScrollIndicator={false} bounces={false}>
-          <NativeWorkspaceSelector scroll={false} onSelected={closeDrawer} />
+          {!isGuest && <View style={styles.switchRow}><WorkspaceSelector/></View>}
           {dealerMode ? dealerDashboard : userDashboard}
         </ScrollView>
 
@@ -519,8 +544,8 @@ export const GlobalDrawer: React.FC = () => {
       style={styles.dealerOverlay}
       pointerEvents={isOpen ? 'box-none' : 'none'}
     >
-      {drawerContent}
-      {isOpen && showSite && (
+      {scopeVerified && drawerContent}
+      {isOpen && showSite && (isGuest || scopeVerified) && (
         <>
           {siteMenuTop === 0 && (
             // Opened from a ☰ that isn't in the website header: give the
@@ -535,7 +560,7 @@ export const GlobalDrawer: React.FC = () => {
             dealerMode={dealerMode}
             isGuest={isGuest}
             onNavigate={navigateSite}
-            onSignIn={(screen) => { closeDrawer(); setTimeout(() => openSignIn(navigation, screen), 160); }}
+            onSignIn={(screen) => { if (!canAct()) return; closeDrawer(); setTimeout(() => { if (canAct()) openSignIn(navigation, screen); }, 160); }}
             onSignOut={handleSignOut}
           />
         </>

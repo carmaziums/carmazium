@@ -1,12 +1,11 @@
-import { NativeWorkspaceSelector } from './NativeWorkspaceSelector';
-import { useNativeWorkspace } from '../lib/useNativeWorkspace';
 import React from 'react';
 import { ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 
 import { Ionicons } from '@/components/BrandIcon';
-import { useAuthStore } from '../store/authStore';
+import { useWorkspaceStore } from '../store/workspaceStore';
+import { WorkspaceRequirement } from './WorkspaceBoundary';
 import { Colors, themeStatusBarStyle } from '../constants/colors';
 import { Radius } from '../constants/spacing';
 import { FontFamily, FontSize } from '../constants/typography';
@@ -55,16 +54,15 @@ export const DealerGate: React.FC<{
 }> = ({ children, requiredPermission, allowUnverifiedOwner = false }) => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
-  const isVerified = useAuthStore((s) => s.user?.isVerified);
-  const isDealerStaff = useAuthStore((s) => s.user?.isDealerStaff);
-  const accountRole = useAuthStore((s) => s.accountRole);
+  const workspace = useWorkspaceStore(state => state.selected);
+  const profileVerified = useWorkspaceStore(state => state.profileVerified);
+  const isDealerStaff = workspace?.kind === 'dealer' && workspace.isOwner === false;
 
-  const workspace = useNativeWorkspace();
-  const personal = workspace.selected === 'personal';
-  const dealerIdentity = accountRole === 'dealer' || !!isDealerStaff;
+  const dealerIdentity = workspace?.kind === 'dealer';
   // Staff must resolve the business even for screens without a role-specific
   // permission so membership alone never stands in for dealership KYC.
-  const accessCheckEnabled = !personal && dealerIdentity && (!!isDealerStaff || !!requiredPermission);
+  const legacyOwnerSetup = dealerIdentity && workspace.isOwner === true && !workspace.dealerProfileId;
+  const accessCheckEnabled = profileVerified && dealerIdentity && !legacyOwnerSetup;
   const {
     access,
     loading: permissionLoading,
@@ -72,25 +70,19 @@ export const DealerGate: React.FC<{
     hasPermission,
     refresh,
   } = useDealerAccess(accessCheckEnabled);
+  const isVerified = !permissionLoading && !permissionError && access?.isVerified === true;
 
-  if (personal && dealerIdentity) return <View style={[styles.container, { paddingTop: insets.top + 24 }]}>
-    <Text style={styles.title}>Choose a business</Text>
-    <Text style={styles.blurb}>You are using your personal account. Select a business to open its tools.</Text>
-    <NativeWorkspaceSelector />
-    <TouchableOpacity style={{ minHeight: 52, padding: 16 }} onPress={() => navigation.goBack()} accessibilityRole="button">
-      <Text style={styles.blurb}>Go back</Text>
-    </TouchableOpacity>
-  </View>;
 
   const wrongAccountType = !dealerIdentity;
-  const ownerVerified = allowUnverifiedOwner || !!isVerified;
+  const ownerVerified = !permissionLoading && !permissionError && access?.isOwner === true
+    && (allowUnverifiedOwner || isVerified);
   const staffVerified =
     !!isDealerStaff
     && !permissionLoading
     && !permissionError
     && access?.isVerified === true;
   const basicDealerAccess =
-    dealerIdentity && (isDealerStaff ? staffVerified : ownerVerified);
+    accessCheckEnabled && (isDealerStaff ? staffVerified : ownerVerified);
   const kycLocked =
     !wrongAccountType
     && !allowUnverifiedOwner
@@ -108,6 +100,10 @@ export const DealerGate: React.FC<{
     && !permissionLoading
     && !permissionError
     && !hasPermission(requiredPermission);
+
+  if (!profileVerified) return null;
+  if (workspace?.kind !== 'dealer') return <WorkspaceRequirement requirement="work"/>;
+  if (legacyOwnerSetup && allowUnverifiedOwner && (!requiredPermission || requiredPermission === 'MANAGE_KYC')) return <>{children}</>;
 
   if (basicDealerAccess && !requiredPermission) {
     return <>{children}</>;

@@ -46,8 +46,8 @@ export default function VerifyEmailHelpPage() {
             })
             if (!response.ok) throw { status: response.status }
             sessionStorage.setItem("pending_verification_email", address)
-            setCooldown(60)
-            setMessage("A new verification email has been requested. Check your inbox and spam folder, and use the newest link. Delivery can take a few minutes.")
+            setCooldown(600)
+            setMessage("If an eligible unverified account exists, a new link has been requested. Check your inbox and spam folder. If you already have an account, sign in or reset your password.")
         } catch (err) {
             setError(friendlyAuthError(err, "We couldn't request the email just now. Please try again shortly or contact support."))
         } finally {

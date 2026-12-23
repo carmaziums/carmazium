@@ -75,10 +75,10 @@ export function NativeQuotation({ provider, initial = {}, onBooked }: {
     {!valid && <Text style={s.body}>Enter the postcodes and choose the vehicle {inspection ? 'and package' : 'condition'}. A date is optional for a price.</Text>}
     <MarketButton label={request.busy ? 'Calculating…' : 'Calculate price'} disabled={!valid || (addressRequested && !validAddresses) || request.busy} onPress={() => calculate()}/>
     <MarketError message={request.error}/>
-    {quote && <View style={{ gap: 12 }}><Text accessibilityRole="header" style={s.total}>{expired ? 'Estimate expired — calculate again' : (addressQuote ? 'Address-specific total ' : 'Estimated total ') + money(quote.price.grossPence)}</Text>
+    {quote && <View style={{ gap: 12 }}><View style={{ backgroundColor: '#111c31', borderLeftWidth: 4, borderLeftColor: '#e6323a', borderRadius: 12, padding: 16, gap: 8 }}><Text accessibilityRole="header" style={[s.total, { color: '#ffffff' }]}>{expired ? 'Estimate expired — calculate again' : (addressQuote ? 'Address-specific total ' : 'Estimated total ') + money(quote.price.grossPence)}</Text><Text style={[s.body, { color: '#f1f5f9' }]}>{expired ? 'Previous price breakdown for reference only.' : 'Review the itemised price before checking availability.'}</Text></View>
       <NativeRoutingAttribution routeMiles={quote.routeMiles} attribution={quote.attribution}/>
       <NativePriceBreakdown price={quote.price} serviceLabel={inspection ? 'Package price' : 'Mileage / service charge'}/>
-      <Text style={s.body}>{quote.message}</Text>
+      <Text style={s.body}>{quote.message}</Text><Text style={s.body}>Valid until {new Date(quote.expiresAt).toLocaleString('en-GB', { timeZone: 'Europe/London' })} (UK time). No payment has been requested.</Text>
       <Text style={s.body}>A price is not a booking. Full addresses and current capacity must be confirmed.</Text>
       {!expired && <><MarketButton label="Recalculate for these addresses" disabled={request.busy || !validAddresses} onPress={() => calculate(true)}/>
         {addressQuote && base && <Text style={s.body}>{addressQuote.price.grossPence === base.price.grossPence ? 'The total is unchanged.' : 'The address total has ' + (addressQuote.price.grossPence > base.price.grossPence ? 'increased' : 'decreased') + ' by ' + money(Math.abs(addressQuote.price.grossPence - base.price.grossPence)) + '.'} Review the itemised total before continuing.</Text>}

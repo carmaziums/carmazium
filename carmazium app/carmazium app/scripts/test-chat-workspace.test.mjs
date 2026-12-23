@@ -22,7 +22,7 @@ async function harness(kind, options = {}) {
   const root = kind === 'web' ? webRoot : nativeRoot;
   const helper = compile(root, 'lib/chatSocketScope.ts', {}, { fetch: options.probe || (async (_url, args) => ({ok:true,json:async()=>({data:{version:1,userId:'actor',workspace:args.headers['X-Carmazium-Workspace']}})})) });
   let user = { id: 'actor' }, workspace = { version: 1, userId: 'actor', selected: 'dealer:a' };
-  let current, tree;
+  let current, tree, recovery = null;
   const sockets = [];
   const getToken = options.getToken || (async () => token(user.id));
   const getRooms = options.getRooms || (async () => []);
@@ -37,12 +37,14 @@ async function harness(kind, options = {}) {
       removeAllListeners: () => handlers.clear() };
     sockets.push(socket); return socket;
   };
+  const authState = () => ({ user,isAuthenticated:!!user,isLoading:false,authRecovery:recovery });
+  const useAuthStore = Object.assign(selector => selector(authState()), { getState: authState });
   const modules = { react: React, 'socket.io-client': { io },
     '../lib/chatSocketScope': helper, '@/lib/chatSocketScope': helper,
     '../lib/supabase': { getAccessToken:getToken }, '../lib/chatApi':api, '@/lib/chatApi':api,
-    '../store/authStore': { useAuthStore: selector => selector({ user,isAuthenticated:!!user,isLoading:false }) },
+    '../store/authStore': { useAuthStore },
     '../lib/useNativeWorkspace': { useNativeWorkspace: () => workspace },
-    '../lib/nativeWorkspace': { getWorkspaceSnapshot:()=>workspace, workspaceHeaders: () => ({ 'X-Carmazium-Workspace': workspace.selected }) },
+    '../lib/tradeWorkspaceAdapter': { getWorkspaceSnapshot:()=>workspace, workspaceHeaders: () => ({ 'X-Carmazium-Workspace': workspace.selected }) },
     './AuthContext': { useAuth: () => ({user,profile:user,loading:false}) },
     'next/navigation': { usePathname: () => '/dashboard/dealer/messages' },
     '@/lib/dashboardWorkspace': { readWorkspaceSelection: () => ({userId:user?.id,id:workspace.selected}),
@@ -54,6 +56,9 @@ async function harness(kind, options = {}) {
   await act(async()=>{ tree=renderer.create(element()); await tick(); });
   return { sockets, current:()=>current, changeBeforeRender:selected=>{
     workspace={...workspace,selected,version:workspace.version+1};
+  }, recoverBeforeRender: () => { recovery = 'retry'; }, recover:async () => {
+    recovery = 'retry'; workspace={version:workspace.version+1,userId:null,selected:null};
+    await act(async()=>{tree.update(element());await tick();});
   }, switch:async selected => {
     workspace={...workspace,selected,version:workspace.version+1};
     await act(async()=>{ tree.update(element()); await tick(); });
@@ -179,3 +184,44 @@ for (const kind of ['native', 'web']) {
     await h.close();
   });
 }
+
+test('native: recovery immediately blocks stale HTTP and socket actions, then hides previous messages', async () => {
+  let reads=0;
+  const h=await harness('native',{getRooms:async()=>{reads++;return [{id:'private'}];},getUnreadCount:async()=>2});
+  const socket=h.sockets[0];
+  await h.emit('workspace:ready',{version:1,userId:'actor',workspace:'dealer:a'});
+  const old=h.current();
+  assert.equal(old.rooms.length,1);
+  const before=reads;
+  h.recoverBeforeRender();
+  await old.refreshRooms();
+  assert.equal(reads,before);
+  await assert.rejects(old.sendMessage('job','hello','request'),/unavailable/);
+  old.markAsRead('job');old.startTyping('job');
+  assert.equal(socket.sends.length,0);
+  await h.recover();
+  assert.equal(socket.connected,false);
+  assert.equal(h.current().rooms.length,0);
+  assert.equal(h.current().unreadCount,0);
+  await old.refreshRooms();
+  assert.equal(reads,before);
+  await h.close();
+});
+
+test('native: reauthentication blocks read, typing and inbound events until scope acknowledgement', async () => {
+  const h=await harness('native',{getUnreadCount:async()=>3});
+  const socket=h.sockets[0];
+  await h.emit('workspace:ready',{version:1,userId:'actor',workspace:'dealer:a'});
+  assert.equal(h.current().unreadCount,3);
+  let authenticated;
+  socket.settings.auth(value=>{authenticated=value;});
+  h.current().markAsRead('job');h.current().startTyping('job');
+  await h.emit('message:new',{chatRoomId:'job',senderId:'other'});
+  assert.equal(socket.sends.length,0);
+  assert.equal(h.current().unreadCount,3);
+  assert.equal(authenticated.workspace,'dealer:a');
+  await h.emit('workspace:ready',{version:1,userId:'actor',workspace:'dealer:a'});
+  await act(async()=>{h.current().markAsRead('job');});
+  assert.equal(socket.sends[0][0],'message:read');
+  await h.close();
+});

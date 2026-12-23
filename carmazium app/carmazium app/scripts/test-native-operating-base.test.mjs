@@ -38,7 +38,7 @@ async function mount(options = {}) {
         '@react-navigation/native': { useIsFocused: () => focused, useFocusEffect: callback => React.useEffect(callback, [callback]) },
         '../Button': { Button: 'Button' }, '../../constants/colors': { Colors: { textPrimary: '#111111', textSecondary: '#444444', bgTertiary: '#eeeeee', border: '#bbbbbb' } },
         '../../store/authStore': { useAuthStore: authHook }, '../../lib/useNativeWorkspace': { useNativeWorkspace: () => ({ ...workspace }) },
-        '../../lib/nativeWorkspace': { getWorkspaceSnapshot: () => ({ ...workspace }) },
+        '../../lib/tradeWorkspaceAdapter': { getWorkspaceSnapshot: () => ({ ...workspace }) },
         '../../lib/servicesApi': { getPartnerProfile: async () => { calls.push(['profile']); return current.profilePromise ? current.profilePromise.promise : copy(current.profile); } },
         '../../lib/serviceOperationsApi': {
             getOperatingBase: async id => { calls.push(['get', id]); if (current.getFailure) throw Error('Load unavailable'); return current.recordPromise ? current.recordPromise.promise : copy(current.record); },

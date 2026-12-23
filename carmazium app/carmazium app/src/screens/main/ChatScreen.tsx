@@ -1,4 +1,5 @@
 import { serviceReceiptReads } from '../../lib/chatMessageSide';
+import { createNativeWorkspaceScope, bindNativeWorkspaceOperations, bindNativeWorkspaceAlert } from '../../lib/nativeWorkspaceScope';
 import { nativeContentTarget } from '../../lib/nativeContentLinks';
 import React, { useState, useRef, useEffect, useContext, useMemo, useCallback } from 'react';
 import {
@@ -323,7 +324,14 @@ const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
   );
 });
 
+const CHATSCREEN_WORKSPACE_OPERATIONS = { convertAndCompress, uploadToSignedStorage, createChatAttachmentUpload, sendChatAttachment, sendChatMessage, getChatMessages, markMessagesAsRead, setSupportAiEnabled, blockChatRoom, unblockChatRoom, reportChatMessage };
+const CHATSCREEN_NATIVE_ALERT = Alert;
+
 export const ChatScreen: React.FC = () => {
+  const workspaceScope = useRef(createNativeWorkspaceScope()).current;
+  const Alert = useMemo(() => bindNativeWorkspaceAlert(workspaceScope, CHATSCREEN_NATIVE_ALERT), [workspaceScope]);
+  const { convertAndCompress, uploadToSignedStorage, createChatAttachmentUpload, sendChatAttachment, sendChatMessage, getChatMessages, markMessagesAsRead, setSupportAiEnabled, blockChatRoom, unblockChatRoom, reportChatMessage } = useMemo(() =>
+    bindNativeWorkspaceOperations(workspaceScope, CHATSCREEN_WORKSPACE_OPERATIONS), [workspaceScope]);
   const insets = useSafeAreaInsets();
   // See useKeyboardHeight.ts — Android-only; iOS keeps the native
   // KeyboardAvoidingView path below, which already works reliably there.
@@ -463,8 +471,10 @@ export const ChatScreen: React.FC = () => {
   // optimistic bubble and avoids content-based matching when two messages are equal.
   useEffect(() => {
     const unsubscribe = onNewMessage((message) => {
+      if (!workspaceScope.isCurrent()) return;
       if (message.chatRoomId === threadId) {
         setMessages((prev) => {
+          if (!workspaceScope.isCurrent()) return prev;
           if (prev.some((m) => m.id === message.id)) return prev;
 
           if (message.clientMessageId) {
@@ -490,6 +500,7 @@ export const ChatScreen: React.FC = () => {
   useEffect(() => {
     if (!room) return;
     const unsubscribe = onTyping((data) => {
+      if (!workspaceScope.isCurrent()) return;
       if (data.roomId === threadId && (data.serviceSide && room.serviceViewerSide ? data.serviceSide !== room.serviceViewerSide : data.userId === room.otherUser.id)) {
         setOtherUserTyping(data.isTyping);
       }
@@ -500,10 +511,11 @@ export const ChatScreen: React.FC = () => {
   useEffect(() => {
     if (!room) return;
     const unsubscribe = onMessagesRead((data) => {
+      if (!workspaceScope.isCurrent()) return;
       if (data.roomId === threadId && (data.serviceReaderSide || data.readBy === room.otherUser.id)) {
         const readAt = new Date().toISOString();
         setMessages((prev) =>
-          prev.map((msg) =>
+          !workspaceScope.isCurrent() ? prev : prev.map((msg) =>
             (data.serviceReaderSide ? serviceReceiptReads(msg, user?.id, room.serviceViewerSide, data.serviceReaderSide) : msg.senderId === user?.id) && !msg.isRead
               ? { ...msg, isRead: true, updatedAt: readAt }
               : msg
@@ -878,7 +890,7 @@ export const ChatScreen: React.FC = () => {
         quality: 1,
       });
 
-      if (result.canceled || !result.assets?.[0]) return;
+      if (!workspaceScope.isCurrent() || result.canceled || !result.assets?.[0]) return;
 
       const asset = result.assets[0];
       const compressedUri = await convertAndCompress(asset.uri);

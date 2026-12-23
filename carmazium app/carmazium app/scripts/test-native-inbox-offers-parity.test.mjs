@@ -1,3 +1,4 @@
+import { workspaceViewFixture, workspaceScopeFixtureModules } from './helpers/native-workspace-view-fixture.mjs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
@@ -7,6 +8,7 @@ import {act,create} from 'react-test-renderer';
 import ts from 'typescript';
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 function compile(path,modules={}){
+  modules = { ...workspaceScopeFixtureModules, ...modules };
   const code=ts.transpileModule(readFileSync(new URL('../src/'+path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
   const exports={};runInNewContext(code,{exports,require:n=>{assert.ok(n in modules,n);return modules[n];},Date,Error,URLSearchParams,setInterval:()=>1,clearInterval:()=>{},setTimeout:()=>1,process:{env:{}}});return exports;
 }
@@ -23,7 +25,7 @@ const pressText=async(tree,label)=>act(async()=>tree.root.findAllByType('Touchab
 test('inbox exposes unread and support filters without marking or sending messages',async()=>{
  let marked=0;const rooms=[{id:'support',context:'SUPPORT',otherUser:{firstName:'Support'},listing:null,unreadCount:0},{id:'read',context:'RETAIL',otherUser:{firstName:'Buyer'},listing:{title:'Car'},unreadCount:0},{id:'unread',context:'AUCTION',otherUser:{firstName:'Bidder'},listing:{title:'Auction'},unreadCount:2}];
  const refreshRooms=async()=>{};
- const {MessagesScreen}=compile('screens/main/MessagesScreen.tsx',{...base,'@react-navigation/native':{useNavigation:()=>({navigate(){}}),useFocusEffect:fn=>React.useEffect(fn,[fn])},'../../store/authStore':{useAuthStore:s=>s({accountRole:'dealer'})},'../../context/ChatContext':{useChat:()=>({rooms,unreadCount:2,markAsRead:()=>marked++,refreshRooms,isLoading:false,onlineUserIds:new Set()})}});
+ const {MessagesScreen}=compile('screens/main/MessagesScreen.tsx',{...base,'../../store/workspaceStore':workspaceViewFixture('dealer'),'@react-navigation/native':{useNavigation:()=>({navigate(){}}),useFocusEffect:fn=>React.useEffect(fn,[fn])},'../../store/authStore':{useAuthStore:s=>s({accountRole:'dealer'})},'../../context/ChatContext':{useChat:()=>({rooms,unreadCount:2,markAsRead:()=>marked++,refreshRooms,isLoading:false,onlineUserIds:new Set()})}});
  let tree,header;await act(async()=>{tree=create(React.createElement(MessagesScreen));});await act(async()=>{header=create(tree.root.findByType('FlatList').props.ListHeaderComponent);});await pressText(header,'Unread');assert.equal(tree.root.findByType('FlatList').props.data[0].id,'unread');assert.equal(tree.root.findByType('FlatList').props.data.length,1);
  await pressText(header,'CarMazium support');assert.equal(tree.root.findByType('FlatList').props.data[0].id,'support');assert.equal(marked,0);await act(async()=>{tree.unmount();header.unmount();});
 });

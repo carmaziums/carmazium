@@ -1,6 +1,6 @@
 import { apiClient } from './apiClient';
 import { getPartnerProfile, getMyCapabilities, type PartnerProfile, type ContractorCapability } from './servicesApi';
-import { getWorkspaceSnapshot } from './nativeWorkspace';
+import { getWorkspaceSnapshot } from './tradeWorkspaceAdapter';
 import { loadOfferings, saveOffering, serviceCategories, type OfferingRevision, type OfferingConfiguration, type TransportSettings, type ServiceCategory } from './tradeMarketplace';
 
 export type PricingScope = { userId: string; selected: string; version: number };

@@ -14,7 +14,9 @@ test('account settings uses one role-aware category navigation', () => {
     assert.ok(settings.includes(`activeCategory === '${section}'`), 'Missing usable '+section+' section');
   }
   assert.match(settings, /isSettingsCategory\(section\)/);
-  assert.match(settings, /const canManageBusiness = isDealerAccount && !isDealerStaff/);
+  assert.match(settings, /const workspace = useWorkspaceStore\(state => state\.selected\)/);
+  assert.match(settings, /const employeeWorkspace = workspace\?\.kind === 'dealer' && workspace\.isOwner === false/);
+  assert.match(settings, /const canManageBusiness = isDealerAccount && !employeeWorkspace/);
   assert.ok(settings.includes("section !== 'business' || canManageBusiness"));
   assert.match(settings, /accessibilityRole="tab"/);
   assert.match(settings, /accessibilityState=\{\{ selected \}\}/);

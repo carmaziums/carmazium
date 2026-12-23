@@ -19,7 +19,7 @@ const trade = load(read('../../../src/lib/tradeMarketplace.ts'), { './apiClient'
 const web = load(read('../../../src/components/tradexchange/marketplace/ProviderCard.tsx'), {
     './ProviderSaveButton': { ProviderSaveButton: () => null },
     'next/link': { default: props => React.createElement('a', props), __esModule: true },
-    'lucide-react': { Building2: 'Icon', ShieldCheck: 'Icon' },
+    'lucide-react': { Building2: 'Icon', ShieldCheck: 'Icon', ArrowRight: 'Icon', MapPin: 'Icon', Star: 'Icon', Truck: 'Icon', ClipboardCheck: 'Icon', Clock3: 'Icon' },
     '@/lib/profileImagePresentation': { profileImageStyle: () => ({}) }, '@/lib/tradeMarketplace': trade,
 }).ProviderCard;
 const native = load(read('../src/components/marketplace/NativeMarketplace.tsx') + '\nexport { ProviderSummary };', {

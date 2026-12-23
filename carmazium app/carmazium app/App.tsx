@@ -1,5 +1,5 @@
 import { useNativeWorkspace } from './src/lib/useNativeWorkspace';
-import { getWorkspaceSnapshot } from './src/lib/nativeWorkspace';
+import { DeletionNotice } from './src/components/DeletionNotice';
 import { createPendingServiceReturn } from './src/lib/pendingServiceReturn';
 import React, { useEffect, useRef } from 'react';
 import { reportFirstOpenOnce, sendOnlineHeartbeat } from './src/lib/appInsights';
@@ -13,6 +13,7 @@ import * as Linking from 'expo-linking';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { StripeProvider } from '@stripe/stripe-react-native';
+import { completeNativeAuthCallback } from './src/lib/nativeOAuth';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { AuthRecoveryBoundary } from './src/components/AuthRecoveryBoundary';
@@ -29,7 +30,8 @@ import { Colors, themeMode, themeStatusBarExpoStyle } from './src/constants/colo
 import { ChatProvider } from './src/context/ChatContext';
 import { LocationProvider } from './src/context/LocationContext';
 import { useAuthStore } from './src/store/authStore';
-import { supabase } from './src/lib/supabase';
+import { useWorkspaceStore } from './src/store/workspaceStore';
+import { installWorkspaceAlertGuard } from './src/lib/workspaceAlertGuard';
 import * as Notifications from 'expo-notifications';
 import { addNotificationListeners, registerForPushNotifications } from './src/lib/pushNotifications';
 import { navigationRef } from './src/lib/navigationRef';
@@ -41,6 +43,7 @@ import { SplashScreen as AppSplashScreen } from './src/screens/loading/SplashScr
 import { GlobalAIChatBot } from './src/components/GlobalAIChatBot';
 
 SplashScreen.preventAutoHideAsync();
+installWorkspaceAlertGuard();
 
 // navigationRef is now a module-level singleton from src/lib/navigationRef.ts
 // so it can be imported by GlobalAIChatBot and other non-screen components safely.
@@ -60,20 +63,23 @@ export default function App() {
   useEffect(() => {
     const sub = Linking.addEventListener('url', ({ url }) => {
       const auth = useAuthStore.getState();
-      const scope = getWorkspaceSnapshot();
+      // The presentation adapter hides identity during recovery. Capture only
+      // the retained account-bound scope from the canonical store, never a URL identity.
+      const scope = useWorkspaceStore.getState();
       if (auth.authRecovery && auth.user?.id && scope.userId === auth.user.id)
-        pendingServiceReturn.current.capture(url, { actorId: auth.user.id, workspace: scope.selected });
+        pendingServiceReturn.current.capture(url, { actorId: auth.user.id, workspace: scope.selected?.id ?? null });
     });
     return () => sub.remove();
   }, []);
   useEffect(() => {
     if (authRecovery) return;
     if (!isAuthenticated || !actorId) { pendingServiceReturn.current.clear(); return; }
+    if (workspace.userId !== actorId) return;
     const target = pendingServiceReturn.current.take({ actorId, workspace: workspace.selected });
     if (target) useAuthStore.getState().setPostLoginRedirect(target);
-  }, [authRecovery, isAuthenticated, actorId, workspace.selected]);
+  }, [authRecovery, isAuthenticated, actorId, workspace.userId, workspace.selected]);
+  const workspaceGeneration = useWorkspaceStore(state => state.generation);
   const subscribeToAuthChanges = useAuthStore.getState().subscribeToAuthChanges;
-  const reinitializeAuth = useAuthStore.getState().initializeAuth;
 
   // AppUpdatePrompt checks for optional updates: Google Play on Android,
   // compatible OTA on iOS. It waits for the user's choice before opening
@@ -213,128 +219,32 @@ export default function App() {
   useEffect(() => startNetworkMonitor(), []);
 
   useEffect(() => {
-    // Supabase auth callbacks only. Everything else routes through React
-    // Navigation's `linking` config (navigation/linking.ts), whose `filter`
-    // excludes exactly the URLs this handler claims, so the two never both act
-    // on one link.
-    //
-    // Web handles seven ordered branches (`auth/callback/page.tsx:44-199`);
-    // mobile handled two — implicit tokens and a bare PKCE exchange — with no
-    // error branch, no rescue when the code was already consumed, and no
-    // timeout, so a link that failed left the user on the splash with no
-    // feedback at all (AUTH-019). The branch order below mirrors web's.
+    // The shared handler validates the native callback/reset routes and owns
+    // session completion once. OAuth sheets use the same code; duplicate
+    // Linking events and unrelated URLs never install another session.
+    let active = true;
+    let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
     const handleDeepLink = async (url: string | null) => {
       if (!url) return;
-
-      const hashFragment = url.includes('#') ? url.split('#')[1] : '';
-      const queryFragment = url.includes('?') ? url.split('?')[1].split('#')[0] : '';
-      const hashParams = new URLSearchParams(hashFragment);
-      const queryParams = new URLSearchParams(queryFragment);
-
-      // 1. Error param — Supabase reports failures this way (expired link,
-      //    already-used link). Previously ignored entirely, so an expired
-      //    verification link looked identical to a working one that did nothing.
-      const errorCode = queryParams.get('error') || hashParams.get('error');
-      if (errorCode) {
-        const description =
-          queryParams.get('error_description') || hashParams.get('error_description') || errorCode;
-        Alert.alert('Sign-in link problem', decodeURIComponent(description.replace(/\+/g, ' ')));
-        return;
-      }
-
-      const accessToken = hashParams.get('access_token');
-      const refreshToken = hashParams.get('refresh_token');
-      const type = hashParams.get('type');
-      const code = queryParams.get('code');
-      const callbackRoleRaw = queryParams.get('role');
-      const callbackRole =
-        callbackRoleRaw === 'BUYER' || callbackRoleRaw === 'DEALER'
-          ? callbackRoleRaw
-          : undefined;
-
-      // A link that reaches none of the branches below must not leave the user
-      // staring at a splash screen forever — web keeps a 15s safety timer for
-      // the same reason.
-      let settled = false;
-      const safety = setTimeout(() => {
-        if (!settled) {
-          Alert.alert('Sign-in link timed out', 'Please try opening the link again, or sign in manually.');
-        }
-      }, 15000);
-
       try {
-        // 2. Implicit flow — tokens in the hash (email links, Google OAuth).
-        if (accessToken && refreshToken) {
-          if (type === 'recovery') useAuthStore.getState().preparePasswordRecovery();
-          await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
-          if (type === 'recovery') {
-            // Recovery tokens are restricted: bridging them to the backend
-            // 401s, so go straight to the reset screen without rehydrating.
-            setTimeout(() => {
-              (navigationRef.current as any)?.navigate('Auth', { screen: 'ResetPassword' });
-            }, 300);
-          } else {
-            await reinitializeAuth(callbackRole);
-          }
-          return;
+        const result = await completeNativeAuthCallback(url);
+        if (result === 'recovery' && active) {
+          recoveryTimer = setTimeout(() => {
+            if (active) (navigationRef.current as any)?.navigate('Auth', { screen: 'ResetPassword' });
+          }, 300);
         }
-
-        // 3. PKCE — exchange the code, with the two rescues web needs.
-        if (code) {
-          const isRecovery = type === 'recovery' || queryParams.get('type') === 'recovery';
-          if (isRecovery) useAuthStore.getState().preparePasswordRecovery();
-          try {
-            const { error } = await supabase.auth.exchangeCodeForSession(code);
-            if (error) {
-              // The code may already have been consumed by the global
-              // onAuthStateChange subscription (AUTH-013) racing us to it. A
-              // session existing is success, not failure.
-              const { data: { session } } = await supabase.auth.getSession();
-              if (!session?.user) {
-                Alert.alert('Could not complete sign-in', error.message);
-                return;
-              }
-            }
-          } catch (exchangeErr: any) {
-            // Same rescue for the abort case, which is what that race throws.
-            const aborted =
-              exchangeErr?.name === 'AbortError' || String(exchangeErr?.message ?? '').includes('aborted');
-            const { data: { session } } = await supabase.auth.getSession();
-            if (!session?.user) {
-              Alert.alert(
-                'Could not complete sign-in',
-                aborted ? 'Please try opening the link again.' : (exchangeErr?.message ?? 'Unknown error'),
-              );
-              return;
-            }
-          }
-
-          if (isRecovery) {
-            useAuthStore.getState().preparePasswordRecovery();
-            setTimeout(() => {
-              (navigationRef.current as any)?.navigate('Auth', { screen: 'ResetPassword' });
-            }, 300);
-          } else {
-            await reinitializeAuth(callbackRole);
-          }
-          return;
-        }
-
-        // 4. No tokens and no code — if a session already exists this link was
-        //    redundant, which is fine. Otherwise it is not ours to handle and
-        //    React Navigation's linking config will have taken it.
-      } catch (err: any) {
-        Alert.alert('Could not complete sign-in', err?.message ?? 'Please try again.');
-      } finally {
-        settled = true;
-        clearTimeout(safety);
+      } catch (error: any) {
+        if (active) Alert.alert('Could not complete sign-in', error?.message ?? 'Please try again.');
       }
     };
 
-    Linking.getInitialURL().then(handleDeepLink);
-
-    const sub = Linking.addEventListener('url', ({ url }) => handleDeepLink(url));
-    return () => sub.remove();
+    void Linking.getInitialURL().then(handleDeepLink).catch(() => {});
+    const sub = Linking.addEventListener('url', ({ url }) => { void handleDeepLink(url); });
+    return () => {
+      active = false;
+      if (recoveryTimer !== undefined) clearTimeout(recoveryTimer);
+      sub.remove();
+    };
   }, []);
 
   // Wait for the session check as well as the fonts. Gating on fonts alone
@@ -350,7 +260,6 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
     <StripeProvider
       publishableKey={process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? ''}
-      merchantIdentifier="merchant.uk.carmazium.app"
       urlScheme="carmazium"
     >
     <SafeAreaProvider>
@@ -378,7 +287,7 @@ export default function App() {
           } as any,
         }}
       >
-        <DrawerProvider key={workspace.version}>
+        <DrawerProvider key={`workspace:${workspaceGeneration}`}>
           <LocationProvider>
             <ChatProvider>
               <GlobalToastProvider>
@@ -410,6 +319,7 @@ export default function App() {
         </DrawerProvider>
         <StatusBar style={themeStatusBarExpoStyle} />
       </NavigationContainer>
+      <DeletionNotice />
     </SafeAreaProvider>
     </StripeProvider>
     </GestureHandlerRootView>

@@ -201,12 +201,13 @@ if (!mobileAccountRoleMatch) {
 if (mobileAuthStore.includes('PENDING_SIGNUP_ROLE_KEY')) {
   fail('Mobile OAuth signup role must not be persisted on-device');
 } else if (
-  !mobileSignup.includes('auth/callback?role=${encodeURIComponent(role)}') ||
-  !mobileApp.includes('reinitializeAuth(callbackRole)')
+  !mobileSignup.includes('signInWithNativeOAuth(provider, role)') ||
+  !read('carmazium app/carmazium app/src/lib/nativeOAuth.ts').includes('finishCallback(callback, signupRole)') ||
+  !mobileApp.includes('completeNativeAuthCallback(url)')
 ) {
-  fail('Mobile OAuth signup account type is not bound to the callback URL');
+  fail('Mobile OAuth signup account type is not bound to the explicit in-app attempt');
 } else {
-  ok('Mobile OAuth signup account type is callback-scoped and non-persistent');
+  ok('Mobile OAuth signup account type is attempt-scoped and non-persistent');
 }
 
 // Seller journey parity: both clients must use the same backend channel-switch
@@ -1096,16 +1097,19 @@ if (
   ok('Web dealer auction winner, bid and fee controls are dealership-permission aware');
 }
 
+const nativeAuctionAccess = read('carmazium app/carmazium app/src/lib/workspaceAuctionAccess.ts');
 if (
-  !mobileDealerLiveAuction.includes('dealerAccess?.ownerUserId ?? currentUser?.id') ||
-  !mobileDealerLiveAuction.includes("permissions?.includes('PLACE_BID')") ||
-  !mobileDealerLiveAuction.includes("permissions?.includes('PAY_AUCTION_FEE')") ||
+  !mobileDealerLiveAuction.includes('workspaceAuctionAccess(') ||
   !mobileDealerLiveAuction.includes('canManageSellerAuction') ||
-  !mobileBuyerBids.includes('dealerAccess?.ownerUserId ?? currentUserId') ||
-  !mobileBuyerBids.includes("permissions?.includes('PAY_AUCTION_FEE')") ||
+  !mobileBuyerBids.includes('workspaceAuctionAccess(workspace, dealerAccess, currentUserId)') ||
   !mobileBuyerBids.includes('canPlaceBid && isCancelable(bid)') ||
-  !mobileAuctionComplete.includes("permissions?.includes('PAY_AUCTION_FEE')") ||
-  !mobileAuctionComplete.includes('!canPayAuctionFee')
+  !mobileAuctionComplete.includes('workspaceAuctionAccess(workspace, dealerAccess, currentUserId)') ||
+  !mobileAuctionComplete.includes('!canPayAuctionFee') ||
+  !nativeAuctionAccess.includes("workspace?.kind === 'dealer'") ||
+  !nativeAuctionAccess.includes('access.dealerProfileId === workspace.dealerProfileId') ||
+  !nativeAuctionAccess.includes("permissions.includes('PLACE_BID')") ||
+  !nativeAuctionAccess.includes("permissions.includes('PAY_AUCTION_FEE')") ||
+  !nativeAuctionAccess.includes('dealerWorkspace ? confirmedAccess?.ownerUserId : currentUserId')
 ) {
   fail('Native dealer auction UI can drift from canonical dealership identity or staff permissions');
 } else {

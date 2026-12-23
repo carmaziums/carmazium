@@ -1,0 +1,9 @@
+# UI & Apps checkpoint — 22 December 2026
+
+Scope: #1054, presentation aspects of #1050/#1052/#1055. Planned checkpoint 0.5 points, not formal acceptance. Source parent eda6885cd2e696f76633806ea580c83941e8cc39, feature base 659bd769f; Director's latest reviewed checkpoint eee7dd73. All six previously uncommitted UI files reviewed in the exclusive UI worktree. No Director/shared auth, navigation, workspace or manifests modified.
+
+Native provider identity uses navy, red-accent category label, existing business name/logo, explicit verified status, theme-aware pricing/coverage, and accessible heading. Estimated totals are separately labelled from published rates. Web and native reject invalid mileage/fixed rates, review counts/averages and non-boolean verified flags; genuine ratings and settled-job counts only. Inspection fixed-price package fallback does not invent a rate. Existing category paths and provider/save/book flows preserved.
+
+Fresh offline targeted node --test run: 113 passed, zero failed/skipped; seven suites/files: web provider visual, native marketplace journey, radius disclosure, completed stats, accessibility, comparison, price breakdown. Native TypeScript and web TypeScript each exited 0 using --noEmit --incremental false. Shared installed dependencies read-only; no network/payment/device calls. This is component evidence, not authenticated signed-device or final visual approval. Existing web screenshots remain in eda6885cd; no new physical device screenshots taken here.
+
+Baseline from original issue checklists: 34/48, 64.88095238% weighted, #1054 3/4. No new criterion accepted. Director alone reviews and integrates, reconciles master and authorizes acceptance. Next: premium comparison calculator/booking UI continuity and signed web/Android/iPhone journeys with real authorization when available. Owner visual acceptance mandatory; no production, spending, migration, payment or store release.

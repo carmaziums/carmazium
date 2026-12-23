@@ -11,6 +11,7 @@ import {
   RefreshControl,
   FlatList,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@/components/BrandIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,6 +39,8 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { useAuthStore } from '../../store/authStore';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { WorkspaceRequirement } from '../../components/WorkspaceBoundary';
 import { openSignIn } from '../../components/SignInRequired';
 import { useDealerAccess } from '../../hooks/useDealerAccess';
 import { ImageCarousel } from '../../components/ImageCarousel';
@@ -114,18 +117,18 @@ export const LiveScreen: React.FC<{ embeddedDealerHub?: boolean; headerContent?:
   const navigation = useNavigation<NavProp>();
   const currentUser = useAuthStore((s) => s.user);
   const accountRole = useAuthStore((s) => s.accountRole);
-  const role = useAuthStore((s) => s.role);
-  const dealerMode = accountRole === 'dealer' && role === 'dealer';
+  const workspace = useWorkspaceStore(s => s.selected);
+  const hasDealerWorkspace = useWorkspaceStore(s => s.choices.some(choice => choice.kind === 'dealer'));
+  const dealerMode = workspace?.kind === 'dealer';
   // /auctions/active and /auctions/scheduled are behind the backend's
   // VerifiedDealerGuard. Mirror the website (/auctions/browse): retail
   // buyers and unverified dealers get an explanation and the next step,
   // not a 403 error banner with a Retry button that can never succeed.
-  const hasTradeAccess =
-    accountRole === 'admin'
-    || (accountRole === 'dealer' && (currentUser?.isDealerStaff === true || currentUser?.isVerified === true));
-  const { loading: accessLoading, hasPermission } = useDealerAccess(dealerMode);
-  const canCreateAuction = !dealerMode || (!accessLoading && hasPermission('MANAGE_INVENTORY'));
-  const canPlaceDealerBid = !dealerMode || (!accessLoading && hasPermission('PLACE_BID'));
+  const { access, loading: accessLoading, error: accessError, hasPermission, refresh: refreshAccess } = useDealerAccess(dealerMode);
+  const hasTradeAccess = accountRole === 'admin'
+    || (dealerMode && !accessLoading && access?.isVerified === true && hasPermission('VIEW_TRADE'));
+  const canCreateAuction = dealerMode && !accessLoading && hasPermission('MANAGE_INVENTORY');
+  const canPlaceDealerBid = dealerMode && !accessLoading && hasPermission('PLACE_BID');
 
   // Live states for dynamic API data
   const [liveAuctions, setLiveAuctions] = useState<AuctionListing[]>([]);
@@ -289,8 +292,11 @@ export const LiveScreen: React.FC<{ embeddedDealerHub?: boolean; headerContent?:
     [upcomingList, q, filters],
   );
 
+  if (currentUser && !dealerMode && accountRole !== 'admin' && hasDealerWorkspace) return <WorkspaceRequirement requirement="work"/>;
+  if (dealerMode && accessLoading) return <View style={styles.container}><WebsiteTopBar/><ActivityIndicator color={Colors.accent}/></View>;
   if (!hasTradeAccess) {
-    const isUnverifiedDealer = accountRole === 'dealer';
+    const isUnverifiedDealer = dealerMode && workspace?.isOwner === true && !access?.isVerified;
+    const employeeWorkspace = dealerMode && workspace?.isOwner === false;
     return (
       <View style={styles.container}>
         <StatusBar barStyle={themeStatusBarStyle} translucent backgroundColor="transparent" />
@@ -306,16 +312,20 @@ export const LiveScreen: React.FC<{ embeddedDealerHub?: boolean; headerContent?:
           <EmptyState
             accent
             icon="shield-checkmark-outline"
-            title="Verified Dealer Access Required"
-            subtitle={isUnverifiedDealer
+            title={accessError ? 'Workplace access unavailable' : 'Verified Dealer Access Required'}
+            subtitle={accessError || (employeeWorkspace
+              ? 'Your workplace must be verified and grant you permission to view trade auctions. Contact the business owner to check your access.'
+              : isUnverifiedDealer
               ? 'Live vehicle auctions are available only to verified, KYC-approved motor dealers. Finish your business verification to start bidding.'
-              : 'Live vehicle auctions are available only to verified, KYC-approved motor dealers. Selling your own car? Auction listings are FREE.'}
-            ctaLabel={!currentUser ? 'Dealer Sign In' : isUnverifiedDealer ? 'Complete Verification' : 'Become a Dealer'}
+              : 'Live vehicle auctions are available only to verified, KYC-approved motor dealers. Selling your own car? Auction listings are FREE.')}
+            ctaLabel={accessError ? 'Retry access check' : !currentUser ? 'Dealer Sign In' : employeeWorkspace ? 'Open Work dashboard' : isUnverifiedDealer ? 'Complete Verification' : 'Become a Dealer'}
             onCtaPress={() => {
+              if (accessError) { void refreshAccess(true); return; }
               if (!currentUser) {
                 openSignIn(navigation, 'Login', { name: 'Tabs', params: { screen: 'Live' } });
                 return;
               }
+              if (employeeWorkspace) { navigation.navigate('Tabs', { screen: 'DealerHome' }); return; }
               navigation.navigate(isUnverifiedDealer ? 'DealerKYC' : 'DealerOnboarding');
             }}
           />

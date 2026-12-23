@@ -1,3 +1,4 @@
+import { workspaceViewFixture, workspaceScopeFixtureModules } from './helpers/native-workspace-view-fixture.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -9,6 +10,7 @@ import ts from 'typescript';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 function compile(path, modules = {}) {
+  modules = { ...workspaceScopeFixtureModules, ...modules };
   const exports = {};
   const source = readFileSync(new URL('../src/' + path, import.meta.url), 'utf8');
   const code = ts.transpileModule(source, {
