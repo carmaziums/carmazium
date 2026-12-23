@@ -1,12 +1,12 @@
 {
-  "reviewedAt": "2026-12-21",
+  "reviewedAt": "2026-12-22",
   "sources": {
     "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
     "backend/prisma/schema.prisma": "06be4b86945e8f4482d43d2daaa0f46a7c60f7a86321dca78ea227de592478b0",
     "backend/src/admin/admin-user-filters.ts": "0f7afcf5f18e79666b69f346dda04add2024e42fbf71cca4aefb4bd5221118c4",
     "backend/src/admin/admin.controller.ts": "1c34c38223e4e15220117c116e2b8f9a1a1db083dab3849a5d9cfc6f8c5e55cf",
     "backend/src/ai/ai.controller.ts": "9ff65932480e9a99085249bed84354ac513965877b380b25f54f1c6293ad4011",
-    "backend/src/ai/ai.service.ts": "d0257f456c507415683637b393e482559af63035255af46bbef6df92f2f0073c",
+    "backend/src/ai/ai.service.ts": "7aab0190fcd3ac791060e5a0072ba8c6ae64ea80fb85db1df7bf4ab1b5dd4e29",
     "backend/src/ai/mazium-assistant-tools.ts": "757da15f0c0ddf4c64a7a123b38d9980d5c199b566a18cbd63140de7c9f88886",
     "backend/src/ai/mazium-site-navigation.ts": "42c1cd63ead954accfdd4c9baf7312c6070e94c6d0ddf44e292e9cee7a3bdf0f",
     "backend/src/ai/search-filter-contract.ts": "c5a2069778baacf2acaf9de36087009b9f3782a803b226b97a678cb4cc69a8d8",

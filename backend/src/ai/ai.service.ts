@@ -275,7 +275,7 @@ export class AiService {
 
         try {
             const completion = await this.openai.chat.completions.create({
-                model: 'gpt-4o-mini',
+                model: this.configService.get<string>('OPENAI_SEARCH_RECOMMENDATION_MODEL') || 'gpt-6-luna',
                 messages: [
                     { role: 'system', content: SEARCH_SYSTEM_PROMPT },
                     { role: 'user', content: query },
@@ -703,7 +703,7 @@ ${JSON.stringify(vehicleData, null, 2)}
 `;
 
             const completion = await this.openai.chat.completions.create({
-                model: 'gpt-4o-mini',
+                model: this.configService.get<string>('OPENAI_LISTING_DESCRIPTION_MODEL') || 'gpt-6-luna',
                 messages: [
                     { role: 'system', content: 'You are an automotive copywriter. Respond ONLY with the raw description text. No markdown, no json wrappers, no asterisks.' },
                     { role: 'user', content: prompt },

@@ -61,6 +61,7 @@ describe('AiService safety and reporting', () => {
         const result = await service.searchRecommendation('pickup under £20k');
         expect(result.filterCard?.params).toEqual({ bodyType: 'PICKUP_TRUCK', maxPrice: '20000', maxEngine: '1600', isImported: 'false' });
         expect(completionCreate.mock.calls[0][0].messages[0].content).toContain('maxEngine');
+        expect(completionCreate.mock.calls[0][0].model).toBe('gpt-6-luna');
         expect(await service.searchRecommendation('pickup under £20k')).toEqual(result);
         expect(completionCreate).toHaveBeenCalledTimes(1);
     });
