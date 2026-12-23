@@ -30,9 +30,9 @@ function setup(records = [row()], overrides: Record<string, string | undefined> 
     const service = new MarketplaceCatalogueService(db as any, { get: (key: string) => flags[key] } as any,
         { consume: jest.fn() } as any, resolver ? bases as any : undefined);
     const scope = { verifyProperty: jest.fn(async (_postcode: string, _address: string) => ({ placeId: 'private-place-id', point: inside })),
-        addressRoute: jest.fn(async () => route), postcodeRoute: jest.fn(async () => route), dispose: jest.fn() };
+        addressRoute: jest.fn(async () => route), postcodeRoute: jest.fn(async (collectionPostcode: string, destinationPostcode: string) => ({ ...route, collectionPostcode, destinationPostcode, precision: 'POSTCODE_ESTIMATE' })), dispose: jest.fn() };
     jest.spyOn((service as any).routing, 'createRequestContext').mockReturnValue(scope);
-    jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue(route);
+    jest.spyOn((service as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ ...route, collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE' }));
     return { service, db, bases, scope, flags, record: records[0] };
 }
 const savedDetails = (db: ReturnType<typeof setup>['db']) => {

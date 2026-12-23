@@ -20,7 +20,7 @@ function row(id: string, pence = 6250): CatalogueRow {
 function setup(rows = [row('A')], flags: Record<string, string> = { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' }) {
     const db = { $queryRaw: jest.fn().mockResolvedValue(rows), $executeRaw: jest.fn(), $transaction: jest.fn() };
     const service = new MarketplaceCatalogueService(db as any, { get: (key: string) => flags[key] } as any);
-    const route = jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 50 * 1609344, attribution: 'Synthetic road fixture' });
+    const route = jest.spyOn((service as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 50 * 1609344, attribution: 'Synthetic road fixture' }));
     return { db, service, route };
 }
 describe('Inspection comparison elapsed duration', () => {
@@ -103,6 +103,14 @@ describe('Shared journey provider comparison', () => {
         expect(db.$queryRaw).toHaveBeenCalledTimes(1);
         expect(db.$executeRaw).not.toHaveBeenCalled();
         expect(db.$transaction).not.toHaveBeenCalled();
+    });
+    it.each([{ collectionPostcode: 'B20 3AA' }, { destinationPostcode: 'B20 3AA' }, { destinationPostcode: undefined }, { precision: 'ADDRESS_ESTIMATE' }])('rejects a misbound shared road result %# before comparing providers', async override => {
+        const { service, db, route } = setup();
+        route.mockResolvedValue({ collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 80_467_200, attribution: 'Synthetic route', ...override });
+        await expect(service.compare(request())).rejects.toBeInstanceOf(ServiceUnavailableException);
+        expect(db.$queryRaw).toHaveBeenCalledTimes(1);
+        expect(db.$transaction).not.toHaveBeenCalled();
+        expect(db.$executeRaw).not.toHaveBeenCalled();
     });
     it.each(['delivery', 'collection', 'recovery'])('compares %s totals including VAT/base/minimum with one route and no writes', async category => {
         const first = row('A', 5000), second = row('B', 4000);
@@ -252,9 +260,9 @@ describe('Comparison and quotation share explicit applicability', () => {
         const legacy = adjusted(); legacy.id = 'Legacy'; delete legacy.configuration.pricing!.adjustmentApplicability;
         const current = adjusted();
         const { service, route } = setup([legacy, current]);
-        route.mockImplementation(async () => {
+        route.mockImplementation(async (...args: any[]) => {
             delete current.configuration.pricing!.adjustmentApplicability;
-            return { distanceMillimetres: 50 * 1609344, attribution: 'Synthetic route' };
+            return { collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 50 * 1609344, attribution: 'Synthetic route' };
         });
         expect((await service.compare(request())).items).toEqual([]);
         expect(route).toHaveBeenCalledTimes(1);

@@ -16,7 +16,7 @@ function setup(record = row()) {
     const service = new MarketplaceCatalogueService(db as any, { get: (key: string) =>
         ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any);
     const route = jest.spyOn((service as any).routing, 'postcodeRoute')
-        .mockResolvedValue({ distanceMillimetres: 1609344, attribution: 'Synthetic only' });
+        .mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 1609344, attribution: 'Synthetic only' }));
     return { db, service, route, record };
 }
 const details = { collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'RUNNING' };
@@ -49,7 +49,7 @@ describe('Marketplace public profile visibility', () => {
     });
     it('visibility lost during routing aborts the locked quotation write', async () => {
         const { service, db, route, record } = setup();
-        route.mockImplementation(async () => { record.publicProfileVisible = false; return { distanceMillimetres: 1609344, attribution: 'Synthetic only' }; });
+        route.mockImplementation(async (...args: any[]) => { record.publicProfileVisible = false; return { collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 1609344, attribution: 'Synthetic only' }; });
         await expect(service.quote('customer', 'revision', details)).rejects.toThrow('eligibility changed');
         expect(route).toHaveBeenCalledTimes(1); expect(db.$executeRaw).not.toHaveBeenCalled();
     });

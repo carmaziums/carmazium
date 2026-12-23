@@ -31,6 +31,18 @@ describe('Marketplace publication and customer quotation boundaries', () => {
         expect(db.$transaction).not.toHaveBeenCalled();
         expect(db.$executeRaw).not.toHaveBeenCalled();
     });
+    it.each(['wrong-collection', 'wrong-destination', 'missing-endpoint', 'wrong-precision'] as const)('rejects %s road binding before saving an ordinary quotation', async kind => {
+        const { service, db } = setup(row(), { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
+        for (const precision of ['POSTCODE_ESTIMATE', 'ADDRESS_ESTIMATE'] as const) {
+            const result = { collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', precision, distanceMillimetres: 80_467_200, attribution: 'Synthetic route' };
+            const invalid = { ...result, ...(kind === 'wrong-collection' ? { collectionPostcode: 'B20 3AA' } : kind === 'wrong-destination' ? { destinationPostcode: 'B20 3AA' } : kind === 'missing-endpoint' ? { destinationPostcode: undefined } : { precision: precision === 'ADDRESS_ESTIMATE' ? 'POSTCODE_ESTIMATE' : 'ADDRESS_ESTIMATE' }) };
+            jest.spyOn((service as any).routing, precision === 'ADDRESS_ESTIMATE' ? 'addressRoute' : 'postcodeRoute').mockResolvedValue(invalid);
+            const input = precision === 'ADDRESS_ESTIMATE' ? { ...request(), collectionAddress: '10 Example Road B19 1ES', destinationAddress: '20 Example Street SW1A 1AA' } : request();
+            await expect(service.quote('customer', 'revision', input)).rejects.toBeInstanceOf(ServiceUnavailableException);
+        }
+        expect(db.$transaction).not.toHaveBeenCalled();
+        expect(db.$executeRaw).not.toHaveBeenCalled();
+    });
     it('uses shared identity and reduces the operating address to an outward postcode', () => {
         expect(publicOperatingArea('Residential 42 Secret Road Birmingham B19 1ES')).toBe('B19');
         expect(publicOperatingArea('Private street without postcode')).toBeNull();
@@ -101,7 +113,7 @@ describe('Marketplace publication and customer quotation boundaries', () => {
     });
     it('calculates server-derived road mileage and stores an immutable itemised snapshot with 9/91 allocation', async () => {
         const { service, db } = setup(row(), { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
-        const route = jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 80_467_200, attribution: 'Mock road route — test only' });
+        const route = jest.spyOn((service as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 80_467_200, attribution: 'Mock road route — test only' }));
         const result = await service.quote('customer', 'revision', request());
         expect(route).toHaveBeenCalledWith('B19 1ES', 'SW1A 1AA');
         expect(result.price).toMatchObject({ grossPence: 6250, platformFeePence: 563, contractorPence: 5687 });
@@ -111,7 +123,7 @@ describe('Marketplace publication and customer quotation boundaries', () => {
     });
     it('calculates an initial transport estimate without a date and never promises capacity', async () => {
         const { service, db } = setup(row(), { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
-        jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 80_467_200, attribution: 'Mock route' });
+        jest.spyOn((service as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 80_467_200, attribution: 'Mock route' }));
         const { preferredDate, ...withoutDate } = request();
         const result = await service.quote('customer', 'revision', withoutDate);
         expect(result).toMatchObject({ availability: 'DATE_REQUIRED', bookingAvailable: false, details: { preferredDate: null }, price: { grossPence: 6250 } });
@@ -126,15 +138,15 @@ describe('Marketplace publication and customer quotation boundaries', () => {
         const { service, db, record } = setup(row(), { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
         const route = jest.spyOn((service as any).routing, 'postcodeRoute').mockRejectedValue(new ServiceUnavailableException('No route'));
         await expect(service.quote('customer', 'revision', request())).rejects.toBeInstanceOf(ServiceUnavailableException);
-        route.mockImplementation(async () => { record.verificationStatus = 'REVERIFICATION_REQUIRED'; return { distanceMillimetres: 1, attribution: 'Synthetic' }; });
+        route.mockImplementation(async (...args: any[]) => { record.verificationStatus = 'REVERIFICATION_REQUIRED'; return { collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 1, attribution: 'Synthetic' }; });
         await expect(service.quote('customer', 'revision', request())).rejects.toBeInstanceOf(ConflictException);
         expect(db.$executeRaw).not.toHaveBeenCalled();
     });
 
     it('recalculates from full-address mileage and keeps both snapshots immutable', async () => {
         const { service, db } = setup(row(), { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
-        const postcodeRoute = jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 2 * 1609344, attribution: 'Mock' });
-        const addressRoute = jest.spyOn((service as any).routing, 'addressRoute').mockResolvedValue({ distanceMillimetres: 50 * 1609344, attribution: 'Mock' });
+        const postcodeRoute = jest.spyOn((service as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 2 * 1609344, attribution: 'Mock' }));
+        const addressRoute = jest.spyOn((service as any).routing, 'addressRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'ADDRESS_ESTIMATE', distanceMillimetres: 50 * 1609344, attribution: 'Mock' }));
         const estimate = await service.quote('customer', 'revision', request());
         const confirmed = await service.quote('customer', 'revision', { ...request(), collectionAddress: '10 Example Road B19 1ES', destinationAddress: '20 Example Street SW1A 1AA' });
         expect(estimate.price.grossPence).toBe(5000);
@@ -287,7 +299,7 @@ describe('Explicit automatic adjustments in published quotations', () => {
         const record = adjusted();
         expect(marketplaceEligibility(record)).toEqual([]);
         const { service, db } = setup(record, { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
-        jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 80_467_200, attribution: 'Synthetic route' });
+        jest.spyOn((service as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 80_467_200, attribution: 'Synthetic route' }));
         const result = await service.quote('customer', 'revision', request());
         expect(result.context).toMatchObject({ chargeIds: ['car'], discountIds: ['running'] });
         expect(result.price).toMatchObject({ grossPence: 6750, platformFeePence: 608, contractorPence: 6142 });
@@ -323,9 +335,9 @@ describe('Explicit automatic adjustments in published quotations', () => {
     });
     it('rechecks configured applicability after routing before persisting a quote', async () => {
         const { service, db, record } = setup(adjusted(), { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
-        jest.spyOn((service as any).routing, 'postcodeRoute').mockImplementation(async () => {
+        jest.spyOn((service as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => {
             db.$queryRaw.mockResolvedValue([{ ...record, configuration: { ...record.configuration, pricing: { ...record.configuration.pricing!, adjustmentApplicability: undefined } } }]);
-            return { distanceMillimetres: 80_467_200, attribution: 'Synthetic route' };
+            return { collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 80_467_200, attribution: 'Synthetic route' };
         });
         await expect(service.quote('customer', 'revision', request())).rejects.toBeInstanceOf(ConflictException);
         expect(db.$executeRaw).not.toHaveBeenCalled();
@@ -377,7 +389,7 @@ describe('Unpriceable automatic rule containment', () => {
     });
     it('returns a controlled conflict for route-dependent excessive discounts without saving', async () => {
         const { service, db } = setup(excessive(), { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
-        jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 1609344, attribution: 'Synthetic route' });
+        jest.spyOn((service as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 1609344, attribution: 'Synthetic route' }));
         await expect(service.quote('customer', 'revision', request())).rejects.toMatchObject({
             status: 409, message: expect.stringContaining('cannot calculate an automatic price'),
         });

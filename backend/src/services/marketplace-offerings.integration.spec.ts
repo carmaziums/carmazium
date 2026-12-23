@@ -353,7 +353,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             await tx.serviceOfferingPublication.createMany({ data: providers.map(p => ({ revisionId: p.revisionId, actorUserId: p.id, action: 'PUBLISH' })) });
             const market = new MarketplaceCatalogueService(tx as any, { get: (key: string) =>
                 ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any);
-            const route = jest.spyOn((market as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 1609344, attribution: 'Synthetic route' });
+            const route = jest.spyOn((market as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 1609344, attribution: 'Synthetic route' }));
             const filters = { name: prefix, category: 'delivery', collectionPostcode: 'b191es', destinationPostcode: 'sw1a1aa', vehicleType: 'CAR' };
             const first = await market.list(filters), second = await market.list({ ...filters, page: '2' });
             expect(first.total).toBe(26); expect(first.items).toHaveLength(20); expect(second.items).toHaveLength(6);
@@ -390,7 +390,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
                     admin_district: query === 'B19 1ES' ? 'Birmingham' : 'Westminster', country: 'England',
                 } })) },
             })) } as any);
-            jest.spyOn((geographical as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 1609344, attribution: 'Synthetic route' });
+            jest.spyOn((geographical as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 1609344, attribution: 'Synthetic route' }));
             const near = { ...filters, nearPostcode: 'B19 1ES', radiusMiles: '5', region: 'West Midlands', county: 'Birmingham', sort: 'nearest' };
             const near1 = await geographical.list(near), near2 = await geographical.list({ ...near, page: '2' });
             expect(near1.total).toBe(25); expect(near1.items).toHaveLength(20); expect(near2.items).toHaveLength(5);
@@ -415,7 +415,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             const indexed = new MarketplaceCatalogueService(tx as any, { get: (key: string) =>
                 ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_DISCOVERY_GEOGRAPHY_ENABLED', 'TRADEXCHANGE_DISCOVERY_INDEX_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any);
             const forbiddenLookup = jest.spyOn((indexed as any).discovery, 'resolvePostcodes').mockRejectedValue(new Error('No provider lookup in indexed requests'));
-            jest.spyOn((indexed as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 1609344, attribution: 'Synthetic route' });
+            jest.spyOn((indexed as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 1609344, attribution: 'Synthetic route' }));
             const indexedFilters = { name: prefix, category: 'delivery', latitude: '52.5', longitude: '-1.9', radiusMiles: '5', region: 'west MIDLANDS', county: 'birmingham', sort: 'nearest' };
             const indexed1 = await indexed.list(indexedFilters), indexed2 = await indexed.list({ ...indexedFilters, page: '2' });
             expect(indexed1.total).toBe(28); expect(indexed1.items).toHaveLength(20); expect(indexed2.items).toHaveLength(8);
@@ -655,7 +655,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const revision = await service.save(owner, cap, category, { expectedRevision: 0, configuration });
         const market = new MarketplaceCatalogueService(db, { get: (key: string) =>
             ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any);
-        const route = jest.spyOn((market as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 50 * 1609344, attribution: 'Synthetic comparison route' });
+        const route = jest.spyOn((market as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 50 * 1609344, attribution: 'Synthetic comparison route' }));
         const input = { category, name, collectionPostcode: 'B19 1ES', vehicleType: 'CAR',
             ...(category !== 'inspection' ? { destinationPostcode: 'SW1A 1AA', vehicleCondition: 'RUNNING' } : {}) };
         expect((await market.compare(input)).items).toEqual([]);
@@ -706,9 +706,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const market = new MarketplaceCatalogueService(db, { get: (key: string) =>
             ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any);
         if (change !== 'publication-kyc') await market.publish(owner, revision.id, 'PUBLISH');
-        const route = jest.spyOn((market as any).routing, 'postcodeRoute').mockResolvedValue({
-            distanceMillimetres: 80_467_200, attribution: 'Synthetic route, no network request',
-        });
+        const route = jest.spyOn((market as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 80_467_200, attribution: 'Synthetic route, no network request', }));
         let release!: () => void, acquired!: () => void;
         const hold = new Promise<void>(resolve => { release = resolve; });
         const ready = new Promise<void>(resolve => { acquired = resolve; });
@@ -769,8 +767,8 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const market = new MarketplaceCatalogueService(db, { get: (key: string) =>
             ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any);
         await market.publish(owner, revision.id, 'PUBLISH');
-        jest.spyOn((market as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 2 * 1609344, attribution: 'Synthetic route' });
-        jest.spyOn((market as any).routing, 'addressRoute').mockResolvedValue({ distanceMillimetres: 50 * 1609344, attribution: 'Synthetic route' });
+        jest.spyOn((market as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 2 * 1609344, attribution: 'Synthetic route' }));
+        jest.spyOn((market as any).routing, 'addressRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'ADDRESS_ESTIMATE', distanceMillimetres: 50 * 1609344, attribution: 'Synthetic route' }));
         const request = { collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'RUNNING' };
         const first = await market.quote(outsider, revision.id, request);
         const second = await market.quote(outsider, revision.id, { ...request, collectionAddress: '10 Example Road B19 1ES', destinationAddress: '20 Example Street SW1A 1AA' });
@@ -814,7 +812,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const revision = await save(0, config);
         const flags = { get: (key: string) => ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_CAPACITY_HOLDS_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED', ...(staffEnabled ? ['TRADEXCHANGE_STAFF_PURCHASES_ENABLED'] : [])].includes(key) ? 'true' : undefined } as any;
         const market = new MarketplaceCatalogueService(db, flags); await market.publish(owner, revision.id, 'PUBLISH');
-        jest.spyOn((market as any).routing, 'addressRoute').mockResolvedValue({ distanceMillimetres: 2 * 1609344, attribution: 'Synthetic non-billable route' });
+        jest.spyOn((market as any).routing, 'addressRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'ADDRESS_ESTIMATE', distanceMillimetres: 2 * 1609344, attribution: 'Synthetic non-billable route' }));
         const next = new Date(); next.setUTCDate(next.getUTCDate() + ((8 - next.getUTCDay()) % 7 || 7));
         const date = next.toISOString().slice(0, 10);
         const quote = (customerId = outsider, revisionId = revision.id) => market.quote(customerId, revisionId, {
@@ -826,7 +824,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     }
     it('compares actual remaining windows and invalidates pagination when the final place is held',async()=>{
         const f=await reservationFixture();
-        const route=jest.spyOn((f.market as any).routing,'postcodeRoute').mockResolvedValue({distanceMillimetres:2*1609344,attribution:'Synthetic route'});
+        const route=jest.spyOn((f.market as any).routing,'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres:2*1609344,attribution:'Synthetic route' }));
         const name='Calendar '+randomUUID();
         await db.dealerProfile.update({where:{userId:owner},data:{companyName:name}});
         const input={name,category:'delivery',collectionPostcode:'B19 1ES',destinationPostcode:'SW1A 1AA',
@@ -839,9 +837,9 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
         const quote=await f.quote();
         // Take the last place while the external route is in flight.
         let holdId = '';
-        route.mockImplementationOnce(async () => {
+        route.mockImplementationOnce(async (...args: any[]) => {
             holdId = (await f.holds.reserve(outsider,quote.id,f.request)).id;
-            return {distanceMillimetres:2*1609344,attribution:'Synthetic route'};
+            return { collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres:2*1609344,attribution:'Synthetic route'};
         });
         expect((await f.market.compare(input)).items).toHaveLength(0);
         expect(holdId).not.toBe('');
@@ -2934,9 +2932,9 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
     });
     it('rejects revocation during address routing before persisting a quotation', async () => {
         const f = await reservationFixture(1, 'INSTANT', true), staff = await staffPurchaseFixture();
-        (f.market as any).routing.addressRoute.mockImplementationOnce(async () => {
+        (f.market as any).routing.addressRoute.mockImplementationOnce(async (...args: any[]) => {
             await staff.grant(false, false, 1);
-            return { distanceMillimetres: 2 * 1609344, attribution: 'Synthetic route' };
+            return { collectionPostcode: args[0], destinationPostcode: args[1], precision: 'ADDRESS_ESTIMATE', distanceMillimetres: 2 * 1609344, attribution: 'Synthetic route' };
         });
         await expect(staff.run(() => f.quote(staff.staff.id))).rejects.toBeInstanceOf(ForbiddenException);
         expect(await db.marketplaceQuotationSnapshot.count({ where: { customerId: outsider } })).toBe(0);
@@ -3304,9 +3302,9 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
 
             // The owner removes access after the initial permission check but
             // before the road response returns. No private quote may be saved.
-            route.mockImplementationOnce(async()=>{
+            route.mockImplementationOnce(async (...args: any[])=>{
                 await grant(false,1);
-                return {distanceMillimetres:2*1609344,attribution:'Synthetic route'};
+                return { collectionPostcode: args[0], destinationPostcode: args[1], precision: 'ADDRESS_ESTIMATE', distanceMillimetres:2*1609344,attribution:'Synthetic route'};
             });
             await quote().expect(403);
             await quote().expect(403);
@@ -3571,7 +3569,7 @@ integration('Provider drafts: actual PostgreSQL ownership, concurrency and immut
             const market = new MarketplaceCatalogueService(tx as any, { get: (key: string) =>
                 ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any);
             const beforeQuotes = await tx.marketplaceQuotationSnapshot.count();
-            const route = jest.spyOn((market as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 1609344, attribution: 'Synthetic route' });
+            const route = jest.spyOn((market as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 1609344, attribution: 'Synthetic route' }));
             const filters = { name: prefix, category: 'delivery', collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'DAMAGED' };
             const first = await market.list(filters), second = await market.list({ ...filters, page: '2' });
             expect(first.total).toBe(25); expect(first.items).toHaveLength(20); expect(second.items).toHaveLength(5);
