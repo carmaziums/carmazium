@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -103,15 +103,42 @@ suite('Engine-only PostgreSQL cross-category comparison and booking', () => {
             expect((await market.compare(query)).items.map(i => i.provider.id)).toEqual([low.revision.id]);
             const quoteInput = { ...journey, collectionAddress: '10 Synthetic Road B19 1ES',
                 ...(transport ? { destinationAddress: '20 Synthetic Road SW1A 1AA' } : { packageId: 'basic' }) };
+            // Complete the previously unexecuted comparison-to-repricing refusal cases
+            // in the independent engine database; retain the old CI test and its guard.
+            const estimate = transport ? await market.quote(customer.id, low.revision.id, journey) : undefined;
+            if (estimate) {
+                expect(estimate.price.grossPence).toBe(5000);
+                propertyRoute.mockResolvedValueOnce({
+                    collectionPostcode: 'B20 3AA', destinationPostcode: 'SW1A 1AA',
+                    precision: 'ADDRESS_ESTIMATE', distanceMillimetres: 50 * 1609344, attribution: 'Synthetic'
+                });
+                await expect(market.quote(customer.id, low.revision.id, quoteInput)).rejects.toBeInstanceOf(ServiceUnavailableException);
+                propertyRoute.mockRejectedValueOnce(new ServiceUnavailableException('Synthetic route unavailable'));
+                await expect(market.quote(customer.id, low.revision.id, quoteInput)).rejects.toBeInstanceOf(ServiceUnavailableException);
+                expect(await db.marketplaceQuotationSnapshot.count({ where: { revisionId: low.revision.id } })).toBe(1);
+            }
             const quote = await market.quote(customer.id, low.revision.id, quoteInput);
             const total = transport ? 6250 : 5000;
             expect(quote.price.grossPence).toBe(total);
             const reservations = new MarketplaceReservationsService(db, flags, market);
             const request = { date, startMinute: 540, endMinute: 1020, acceptedGrossPence: total };
             await expect(reservations.reserve(customer.id, quote.id, { ...request, acceptedGrossPence: total - 1 })).rejects.toBeInstanceOf(ConflictException);
+            if (estimate) {
+                await expect(reservations.reserve(customer.id, estimate.id, { ...request, acceptedGrossPence: estimate.price.grossPence }))
+                    .rejects.toBeInstanceOf(ConflictException);
+                await expect(reservations.reserve(customer.id, quote.id, { ...request, acceptedGrossPence: estimate.price.grossPence }))
+                    .rejects.toBeInstanceOf(ConflictException);
+            }
+            await db.contractorCapability.update({ where: { id: low.cap.id }, data: { verificationStatus: 'REVERIFICATION_REQUIRED' } });
+            await expect(reservations.reserve(customer.id, quote.id, request)).rejects.toBeInstanceOf(ConflictException);
+            expect(await db.marketplaceCapacityHold.count({ where: { quotationId: { in: estimate ? [estimate.id, quote.id] : [quote.id] } } })).toBe(0);
+            await db.contractorCapability.update({ where: { id: low.cap.id }, data: { verificationStatus: 'VERIFIED' } });
             const hold = await reservations.reserve(customer.id, quote.id, request);
+            expect((await reservations.reserve(customer.id, quote.id, request)).id).toBe(hold.id);
             const bookings = new MarketplaceBookingsService(db, flags, market, reservations, { isStripeInTestMode: () => false } as any, {} as any);
             const input = { acceptedGrossPence: total, vehicleRegistration: 'TEST 123', vehicleDetails: 'Synthetic vehicle' };
+            await expect(bookings.create(customer.id, hold.id, { ...input, acceptedGrossPence: total - 1 })).rejects.toBeInstanceOf(ConflictException);
+            expect(await db.marketplaceBooking.count({ where: { holdId: hold.id } })).toBe(0);
             const booking = await bookings.create(customer.id, hold.id, input);
             expect(booking).toMatchObject({ grossPence: total, paymentAvailable: false });
             expect((await bookings.create(customer.id, hold.id, input)).jobId).toBe(booking.jobId);
@@ -120,6 +147,11 @@ suite('Engine-only PostgreSQL cross-category comparison and booking', () => {
             const snapshot = await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: quote.id } });
             expect((snapshot.snapshot as any).price).toEqual(quote.price);
             expect(snapshot.details).toMatchObject({ precision: 'ADDRESS_ESTIMATE' });
+            if (estimate) {
+                const original = await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: estimate.id } });
+                expect((original.snapshot as any).price).toEqual(estimate.price);
+                expect(original.details).toMatchObject({ precision: 'POSTCODE_ESTIMATE' });
+            }
             // A direct database write must fail even if a future caller bypasses the service layer.
             // Roll back a successful mutation as well, so a failing test never alters the fixture.
             await expect(db.$transaction(async tx => {
