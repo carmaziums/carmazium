@@ -269,7 +269,7 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
         stripe.payouts.retrieve.mockRejectedValueOnce(Error('synthetic outage')).mockResolvedValue({...payout,status:'failed'});
         await send().expect(503);
         await Promise.all([send().expect(200),send().expect(200)]);
-        expect(stripe.payouts.retrieve).toHaveBeenCalledWith(payout.id,{},{stripeAccount:account});
+        expect(stripe.payouts.retrieve).toHaveBeenCalledWith(payout.id,{},{stripeAccount:account,timeout:4000,maxNetworkRetries:0});
         const notes = await db.notification.findMany({where:{message:{contains:payout.id},userId:{in:[admin.id,customer.id,providerUser.id]}}});
         expect(notes).toHaveLength(2);
         expect(notes.every(note=>note.userId===admin.id)).toBe(true);

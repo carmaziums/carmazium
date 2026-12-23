@@ -39,7 +39,7 @@ export async function observeConnectPayout(db: PrismaService, config: ConfigServ
     })) return received;
     // Late and duplicate events must consult Stripe in the connected account scope.
     let payout: Stripe.Payout;
-    try { payout = await stripe.payouts.retrieve(object.id, {}, { stripeAccount: account }); }
+    try { payout = await stripe.payouts.retrieve(object.id, {}, { stripeAccount: account, timeout: 4000, maxNetworkRetries: 0 }); }
     catch { throw unavailable(); }
     if (payout.id !== object.id || payout.object !== 'payout' || payout.livemode !== live ||
         payout.amount !== object.amount || payout.currency !== object.currency) throw unavailable();

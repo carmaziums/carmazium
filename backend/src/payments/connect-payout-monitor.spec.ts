@@ -47,7 +47,7 @@ describe('connected account payout observations',()=>{
         await f.run();
         f.retrieve.mockResolvedValue({...f.payout,status:'failed'} as any);
         await Promise.all([f.run(),f.run()]);
-        expect(f.retrieve).toHaveBeenCalledWith('po_123',{},{stripeAccount:'acct_123'});
+        expect(f.retrieve).toHaveBeenCalledWith('po_123',{},{stripeAccount:'acct_123',timeout:4000,maxNetworkRetries:0});
         expect(f.db.user.findMany).toHaveBeenCalledWith({where:{role:'ADMIN',deletedAt:null,isEmailVerified:true},select:{id:true}});
         const [paid,failed,again]=f.db.notification.createMany.mock.calls.map(([x])=>x);
         expect(failed.skipDuplicates).toBe(true);
