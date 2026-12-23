@@ -1,0 +1,216 @@
+{
+  "mode": "Offline React direct booking component, actual site CSS/button variants and synthetic GET fixture; static markup in browser, no real session or native acceptance",
+  "checks": [
+    {
+      "name": "booking-1440-light-100",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Cancel booking",
+          "height": 52
+        },
+        {
+          "text": "Refresh status",
+          "height": 52
+        },
+        {
+          "text": "Confirm booking",
+          "height": 52
+        },
+        {
+          "text": "Decline booking",
+          "height": 52
+        },
+        {
+          "text": "Refresh status",
+          "height": 52
+        },
+        {
+          "text": "Refresh status",
+          "height": 52
+        }
+      ],
+      "historical": true,
+      "charge": true
+    },
+    {
+      "name": "booking-1440-dark-100",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Cancel booking",
+          "height": 52
+        },
+        {
+          "text": "Refresh status",
+          "height": 52
+        },
+        {
+          "text": "Confirm booking",
+          "height": 52
+        },
+        {
+          "text": "Decline booking",
+          "height": 52
+        },
+        {
+          "text": "Refresh status",
+          "height": 52
+        },
+        {
+          "text": "Refresh status",
+          "height": 52
+        }
+      ],
+      "historical": true,
+      "charge": true
+    },
+    {
+      "name": "booking-390-light-100",
+      "width": 390,
+      "scrollWidth": 384,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Cancel booking",
+          "height": 52
+        },
+        {
+          "text": "Refresh status",
+          "height": 52
+        },
+        {
+          "text": "Confirm booking",
+          "height": 52
+        },
+        {
+          "text": "Decline booking",
+          "height": 52
+        },
+        {
+          "text": "Refresh status",
+          "height": 52
+        },
+        {
+          "text": "Refresh status",
+          "height": 52
+        }
+      ],
+      "historical": true,
+      "charge": true
+    },
+    {
+      "name": "booking-390-dark-100",
+      "width": 390,
+      "scrollWidth": 390,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Cancel booking",
+          "height": 52
+        },
+        {
+          "text": "Refresh status",
+          "height": 52
+        },
+        {
+          "text": "Confirm booking",
+          "height": 52
+        },
+        {
+          "text": "Decline booking",
+          "height": 52
+        },
+        {
+          "text": "Refresh status",
+          "height": 52
+        },
+        {
+          "text": "Refresh status",
+          "height": 52
+        }
+      ],
+      "historical": true,
+      "charge": true
+    },
+    {
+      "name": "booking-320-light-130",
+      "width": 320,
+      "scrollWidth": 314,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Cancel booking",
+          "height": 59.1875
+        },
+        {
+          "text": "Refresh status",
+          "height": 59.1875
+        },
+        {
+          "text": "Confirm booking",
+          "height": 59.1875
+        },
+        {
+          "text": "Decline booking",
+          "height": 59.1875
+        },
+        {
+          "text": "Refresh status",
+          "height": 59.1875
+        },
+        {
+          "text": "Refresh status",
+          "height": 59.1875
+        }
+      ],
+      "historical": true,
+      "charge": true
+    },
+    {
+      "name": "booking-320-dark-130",
+      "width": 320,
+      "scrollWidth": 320,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Cancel booking",
+          "height": 59.1875
+        },
+        {
+          "text": "Refresh status",
+          "height": 59.1875
+        },
+        {
+          "text": "Confirm booking",
+          "height": 59.1875
+        },
+        {
+          "text": "Decline booking",
+          "height": 59.1875
+        },
+        {
+          "text": "Refresh status",
+          "height": 59.1875
+        },
+        {
+          "text": "Refresh status",
+          "height": 59.1875
+        }
+      ],
+      "historical": true,
+      "charge": true
+    }
+  ],
+  "passed": true
+}
