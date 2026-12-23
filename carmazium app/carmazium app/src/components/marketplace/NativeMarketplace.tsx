@@ -182,7 +182,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
       <MarketField label={category === 'inspection' ? 'Vehicle location postcode' : 'Collection postcode'} value={details.collectionPostcode || ''} maxLength={12} onChange={v => change('collectionPostcode', v)}/>
       {category !== 'inspection' && <MarketField label="Destination postcode" value={details.destinationPostcode || ''} maxLength={12} onChange={v => change('destinationPostcode', v)}/>}
       <MarketChoice label="Vehicle type" value={details.vehicleType || ''} options={vehicleTypes.map(value => ({ value, label: value.toLowerCase().replaceAll('_', ' ') }))} onChange={v => change('vehicleType', v)}/>
-      {category !== 'inspection' && <MarketChoice label="Vehicle condition" value={details.vehicleCondition || 'RUNNING'} options={[{ value: 'RUNNING', label: 'Driveable' }, { value: 'NON_RUNNING', label: 'Non-running' }, { value: 'DAMAGED', label: 'Damaged' }]} onChange={v => change('vehicleCondition', v)}/>}
+      {category !== 'inspection' && <MarketChoice label="Vehicle condition" value={details.vehicleCondition || 'RUNNING'} options={[{ value: 'RUNNING', label: 'Running and driveable' }, { value: 'NON_RUNNING', label: 'Non-running' }, { value: 'DAMAGED', label: 'Damaged' }]} onChange={v => change('vehicleCondition', v)}/>}
       <MarketField label="Preferred date (YYYY-MM-DD, optional)" value={details.preferredDate || ''} maxLength={10} onChange={v => change('preferredDate', v)}/>
       {geographyEnabled && <ProviderLocationFilters value={geography} onChange={v => { invalidate(); setGeography(v); }} />}
       <MarketButton label="Find providers" disabled={request.busy} onPress={() => browse()}/>
