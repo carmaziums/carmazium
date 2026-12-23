@@ -33,7 +33,7 @@ export function MarketField({ label, value, onChange, maxLength = 120, disabled 
     disabled?: boolean;
     multiline?: boolean;
 }) {
-    return <View style={{ gap: 8 }}><Text style={marketStyles.body}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChange} editable={!disabled} maxLength={maxLength} multiline={multiline} autoCorrect={false} autoCapitalize="none" style={marketStyles.input}/></View>;
+    return <View style={{ gap: 8 }}><Text style={marketStyles.body}>{label}</Text><TextInput accessibilityLabel={label} accessibilityState={{ disabled }} value={value} onChangeText={onChange} editable={!disabled} maxLength={maxLength} multiline={multiline} autoCorrect={false} autoCapitalize="none" style={marketStyles.input}/></View>;
 }
 export function MarketChoice({ label, value, options, onChange, disabled = false, preserveOrder = false }: {
     label: string;
@@ -47,10 +47,13 @@ export function MarketChoice({ label, value, options, onChange, disabled = false
     disabled?: boolean;
 }) {
     const [open, setOpen] = useState(false);
+    const disabledRef = useRef(disabled);
+    disabledRef.current = disabled;
+    useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
     const choice = options.find(o => o.value === value);
     return <View style={{ gap: 8 }}><Text style={marketStyles.body}>{label}</Text>
-    <MarketButton label={choice?.label || 'Choose ' + label.toLowerCase()} accessibilityLabel={label + ': ' + (choice?.label || 'Choose an option')} outline disabled={disabled} onPress={() => setOpen(true)}/>
-    <ListPickerSheet preserveOrder={preserveOrder} visible={open && !disabled} title={label} options={options.map(o => o.label)} selected={choice ? [choice.label] : []} allLabel="Choose an option" onChange={items => { if (!disabled)
+    <MarketButton label={choice?.label || 'Choose ' + label.toLowerCase()} accessibilityLabel={label + ': ' + (choice?.label || 'Choose an option')} outline disabled={disabled} onPress={() => { if (!disabledRef.current) setOpen(true); }}/>
+    <ListPickerSheet preserveOrder={preserveOrder} visible={open && !disabled} title={label} options={options.map(o => o.label)} selected={choice ? [choice.label] : []} allLabel="Choose an option" onChange={items => { if (!disabledRef.current)
         onChange(options.find(o => o.label === items[0])?.value || ''); }} onClose={() => setOpen(false)}/>
   </View>;
 }
