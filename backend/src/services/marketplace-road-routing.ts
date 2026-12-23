@@ -7,6 +7,7 @@ type HttpClient = { post?: (url: string, body: Record<string, unknown>, config: 
 const UNVERIFIED_ADDRESS = 'The full address could not be verified to a UK property. Check the building, street and postcode before booking.';
 const MAX_REQUEST_ENDPOINTS = 16;
 const MAX_REQUEST_BASE_LEGS = 32;
+const MAX_REQUEST_ROUTES = 32;
 const MAX_MATRIX_BASES = 500;
 const REQUEST_DEADLINE_MS = 25_000;
 type ActiveCheck = (() => void) & { timeoutMs?: () => number; signal?: AbortSignal };
@@ -157,6 +158,7 @@ export class MarketplaceRoadRouting {
         const properties = new Map<VerifiedMarketplaceEndpoint, string>();
         const placeEvidence = new Map<string, { postcode: string; point: VerifiedMarketplaceEndpoint['point'] }>();
         const baseLegs = new Map<string, Promise<MarketplaceBaseRoadLeg>>();
+        const routes = new Map<string, Promise<MarketplaceRoadRoute>>();
         const matrixPlans = new Map<string, Promise<readonly MarketplaceBasePostcodeResult[]>>();
         const deadline = Date.now() + REQUEST_DEADLINE_MS;
         const controller = new AbortController();
@@ -170,7 +172,7 @@ export class MarketplaceRoadRouting {
             endedError = error;
             clearTimeout(timer);
             controller.abort(error);
-            endpoints.clear(); properties.clear(); placeEvidence.clear(); baseLegs.clear(); matrixPlans.clear();
+            endpoints.clear(); properties.clear(); placeEvidence.clear(); baseLegs.clear(); matrixPlans.clear(); routes.clear();
             rejectEnded(error);
         };
         const timer = setTimeout(() => end(new ServiceUnavailableException('The road routing request timed out. Please try again.')), REQUEST_DEADLINE_MS);
@@ -206,6 +208,21 @@ export class MarketplaceRoadRouting {
                 return endpoint;
             }));
             endpoints.set(key, pending);
+            return pending;
+        };
+        // Coalesce the same directed logical journey only during this operation.
+        // Preserve failures too: a lost response may have already incurred a charge.
+        const resolveRoute = (collection: string, destination: string, addresses?: { collection: string; destination: string }) => {
+            active();
+            const key = JSON.stringify([collection, destination, addresses?.collection.toUpperCase(), addresses?.destination.toUpperCase()]);
+            const existing = routes.get(key);
+            if (existing) return existing;
+            if (routes.size >= MAX_REQUEST_ROUTES) throw new ServiceUnavailableException('Too many road routes for one request.');
+            const pending = scoped(this.route(collection, destination, addresses, resolve, active).then(result => {
+                active();
+                return Object.freeze(result);
+            }));
+            routes.set(key, pending);
             return pending;
         };
         return Object.freeze({
@@ -268,17 +285,18 @@ export class MarketplaceRoadRouting {
             },
             postcodeRoute: async (collectionPostcode: string, destinationPostcode: string) => {
                 active();
-                return scoped(this.route(collectionPostcode, destinationPostcode, undefined, resolve, active));
+                return resolveRoute(requireUkPostcode(collectionPostcode, 'Collection postcode'),
+                    requireUkPostcode(destinationPostcode, 'Destination postcode'));
             },
             addressRoute: async (collectionPostcode: string, destinationPostcode: string, collectionAddress: string, destinationAddress: string) => {
                 active();
                 // Validate BOTH inputs before any potentially billable network request.
                 const collection = requireUkPostcode(collectionPostcode, 'Collection postcode');
                 const destination = requireUkPostcode(destinationPostcode, 'Destination postcode');
-                return scoped(this.route(collection, destination, {
+                return resolveRoute(collection, destination, {
                     collection: requireMarketplaceAddress(collectionAddress, collection, 'Collection address'),
                     destination: requireMarketplaceAddress(destinationAddress, destination, 'Destination address'),
-                }, resolve, active));
+                });
             },
             dispose: () => end(),
         });

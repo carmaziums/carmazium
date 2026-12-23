@@ -165,3 +165,29 @@ describe('Current Routes request-local geometry reuse', () => {
         } finally { request.dispose(); }
     });
 });
+
+describe('One-operation property road cost boundary', () => {
+    it('shares a concurrent and repeated full-property route, with no cross-request storage', async () => {
+        const http = client(true), budget = { consume: jest.fn().mockResolvedValue(undefined) };
+        const routing = new MarketplaceRoadRouting(http, config, budget);
+        const request = routing.createRequestContext();
+        try {
+            const [first, second] = await Promise.all([
+                request.addressRoute(...addresses),
+                request.addressRoute('b191es', 'sw1a1aa', addresses[2].toLowerCase(), addresses[3].toLowerCase()),
+            ]);
+            expect(first).toEqual(second);
+            expect(Object.isFrozen(first)).toBe(true);
+            expect(await request.addressRoute(...addresses)).toEqual(first);
+            expect(http.get).toHaveBeenCalledTimes(2);
+            expect(http.post).toHaveBeenCalledTimes(1);
+            expect(budget.consume).toHaveBeenCalledTimes(3);
+        } finally { request.dispose(); }
+        http.get.mockResolvedValueOnce(place('B19 1ES', 'synthetic_from', true))
+            .mockResolvedValueOnce(place('SW1A 1AA', 'synthetic_to', true));
+        await routing.addressRoute(...addresses);
+        expect(http.get).toHaveBeenCalledTimes(4);
+        expect(http.post).toHaveBeenCalledTimes(2);
+        expect(budget.consume).toHaveBeenCalledTimes(6);
+    });
+});

@@ -274,3 +274,36 @@ describe('UK property geometry boundary', () => {
         finally { request.dispose(); }
     });
 });
+
+describe('Directed road request cost boundary', () => {
+    it('shares concurrent identical postcode estimates but never across request scopes', async () => {
+        const http = { get: jest.fn().mockResolvedValue(matrix()) };
+        const budget = { consume: jest.fn().mockResolvedValue(undefined) };
+        const routing = new MarketplaceRoadRouting(http, config, budget);
+        const request = routing.createRequestContext();
+        try {
+            const result = await Promise.all([
+                request.postcodeRoute('b191es', 'sw1a1aa'),
+                request.postcodeRoute('B19 1ES', 'SW1A 1AA'),
+            ]);
+            expect(result[0]).toEqual(result[1]);
+            expect(http.get).toHaveBeenCalledTimes(1);
+            expect(budget.consume).toHaveBeenCalledTimes(1);
+        } finally { request.dispose(); }
+        await routing.postcodeRoute('B19 1ES', 'SW1A 1AA');
+        expect(http.get).toHaveBeenCalledTimes(2);
+        expect(budget.consume).toHaveBeenCalledTimes(2);
+    });
+    it('does not repeat an uncertain ordinary route inside one logical operation', async () => {
+        const http = { get: jest.fn().mockRejectedValue(new Error('synthetic upstream failure')) };
+        const budget = { consume: jest.fn().mockResolvedValue(undefined) };
+        const request = new MarketplaceRoadRouting(http, config, budget).createRequestContext();
+        try {
+            for (let attempt = 0; attempt < 2; attempt++) {
+                await expect(request.postcodeRoute('B19 1ES', 'SW1A 1AA')).rejects.toThrow('The road route could not be verified');
+            }
+            expect(http.get).toHaveBeenCalledTimes(1);
+            expect(budget.consume).toHaveBeenCalledTimes(1);
+        } finally { request.dispose(); }
+    });
+});
