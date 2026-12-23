@@ -220,6 +220,21 @@ describe('Inspection property verification before an address-specific quotation'
         types: ['street_address'], geometry: { location_type: 'ROOFTOP', location: { lat: 52.5, lng: -1.9 } },
         address_components: [{ long_name: 'B19 1ES', types: ['postal_code'] }, { short_name: 'GB', types: ['country'] }],
     }] } });
+    it.each(['before', 'during'] as const)('rejects an inspection quotation when the service is paused %s property lookup', async timing => {
+        const { service, db } = setup(inspection(), flags);
+        const before = process.env.NEXT_PUBLIC_FEATURE_INSPECTION;
+        process.env.NEXT_PUBLIC_FEATURE_INSPECTION = timing === 'before' ? 'false' : 'true';
+        const http = jest.spyOn(axios, 'get').mockImplementation(async () => {
+            process.env.NEXT_PUBLIC_FEATURE_INSPECTION = 'false';
+            return property();
+        });
+        try {
+            await expect(service.quote('customer', 'revision', input)).rejects.toBeInstanceOf(ServiceUnavailableException);
+            expect(http).toHaveBeenCalledTimes(timing === 'before' ? 0 : 1);
+            expect(db.$executeRaw).not.toHaveBeenCalled();
+        } finally { http.mockRestore(); if (before === undefined) delete process.env.NEXT_PUBLIC_FEATURE_INSPECTION; else process.env.NEXT_PUBLIC_FEATURE_INSPECTION = before; }
+    });
+
     it('verifies one property without pricing a road leg, preserves fixed money and keeps geocoder content out of storage', async () => {
         const { service, db } = setup(inspection(), flags);
         const http = jest.spyOn(axios, 'get').mockResolvedValue(property());
@@ -266,6 +281,34 @@ describe('Inspection property verification before an address-specific quotation'
 });
 
 describe('Emergency service switches for new reservations', () => {
+    it.each(['delivery', 'collection', 'recovery'] as const)('rejects a new %s quotation before road lookup when the service is paused', async category => {
+        const record = row(); record.category = category;
+        const { service, db } = setup(record, { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
+        const route = jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue({ collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 80_467_200 });
+        const before = process.env.NEXT_PUBLIC_FEATURE_DELIVERY;
+        process.env.NEXT_PUBLIC_FEATURE_DELIVERY = 'false';
+        try {
+            await expect(service.quote('customer', 'revision', request())).rejects.toBeInstanceOf(ServiceUnavailableException);
+            expect(route).not.toHaveBeenCalled();
+            expect(db.$executeRaw).not.toHaveBeenCalled();
+        } finally { route.mockRestore(); if (before === undefined) delete process.env.NEXT_PUBLIC_FEATURE_DELIVERY; else process.env.NEXT_PUBLIC_FEATURE_DELIVERY = before; }
+    });
+    it('rejects a new quotation when transport is paused during road lookup', async () => {
+        const { service, db } = setup(row(), { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' });
+        const before = process.env.NEXT_PUBLIC_FEATURE_DELIVERY;
+        process.env.NEXT_PUBLIC_FEATURE_DELIVERY = 'true';
+        const route = jest.spyOn((service as any).routing, 'postcodeRoute').mockImplementation(async () => {
+            process.env.NEXT_PUBLIC_FEATURE_DELIVERY = 'false';
+            return { collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 80_467_200 };
+        });
+        try {
+            await expect(service.quote('customer', 'revision', request())).rejects.toBeInstanceOf(ServiceUnavailableException);
+            expect(route).toHaveBeenCalledTimes(1);
+            expect(db.$executeRaw).not.toHaveBeenCalled();
+        } finally { route.mockRestore(); if (before === undefined) delete process.env.NEXT_PUBLIC_FEATURE_DELIVERY; else process.env.NEXT_PUBLIC_FEATURE_DELIVERY = before; }
+    });
+
+
     it.each(['delivery', 'collection', 'recovery', 'inspection'] as const)('blocks new %s reservations without hiding existing booking eligibility', async category => {
         const record = row(); record.category = category;
         // Isolate the switch here; full provider eligibility is tested above.
