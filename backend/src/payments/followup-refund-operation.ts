@@ -29,6 +29,14 @@ type FollowupApproval = PendingRefund & {
 // Take a scalar snapshot so even a mutable Date object cannot extend authority.
 export function captureFollowupApproval(row:FollowupApproval) {
     selectPendingRefundOperation([row],row.jobId);
+    const id=(value:unknown):value is string=>typeof value==='string' && value.length>0 && value.trim()===value;
+    const pence=(value:number)=>Number.isSafeInteger(value) && value>0 && value<=2147483647;
+    if (!id(row.jobId) || !id(row.paymentId) || !id(row.adminId) ||
+        !pence(row.priorPence) || !pence(row.servicePence) ||
+        Number(row.approval.split(':')[1])!==row.servicePence ||
+        (row.previousReversal!==null && !id(row.previousReversal)) ||
+        !['REFUND','PARTIAL_REFUND'].includes(row.outcome))
+        throw new ConflictException('Payment fee accounting requires reconciliation.');
     return Object.freeze([row.id,row.paymentId,row.jobId,row.adminId,row.priorPence,
         row.previousReversal,row.servicePence,row.outcome,row.approval,row.createdAt.getTime()] as const);
 }

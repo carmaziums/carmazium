@@ -117,3 +117,16 @@ describe('failure-state compare-and-set',()=>{
         expect(()=>followupRefundFailureUpdate(captureFollowupApproval(row),attempt,'safe')).toThrow();
     });
 });
+
+describe('follow-up approval snapshot integrity at first capture',()=>{
+    it.each([
+        {paymentId:' '}, {adminId:''}, {priorPence:0}, {priorPence:NaN},
+        {priorPence:2147483648}, {servicePence:0}, {servicePence:3999},
+        {servicePence:4000.5}, {previousReversal:' '}, {outcome:'UNKNOWN'},
+    ])('rejects inconsistent persisted approval %p',patch=>{
+        expect(()=>captureFollowupApproval({...fixture(),...patch})).toThrow();
+    });
+    it('allows an absent previous reversal for an initial revised transfer',()=>{
+        expect(()=>captureFollowupApproval({...fixture(),previousReversal:null})).not.toThrow();
+    });
+});
