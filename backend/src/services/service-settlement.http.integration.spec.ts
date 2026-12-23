@@ -42,9 +42,10 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
 
     beforeAll(async () => {
         const url = new URL(process.env.DATABASE_URL || 'invalid:');
-        const allowed = url.pathname === '/carmazium_damage_qa_settlement_http_20261205'
-            || (process.env.CI === 'true' && url.pathname === '/carmazium_damage_qa');
-        if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.hostname !== '127.0.0.1' || url.port !== '5432' || !allowed)
+        const allowed = (url.port === '55453' && url.pathname === '/carmazium_payment_http_qa_20261224')
+            || (url.port === '5432' && url.pathname === '/carmazium_damage_qa_settlement_http_20261205')
+            || (process.env.CI === 'true' && url.port === '5432' && url.pathname === '/carmazium_damage_qa');
+        if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.hostname !== '127.0.0.1' || !allowed)
             throw new Error('Exact owned local settlement HTTP clone or disposable CI database required');
         db = new PrismaService();
         if (process.env.CI !== 'true' && (await db.user.count() || await db.serviceJob.count()))
@@ -209,7 +210,7 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
         const payout={object:'payout',id:body.payoutId,automatic:true,reconciliation_status:'completed',
             currency:'gbp',livemode:false,status:'paid',amount:8300,destination:'privateBank'};
         stripe.payouts={retrieve:jest.fn().mockResolvedValue(payout)};
-        const row={id:'txn_match',object:'balance_transaction',type:'payment',source:'py_credit',amount:4550,currency:'gbp',status:'available'};
+        const row={id:'txn_match',object:'balance_transaction',type:'payment',source:'py_credit',amount:4550,fee:0,net:4550,exchange_rate:null as number | null,currency:'gbp',status:'available'};
         stripe.balanceTransactions={list:jest.fn(async(params:any)=>params.starting_after
             ? {object:'list',data:[row],has_more:false}
             : {object:'list',data:[{...row,id:'txn_other',source:'py_other'}],has_more:true})};
@@ -250,6 +251,19 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
         await post().expect(409);
         f.transfer.destination='acct_other';
         await post().expect(409);
+        expect(await snapshot(f.job.id)).toEqual(before);
+        noNewMoney();
+    });
+    it('distinguishes gross credit from net and rejects invalid fee or currency conversion evidence',async()=>{
+        const {f,before,post,row}=await payoutFixture();
+        payoutLookup=true;
+        row.fee=150; row.net=4400;
+        expect((await post().expect(200)).body.data.creditPence).toBe(4550);
+        row.net=4550;
+        await post().expect(409);
+        row.fee=0; row.exchange_rate=1.05;
+        await post().expect(409);
+        row.exchange_rate=null;
         expect(await snapshot(f.job.id)).toEqual(before);
         noNewMoney();
     });

@@ -1,7 +1,7 @@
 import { readUniquePayoutCredit } from './connect-payout-match';
 
 const credit = { id: 'txn_credit', source: 'py_credit', object: 'balance_transaction',
-    currency: 'gbp', amount: 4550, type: 'payment', status: 'available' };
+    currency: 'gbp', amount: 4550, fee: 0, net: 4550, exchange_rate: null, type: 'payment', status: 'available' };
 const other = { ...credit, id: 'txn_other', source: 'py_other' };
 const page = (data: unknown[], has_more = false) => ({ object: 'list', data, has_more });
 const scan = (reader: jest.Mock) => readUniquePayoutCredit(reader, 'py_credit', 4550);
@@ -24,6 +24,14 @@ describe('connected payout unique credit evidence', () => {
             .mockResolvedValueOnce(page([{ ...credit, id: 'txn_second_credit' }]));
         await expect(scan(reader)).rejects.toMatchObject({ status: 409 });
     });
+    it('identifies the original gross credit even when a separately reported fee reduces its net', async () => {
+        await expect(scan(jest.fn().mockResolvedValue(page([{ ...credit, fee: 150, net: 4400 }])))).resolves.toBe(4550);
+    });
+    it.each([{ fee: undefined }, { net: undefined }, { fee: 150, net: 4550 },
+        { fee: 0.5, net: 4549.5 }, { fee: 4551, net: -1 }, { exchange_rate: 1.05 }])
+        ('rejects financially inconsistent or converted matching credit (%#)', async change => {
+            await expect(scan(jest.fn().mockResolvedValue(page([{ ...credit, ...change }])))).rejects.toMatchObject({ status: 409 });
+        });
     it('rejects duplicate IDs after an otherwise valid matching credit', async () => {
         await expect(scan(jest.fn().mockResolvedValue(page([credit, other, other])))).rejects.toMatchObject({ status: 409 });
     });
