@@ -25,6 +25,8 @@ integration('TradeXchange: real PostgreSQL transactions, synthetic Stripe only',
     db = new PrismaService();
     const caseSchema = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260913_trade_exchange_admin_operations.sql'), 'utf8');
     await db.$executeRawUnsafe(caseSchema.slice(caseSchema.indexOf('CREATE TABLE'), caseSchema.indexOf('CREATE INDEX')));
+    // Match the isolated settlement HTTP fixture's additive case-entry evidence schema.
+    await db.$executeRawUnsafe('ALTER TABLE service_case_entries ADD COLUMN IF NOT EXISTS "storagePath" text, ADD COLUMN IF NOT EXISTS "evidenceType" text, ADD COLUMN IF NOT EXISTS "evidenceStatus" text, ADD COLUMN IF NOT EXISTS "evidenceIssuer" text, ADD COLUMN IF NOT EXISTS "evidenceReference" text, ADD COLUMN IF NOT EXISTS "evidenceValidFrom" timestamp(3), ADD COLUMN IF NOT EXISTS "evidenceExpiresAt" timestamp(3), ADD COLUMN IF NOT EXISTS "evidenceReviewedAt" timestamp(3), ADD COLUMN IF NOT EXISTS "evidenceReviewedById" text, ADD COLUMN IF NOT EXISTS "evidenceReviewNote" text');
     const baseline = readFileSync(resolve(__dirname, '../../prisma/manual-migrations/20260919_tradexchange_admin_disputes_reviews_ops.sql'), 'utf8');
     await db.$executeRawUnsafe(baseline.slice(0, baseline.indexOf('create index')));
     await db.$executeRawUnsafe('ALTER TABLE service_jobs DROP CONSTRAINT IF EXISTS service_jobs_purchase_source_service_type');
