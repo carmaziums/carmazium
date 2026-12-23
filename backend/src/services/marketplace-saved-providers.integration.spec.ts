@@ -59,7 +59,7 @@ integration('Personal saved providers: PostgreSQL, canonical catalogue and guard
     }
     function services() {
         const catalogue = new MarketplaceCatalogueService(db, flags);
-        const route = jest.spyOn((catalogue as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 1609344, attribution: 'Synthetic route only' });
+        const route = jest.spyOn((catalogue as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 1609344, attribution: 'Synthetic route only' }));
         return { catalogue, route, saved: new MarketplaceSavedProvidersService(db, flags, catalogue) };
     }
     async function seed(actor: string, ids: string[]) {
@@ -156,9 +156,9 @@ integration('Personal saved providers: PostgreSQL, canonical catalogue and guard
         const { saved, route } = services();
         await seed(actor.id, [first.businessId]);
         await seed(other.id, [privateOnly.businessId]);
-        route.mockImplementation(async () => {
+        route.mockImplementation(async (...args: any[]) => {
             await saved.save(actor.id, cheaper.businessId, { expectedActorId: actor.id });
-            return { distanceMillimetres: 1609344, attribution: 'Synthetic' };
+            return { collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 1609344, attribution: 'Synthetic' };
         });
         const result = await saved.compare(actor.id, comparison());
         expect(result.items.map(item => item.provider.businessId)).toEqual([cheaper.businessId, first.businessId]);
@@ -168,7 +168,7 @@ integration('Personal saved providers: PostgreSQL, canonical catalogue and guard
     it('rechecks saved membership after routing before returning prices', async () => {
         const actor = await person(), [p] = await businesses(), { saved, route } = services();
         await saved.save(actor.id, p.businessId, { expectedActorId: actor.id });
-        route.mockImplementation(async () => { await saved.remove(actor.id, p.businessId, { expectedActorId: actor.id }); return { distanceMillimetres: 1609344, attribution: 'Synthetic' }; });
+        route.mockImplementation(async (...args: any[]) => { await saved.remove(actor.id, p.businessId, { expectedActorId: actor.id }); return { collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 1609344, attribution: 'Synthetic' }; });
         expect(await saved.compare(actor.id, comparison())).toMatchObject({ items: [], total: 0 });
     });
     it('hard deletion removes dangling bookmarks through the canonical business foreign key', async () => {
@@ -200,7 +200,7 @@ integration('Personal saved providers: PostgreSQL, canonical catalogue and guard
         const bookingFlags = { get: (key: string) => ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED',
             'TRADEXCHANGE_DIRECT_BOOKINGS_ENABLED', 'TRADEXCHANGE_CAPACITY_HOLDS_ENABLED'].includes(key) ? 'true' : undefined } as any;
         const catalogue = new MarketplaceCatalogueService(db, bookingFlags);
-        jest.spyOn((catalogue as any).routing, 'addressRoute').mockResolvedValue({ distanceMillimetres: 1609344, attribution: 'Synthetic' });
+        jest.spyOn((catalogue as any).routing, 'addressRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'ADDRESS_ESTIMATE', distanceMillimetres: 1609344, attribution: 'Synthetic' }));
         const saved = new MarketplaceSavedProvidersService(db, bookingFlags, catalogue);
         const holds = new MarketplaceReservationsService(db, bookingFlags, catalogue);
         const bookings = new MarketplaceBookingsService(db, bookingFlags, catalogue, holds, {} as any, {} as any);

@@ -54,8 +54,8 @@ integration('Public profile visibility: actual PostgreSQL discovery and admissio
             revision: 1, configuration: configuration as any, createdById: owner.id } });
         await db.serviceOfferingPublication.create({ data: { revisionId: revision.id, actorUserId: owner.id, action: 'PUBLISH' } });
         const market = new MarketplaceCatalogueService(db, flags);
-        const route = jest.spyOn((market as any).routing, 'addressRoute').mockResolvedValue({ distanceMillimetres: 2 * 1609344, attribution: 'Synthetic route only' });
-        const postcodeRoute = jest.spyOn((market as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 2 * 1609344, attribution: 'Synthetic route only' });
+        const route = jest.spyOn((market as any).routing, 'addressRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'ADDRESS_ESTIMATE', distanceMillimetres: 2 * 1609344, attribution: 'Synthetic route only' }));
+        const postcodeRoute = jest.spyOn((market as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 2 * 1609344, attribution: 'Synthetic route only' }));
         const holds = new MarketplaceReservationsService(db, flags, market);
         const startCheckout = jest.fn().mockResolvedValue('https://checkout.invalid/synthetic-visibility');
         const payments = { isStripeInTestMode: () => true, getStripeClient: async () => ({ balance: { retrieve: async () => ({ livemode: false }) } }),
@@ -121,7 +121,7 @@ integration('Public profile visibility: actual PostgreSQL discovery and admissio
     }, 45000);
     it('rechecks visibility after the route and does not persist a quotation from the earlier public read', async () => {
         const f = await fixture();
-        f.route.mockImplementation(async () => { await f.hide(); return { distanceMillimetres: 1609344, attribution: 'Synthetic' }; });
+        f.route.mockImplementation(async (...args: any[]) => { await f.hide(); return { collectionPostcode: args[0], destinationPostcode: args[1], precision: 'ADDRESS_ESTIMATE', distanceMillimetres: 1609344, attribution: 'Synthetic' }; });
         await expect(f.quote()).rejects.toThrow('eligibility changed');
         expect(await db.marketplaceQuotationSnapshot.count({ where: { revisionId: f.revision.id } })).toBe(0);
     });

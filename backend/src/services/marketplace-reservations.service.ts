@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CatalogueRow, MarketplaceCatalogueService } from './marketplace-catalogue.service';
-import { londonMinuteToUtc, requireReservationDate, reservationWindows } from './marketplace-reservation-calendar';
+import { fitsReservationDuration, londonMinuteToUtc, requireReservationDate, reservationWindows } from './marketplace-reservation-calendar';
 
 @Injectable()
 export class MarketplaceReservationsService {
@@ -47,13 +47,19 @@ export class MarketplaceReservationsService {
         }));
         return { windows, busy };
     }
-    async assertConvertibleCapacity(tx: Prisma.TransactionClient, row: CatalogueRow, hold: { id: string; serviceDate: Date; startMinute: number; endMinute: number }, now: Date) {
+    async assertConvertibleCapacity(tx: Prisma.TransactionClient, row: CatalogueRow, hold: { id: string; serviceDate: Date; startMinute: number; endMinute: number; quotation: { details: unknown } }, now: Date) {
         const date = hold.serviceDate.toISOString().slice(0, 10);
         const { windows, busy } = await this.options(tx, row, date, now);
         const window = windows.find(w => w.startMinute === hold.startMinute && w.endMinute === hold.endMinute);
         if (!window || busy.unscheduled || !busy.holds.some(h => h.id === hold.id) ||
             busy.count > Math.min(window.capacity, ...busy.holds.map(h => h.capacityLimit)))
             throw new ConflictException('Capacity changed. Choose another service date.');
+        if (row.category === 'inspection') {
+            const details = hold.quotation?.details as { packageId?: unknown } | null | undefined;
+            const pack = typeof details?.packageId === 'string' && row.configuration.inspectionPackages.find(p => p.id === details.packageId);
+            if (!pack || !fitsReservationDuration(window, pack.durationMinutes))
+                throw new ConflictException('This inspection does not fit the service window. Calculate a new quotation.');
+        }
     }
     async availability(userId: string, id: string, dateInput: unknown) {
         this.enabled();
@@ -70,7 +76,7 @@ export class MarketplaceReservationsService {
             const packageId = (quote.details as Record<string, unknown>).packageId;
             const pack = row.configuration.inspectionPackages.find(p => p.id === packageId);
             const availableWindows = row.category === 'inspection'
-                ? windows.filter(w => pack && pack.durationMinutes <= w.endMinute - w.startMinute) : windows;
+                ? windows.filter(w => pack && fitsReservationDuration(w, pack.durationMinutes)) : windows;
             return { date, timeZone: 'Europe/London', windows: availableWindows, bookingMode: row.configuration.availability!.bookingMode,
                 bookingAvailable: false, message: 'Availability is checked again when capacity is held. A hold is not a confirmed booking.' };
         });
@@ -100,7 +106,7 @@ export class MarketplaceReservationsService {
             if (row.category === 'inspection') {
                 const details = quote.details as Record<string, unknown>;
                 const pack = row.configuration.inspectionPackages.find(p => p.id === details.packageId);
-                if (!pack || pack.durationMinutes > chosen.endMinute - chosen.startMinute) throw new ConflictException('This inspection does not fit the service window.');
+                if (!pack || !fitsReservationDuration(chosen, pack.durationMinutes)) throw new ConflictException('This inspection does not fit the service window.');
             }
             const existing = await tx.marketplaceCapacityHold.findUnique({ where: { quotationId: id }, include: { cancellation: true, booking: true } });
             if (existing?.booking) throw new ConflictException('This hold has already become a direct booking. Open your booking history.');

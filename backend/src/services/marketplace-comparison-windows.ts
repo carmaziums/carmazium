@@ -1,6 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import type { CatalogueRow } from './marketplace-catalogue.service';
-import { londonMinuteToUtc, requireReservationDate, reservationWindows } from './marketplace-reservation-calendar';
+import { fitsReservationDuration, londonMinuteToUtc, requireReservationDate, reservationWindows } from './marketplace-reservation-calendar';
 
 const london = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'});
 const day = (date:Date) => {
@@ -44,7 +44,7 @@ export async function comparisonWindows(db:PrismaClient,rows:CatalogueRow[],pref
         }
     }
     const cache=new Map<string,ReturnType<typeof reservationWindows>>();
-    return (row:CatalogueRow,duration=0):ComparisonWindow|null=>{
+    return (row:CatalogueRow,duration?:number):ComparisonWindow|null=>{
         if (blocked.has(row.capabilityId) || !row.verificationExpiresAt) return null;
         for (const date of dates) {
             const key=row.id+'/'+date, busy=occupied.get(row.capabilityId+'/'+date);
@@ -55,7 +55,8 @@ export async function comparisonWindows(db:PrismaClient,rows:CatalogueRow[],pref
                     .sort((a,b)=>a.startMinute-b.startMinute);
                 cache.set(key,windows);
             }
-            const window=windows.find(w=>w.endMinute-w.startMinute>=duration);
+            // Transport has no inspection-package duration; only that case may omit it.
+            const window=windows.find(w=>(row.category!=='inspection' && duration===undefined) || fitsReservationDuration(w,duration));
             if (window) return {date,startsAt:window.startsAt,endsAt:window.endsAt};
         }
         return null;

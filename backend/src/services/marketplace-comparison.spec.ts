@@ -1,6 +1,9 @@
 import { BadRequestException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { MarketplaceCatalogueService, CatalogueRow } from './marketplace-catalogue.service';
 import { draftFixture } from './marketplace-offering.test-fixture';
+import { comparisonWindows } from './marketplace-comparison-windows';
+import { MarketplaceReservationsService } from './marketplace-reservations.service';
+import { ServiceCustomerPermissionsService } from './service-customer-permissions.service';
 
 const request = () => ({ category: 'delivery', collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', vehicleType: 'CAR', vehicleCondition: 'RUNNING' });
 function row(id: string, pence = 6250): CatalogueRow {
@@ -17,9 +20,81 @@ function row(id: string, pence = 6250): CatalogueRow {
 function setup(rows = [row('A')], flags: Record<string, string> = { TRADEXCHANGE_MARKETPLACE_ENABLED: 'true', TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED: 'true' }) {
     const db = { $queryRaw: jest.fn().mockResolvedValue(rows), $executeRaw: jest.fn(), $transaction: jest.fn() };
     const service = new MarketplaceCatalogueService(db as any, { get: (key: string) => flags[key] } as any);
-    const route = jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 50 * 1609344, attribution: 'Synthetic road fixture' });
+    const route = jest.spyOn((service as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 50 * 1609344, attribution: 'Synthetic road fixture' }));
     return { db, service, route };
 }
+describe('Inspection comparison elapsed duration', () => {
+    it.each([
+        ['2027-03-28', 120, true], ['2027-03-28', 121, false],
+        ['2027-10-31', 240, true], ['2027-10-31', 241, false],
+        ['2027-04-04', 180, true], ['2027-04-04', 181, false],
+        ['2027-04-04', 0, false], ['2027-04-04', undefined, false],
+    ] as const)('matches actual elapsed minutes on %s for a %s-minute package', async (date, duration, fits) => {
+        const record = row('Inspector');
+        record.category = 'inspection';
+        record.verificationExpiresAt = new Date('2027-12-01T00:00:00Z');
+        record.configuration.availability!.weekly = [{day: 0, startMinute: 0, endMinute: 180, capacity: 2}];
+        const db = { marketplaceCapacityHold: {findMany: jest.fn().mockResolvedValue([])},
+            serviceJob: {findMany: jest.fn().mockResolvedValue([])},
+            $transaction: jest.fn((queries: Promise<unknown>[]) => Promise.all(queries)) };
+        const find = await comparisonWindows(db as any, [record], date, new Date('2027-03-01T00:00:00Z'));
+        expect(Boolean(find(record, duration))).toBe(fits);
+    });
+});
+describe('Inspection reservation elapsed duration', () => {
+    afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
+    it.each([
+        ['2027-03-28', 120, true], ['2027-03-28', 121, false],
+        ['2027-10-31', 240, true], ['2027-10-31', 241, false],
+        ['2027-03-28', 0, false],
+    ] as const)('advertises and holds only sufficient elapsed minutes on %s for %s', async (date, durationMinutes, fits) => {
+        jest.useFakeTimers({ now: new Date('2027-03-01T00:00:00Z') });
+        jest.spyOn(ServiceCustomerPermissionsService.prototype, 'runtime').mockResolvedValue({customerId:'customer'} as any);
+        jest.spyOn(ServiceCustomerPermissionsService.prototype, 'assertQuotation').mockImplementation(() => undefined);
+        jest.spyOn(ServiceCustomerPermissionsService.prototype, 'audit').mockResolvedValue(undefined as any);
+        const record = row('Inspector');
+        record.category = 'inspection';
+        record.verificationExpiresAt = new Date('2027-12-01T00:00:00Z');
+        record.configuration.availability!.weekly = [{day:0,startMinute:0,endMinute:180,capacity:2}];
+        record.configuration.inspectionPackages = [{id:'pack',name:'Inspection',description:'Inspection scope',includedChecks:['Brakes'],durationMinutes,vehicleTypes:['CAR'],pricing:record.configuration.pricing!}];
+        const quote = {id:'quote',revisionId:record.id,expiresAt:new Date('2027-03-01T01:00:00Z'),details:{precision:'ADDRESS_ESTIMATE',packageId:'pack'},snapshot:{price:{grossPence:6250}}};
+        const tx = {marketplaceQuotationSnapshot:{findFirst:jest.fn().mockResolvedValue(quote)},
+            marketplaceCapacityHold:{findMany:jest.fn().mockResolvedValue([]),findUnique:jest.fn().mockResolvedValue(null),
+                create:jest.fn(async ({data})=>({id:'hold',...data}))},
+            serviceJob:{findMany:jest.fn().mockResolvedValue([])}};
+        const db = {$transaction:jest.fn(async callback=>callback(tx))};
+        const catalogue = {lockReservationRevision:jest.fn().mockResolvedValue(record)};
+        const service = new MarketplaceReservationsService(db as any,{get:()=> 'true'} as any,catalogue as any);
+        const result = await service.availability('customer','quote',date);
+        expect(result.windows).toHaveLength(fits ? 1 : 0);
+        const hold = service.reserve('customer','quote',{date,startMinute:0,endMinute:180,acceptedGrossPence:6250});
+        if (fits) await expect(hold).resolves.toMatchObject({status:'HELD'});
+        else await expect(hold).rejects.toThrow('This inspection does not fit the service window.');
+        expect(tx.marketplaceCapacityHold.create).toHaveBeenCalledTimes(fits ? 1 : 0);
+    });
+});
+describe('Inspection capacity hold conversion', () => {
+    it.each([
+        ['2027-03-28', 120, 'pack', true], ['2027-03-28', 121, 'pack', false],
+        ['2027-10-31', 240, 'pack', true], ['2027-10-31', 241, 'pack', false],
+        ['2027-04-04', 180, 'pack', true], ['2027-04-04', 181, 'pack', false],
+        ['2027-04-04', 30, 'removed', false], ['2027-04-04', 30, undefined, false],
+        ['2027-04-04', 0, 'pack', false],
+    ] as const)('checks the immutable inspection package on %s (%s minutes, %s)', async (date, durationMinutes, packageId, fits) => {
+        const record = row('Inspector');
+        record.category = 'inspection';
+        record.verificationExpiresAt = new Date('2027-12-01T00:00:00Z');
+        record.configuration.availability!.weekly = [{day:0,startMinute:0,endMinute:180,capacity:2}];
+        record.configuration.inspectionPackages = [{id:'pack',name:'Inspection',description:'Inspection scope',includedChecks:['Brakes'],durationMinutes,vehicleTypes:['CAR'],pricing:record.configuration.pricing!}];
+        const hold = {id:'hold',serviceDate:new Date(date),startMinute:0,endMinute:180,quotation:{details:{packageId}}};
+        const tx = {marketplaceCapacityHold:{findMany:jest.fn().mockResolvedValue([{id:'hold',capacityLimit:2}])},
+            serviceJob:{findMany:jest.fn().mockResolvedValue([])}};
+        const service = new MarketplaceReservationsService({} as any,{} as any,{} as any);
+        const conversion = service.assertConvertibleCapacity(tx as any, record, hold, new Date('2027-03-01T00:00:00Z'));
+        if (fits) await expect(conversion).resolves.toBeUndefined();
+        else await expect(conversion).rejects.toThrow();
+    });
+});
 describe('Shared journey provider comparison', () => {
     it.each([null, {}, {distanceMillimetres: -1}, {distanceMillimetres: 1.5}, {distanceMillimetres: NaN}, {distanceMillimetres: Infinity}, {distanceMillimetres: 100_000_000_001}])('rejects invalid shared road evidence before comparing even fixed prices %#', async invalid => {
         const { service, db, route } = setup();
@@ -28,6 +103,14 @@ describe('Shared journey provider comparison', () => {
         expect(db.$queryRaw).toHaveBeenCalledTimes(1);
         expect(db.$executeRaw).not.toHaveBeenCalled();
         expect(db.$transaction).not.toHaveBeenCalled();
+    });
+    it.each([{ collectionPostcode: 'B20 3AA' }, { destinationPostcode: 'B20 3AA' }, { destinationPostcode: undefined }, { precision: 'ADDRESS_ESTIMATE' }])('rejects a misbound shared road result %# before comparing providers', async override => {
+        const { service, db, route } = setup();
+        route.mockResolvedValue({ collectionPostcode: 'B19 1ES', destinationPostcode: 'SW1A 1AA', precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 80_467_200, attribution: 'Synthetic route', ...override });
+        await expect(service.compare(request())).rejects.toBeInstanceOf(ServiceUnavailableException);
+        expect(db.$queryRaw).toHaveBeenCalledTimes(1);
+        expect(db.$transaction).not.toHaveBeenCalled();
+        expect(db.$executeRaw).not.toHaveBeenCalled();
     });
     it.each(['delivery', 'collection', 'recovery'])('compares %s totals including VAT/base/minimum with one route and no writes', async category => {
         const first = row('A', 5000), second = row('B', 4000);
@@ -177,9 +260,9 @@ describe('Comparison and quotation share explicit applicability', () => {
         const legacy = adjusted(); legacy.id = 'Legacy'; delete legacy.configuration.pricing!.adjustmentApplicability;
         const current = adjusted();
         const { service, route } = setup([legacy, current]);
-        route.mockImplementation(async () => {
+        route.mockImplementation(async (...args: any[]) => {
             delete current.configuration.pricing!.adjustmentApplicability;
-            return { distanceMillimetres: 50 * 1609344, attribution: 'Synthetic route' };
+            return { collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 50 * 1609344, attribution: 'Synthetic route' };
         });
         expect((await service.compare(request())).items).toEqual([]);
         expect(route).toHaveBeenCalledTimes(1);

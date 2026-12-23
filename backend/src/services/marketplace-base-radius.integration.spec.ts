@@ -97,9 +97,9 @@ integration('BASE_RADIUS: real PostgreSQL quote, hold and booking authority', ()
             pointCorroborated: true, reviewNote: 'Synthetic verified private address proof and premises capture.' });
         catalogue = new MarketplaceCatalogueService(db, config, { consume: jest.fn() } as any, bases);
         scope = { verifyProperty: jest.fn(async () => ({ placeId: 'private-synthetic-place', point: inside })),
-            addressRoute: jest.fn(async () => route), postcodeRoute: jest.fn(async () => route), dispose: jest.fn() };
+            addressRoute: jest.fn(async () => route), postcodeRoute: jest.fn(async (collectionPostcode: string, destinationPostcode: string) => ({ ...route, collectionPostcode, destinationPostcode, precision: 'POSTCODE_ESTIMATE' })), dispose: jest.fn() };
         jest.spyOn((catalogue as any).routing, 'createRequestContext').mockReturnValue(scope);
-        jest.spyOn((catalogue as any).routing, 'postcodeRoute').mockResolvedValue(route);
+        jest.spyOn((catalogue as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ ...route, collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE' }));
         reservations = new MarketplaceReservationsService(db, config, catalogue);
         bookings = new MarketplaceBookingsService(db, config, catalogue, reservations, {} as any, {} as any);
         await catalogue.publish(owner.id, revision.id, 'PUBLISH');

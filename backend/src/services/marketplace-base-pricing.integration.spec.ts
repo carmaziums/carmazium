@@ -108,9 +108,9 @@ integration('BASE_LEG_PRICING: real PostgreSQL nationwide price and admission au
             approvedBasePostcodeRoutes: jest.fn(async (requests: any[]) => requests.map((request, index) => ({ index,
                 legs: request.legs.map((leg: string) => ({ leg, distanceMillimetres: (leg === 'BASE_TO_COLLECTION' ? 10 : 20) * 1609344,
                     source: 'GOOGLE_ROUTES', attribution: 'Synthetic route', precision: 'POSTCODE_ESTIMATE' })) }))),
-            addressRoute: jest.fn(async () => route), postcodeRoute: jest.fn(async () => ({ ...route, precision: 'POSTCODE_ESTIMATE' })), dispose: jest.fn() };
+            addressRoute: jest.fn(async () => route), postcodeRoute: jest.fn(async (collectionPostcode: string, destinationPostcode: string) => ({ ...route, collectionPostcode, destinationPostcode, precision: 'POSTCODE_ESTIMATE' })), dispose: jest.fn() };
         jest.spyOn((catalogue as any).routing, 'createRequestContext').mockReturnValue(scope);
-        jest.spyOn((catalogue as any).routing, 'postcodeRoute').mockResolvedValue(route);
+        jest.spyOn((catalogue as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ ...route, collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE' }));
         reservations = new MarketplaceReservationsService(db, config, catalogue);
         bookings = new MarketplaceBookingsService(db, config, catalogue, reservations, {} as any, {} as any);
         await catalogue.publish(owner.id, revision.id, 'PUBLISH');

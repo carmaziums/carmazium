@@ -24,8 +24,16 @@ export function londonMinuteToUtc(date: string, minute: number): Date | null {
         .filter(d => { const p = localParts(d); return p.date === targetDate && p.minute === targetMinute; });
     return matches.length === 1 ? matches[0] : null;
 }
+/** Package duration is elapsed time, not the difference between UK clock labels. */
+export function fitsReservationDuration(window: { startsAt: string; endsAt: string }, durationMinutes: unknown): boolean {
+    const elapsed = Date.parse(window.endsAt) - Date.parse(window.startsAt);
+    return typeof durationMinutes === 'number' && Number.isSafeInteger(durationMinutes) && durationMinutes >= 1 && durationMinutes <= 1440 &&
+        Number.isFinite(elapsed) && elapsed > 0 && elapsed >= durationMinutes * 60_000;
+}
 export function reservationWindows(config: OfferingConfiguration, date: string, insuranceExpires: Date, now = new Date()) {
     requireReservationDate(date, now);
+    // Missing or malformed verification evidence must never advertise or reserve capacity.
+    if (!(insuranceExpires instanceof Date) || !Number.isFinite(insuranceExpires.getTime())) return [];
     if (!config.availability || config.availability.unavailableDates.includes(date)) return [];
     const day = new Date(date + 'T12:00:00Z').getUTCDay();
     return config.availability.weekly.filter(w => w.day === day).flatMap(w => {

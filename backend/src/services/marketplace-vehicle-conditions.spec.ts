@@ -22,7 +22,7 @@ function fixture(records = [row()]) {
     db.$transaction = jest.fn().mockImplementation((run: any) => run(db));
     const service = new MarketplaceCatalogueService(db, { get: (key: string) =>
         ['TRADEXCHANGE_MARKETPLACE_ENABLED', 'TRADEXCHANGE_ROUTE_SNAPSHOT_APPROVED'].includes(key) ? 'true' : undefined } as any);
-    const route = jest.spyOn((service as any).routing, 'postcodeRoute').mockResolvedValue({ distanceMillimetres: 16093440, attribution: 'Synthetic route' });
+    const route = jest.spyOn((service as any).routing, 'postcodeRoute').mockImplementation(async (...args: any[]) => ({ collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 16093440, attribution: 'Synthetic route' }));
     const quote = (condition: string) => { const { category, ...body } = request(condition); return service.quote('customer', records[0].id, body); };
     return { db, service, route, quote };
 }
@@ -111,18 +111,18 @@ describe('owner-declared transport vehicle conditions', () => {
     });
     it('rechecks supported condition after routing before saved quotation insertion', async () => {
         const record = row('specialist', ['DAMAGED']), f = fixture([record]);
-        f.route.mockImplementation(async () => {
+        f.route.mockImplementation(async (...args: any[]) => {
             record.configuration = { ...record.configuration, transportVehicleConditions: { version: 1, supported: ['RUNNING'] } };
-            return { distanceMillimetres: 16093440, attribution: 'Synthetic route' };
+            return { collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 16093440, attribution: 'Synthetic route' };
         });
         await expect(f.quote('DAMAGED')).rejects.toBeInstanceOf(ConflictException);
         expect(f.db.$executeRaw).not.toHaveBeenCalled();
     });
     it('fresh comparison removes a withdrawn condition before returning prices', async () => {
         const record = row('specialist', ['DAMAGED']), f = fixture([record]);
-        f.route.mockImplementation(async () => {
+        f.route.mockImplementation(async (...args: any[]) => {
             record.configuration = { ...record.configuration, transportVehicleConditions: { version: 1, supported: ['RUNNING'] } };
-            return { distanceMillimetres: 16093440, attribution: 'Synthetic route' };
+            return { collectionPostcode: args[0], destinationPostcode: args[1], precision: 'POSTCODE_ESTIMATE', distanceMillimetres: 16093440, attribution: 'Synthetic route' };
         });
         expect((await f.service.compare(request('DAMAGED'))).total).toBe(0);
     });
