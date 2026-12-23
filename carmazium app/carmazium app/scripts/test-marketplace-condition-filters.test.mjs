@@ -34,7 +34,7 @@ async function harness(t,{mode='native',category='recovery',condition='RUNNING',
   const target=name.startsWith('@/')?resolve(web,name.slice(2)):resolve(dirname(file),name);for(const ext of ['.tsx','.ts'])if(existsSync(target+ext))return load(target+ext);throw Error('Unexpected '+name);
  }});return exports;}
  const Component=mode==='native'?load(resolve(native,'components/marketplace/NativeMarketplace.tsx')).NativeMarketplace:load(resolve(web,'components/tradexchange/marketplace/ServiceMarketplace.tsx')).ServiceMarketplace;
- const props=()=>mode==='native'?{key,initial:{category,collectionPostcode:'B1 1AA',destinationPostcode:'B2 4QA',vehicleType:'CAR',vehicleCondition:initialCondition},signedIn:true,onSignIn(){},onClose(){},onBooked(){}}:{key,initialCategory:category};
+ const props=()=>mode==='native'?{key,initial:{category,collectionPostcode:'B1 1AA',destinationPostcode:'B2 4QA',vehicleType:'CAR',vehicleCondition:initialCondition},signedIn:true,allowedCategories:["delivery","collection","recovery","inspection"],onSignIn(){},onClose(){},onBooked(){}}:{key,initialCategory:category};
  await act(async()=>{renderer=create(React.createElement(Component,props()))});t.after(async()=>act(async()=>renderer.unmount()));
  const form=()=>renderer.root.findAllByType('form').find(n=>!n.props.onChange);
  const button=label=>renderer.root.findAllByType(mode==='native'?'Button':'button').find(n=>(n.props.label||n.props.children)===label);

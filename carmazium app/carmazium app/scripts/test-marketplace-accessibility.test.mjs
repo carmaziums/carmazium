@@ -45,7 +45,7 @@ async function harness(t,{mode='native',override}={}){
  }
  const exports=load(mode==='native'?resolve(native,'components/marketplace/NativeMarketplace.tsx'):resolve(web,'components/tradexchange/marketplace/MarketplaceComparison.tsx'));
  let query=new URLSearchParams({category:'delivery',collectionPostcode:'B19 1ES',destinationPostcode:'B1 1AA',vehicleType:'CAR'});
- const props=()=>mode==='native'?{key,initial:Object.fromEntries(query),signedIn:true,onSignIn(){},onClose(){},onBooked(){}}:{key,query};
+ const props=()=>mode==='native'?{key,initial:Object.fromEntries(query),signedIn:true,allowedCategories:["delivery","collection","recovery","inspection"],onSignIn(){},onClose(){},onBooked(){}}:{key,query};
  const Component=mode==='native'?exports.NativeMarketplace:exports.MarketplaceComparison;
  await act(async()=>{renderer=create(React.createElement(Component,props()),{createNodeMock:element=>({focus:()=>focus.push(element.props.role)})})});
  t.after(async()=>act(async()=>renderer.unmount()));

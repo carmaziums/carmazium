@@ -59,7 +59,7 @@ async function harness(t,options={}){
  const hooks=load(path.join(root,'lib/useSavedProviders.ts'));
  function Probe(){hooks.useSavedProviders(state.signedIn);return React.createElement('Probe');}
  const Component=options.hookOnly?Probe:load(path.join(root,'components/marketplace/NativeMarketplace.tsx')).NativeMarketplace;
- const props=()=>({initial:{...entry,...state.entry},signedIn:state.signedIn,onSignIn:value=>state.returns.push(value),onClose(){},onBooked(){}});
+ const props=()=>({initial:{...entry,...state.entry},signedIn:state.signedIn,allowedCategories:["delivery","collection","recovery","inspection"],onSignIn:value=>state.returns.push(value),onClose(){},onBooked(){}});
  await act(async()=>{renderer=create(React.createElement(Component,props()))});
  const update=async(fn=()=>{})=>act(async()=>{fn(state);renderer.update(React.createElement(Component,props()))});
  const unmount=async()=>{if(unmounted)return;unmounted=true;await act(async()=>renderer.unmount())};t.after(unmount);
