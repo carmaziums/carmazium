@@ -1,0 +1,991 @@
+{
+  "source": "7921f541dc8560c5ac2305c4c94e740d98bac7f4",
+  "scope": "Actual integrated landing SSR, exact CSS and image bytes; link and Next Image adapters, static fixture flags; no authenticated or signed-device test",
+  "checks": [
+    {
+      "name": "10-1440-light-100",
+      "passed": true,
+      "width": 1440,
+      "scrollWidth": 1434,
+      "cards": [
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=delivery",
+          "label": "Vehicle Delivery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=collection",
+          "label": "Vehicle Collection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=recovery",
+          "label": "Vehicle Recovery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Inspection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "10-1440-dark-100",
+      "passed": true,
+      "width": 1440,
+      "scrollWidth": 1440,
+      "cards": [
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=delivery",
+          "label": "Vehicle Delivery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=collection",
+          "label": "Vehicle Collection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=recovery",
+          "label": "Vehicle Recovery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Inspection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "10-390-light-100",
+      "passed": true,
+      "width": 390,
+      "scrollWidth": 384,
+      "cards": [
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=delivery",
+          "label": "Vehicle Delivery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=collection",
+          "label": "Vehicle Collection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=recovery",
+          "label": "Vehicle Recovery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Inspection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "10-390-dark-100",
+      "passed": true,
+      "width": 390,
+      "scrollWidth": 384,
+      "cards": [
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=delivery",
+          "label": "Vehicle Delivery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=collection",
+          "label": "Vehicle Collection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=recovery",
+          "label": "Vehicle Recovery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Inspection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "10-320-light-130",
+      "passed": true,
+      "width": 320,
+      "scrollWidth": 314,
+      "cards": [
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=delivery",
+          "label": "Vehicle Delivery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=collection",
+          "label": "Vehicle Collection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=recovery",
+          "label": "Vehicle Recovery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Inspection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "10-320-dark-130",
+      "passed": true,
+      "width": 320,
+      "scrollWidth": 320,
+      "cards": [
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=delivery",
+          "label": "Vehicle Delivery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=collection",
+          "label": "Vehicle Collection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=recovery",
+          "label": "Vehicle Recovery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Inspection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "11-1440-light-100",
+      "passed": true,
+      "width": 1440,
+      "scrollWidth": 1434,
+      "cards": [
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=delivery",
+          "label": "Vehicle Delivery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=collection",
+          "label": "Vehicle Collection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=recovery",
+          "label": "Vehicle Recovery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/inspection",
+          "label": "Vehicle Inspection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "11-1440-dark-100",
+      "passed": true,
+      "width": 1440,
+      "scrollWidth": 1434,
+      "cards": [
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=delivery",
+          "label": "Vehicle Delivery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=collection",
+          "label": "Vehicle Collection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=recovery",
+          "label": "Vehicle Recovery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/inspection",
+          "label": "Vehicle Inspection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "11-390-light-100",
+      "passed": true,
+      "width": 390,
+      "scrollWidth": 384,
+      "cards": [
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=delivery",
+          "label": "Vehicle Delivery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=collection",
+          "label": "Vehicle Collection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=recovery",
+          "label": "Vehicle Recovery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/inspection",
+          "label": "Vehicle Inspection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "11-390-dark-100",
+      "passed": true,
+      "width": 390,
+      "scrollWidth": 384,
+      "cards": [
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=delivery",
+          "label": "Vehicle Delivery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=collection",
+          "label": "Vehicle Collection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=recovery",
+          "label": "Vehicle Recovery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/inspection",
+          "label": "Vehicle Inspection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "11-320-light-130",
+      "passed": true,
+      "width": 320,
+      "scrollWidth": 314,
+      "cards": [
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=delivery",
+          "label": "Vehicle Delivery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=collection",
+          "label": "Vehicle Collection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=recovery",
+          "label": "Vehicle Recovery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/inspection",
+          "label": "Vehicle Inspection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "11-320-dark-130",
+      "passed": true,
+      "width": 320,
+      "scrollWidth": 314,
+      "cards": [
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=delivery",
+          "label": "Vehicle Delivery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=collection",
+          "label": "Vehicle Collection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/delivery?kind=recovery",
+          "label": "Vehicle Recovery",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/inspection",
+          "label": "Vehicle Inspection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "01-1440-light-100",
+      "passed": true,
+      "width": 1440,
+      "scrollWidth": 1434,
+      "cards": [
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Delivery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Collection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Recovery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/inspection",
+          "label": "Vehicle Inspection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "01-1440-dark-100",
+      "passed": true,
+      "width": 1440,
+      "scrollWidth": 1434,
+      "cards": [
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Delivery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Collection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Recovery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/inspection",
+          "label": "Vehicle Inspection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "01-390-light-100",
+      "passed": true,
+      "width": 390,
+      "scrollWidth": 384,
+      "cards": [
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Delivery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Collection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Recovery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/inspection",
+          "label": "Vehicle Inspection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "01-390-dark-100",
+      "passed": true,
+      "width": 390,
+      "scrollWidth": 384,
+      "cards": [
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Delivery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Collection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Recovery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/inspection",
+          "label": "Vehicle Inspection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "01-320-light-130",
+      "passed": true,
+      "width": 320,
+      "scrollWidth": 314,
+      "cards": [
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Delivery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Collection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Recovery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/inspection",
+          "label": "Vehicle Inspection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "01-320-dark-130",
+      "passed": true,
+      "width": 320,
+      "scrollWidth": 314,
+      "cards": [
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Delivery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Collection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Recovery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "A",
+          "href": "/services/inspection",
+          "label": "Vehicle Inspection",
+          "cta": "Browse Providers ",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "00-1440-light-100",
+      "passed": true,
+      "width": 1440,
+      "scrollWidth": 1434,
+      "cards": [
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Delivery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Collection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Recovery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Inspection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "00-1440-dark-100",
+      "passed": true,
+      "width": 1440,
+      "scrollWidth": 1440,
+      "cards": [
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Delivery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Collection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Recovery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Inspection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "00-390-light-100",
+      "passed": true,
+      "width": 390,
+      "scrollWidth": 384,
+      "cards": [
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Delivery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Collection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Recovery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Inspection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "00-390-dark-100",
+      "passed": true,
+      "width": 390,
+      "scrollWidth": 384,
+      "cards": [
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Delivery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Collection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Recovery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Inspection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "00-320-light-130",
+      "passed": true,
+      "width": 320,
+      "scrollWidth": 314,
+      "cards": [
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Delivery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Collection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Recovery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Inspection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    },
+    {
+      "name": "00-320-dark-130",
+      "passed": true,
+      "width": 320,
+      "scrollWidth": 320,
+      "cards": [
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Delivery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Collection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Recovery",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        },
+        {
+          "tag": "ARTICLE",
+          "href": null,
+          "label": "Vehicle Inspection",
+          "cta": "Temporarily unavailable",
+          "inside": true,
+          "image": true
+        }
+      ],
+      "disabledFocusable": false
+    }
+  ],
+  "passed": true
+}
