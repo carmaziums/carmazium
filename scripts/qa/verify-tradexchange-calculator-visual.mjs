@@ -12,8 +12,9 @@ const domReact=req('react'),{renderToStaticMarkup}=req('react-dom/server'),ts=re
 globalThis.IS_REACT_ACT_ENVIRONMENT=true
 const chrome=process.env.TRADEXCHANGE_UI_CHROME
 if(!chrome||!existsSync(chrome))throw Error('Set TRADEXCHANGE_UI_CHROME')
-const keyboard=process.argv.includes('--keyboard')
-const out=path.join(root,keyboard?'docs/trade-exchange-v2/evidence/ui-keyboard-20261223':'docs/trade-exchange-v2/evidence/ui-calculator-20261223')
+const keyboard=process.argv.includes('--keyboard'), priceAccessibility=process.argv.includes('--price-accessibility')
+if(keyboard&&priceAccessibility)throw Error('Select one evidence mode')
+const out=path.join(root,keyboard?'docs/trade-exchange-v2/evidence/ui-keyboard-20261223':priceAccessibility?'docs/trade-exchange-v2/evidence/ui-price-accessibility-20261223':'docs/trade-exchange-v2/evidence/ui-calculator-20261223')
 if(existsSync(out))throw Error('Evidence directory exists; preserve previous result.')
 const load=(file,mocks)=>{const exports={};const code=ts.transpileModule(readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;new Function('exports','require','React',code)(exports,name=>{if(Object.hasOwn(mocks,name))return mocks[name];throw Error('Unexpected dependency '+name)},React);return exports}
 const {buttonVariants}=load('src/components/ui/buttonVariants.ts',{'class-variance-authority':req('class-variance-authority')})
@@ -106,15 +107,22 @@ try{
      checks.keyboard={expected,reached,statusCount:status.length,namedControls,passed:expected.length>0&&reached.length===expected.length&&reached.every((f,i)=>f.i===i&&f.visible&&f.indicator&&f.inViewport)&&status.length>=2&&namedControls.length>0&&namedControls.every(n=>n.name.trim().length>0)}
    }
 
+   if(priceAccessibility){
+     const lists=await evaluate("(()=>{\nconst canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d',{willReadFrequently:true});\nconst rgba=c=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=c;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].map(v=>v/255)};\nconst blend=(a,b)=>a.slice(0,3).map((v,i)=>v*a[3]+b[i]*(1-a[3])).concat(1);\nconst luminance=c=>c.slice(0,3).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);\nconst contrast=e=>{const chain=[];for(let n=e;n;n=n.parentElement)chain.unshift(n);let bg=[1,1,1,1];const unsupported=[];for(const n of chain){const st=getComputedStyle(n);if(st.backgroundImage!=='none'||Number(st.opacity)!==1)unsupported.push(n.tagName);bg=blend(rgba(st.backgroundColor),bg)}const fg=blend(rgba(getComputedStyle(e).color),bg),a=luminance(fg),b=luminance(bg);return {text:e.textContent.trim(),ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),unsupported}};\nconst lists=[...document.querySelectorAll('dl')].filter(dl=>dl.textContent.includes('Customer service charge (3%)'));\nreturn lists.map(dl=>{const rows=[...dl.querySelectorAll('dt')].map(dt=>({label:dt.textContent.trim(),amount:dt.nextElementSibling?.textContent.trim(),paired:dt.nextElementSibling?.tagName==='DD'}));const disclosure=[...dl.parentElement.querySelectorAll('p')].find(p=>p.textContent.includes('A full refund includes the whole charge.'));return {rows,disclosure:disclosure?.textContent.trim(),contrast:[...dl.querySelectorAll('dt,dd'),...(disclosure?[disclosure]:[])].map(contrast)}})\n})()");
+     await send('Accessibility.enable');const ax=await send('Accessibility.getFullAXTree');const names=ax.nodes.filter(n=>!n.ignored&&n.role?.value==='StaticText').map(n=>n.name?.value||'');
+     const visibleInAX=names.some(n=>n.includes('Customer service charge (3%)'))&&names.some(n=>n.includes('A full refund includes the whole charge.'))&&names.some(n=>n.includes('3.00'));
+     const passed=lists.length>0&&visibleInAX&&lists.every(l=>l.disclosure&&l.rows.every(r=>r.paired&&r.label&&r.amount)&&l.rows.some(r=>r.label==='Customer service charge (3%)'&&r.amount.includes('3.00'))&&l.rows.some(r=>r.label==='Service price including any VAT'&&r.amount.includes('100.00'))&&l.contrast.every(c=>c.unsupported.length===0&&c.ratio>=4.5));
+     checks.priceAccessibility={lists,visibleInAX,passed};
+   }
    const name='calculator-'+width+(dark?'-dark':'-light')+'-'+Math.round(scale*100)
-   if(!keyboard){
+   if(!keyboard&&!priceAccessibility){
    const layout=await send('Page.getLayoutMetrics')
    const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width:width,height:Math.ceil(layout.cssContentSize.height),scale:1}})
    writeFileSync(path.join(out,name+'.png'),Buffer.from(shot.data,'base64'))
    }
    result.checks.push({name,...checks});console.log(JSON.stringify(keyboard?{name,keyboard:checks.keyboard}: {name,...checks}))
  }
- result.passed=result.checks.every(x=>x.scrollWidth<=x.width+1&&x.overflow.length===0&&x.cards===3&&x.buttons.length===5&&x.buttons.every(b=>b.height>=47)&&x.estimate&&x.held&&x.disclosure&&x.charge&&x.controls.every(c=>c.height>=47&&c.width>0)&&(!keyboard||x.keyboard?.passed))
+ result.passed=result.checks.every(x=>x.scrollWidth<=x.width+1&&x.overflow.length===0&&x.cards===3&&x.buttons.length===5&&x.buttons.every(b=>b.height>=47)&&x.estimate&&x.held&&x.disclosure&&x.charge&&x.controls.every(c=>c.height>=47&&c.width>0)&&(!keyboard||x.keyboard?.passed)&&(!priceAccessibility||x.priceAccessibility?.passed))
  writeFileSync(path.join(out,'report.json'),JSON.stringify(result,null,2))
  assert.equal(result.passed,true)
 }finally{ws?.close();browser?.kill();server.closeAllConnections();await new Promise(r=>server.close(r))}

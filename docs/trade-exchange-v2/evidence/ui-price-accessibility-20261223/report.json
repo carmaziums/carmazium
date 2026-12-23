@@ -1,0 +1,1218 @@
+{
+  "mode": "Offline actual React comparison and capacity components, actual site CSS/button variants, synthetic local fixture and provider placeholder; static markup in browser, no real session, API or native acceptance",
+  "checks": [
+    {
+      "name": "calculator-1440-light-100",
+      "width": 1440,
+      "scrollWidth": 1434,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 52
+        },
+        {
+          "text": "Check availability",
+          "height": 52
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 52
+        },
+        {
+          "text": "Release hold",
+          "height": 52
+        },
+        {
+          "text": "Create direct booking",
+          "height": 52
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.671875
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.671875
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 50,
+          "width": 424.484375
+        },
+        {
+          "height": 48,
+          "width": 596
+        },
+        {
+          "height": 50,
+          "width": 570
+        },
+        {
+          "height": 74,
+          "width": 570
+        }
+      ],
+      "priceAccessibility": {
+        "lists": [
+          {
+            "rows": [
+              {
+                "label": "Mileage / service charge",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "Base / call-out",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Minimum charge adjustment",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Subtotal before VAT",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "VAT",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Service price including any VAT",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "Customer service charge (3%)",
+                "amount": "£3.00",
+                "paired": true
+              }
+            ],
+            "disclosure": "If your service is refunded, we refund the same proportion of the 3% service charge. A full refund includes the whole charge.",
+            "contrast": [
+              {
+                "text": "Mileage / service charge",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "Base / call-out",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "Minimum charge adjustment",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "Subtotal before VAT",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "VAT",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "Service price including any VAT",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "Customer service charge (3%)",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£3.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "If your service is refunded, we refund the same proportion of the 3% service charge. A full refund includes the whole charge.",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              }
+            ]
+          }
+        ],
+        "visibleInAX": true,
+        "passed": true
+      }
+    },
+    {
+      "name": "calculator-1440-dark-100",
+      "width": 1440,
+      "scrollWidth": 1434,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 52
+        },
+        {
+          "text": "Check availability",
+          "height": 52
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 52
+        },
+        {
+          "text": "Release hold",
+          "height": 52
+        },
+        {
+          "text": "Create direct booking",
+          "height": 52
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.671875
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.671875
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 50,
+          "width": 424.484375
+        },
+        {
+          "height": 48,
+          "width": 596
+        },
+        {
+          "height": 50,
+          "width": 570
+        },
+        {
+          "height": 74,
+          "width": 570
+        }
+      ],
+      "priceAccessibility": {
+        "lists": [
+          {
+            "rows": [
+              {
+                "label": "Mileage / service charge",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "Base / call-out",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Minimum charge adjustment",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Subtotal before VAT",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "VAT",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Service price including any VAT",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "Customer service charge (3%)",
+                "amount": "£3.00",
+                "paired": true
+              }
+            ],
+            "disclosure": "If your service is refunded, we refund the same proportion of the 3% service charge. A full refund includes the whole charge.",
+            "contrast": [
+              {
+                "text": "Mileage / service charge",
+                "ratio": 11.560745124246429,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 11.560745124246429,
+                "unsupported": []
+              },
+              {
+                "text": "Base / call-out",
+                "ratio": 11.560745124246429,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 11.560745124246429,
+                "unsupported": []
+              },
+              {
+                "text": "Minimum charge adjustment",
+                "ratio": 11.560745124246429,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 11.560745124246429,
+                "unsupported": []
+              },
+              {
+                "text": "Subtotal before VAT",
+                "ratio": 11.560745124246429,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 11.560745124246429,
+                "unsupported": []
+              },
+              {
+                "text": "VAT",
+                "ratio": 11.560745124246429,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 11.560745124246429,
+                "unsupported": []
+              },
+              {
+                "text": "Service price including any VAT",
+                "ratio": 11.560745124246429,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 11.560745124246429,
+                "unsupported": []
+              },
+              {
+                "text": "Customer service charge (3%)",
+                "ratio": 11.560745124246429,
+                "unsupported": []
+              },
+              {
+                "text": "£3.00",
+                "ratio": 11.560745124246429,
+                "unsupported": []
+              },
+              {
+                "text": "If your service is refunded, we refund the same proportion of the 3% service charge. A full refund includes the whole charge.",
+                "ratio": 11.560745124246429,
+                "unsupported": []
+              }
+            ]
+          }
+        ],
+        "visibleInAX": true,
+        "passed": true
+      }
+    },
+    {
+      "name": "calculator-390-light-100",
+      "width": 390,
+      "scrollWidth": 384,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 52
+        },
+        {
+          "text": "Check availability",
+          "height": 52
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 52
+        },
+        {
+          "text": "Release hold",
+          "height": 52
+        },
+        {
+          "text": "Create direct booking",
+          "height": 52
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 50,
+          "width": 352
+        },
+        {
+          "height": 48,
+          "width": 352
+        },
+        {
+          "height": 50,
+          "width": 326
+        },
+        {
+          "height": 74,
+          "width": 326
+        }
+      ],
+      "priceAccessibility": {
+        "lists": [
+          {
+            "rows": [
+              {
+                "label": "Mileage / service charge",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "Base / call-out",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Minimum charge adjustment",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Subtotal before VAT",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "VAT",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Service price including any VAT",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "Customer service charge (3%)",
+                "amount": "£3.00",
+                "paired": true
+              }
+            ],
+            "disclosure": "If your service is refunded, we refund the same proportion of the 3% service charge. A full refund includes the whole charge.",
+            "contrast": [
+              {
+                "text": "Mileage / service charge",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "Base / call-out",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "Minimum charge adjustment",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "Subtotal before VAT",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "VAT",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "Service price including any VAT",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "Customer service charge (3%)",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£3.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "If your service is refunded, we refund the same proportion of the 3% service charge. A full refund includes the whole charge.",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              }
+            ]
+          }
+        ],
+        "visibleInAX": true,
+        "passed": true
+      }
+    },
+    {
+      "name": "calculator-390-dark-100",
+      "width": 390,
+      "scrollWidth": 384,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 52
+        },
+        {
+          "text": "Check availability",
+          "height": 52
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 52
+        },
+        {
+          "text": "Release hold",
+          "height": 52
+        },
+        {
+          "text": "Create direct booking",
+          "height": 52
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 50,
+          "width": 352
+        },
+        {
+          "height": 48,
+          "width": 352
+        },
+        {
+          "height": 50,
+          "width": 326
+        },
+        {
+          "height": 74,
+          "width": 326
+        }
+      ],
+      "priceAccessibility": {
+        "lists": [
+          {
+            "rows": [
+              {
+                "label": "Mileage / service charge",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "Base / call-out",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Minimum charge adjustment",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Subtotal before VAT",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "VAT",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Service price including any VAT",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "Customer service charge (3%)",
+                "amount": "£3.00",
+                "paired": true
+              }
+            ],
+            "disclosure": "If your service is refunded, we refund the same proportion of the 3% service charge. A full refund includes the whole charge.",
+            "contrast": [
+              {
+                "text": "Mileage / service charge",
+                "ratio": 10.922351539389085,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 10.922351539389085,
+                "unsupported": []
+              },
+              {
+                "text": "Base / call-out",
+                "ratio": 10.922351539389085,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 10.922351539389085,
+                "unsupported": []
+              },
+              {
+                "text": "Minimum charge adjustment",
+                "ratio": 10.922351539389085,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 10.922351539389085,
+                "unsupported": []
+              },
+              {
+                "text": "Subtotal before VAT",
+                "ratio": 10.922351539389085,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 10.922351539389085,
+                "unsupported": []
+              },
+              {
+                "text": "VAT",
+                "ratio": 10.922351539389085,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 10.922351539389085,
+                "unsupported": []
+              },
+              {
+                "text": "Service price including any VAT",
+                "ratio": 10.922351539389085,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 10.922351539389085,
+                "unsupported": []
+              },
+              {
+                "text": "Customer service charge (3%)",
+                "ratio": 10.922351539389085,
+                "unsupported": []
+              },
+              {
+                "text": "£3.00",
+                "ratio": 10.922351539389085,
+                "unsupported": []
+              },
+              {
+                "text": "If your service is refunded, we refund the same proportion of the 3% service charge. A full refund includes the whole charge.",
+                "ratio": 10.922351539389085,
+                "unsupported": []
+              }
+            ]
+          }
+        ],
+        "visibleInAX": true,
+        "passed": true
+      }
+    },
+    {
+      "name": "calculator-320-light-130",
+      "width": 320,
+      "scrollWidth": 314,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 85.1875
+        },
+        {
+          "text": "Check availability",
+          "height": 59.1875
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 85.1875
+        },
+        {
+          "text": "Release hold",
+          "height": 59.1875
+        },
+        {
+          "text": "Create direct booking",
+          "height": 85.1875
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 64.375,
+          "width": 273.734375
+        },
+        {
+          "height": 62.390625,
+          "width": 273.734375
+        },
+        {
+          "height": 64.375,
+          "width": 240.546875
+        },
+        {
+          "height": 95.5625,
+          "width": 240.546875
+        }
+      ],
+      "priceAccessibility": {
+        "lists": [
+          {
+            "rows": [
+              {
+                "label": "Mileage / service charge",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "Base / call-out",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Minimum charge adjustment",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Subtotal before VAT",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "VAT",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Service price including any VAT",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "Customer service charge (3%)",
+                "amount": "£3.00",
+                "paired": true
+              }
+            ],
+            "disclosure": "If your service is refunded, we refund the same proportion of the 3% service charge. A full refund includes the whole charge.",
+            "contrast": [
+              {
+                "text": "Mileage / service charge",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "Base / call-out",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "Minimum charge adjustment",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "Subtotal before VAT",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "VAT",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "Service price including any VAT",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "Customer service charge (3%)",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "£3.00",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              },
+              {
+                "text": "If your service is refunded, we refund the same proportion of the 3% service charge. A full refund includes the whole charge.",
+                "ratio": 17.85253496299567,
+                "unsupported": []
+              }
+            ]
+          }
+        ],
+        "visibleInAX": true,
+        "passed": true
+      }
+    },
+    {
+      "name": "calculator-320-dark-130",
+      "width": 320,
+      "scrollWidth": 314,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 85.1875
+        },
+        {
+          "text": "Check availability",
+          "height": 59.1875
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 85.1875
+        },
+        {
+          "text": "Release hold",
+          "height": 59.1875
+        },
+        {
+          "text": "Create direct booking",
+          "height": 85.1875
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 64.375,
+          "width": 273.734375
+        },
+        {
+          "height": 62.390625,
+          "width": 273.734375
+        },
+        {
+          "height": 64.375,
+          "width": 240.546875
+        },
+        {
+          "height": 95.5625,
+          "width": 240.546875
+        }
+      ],
+      "priceAccessibility": {
+        "lists": [
+          {
+            "rows": [
+              {
+                "label": "Mileage / service charge",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "Base / call-out",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Minimum charge adjustment",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Subtotal before VAT",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "VAT",
+                "amount": "£0.00",
+                "paired": true
+              },
+              {
+                "label": "Service price including any VAT",
+                "amount": "£100.00",
+                "paired": true
+              },
+              {
+                "label": "Customer service charge (3%)",
+                "amount": "£3.00",
+                "paired": true
+              }
+            ],
+            "disclosure": "If your service is refunded, we refund the same proportion of the 3% service charge. A full refund includes the whole charge.",
+            "contrast": [
+              {
+                "text": "Mileage / service charge",
+                "ratio": 11.580616177219964,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 11.580616177219964,
+                "unsupported": []
+              },
+              {
+                "text": "Base / call-out",
+                "ratio": 11.580616177219964,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 11.580616177219964,
+                "unsupported": []
+              },
+              {
+                "text": "Minimum charge adjustment",
+                "ratio": 11.580616177219964,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 11.580616177219964,
+                "unsupported": []
+              },
+              {
+                "text": "Subtotal before VAT",
+                "ratio": 11.580616177219964,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 11.580616177219964,
+                "unsupported": []
+              },
+              {
+                "text": "VAT",
+                "ratio": 11.580616177219964,
+                "unsupported": []
+              },
+              {
+                "text": "£0.00",
+                "ratio": 11.580616177219964,
+                "unsupported": []
+              },
+              {
+                "text": "Service price including any VAT",
+                "ratio": 11.580616177219964,
+                "unsupported": []
+              },
+              {
+                "text": "£100.00",
+                "ratio": 11.580616177219964,
+                "unsupported": []
+              },
+              {
+                "text": "Customer service charge (3%)",
+                "ratio": 11.580616177219964,
+                "unsupported": []
+              },
+              {
+                "text": "£3.00",
+                "ratio": 11.580616177219964,
+                "unsupported": []
+              },
+              {
+                "text": "If your service is refunded, we refund the same proportion of the 3% service charge. A full refund includes the whole charge.",
+                "ratio": 11.580616177219964,
+                "unsupported": []
+              }
+            ]
+          }
+        ],
+        "visibleInAX": true,
+        "passed": true
+      }
+    }
+  ],
+  "passed": true
+}
