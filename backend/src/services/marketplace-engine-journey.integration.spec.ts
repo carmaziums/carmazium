@@ -1,5 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketplaceOfferingsService } from './marketplace-offerings.service';
 import { MarketplaceCatalogueService } from './marketplace-catalogue.service';
@@ -9,7 +11,8 @@ import { draftFixture } from './marketplace-offering.test-fixture';
 import { OfferingCategory } from './marketplace-offering-config';
 
 // Independent engine-only suite. Never use the existing shared CI/payment database.
-// No reset, drop, migration or external routing occurs in this file.
+// No reset, drop or external routing. Apply only existing publication/quote
+// protection statements to the fresh, explicitly guarded synthetic database.
 const enabled = process.env.TRADE_ENGINE_POSTGRES_TEST === '1';
 const suite = enabled ? describe : describe.skip;
 suite('Engine-only PostgreSQL cross-category comparison and booking', () => {
@@ -28,6 +31,22 @@ suite('Engine-only PostgreSQL cross-category comparison and booking', () => {
         db = new PrismaService();
         const [identity] = await db.$queryRaw<Array<{ name: string; actor: string; port: number }>>`SELECT current_database() AS name, current_user AS actor, inet_server_port() AS port`;
         expect(identity).toEqual({ name: 'carmazium_engine_qa_20261223', actor: 'engine_qa', port: 55432 });
+        // Prisma db push creates tables but omits migration-only security protections.
+        // Replay the exact existing protection SQL, never the table-creation statements.
+        const migration = readFileSync(resolve(__dirname,
+            '../../prisma/migrations/20261202180000_marketplace_publication_quotes/migration.sql'), 'utf8');
+        const protection = migration.split('-- statement-break').map(sql => sql.trim())
+            .filter(sql => /^(ALTER TABLE (service_offering_publications|marketplace_quotation_snapshots) ENABLE ROW LEVEL SECURITY|REVOKE ALL ON service_offering_publications|DO \$\$ BEGIN|CREATE FUNCTION reject_marketplace_history_change|CREATE TRIGGER (service_offering_publication_immutable|marketplace_quotation_snapshot_immutable))/.test(sql));
+        expect(protection).toHaveLength(7);
+        for (const sql of protection) await db.$executeRawUnsafe(sql);
+        const protectedTables = await db.$queryRaw<Array<{ name: string; protected: boolean }>>`
+            SELECT relname AS name, relrowsecurity AS protected FROM pg_class
+            WHERE oid IN ('marketplace_quotation_snapshots'::regclass, 'service_offering_publications'::regclass)
+            ORDER BY relname`;
+        expect(protectedTables).toEqual([
+            { name: 'marketplace_quotation_snapshots', protected: true },
+            { name: 'service_offering_publications', protected: true },
+        ]);
     });
     afterAll(async () => { await db?.$disconnect(); });
 
@@ -101,6 +120,17 @@ suite('Engine-only PostgreSQL cross-category comparison and booking', () => {
             const snapshot = await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: quote.id } });
             expect((snapshot.snapshot as any).price).toEqual(quote.price);
             expect(snapshot.details).toMatchObject({ precision: 'ADDRESS_ESTIMATE' });
+            // A direct database write must fail even if a future caller bypasses the service layer.
+            // Roll back a successful mutation as well, so a failing test never alters the fixture.
+            await expect(db.$transaction(async tx => {
+                await tx.$executeRaw`UPDATE marketplace_quotation_snapshots SET snapshot = '{}'::jsonb WHERE id = ${quote.id}`;
+                throw new Error('Unexpected mutable quotation snapshot');
+            })).rejects.toMatchObject({ code: 'P2010', meta: { code: '23514' } });
+            await expect(db.$transaction(async tx => {
+                await tx.$executeRaw`UPDATE service_offering_publications SET action = 'PAUSE' WHERE "revisionId" = ${low.revision.id}`;
+                throw new Error('Unexpected mutable publication history');
+            })).rejects.toMatchObject({ code: 'P2010', meta: { code: '23514' } });
+            expect(await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: quote.id } })).toEqual(snapshot);
             if (transport) { expect(postcodeRoute).toHaveBeenCalled(); expect(propertyRoute).toHaveBeenCalled(); }
             else { expect(postcodeRoute).not.toHaveBeenCalled(); expect(propertyRoute).not.toHaveBeenCalled(); expect(verify).toHaveBeenCalled(); }
         }, 30000);
