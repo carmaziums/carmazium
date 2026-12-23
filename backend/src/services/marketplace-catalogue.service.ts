@@ -625,6 +625,7 @@ export class MarketplaceCatalogueService {
         if (Object.entries(input).some(([key, v]) => typeof v !== 'string' || v.length > (key.endsWith('Address') ? 300 : 120))) throw new BadRequestException('Invalid quotation values.');
         const body = input as Record<string, string>;
         const row = await this.row(id);
+        assertServiceAcceptingNewRequests(row.category === 'inspection' ? 'INSPECTION' : 'DELIVERY');
         this.assertBasePricingReady(row);
         if (marketplaceEligibility(row).length) throw new ConflictException('This service is not currently eligible for new quotations.');
         const c = parseOfferingConfiguration(row.category, row.configuration);
@@ -690,6 +691,8 @@ export class MarketplaceCatalogueService {
                 }
             } else if (this.config.get(PROVIDER_FEE_SNAPSHOTS_FLAG) === 'true')
                 details.providerFeePolicy = await quotationProviderFeePolicy(tx, current);
+            // The service may have been paused during route or consent verification.
+            assertServiceAcceptingNewRequests(current.category === 'inspection' ? 'INSPECTION' : 'DELIVERY');
             if (Date.now() >= new Date(snapshot.expiresAt).getTime()) throw new ConflictException('This quotation expired. Please calculate the price again.');
             await tx.$executeRaw(Prisma.sql`INSERT INTO marketplace_quotation_snapshots (id, "customerId", "revisionId", snapshot, details, "expiresAt") VALUES (${snapshot.id}, ${customerId}, ${id}, ${JSON.stringify(snapshot)}::jsonb, ${JSON.stringify(details)}::jsonb, ${new Date(snapshot.expiresAt)})`);
             await permissions.audit(tx, actor, 'QUOTATION_CREATED', snapshot.id);
