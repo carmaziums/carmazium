@@ -57,7 +57,7 @@ async function harness(t,{category='delivery',signedIn=true,override,component='
   return exports;
  }
  const exports=load('components/marketplace/'+(component==='NativeCapacity'?'NativeQuotation':component)+'.tsx'),Component=exports[component];
- const baseProps={initial:{category,collectionPostcode:'B19 1ES',destinationPostcode:'B1 1AA',vehicleType:'CAR',vehicleCondition:'RUNNING',...entry},signedIn,onSignIn:x=>signins.push(x),onClose(){},onBooked:id=>bookings.push(id),...props};
+ const baseProps={initial:{category,collectionPostcode:'B19 1ES',destinationPostcode:'B1 1AA',vehicleType:'CAR',vehicleCondition:'RUNNING',...entry},signedIn,allowedCategories:categories,onSignIn:x=>signins.push(x),onClose(){},onBooked:id=>bookings.push(id),...props};
  const render=()=>React.createElement(Component,{...baseProps,key:owner});
  await act(async()=>{renderer=create(render())});t.after(async()=>act(async()=>renderer.unmount()));
  const button=label=>renderer.root.findAllByType('Button').find(n=>n.props.label===label);
@@ -67,6 +67,7 @@ async function harness(t,{category='delivery',signedIn=true,override,component='
  const choose=async(label,value)=>{const p=renderer.root.findAllByType('Picker').find(n=>n.props.title===label);assert.ok(p,'Missing picker '+label);const selected=p.props.options.find(x=>x.includes(value));assert.ok(selected,'Option '+value);await act(async()=>p.props.onChange([selected]));};
  return {renderer,calls,bookings,signins,shares,api,button,press,field,set,choose,text:()=>JSON.stringify(renderer.toJSON()),
   advance:async ms=>{clock+=ms;await act(async()=>timers.forEach(fn=>fn()));},
+  update:async values=>{Object.assign(baseProps,values);await act(async()=>renderer.update(render()));},
   account:async id=>{owner=id;await act(async()=>renderer.update(render()));},
   unmount:async()=>act(async()=>renderer.unmount())};
 }
@@ -332,4 +333,74 @@ test('standalone native delivery booking carries no purchase identifiers',async 
  const body=h.calls.find(c=>c.path.endsWith('/booking')).body;
  for(const key of ['listingId','sourceAuctionId','sourceOfferId']) assert.equal(key in body,false,key);
  assert.equal(body.vehicleRegistration,'TEST123');
+});
+
+
+for (const [category,allowed,blocked] of [
+ ['delivery',['delivery','collection','recovery'],['inspection']],
+ ['inspection',['inspection'],['delivery','collection','recovery']],
+]) test('emergency switch filters directory and business profile for '+category,async t=>{
+ const h=await harness(t,{category,props:{allowedCategories:allowed}});
+ const options=title=>h.renderer.root.findAllByType('Picker').find(p=>p.props.title===title).props.options;
+ for(const cat of blocked)assert.equal(options('Service').some(x=>x.includes(cat)),false);
+ await h.press('View provider and get quote');
+ for(const cat of blocked)assert.equal(options('Business service').some(x=>x.includes(cat)),false);
+ assert.ok(h.button('Calculate price'));
+});
+test('unknown authenticated settings do not start discovery or comparison',async t=>{
+ const h=await harness(t,{props:{allowedCategories:undefined}});
+ assert.match(h.text(),/availability has not been confirmed/);
+ assert.equal(h.calls.length,0);
+ assert.equal(h.button('Compare journey prices'),undefined);
+});
+test('revoking a category clears the quote and blocks retained callbacks even after re-enable',async t=>{
+ const h=await harness(t,{props:{allowedCategories:categories}});
+ await h.press('View provider and get quote');
+ const old=h.button('Calculate price').props.onPress;
+ await h.update({allowedCategories:['inspection']});
+ assert.match(h.text(),/temporarily unavailable/);
+ assert.equal(h.button('Calculate price'),undefined);
+ const n=h.calls.length;
+ await act(async()=>old());
+ assert.equal(h.calls.length,n);
+ await h.update({allowedCategories:categories});
+ assert.ok(h.button('Compare journey prices'));
+ await act(async()=>old());
+ assert.equal(h.calls.filter(c=>c.path.endsWith('/quotations')).length,0);
+});
+test('stale directory callback cannot select disabled category after settings change',async t=>{
+ const h=await harness(t);
+ const stale=h.button('View provider and get quote').props.onPress;
+ const compare=h.button('Compare journey prices').props.onPress;
+ await h.update({allowedCategories:['inspection']});
+ const n=h.calls.length;
+ await act(async()=>{stale();compare();});
+ assert.equal(h.calls.length,n);
+ assert.equal(h.button('Calculate price'),undefined);
+});
+test('late catalogue response from revoked scope cannot restore cards',async t=>{
+ const pending=deferred();
+ const h=await harness(t,{override:path=>path.includes('/services/marketplace/providers')?pending.promise:undefined});
+ await h.update({allowedCategories:[]});
+ await act(async()=>pending.resolve({data:{items:[provider('delivery')],total:1,page:1,pageSize:20}}));
+ assert.equal(h.button('View provider and get quote'),undefined);
+ assert.match(h.text(),/temporarily unavailable/);
+});
+test('guest preview survives unavailable settings but sign-in fails closed',async t=>{
+ const h=await harness(t,{signedIn:false,props:{allowedCategories:[]}});
+ assert.ok(h.button('Sign in to compare prices'));
+ assert.equal(h.button('Compare journey prices'),undefined);
+ await h.update({signedIn:true});
+ assert.match(h.text(),/temporarily unavailable/);
+ assert.equal(h.calls.some(c=>c.method==='POST'),false);
+});
+test('paused transport preserves self-collection without a service request',async t=>{
+ const h=await harness(t,{entry:{listingId:'listing-test'},props:{allowedCategories:[]}});
+ await h.press("I'm collecting this car myself");
+ assert.match(h.text(),/No TradeXchange booking or transport payment/);
+ assert.equal(h.calls.length,0);
+});
+test('unexpected disabled category in directory response cannot be selected',async t=>{
+ const h=await harness(t,{props:{allowedCategories:['delivery']},override:path=>path.includes('/services/marketplace/providers')?{data:{items:[provider('inspection')],total:1,page:1,pageSize:20}}:undefined});
+ assert.equal(h.button('View provider and get quote'),undefined);
 });

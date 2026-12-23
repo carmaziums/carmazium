@@ -22,21 +22,39 @@ type Selection = {
     revisionId?: string;
     journey: JourneyInput;
 };
-export function NativeMarketplace({ initial = {}, signedIn, onSignIn, onClose, onBooked }: {
+type MarketplaceProps = {
     initial?: NativeMarketplaceEntry;
     signedIn: boolean;
     onSignIn: (entry: NativeMarketplaceEntry) => void;
     onClose: () => void;
     onBooked: (jobId: string) => void;
-}) {
+    allowedCategories?: readonly ServiceCategory[];
+};
+export function NativeMarketplace(props: MarketplaceProps) {
+    const allowed = serviceCategories.filter(category => !props.signedIn || props.allowedCategories?.includes(category));
+    const key = JSON.stringify([props.signedIn, allowed]);
+    const scope = useRef({key, active: true});
+    if (scope.current.key !== key) scope.current = {key, active: true};
+    const generation = scope.current;
+    useEffect(() => { generation.active = true; return () => { generation.active = false; }; }, [generation]);
+    const isCurrent = () => scope.current === generation && generation.active;
+    return <ScopedMarketplace key={key} {...props} allowed={allowed} isCurrent={isCurrent}/>;
+}
+function ScopedMarketplace({ initial = {}, signedIn, onSignIn, onClose, onBooked, allowed, isCurrent }: MarketplaceProps & { allowed: readonly ServiceCategory[]; isCurrent: () => boolean }) {
     const saved = useSavedProviders(signedIn);
     const [entry, setEntry] = useState(initial);
     const [selfCollection, setSelfCollection] = useState(false);
     const [geography, setGeography] = useState<DiscoveryFilters>({});
     const [selection, setSelection] = useState<Selection | null>(initial.businessUserId ? { businessUserId: initial.businessUserId, category: initial.category || 'delivery', journey: initial } : null);
-    if (selfCollection) return <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}><Text style={s.title}>Collect the vehicle yourself</Text><Text style={s.body}>Arrange a collection time and location directly with the seller. No TradeXchange booking or transport payment is needed.</Text><Text style={s.body}>This choice does not mark the car collected. After you have paid the seller and received the car, open your purchase and tap "I've collected this car".</Text><MarketButton label="Find a transport provider" onPress={() => setSelfCollection(false)}/><MarketButton label="Back" outline onPress={onClose}/></ScrollView>;
-    return selection ? <NativeBusiness key={selection.businessUserId + selection.category} selection={selection} signedIn={signedIn} saved={saved} onSignIn={category => onSignIn({ ...selection.journey, businessUserId: selection.businessUserId, category })} onBack={() => setSelection(null)} onBooked={onBooked}/> :
-        <View style={{ flex: 1 }}>{entry.listingId && entry.category !== 'inspection' && <MarketButton label="I'm collecting this car myself" outline onPress={() => setSelfCollection(true)}/>}<NativeDirectory saved={saved} geography={geography} setGeography={setGeography} initial={entry} signedIn={signedIn} onSignIn={onSignIn} onClose={onClose} onSelect={value => { setEntry({ ...value.journey, category: value.category }); setSelection(value); }}/></View>;
+    const permits = (category: ServiceCategory) => isCurrent() && allowed.includes(category);
+    const signIn = (entry: NativeMarketplaceEntry) => { if (permits(entry.category || 'delivery')) onSignIn(entry); };
+    const close = () => { if (isCurrent()) onClose(); };
+    const booked = (jobId: string) => { if (isCurrent()) onBooked(jobId); };
+    if (selfCollection) return <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}><Text style={s.title}>Collect the vehicle yourself</Text><Text style={s.body}>Arrange a collection time and location directly with the seller. No TradeXchange booking or transport payment is needed.</Text><Text style={s.body}>This choice does not mark the car collected. After you have paid the seller and received the car, open your purchase and tap "I've collected this car".</Text><MarketButton label="Find a transport provider" onPress={() => { if (isCurrent()) setSelfCollection(false); }}/><MarketButton label="Back" outline onPress={close}/></ScrollView>;
+    const selfButton = entry.listingId && entry.category !== 'inspection' && <MarketButton label="I'm collecting this car myself" outline onPress={() => { if (isCurrent()) setSelfCollection(true); }}/>;
+    if (!allowed.includes(selection?.category || entry.category || 'delivery')) return <ScrollView contentContainerStyle={s.content}><Text accessibilityRole="alert" style={s.body}>This service is temporarily unavailable or availability has not been confirmed. Existing service requests remain accessible from your account.</Text>{selfButton}<MarketButton label="Back to TradeXchange" outline onPress={close}/></ScrollView>;
+    return selection ? <NativeBusiness key={selection.businessUserId + selection.category} selection={selection} signedIn={signedIn} saved={saved} allowed={allowed} isCurrent={isCurrent} onSignIn={category => signIn({ ...selection.journey, businessUserId: selection.businessUserId, category })} onBack={() => { if (isCurrent()) setSelection(null); }} onBooked={booked}/> :
+        <View style={{ flex: 1 }}>{selfButton}<NativeDirectory saved={saved} geography={geography} setGeography={setGeography} initial={entry} signedIn={signedIn} allowed={allowed} isCurrent={isCurrent} onSignIn={signIn} onClose={close} onSelect={value => { if (!permits(value.category)) return; setEntry({ ...value.journey, category: value.category }); setSelection(value); }}/></View>;
 }
 /** Published rates are not calculated totals; match the web card without inventing a minimum. */
 function publishedPriceLabel(provider: ProviderOffering): string {
@@ -88,7 +106,9 @@ function ProviderSummary({ provider }: {
         <Text style={s.body}>Choose a date to check working hours. Booking capacity is confirmed separately.</Text>
     </View>;
 }
-function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn, onClose, onSelect, saved }: {
+function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn, onClose, onSelect, saved, allowed, isCurrent }: {
+    allowed: readonly ServiceCategory[];
+    isCurrent: () => boolean;
     saved: SavedProvidersController;
     geography: DiscoveryFilters;
     setGeography: (value: DiscoveryFilters) => void;
@@ -106,7 +126,8 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
     const mode = savedOnly ? 'saved:' + saved.actorId + ':' + saved.generation + ':' + saved.version : 'all';
     const latestMode = useRef(mode); latestMode.current = mode;
     const catalogue = loadedMode === mode ? catalogueResult : null, comparison = loadedMode === mode ? comparisonResult : null;
-    const current = () => latestMode.current === mode && (!savedOnly || !!saved.actorId && saved.ready && saved.isCurrent(saved.actorId));
+    const latestCategory = useRef(category); latestCategory.current = category;
+    const current = () => isCurrent() && latestCategory.current === category && allowed.includes(category) && request.scope.current.active && latestMode.current === mode && (!savedOnly || !!saved.actorId && saved.ready && saved.isCurrent(saved.actorId));
     useEffect(() => { if (!saved.actorId) setSavedOnly(false); }, [saved.actorId]);
     const [list, setList] = useState(false), [now, setNow] = useState(Date.now()), request = useMarketRequest(), scroll = useRef<ScrollView>(null);
     const { width, fontScale } = useWindowDimensions();
@@ -131,7 +152,11 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
         if (category !== 'inspection' && details.vehicleCondition)
             params.set('vehicleCondition', details.vehicleCondition);
         if (geographyEnabled) for (const [key, value] of Object.entries(discoveryParams(geography))) params.set(key, value);
-        void request.run(() => savedOnly ? findSavedProviders(params, saved.actorId!) : findProviders(params), value => {
+        void request.run(async () => {
+            const value = await (savedOnly ? findSavedProviders(params, saved.actorId!) : findProviders(params));
+            if (value.items.some(provider => provider.category !== category || !allowed.includes(provider.category))) throw new Error('The provider results could not be verified. Search again.');
+            return value;
+        }, value => {
             if (current()) { setCatalogue(value); setLoadedMode(mode); }
         });
     }
@@ -145,6 +170,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
             ...(category === 'inspection' ? {} : { destinationPostcode: details.destinationPostcode, vehicleCondition: details.vehicleCondition }),
             ...(details.preferredDate ? { preferredDate: details.preferredDate } : {}), ...(name.trim() ? { name: name.trim() } : {}), page: String(page) }).then(value=>{
             if ((value.comparisonOrder ?? 'price')!==order) throw new Error('This comparison order is unavailable.');
+            if (value.items.some(item => item.provider.category !== category || !allowed.includes(item.provider.category))) throw new Error('The comparison results could not be verified. Compare again.');
             return value;
         }), value => { if (current()) { setComparison(value); setLoadedMode(mode); setNow(Date.now()); } });
     }
@@ -157,12 +183,12 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
         return () => clearTimeout(timer);
     }, [comparison, now]);
     const expired = !!comparison && (!liveUntil(comparison.expiresAt) || now >= Date.parse(comparison.expiresAt));
-    const cards = comparison ? (expired ? [] : comparison.items) : catalogue?.items.map(provider => ({ provider, package: null, price: null })) || [];
+    const cards = (comparison ? (expired ? [] : comparison.items) : catalogue?.items.map(provider => ({ provider, package: null, price: null })) || []).filter(item => item.provider.category === category && allowed.includes(item.provider.category));
     const result = comparison || catalogue;
     const noun = comparison ? 'price' : 'provider';
     const resultCount = result ? result.total + ' matching ' + noun + (result.total === 1 ? '' : 's') : '';
     function select(provider: ProviderOffering, item?: ComparisonItem) {
-        if (!current() || request.scope.current.pending || comparison && !liveUntil(comparison.expiresAt))
+        if (!current() || provider.category !== category || !allowed.includes(provider.category) || request.scope.current.pending || comparison && !liveUntil(comparison.expiresAt))
             return;
         const journey = item && comparison ? { ...details, ...Object.fromEntries(new URLSearchParams(comparisonJourney(comparison, item))) } : details;
         onSelect({ businessUserId: provider.businessUserId, category: provider.category, revisionId: provider.id, journey });
@@ -171,10 +197,10 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
     <MarketButton label="Back to TradeXchange" outline onPress={onClose}/><View style={{ backgroundColor: '#111c31', borderRadius: 16, borderLeftWidth: 4, borderLeftColor: '#e6323a', padding: 18, gap: 8 }}><Text style={{ color: '#fda4af', fontSize: 14, fontWeight: '700' }}>TRADEXCHANGE / JOURNEY CALCULATOR</Text><Text accessibilityRole="header" style={[s.title, { color: '#ffffff' }]}>Find. Compare. Calculate. Book.</Text><Text style={[s.body, { color: '#f1f5f9' }]}>One journey. Published provider prices. Your choice.</Text></View>
     <Text style={s.body}>Choose a provider's published prices. No competitive service bidding.</Text>
     <NativeSavedControls saved={saved} savedOnly={savedOnly} visibleProviders={cards.map(item => item.provider)}
-        onSignIn={() => onSignIn({ ...details, category })}
+        onSignIn={() => { if (current()) onSignIn({ ...details, category }); }}
         onToggle={() => { if (!saved.actorId || !saved.ready || !saved.isCurrent(saved.actorId) || latestMode.current !== mode) return; invalidate(); setSavedOnly(value => !value); }}/>
     {savedOnly && <Text style={s.body}>Showing providers saved for your account. Current eligibility and filters still apply.</Text>}
-    <View style={s.card}><MarketChoice label="Service" value={category} options={serviceCategories.map(value => ({ value, label: serviceLabels[value] }))} onChange={v => { if (serviceCategories.includes(v as ServiceCategory)) {
+    <View style={s.card}><MarketChoice label="Service" value={category} options={allowed.map(value => ({ value, label: serviceLabels[value] }))} onChange={v => { if (current() && allowed.includes(v as ServiceCategory)) {
         invalidate();
         setCategory(v as ServiceCategory);
     } }}/>
@@ -189,7 +215,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
       <MarketChoice label="Compare by" value={order} options={[{value:'price',label:'Lowest total first'},...(geographyEnabled?[{value:'nearest',label:'Nearest first'}]:[]),{value:'earliest',label:'Earliest availability first'}]} onChange={value=>{invalidate();setOrder(value as typeof order);}}/>
       {order==='earliest' && <Text style={s.body}>Choose a date to check that day, or leave it blank to search the next 30 days including today. Times are provisional.</Text>}
       {order==='nearest' && <Text style={s.body}>Nearest uses your chosen search location, or the vehicle postcode if none is selected. Straight-line distance is only for finding providers.</Text>}
-      {signedIn ? <><MarketButton label="Compare journey prices" disabled={request.busy || !valid} onPress={() => compare()}/>{!valid && <Text style={s.body}>Enter the journey postcodes and vehicle type to compare calculated totals.</Text>}</> : <MarketButton label="Sign in to compare prices" onPress={() => onSignIn({ ...details, category })}/>}
+      {signedIn ? <><MarketButton label="Compare journey prices" disabled={request.busy || !valid} onPress={() => compare()}/>{!valid && <Text style={s.body}>Enter the journey postcodes and vehicle type to compare calculated totals.</Text>}</> : <MarketButton label="Sign in to compare prices" onPress={() => { if (current()) onSignIn({ ...details, category }); }}/>}
     </View>
     {!!result?.discoveryAttribution && <Text style={s.body}>{result.discoveryAttribution}</Text>}
     {comparison && <Text style={s.body}>{comparison.comparisonOrder==='earliest' ? 'Earliest availability first' : comparison.comparisonOrder==='nearest' ? 'Nearest first' : 'Lowest total first'}</Text>}
@@ -208,7 +234,7 @@ function NativeDirectory({ geography, setGeography, initial, signedIn, onSignIn,
       {item.price && <NativePriceBreakdown price={item.price} serviceLabel={item.package ? 'Package price' : 'Mileage / service charge'} showTotal={false}/>}
       {item.package && <View style={{ gap: 8 }}><Text style={s.title}>{item.package.name}</Text><Text style={s.body}>{item.package.durationMinutes} minutes · {item.package.description}</Text>{item.package.includedChecks.map((check, i) => <Text key={i} style={s.body}>• {check}</Text>)}</View>}
       <MarketButton label="View provider and get quote" onPress={() => select(item.provider, item.price ? item as ComparisonItem : undefined)}/>
-      <NativeProviderSave provider={item.provider} saved={saved} onSignIn={() => onSignIn({ ...details, businessUserId: item.provider.businessUserId, category: item.provider.category })}/>
+      <NativeProviderSave provider={item.provider} saved={saved} onSignIn={() => { if (current()) onSignIn({ ...details, businessUserId: item.provider.businessUserId, category: item.provider.category }); }}/>
     </View>)}</View>
     {result && !expired && <View style={s.row}><Text style={s.body}>Page {result.page} · {resultCount}</Text>
       <MarketButton label="Previous page" outline disabled={request.busy || result.page <= 1} onPress={() => comparison ? compare(result.page - 1, comparison.comparisonVersion) : browse(result.page - 1)}/>
@@ -235,7 +261,9 @@ type Profile = {
         verified: boolean;
     }[];
 };
-function NativeBusiness({ selection, signedIn, onSignIn, onBack, onBooked, saved }: {
+function NativeBusiness({ selection, signedIn, onSignIn, onBack, onBooked, saved, allowed, isCurrent }: {
+    allowed: readonly ServiceCategory[];
+    isCurrent: () => boolean;
     saved: SavedProvidersController;
     selection: Selection;
     signedIn: boolean;
@@ -244,8 +272,11 @@ function NativeBusiness({ selection, signedIn, onSignIn, onBack, onBooked, saved
     onBooked: (id: string) => void;
 }) {
     const [profile, setProfile] = useState<Profile | null>(null), [providers, setProviders] = useState<ProviderOffering[]>([]), [category, setCategory] = useState(selection.category), request = useMarketRequest();
+    const latestCategory = useRef(category); latestCategory.current = category;
+    const current = () => isCurrent() && request.scope.current.active && latestCategory.current === category && allowed.includes(category);
+    const signIn = () => { if (current()) onSignIn(category); };
     function load() {
-        if (request.scope.current.pending)
+        if (!current() || request.scope.current.pending)
             return;
         setProfile(null);
         setProviders([]);
@@ -256,10 +287,10 @@ function NativeBusiness({ selection, signedIn, onSignIn, onBack, onBooked, saved
             if (p.data?.id !== selection.businessUserId || !p.data.business || items.items.some(i => i.businessUserId !== p.data.id || i.businessId !== p.data.business!.id))
                 throw new Error('The shared business profile could not be verified.');
             return { profile: p.data, providers: items.items };
-        }, value => { setProfile(value.profile); setProviders(value.providers); });
+        }, value => { if (isCurrent()) { setProfile(value.profile); setProviders(value.providers.filter(p => allowed.includes(p.category))); } });
     }
     useEffect(() => { load(); }, [selection.businessUserId]);
-    const provider = providers.find(p => p.category === category);
+    const provider = providers.find(p => p.category === category && allowed.includes(p.category));
     return <ScrollView keyboardShouldPersistTaps="handled" style={s.page} contentContainerStyle={s.content}>
     <MarketButton label="Back to providers" outline onPress={onBack}/>
     <MarketError message={request.error}/>{request.busy && <Text style={s.body}>Loading the shared business profile…</Text>}
@@ -269,14 +300,14 @@ function NativeBusiness({ selection, signedIn, onSignIn, onBack, onBooked, saved
       {!!profile.business?.description && <Text style={s.body}>{profile.business.description}</Text>}
       <Text style={s.body}>{profile.rating.count ? 'Overall account rating ' + profile.rating.average.toFixed(1) + '/5 (' + profile.rating.count + ' reviews)' : 'No account reviews yet'}</Text>
       {profile.badges.filter(b => b.verified).map(b => <Text key={b.key} style={s.body}>{b.label}</Text>)}
-      <MarketButton label="Share business profile" outline onPress={() => { void Share.share({ message: 'https://www.carmazium.com/profile/' + encodeURIComponent(profile.id) + '#service-' + category }).catch(() => request.setError('The profile could not be shared. Try again.')); }}/>
-      <MarketChoice label="Business service" value={category} options={providers.map(p => ({ value: p.category, label: serviceLabels[p.category] }))} onChange={v => { if (providers.some(p => p.category === v))
+      <MarketButton label="Share business profile" outline onPress={() => { if (!current()) return; void Share.share({ message: 'https://www.carmazium.com/profile/' + encodeURIComponent(profile.id) + '#service-' + category }).catch(() => request.setError('The profile could not be shared. Try again.')); }}/>
+      <MarketChoice label="Business service" value={category} options={providers.map(p => ({ value: p.category, label: serviceLabels[p.category] }))} onChange={v => { if (current() && allowed.includes(v as ServiceCategory) && providers.some(p => p.category === v))
             setCategory(v as ServiceCategory); }}/>
     </View>
-    {provider ? <><View style={s.card}><ProviderSummary provider={provider}/><NativeProviderSave provider={provider} saved={saved} showRefresh onSignIn={() => onSignIn(category)}/>{selection.revisionId && provider.id !== selection.revisionId && <Text style={s.body}>The provider has updated its published service. Review the current details before calculating.</Text>}</View>
-      {signedIn ? <NativeQuotation key={provider.id} provider={provider} initial={selection.journey} onBooked={onBooked}/> : <MarketButton label="Sign in to calculate and book" onPress={() => onSignIn(category)}/>}
+    {provider ? <><View style={s.card}><ProviderSummary provider={provider}/><NativeProviderSave provider={provider} saved={saved} showRefresh onSignIn={signIn}/>{selection.revisionId && provider.id !== selection.revisionId && <Text style={s.body}>The provider has updated its published service. Review the current details before calculating.</Text>}</View>
+      {signedIn ? <NativeQuotation key={provider.id} provider={provider} initial={selection.journey} onBooked={id => { if (current()) onBooked(id); }}/> : <MarketButton label="Sign in to calculate and book" onPress={signIn}/>}
     </> : <Text style={s.body}>This service is not currently published or eligible. Choose another service or return to the provider list.</Text>}
-    <View style={s.card}><ProfileReviewForm profileUserId={profile.id} onSaved={load} onSignIn={() => onSignIn(category)}/></View>
+    <View style={s.card}><ProfileReviewForm profileUserId={profile.id} onSaved={load} onSignIn={signIn}/></View>
     </>}
   </ScrollView>;
 }
