@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { ConflictException } from '@nestjs/common';
 
 type PendingRefund = {
@@ -65,4 +66,33 @@ export function captureInitialRefundApproval(row:InitialRefundApproval) {
 export function assertInitialRefundApproval(expected:ReturnType<typeof captureInitialRefundApproval>,row:InitialRefundApproval|undefined) {
     if (!row || captureInitialRefundApproval(row).some((value,index)=>value!==expected[index]))
         throw new ConflictException('Payment fee accounting requires reconciliation.');
+}
+
+function assertAttempt(attempt:number) {
+    if (!Number.isSafeInteger(attempt) || attempt<1 || attempt>2147483647)
+        throw new ConflictException('Payment fee accounting requires reconciliation.');
+}
+
+// A late error must not overwrite a completed, changed or newer approval.
+// PostgreSQL rechecks the exact predicate after waiting for a concurrent row lock.
+export function initialRefundFailureUpdate(binding:ReturnType<typeof captureInitialRefundApproval>,attempt:number,guidance:string) {
+    assertAttempt(attempt);
+    const [id,job,payment,admin,outcome,reference,created]=binding;
+    return Prisma.sql`UPDATE service_settlement_operations SET status='REQUIRES_RECONCILIATION',
+        error=${guidance},"updatedAt"=CURRENT_TIMESTAMP
+        WHERE id=${id} AND "jobId"=${job} AND "paymentId"=${payment} AND "adminId"=${admin}
+        AND outcome=${outcome} AND "externalReference"=${reference} AND date_trunc('milliseconds',"createdAt")=${new Date(created)}
+        AND "attemptCount"=${attempt} AND status IN ('STARTED','REQUIRES_RECONCILIATION') AND "completedAt" IS NULL`;
+}
+
+export function followupRefundFailureUpdate(binding:ReturnType<typeof captureFollowupApproval>,attempt:number,guidance:string) {
+    assertAttempt(attempt);
+    const [id,payment,job,admin,prior,reversal,service,outcome,approval,created]=binding;
+    return Prisma.sql`UPDATE service_followup_refunds SET status='REQUIRES_RECONCILIATION',
+        error=${guidance},"updatedAt"=CURRENT_TIMESTAMP
+        WHERE id=${id} AND "paymentId"=${payment} AND "jobId"=${job} AND "adminId"=${admin}
+        AND "priorPence"=${prior} AND "previousReversal" IS NOT DISTINCT FROM ${reversal}
+        AND "servicePence"=${service} AND outcome=${outcome} AND approval=${approval}
+        AND "externalReference"=${approval} AND "createdAt"=${new Date(created)} AND "attemptCount"=${attempt}
+        AND status IN ('STARTED','REQUIRES_RECONCILIATION') AND "completedAt" IS NULL`;
 }

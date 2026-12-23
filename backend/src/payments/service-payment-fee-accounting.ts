@@ -1,5 +1,5 @@
 import { PriorRefund, RefundReview, reconcileSandboxRefund } from './sandbox-customer-refund';
-import { selectPendingRefundOperation, captureFollowupApproval, assertFollowupApproval, selectInitialRefundOperation, captureInitialRefundApproval, assertInitialRefundApproval } from './followup-refund-operation';
+import { selectPendingRefundOperation, captureFollowupApproval, assertFollowupApproval, selectInitialRefundOperation, captureInitialRefundApproval, assertInitialRefundApproval, initialRefundFailureUpdate, followupRefundFailureUpdate } from './followup-refund-operation';
 import { PROVIDER_FEE_POLICY_V2_VERSION, PROVIDER_FEE_POLICY_V2_SHA256, PROVIDER_FEE_POLICY_V2_TEXT } from '../services/provider-fee-policy.document';
 import { reviewedRecovery, reviewCustomerChargePosition } from './customer-charge-review';
 import { verifiedMovements, reviewAdjustments, reviewTransferPosition } from './service-adjustment-review';
@@ -692,7 +692,7 @@ function refundReference(plan:Plan,service:number) {
 }
 
 type RefundOperation={id:string;status:string;externalReference:string|null;createdAt:Date;outcome:string};
-type InitialRefundOperation=RefundOperation & {jobId:string;paymentId:string;adminId:string;completedAt:Date|null};
+type InitialRefundOperation=RefundOperation & {jobId:string;paymentId:string;adminId:string;completedAt:Date|null;attemptCount:number};
 export async function executeSandboxCustomerRefund(db:PrismaService,config:SandboxConfig,stripe:import('stripe').default,
     jobId:string,adminId:string,input:unknown,ready:(destination:string)=>Promise<boolean>) {
     const body=input as {reference?:unknown;confirm?:unknown;approveTransferPence?:unknown};
@@ -729,7 +729,7 @@ export async function executeSandboxCustomerRefund(db:PrismaService,config:Sandb
         const refund=customerChargeRefund({...plan.price,currency:'GBP'},0,service);
         const outcome=refund.remainingCustomerPence===0?'REFUND':'PARTIAL_REFUND';
         const rows=await tx.$queryRaw<InitialRefundOperation[]>(Prisma.sql`
-            SELECT id,status,"externalReference","createdAt",outcome,"jobId","paymentId","adminId","completedAt" FROM service_settlement_operations
+            SELECT id,status,"externalReference","createdAt",outcome,"jobId","paymentId","adminId","completedAt","attemptCount" FROM service_settlement_operations
             WHERE "paymentId"=${paymentId} AND "jobId"=${jobId} FOR UPDATE`);
         const op=selectInitialRefundOperation(rows,jobId,paymentId,reference,outcome);
         if (!released) {
@@ -741,9 +741,10 @@ export async function executeSandboxCustomerRefund(db:PrismaService,config:Sandb
     const {op,plan,refund}=await db.$transaction(async tx=>{
         const state=await scoped(tx);
         if (state.op) {
-            await tx.$executeRaw(Prisma.sql`UPDATE service_settlement_operations SET
-                "attemptCount"="attemptCount"+1,"updatedAt"=CURRENT_TIMESTAMP WHERE id=${state.op.id}`);
-            return state;
+            const [attempt]=await tx.$queryRaw<{attemptCount:number}[]>(Prisma.sql`UPDATE service_settlement_operations SET
+                "attemptCount"="attemptCount"+1,"updatedAt"=CURRENT_TIMESTAMP WHERE id=${state.op.id} RETURNING "attemptCount"`);
+            if (!attempt) throw conflict();
+            return {...state,op:{...state.op,attemptCount:attempt.attemptCount}};
         }
         // Reconciliation may finish an existing operation but must never open one.
         if (reconcileOnly) throw conflict();
@@ -763,7 +764,7 @@ export async function executeSandboxCustomerRefund(db:PrismaService,config:Sandb
         const [op]=await tx.$queryRaw<InitialRefundOperation[]>(Prisma.sql`
             INSERT INTO service_settlement_operations ("jobId","paymentId","adminId",outcome,status,note,"externalReference","updatedAt")
             VALUES (${jobId},${paymentId},${adminId},${state.outcome},'STARTED',${note},${reference},CURRENT_TIMESTAMP)
-            RETURNING id,status,"externalReference","createdAt",outcome,"jobId","paymentId","adminId","completedAt"`);
+            RETURNING id,status,"externalReference","createdAt",outcome,"jobId","paymentId","adminId","completedAt","attemptCount"`);
         return {...state,op};
     });
     const approvalBinding=captureInitialRefundApproval(op);
@@ -815,9 +816,7 @@ export async function executeSandboxCustomerRefund(db:PrismaService,config:Sandb
             releasedPence:plan.stored ? 0 : refund.remainingSupplierPence};
     } catch (error) {
         const guidance=error instanceof RefundReview ? error.guidance : 'Check Stripe and resume this same sandbox operation.';
-        await db.$executeRaw(Prisma.sql`UPDATE service_settlement_operations SET status='REQUIRES_RECONCILIATION',
-            error=${guidance},"updatedAt"=CURRENT_TIMESTAMP
-            WHERE id=${op.id} AND status<>'SUCCEEDED'`);
+        await db.$executeRaw(initialRefundFailureUpdate(approvalBinding,op.attemptCount,guidance));
         throw new ConflictException('Check the payment history and resume the same sandbox operation. Do not start a second refund.');
     }
 }
@@ -836,7 +835,7 @@ function refundFromTotal(price:ReturnType<typeof storedCustomerCharge>,total:num
     throw conflict();
 }
 
-type Followup=RefundOperation & {priorPence:number;previousReversal:string|null;servicePence:number;approval:string;jobId:string;paymentId:string;adminId:string;completedAt:Date|null};
+type Followup=RefundOperation & {priorPence:number;previousReversal:string|null;servicePence:number;approval:string;jobId:string;paymentId:string;adminId:string;completedAt:Date|null;attemptCount:number};
 async function completedRefundSnapshot(db:Db,config:SandboxConfig,paymentId:string,allowPending=false) {
     if (!customerCheckoutTest(config)) throw conflict();
     await assertSandboxDatabase(db,config);
@@ -1053,9 +1052,10 @@ async function executeFollowup(db:PrismaService,config:SandboxConfig,stripe:impo
     const {snapshot,next,op}=await db.$transaction(async tx=>{
         const state=await scoped(tx);
         if (state.op) {
-            await tx.$executeRaw(Prisma.sql`UPDATE service_followup_refunds SET "attemptCount"="attemptCount"+1,
-                "updatedAt"=CURRENT_TIMESTAMP WHERE id=${state.op.id}`);
-            return state;
+            const [attempt]=await tx.$queryRaw<{attemptCount:number}[]>(Prisma.sql`UPDATE service_followup_refunds SET "attemptCount"="attemptCount"+1,
+                "updatedAt"=CURRENT_TIMESTAMP WHERE id=${state.op.id} RETURNING "attemptCount"`);
+            if (!attempt) throw conflict();
+            return {...state,op:{...state.op,attemptCount:attempt.attemptCount}};
         }
         if (reconcileOnly || approveTransferPence!==0) throw conflict();
         const note='Additional sandbox refund '+refundMoney(state.next.customerRefundPence)+
@@ -1104,8 +1104,7 @@ async function executeFollowup(db:PrismaService,config:SandboxConfig,stripe:impo
         return {status:'SUCCEEDED' as const,customerRefundPence:next.customerRefundPence,releasedPence:0};
     } catch (error) {
         const guidance=error instanceof RefundReview ? error.guidance : 'Check Stripe and resume this same sandbox operation.';
-        await db.$executeRaw(Prisma.sql`UPDATE service_followup_refunds SET status='REQUIRES_RECONCILIATION',
-            error=${guidance},"updatedAt"=CURRENT_TIMESTAMP WHERE id=${op.id} AND status<>'SUCCEEDED'`);
+        await db.$executeRaw(followupRefundFailureUpdate(approvalBinding,op.attemptCount,guidance));
         throw new ConflictException('Check the payment history and resume the existing additional refund.');
     }
 }

@@ -1,4 +1,4 @@
-import { selectPendingRefundOperation, captureFollowupApproval, assertFollowupApproval, captureInitialRefundApproval, assertInitialRefundApproval, selectInitialRefundOperation } from './followup-refund-operation';
+import { selectPendingRefundOperation, captureFollowupApproval, assertFollowupApproval, captureInitialRefundApproval, assertInitialRefundApproval, selectInitialRefundOperation, initialRefundFailureUpdate, followupRefundFailureUpdate } from './followup-refund-operation';
 
 const fixture=()=>({
     id:'operation-a',status:'STARTED',jobId:'job-a',paymentId:'payment-a',adminId:'admin-a',
@@ -87,5 +87,33 @@ describe('immutable initial refund approval',()=>{
         const row=initial(), binding=captureInitialRefundApproval(row);
         row.createdAt.setTime(0);
         expect(()=>assertInitialRefundApproval(binding,row)).toThrow();
+    });
+});
+
+describe('failure-state compare-and-set',()=>{
+    it('binds initial failure update to all original approval fields and exact attempt',()=>{
+        const row=fixture(), binding=captureInitialRefundApproval(row);
+        const query=initialRefundFailureUpdate(binding,3,'safe guidance');
+        expect(query.values).toEqual(['safe guidance',row.id,row.jobId,row.paymentId,row.adminId,row.outcome,row.externalReference,row.createdAt,3]);
+        expect(query.sql).toContain('UPDATE service_settlement_operations');
+        expect(query.sql).toContain("date_trunc('milliseconds',\"createdAt\")");
+        expect(query.sql).toContain('status IN');
+        expect(query.sql).toContain('"completedAt" IS NULL');
+        expect(query.sql).toContain('"attemptCount"=');
+    });
+    it('binds follow-up failure update including nullable reversal, approval and exact attempt',()=>{
+        const row={...fixture(),previousReversal:null}, binding=captureFollowupApproval(row);
+        const query=followupRefundFailureUpdate(binding,4,'safe guidance');
+        expect(query.values).toEqual(['safe guidance',row.id,row.paymentId,row.jobId,row.adminId,row.priorPence,null,row.servicePence,row.outcome,row.approval,row.approval,row.createdAt,4]);
+        expect(query.sql).toContain('UPDATE service_followup_refunds');
+        expect(query.sql).toContain('"previousReversal" IS NOT DISTINCT FROM');
+        expect(query.sql).toContain('"completedAt" IS NULL');
+        expect(query.sql).toContain('status IN');
+        expect(query.sql).toContain('"attemptCount"=');
+    });
+    it.each([0,-1,1.5,NaN,Infinity])('rejects invalid attempt %p',attempt=>{
+        const row=fixture();
+        expect(()=>initialRefundFailureUpdate(captureInitialRefundApproval(row),attempt,'safe')).toThrow();
+        expect(()=>followupRefundFailureUpdate(captureFollowupApproval(row),attempt,'safe')).toThrow();
     });
 });
