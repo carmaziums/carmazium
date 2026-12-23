@@ -1,0 +1,2274 @@
+{
+  "mode": "Offline actual React comparison and capacity components, actual site CSS/button variants, synthetic local fixture and provider placeholder; static markup in browser, no real session, API or native acceptance",
+  "checks": [
+    {
+      "name": "calculator-1440-light-100",
+      "width": 1440,
+      "scrollWidth": 1434,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 52
+        },
+        {
+          "text": "Check availability",
+          "height": 52
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 52
+        },
+        {
+          "text": "Release hold",
+          "height": 52
+        },
+        {
+          "text": "Create direct booking",
+          "height": 52
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.671875
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.671875
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 50,
+          "width": 424.484375
+        },
+        {
+          "height": 48,
+          "width": 596
+        },
+        {
+          "height": 50,
+          "width": 570
+        },
+        {
+          "height": 74,
+          "width": 570
+        }
+      ],
+      "keyboard": {
+        "expected": [
+          {
+            "i": 0,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "ServiceDeliveryCollectionRecoveryInspection"
+          },
+          {
+            "i": 1,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Collection postcode"
+          },
+          {
+            "i": 2,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Destination postcode"
+          },
+          {
+            "i": 3,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Vehicle typeChoose vehicle typecarvan"
+          },
+          {
+            "i": 4,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Vehicle conditionDriveableNon-runningDamaged"
+          },
+          {
+            "i": 5,
+            "tag": "INPUT",
+            "type": "date",
+            "label": "Preferred service date (optional)"
+          },
+          {
+            "i": 6,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Compare byLowest total firstNearest firstEarliest availability first"
+          },
+          {
+            "i": 7,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Compare published prices"
+          },
+          {
+            "i": 8,
+            "tag": "INPUT",
+            "type": "date",
+            "label": "Preferred service date"
+          },
+          {
+            "i": 9,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Check availability"
+          },
+          {
+            "i": 10,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Available service window (UK time)Choose a window09:00–12:00"
+          },
+          {
+            "i": 11,
+            "tag": "INPUT",
+            "type": "checkbox",
+            "label": "I accept the quoted total of £103.00 for these addresses and details. This hold does not confirm a booking."
+          },
+          {
+            "i": 12,
+            "tag": "BUTTON",
+            "type": "button",
+            "label": "Hold capacity temporarily"
+          },
+          {
+            "i": 13,
+            "tag": "BUTTON",
+            "type": "button",
+            "label": "Release hold"
+          },
+          {
+            "i": 14,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Vehicle registration"
+          },
+          {
+            "i": 15,
+            "tag": "TEXTAREA",
+            "type": "textarea",
+            "label": "Vehicle details (required if no registration)"
+          },
+          {
+            "i": 16,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Create direct booking"
+          }
+        ],
+        "reached": [
+          {
+            "i": 0,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 1,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 2,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 3,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 4,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 5,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 6,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 7,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 8,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 9,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 10,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 11,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 12,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 13,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 14,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 15,
+            "tag": "TEXTAREA",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 16,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          }
+        ],
+        "statusCount": 3,
+        "namedControls": [
+          {
+            "role": "button",
+            "name": "Hold capacity temporarily"
+          },
+          {
+            "role": "button",
+            "name": "Release hold"
+          },
+          {
+            "role": "button",
+            "name": "Compare published prices"
+          },
+          {
+            "role": "button",
+            "name": "Check availability"
+          },
+          {
+            "role": "combobox",
+            "name": "Available service window (UK time)"
+          },
+          {
+            "role": "checkbox",
+            "name": "I accept the quoted total of £103.00 for these addresses and details. This hold does not confirm a booking."
+          },
+          {
+            "role": "button",
+            "name": "Create direct booking"
+          },
+          {
+            "role": "combobox",
+            "name": "Service"
+          },
+          {
+            "role": "textbox",
+            "name": "Collection postcode"
+          },
+          {
+            "role": "textbox",
+            "name": "Destination postcode"
+          },
+          {
+            "role": "combobox",
+            "name": "Vehicle type"
+          },
+          {
+            "role": "combobox",
+            "name": "Vehicle condition"
+          },
+          {
+            "role": "combobox",
+            "name": "Compare by"
+          },
+          {
+            "role": "textbox",
+            "name": "Vehicle registration"
+          },
+          {
+            "role": "textbox",
+            "name": "Vehicle details (required if no registration)"
+          },
+          {
+            "role": "button",
+            "name": "Show date picker Show date picker"
+          },
+          {
+            "role": "button",
+            "name": "Show date picker Show date picker"
+          }
+        ],
+        "passed": true
+      }
+    },
+    {
+      "name": "calculator-1440-dark-100",
+      "width": 1440,
+      "scrollWidth": 1434,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 52
+        },
+        {
+          "text": "Check availability",
+          "height": 52
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 52
+        },
+        {
+          "text": "Release hold",
+          "height": 52
+        },
+        {
+          "text": "Create direct booking",
+          "height": 52
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.671875
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.671875
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 48,
+          "width": 366.65625
+        },
+        {
+          "height": 50,
+          "width": 424.484375
+        },
+        {
+          "height": 48,
+          "width": 596
+        },
+        {
+          "height": 50,
+          "width": 570
+        },
+        {
+          "height": 74,
+          "width": 570
+        }
+      ],
+      "keyboard": {
+        "expected": [
+          {
+            "i": 0,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "ServiceDeliveryCollectionRecoveryInspection"
+          },
+          {
+            "i": 1,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Collection postcode"
+          },
+          {
+            "i": 2,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Destination postcode"
+          },
+          {
+            "i": 3,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Vehicle typeChoose vehicle typecarvan"
+          },
+          {
+            "i": 4,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Vehicle conditionDriveableNon-runningDamaged"
+          },
+          {
+            "i": 5,
+            "tag": "INPUT",
+            "type": "date",
+            "label": "Preferred service date (optional)"
+          },
+          {
+            "i": 6,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Compare byLowest total firstNearest firstEarliest availability first"
+          },
+          {
+            "i": 7,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Compare published prices"
+          },
+          {
+            "i": 8,
+            "tag": "INPUT",
+            "type": "date",
+            "label": "Preferred service date"
+          },
+          {
+            "i": 9,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Check availability"
+          },
+          {
+            "i": 10,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Available service window (UK time)Choose a window09:00–12:00"
+          },
+          {
+            "i": 11,
+            "tag": "INPUT",
+            "type": "checkbox",
+            "label": "I accept the quoted total of £103.00 for these addresses and details. This hold does not confirm a booking."
+          },
+          {
+            "i": 12,
+            "tag": "BUTTON",
+            "type": "button",
+            "label": "Hold capacity temporarily"
+          },
+          {
+            "i": 13,
+            "tag": "BUTTON",
+            "type": "button",
+            "label": "Release hold"
+          },
+          {
+            "i": 14,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Vehicle registration"
+          },
+          {
+            "i": 15,
+            "tag": "TEXTAREA",
+            "type": "textarea",
+            "label": "Vehicle details (required if no registration)"
+          },
+          {
+            "i": 16,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Create direct booking"
+          }
+        ],
+        "reached": [
+          {
+            "i": 0,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 1,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 2,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 3,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 4,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 5,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 6,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 7,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 8,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 9,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 10,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 11,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 12,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 13,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 14,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 15,
+            "tag": "TEXTAREA",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 16,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          }
+        ],
+        "statusCount": 3,
+        "namedControls": [
+          {
+            "role": "button",
+            "name": "Hold capacity temporarily"
+          },
+          {
+            "role": "button",
+            "name": "Release hold"
+          },
+          {
+            "role": "button",
+            "name": "Compare published prices"
+          },
+          {
+            "role": "button",
+            "name": "Check availability"
+          },
+          {
+            "role": "combobox",
+            "name": "Available service window (UK time)"
+          },
+          {
+            "role": "checkbox",
+            "name": "I accept the quoted total of £103.00 for these addresses and details. This hold does not confirm a booking."
+          },
+          {
+            "role": "button",
+            "name": "Create direct booking"
+          },
+          {
+            "role": "combobox",
+            "name": "Service"
+          },
+          {
+            "role": "textbox",
+            "name": "Collection postcode"
+          },
+          {
+            "role": "textbox",
+            "name": "Destination postcode"
+          },
+          {
+            "role": "combobox",
+            "name": "Vehicle type"
+          },
+          {
+            "role": "combobox",
+            "name": "Vehicle condition"
+          },
+          {
+            "role": "combobox",
+            "name": "Compare by"
+          },
+          {
+            "role": "textbox",
+            "name": "Vehicle registration"
+          },
+          {
+            "role": "textbox",
+            "name": "Vehicle details (required if no registration)"
+          },
+          {
+            "role": "button",
+            "name": "Show date picker Show date picker"
+          },
+          {
+            "role": "button",
+            "name": "Show date picker Show date picker"
+          }
+        ],
+        "passed": true
+      }
+    },
+    {
+      "name": "calculator-390-light-100",
+      "width": 390,
+      "scrollWidth": 384,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 52
+        },
+        {
+          "text": "Check availability",
+          "height": 52
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 52
+        },
+        {
+          "text": "Release hold",
+          "height": 52
+        },
+        {
+          "text": "Create direct booking",
+          "height": 52
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 50,
+          "width": 352
+        },
+        {
+          "height": 48,
+          "width": 352
+        },
+        {
+          "height": 50,
+          "width": 326
+        },
+        {
+          "height": 74,
+          "width": 326
+        }
+      ],
+      "keyboard": {
+        "expected": [
+          {
+            "i": 0,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "ServiceDeliveryCollectionRecoveryInspection"
+          },
+          {
+            "i": 1,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Collection postcode"
+          },
+          {
+            "i": 2,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Destination postcode"
+          },
+          {
+            "i": 3,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Vehicle typeChoose vehicle typecarvan"
+          },
+          {
+            "i": 4,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Vehicle conditionDriveableNon-runningDamaged"
+          },
+          {
+            "i": 5,
+            "tag": "INPUT",
+            "type": "date",
+            "label": "Preferred service date (optional)"
+          },
+          {
+            "i": 6,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Compare byLowest total firstNearest firstEarliest availability first"
+          },
+          {
+            "i": 7,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Compare published prices"
+          },
+          {
+            "i": 8,
+            "tag": "INPUT",
+            "type": "date",
+            "label": "Preferred service date"
+          },
+          {
+            "i": 9,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Check availability"
+          },
+          {
+            "i": 10,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Available service window (UK time)Choose a window09:00–12:00"
+          },
+          {
+            "i": 11,
+            "tag": "INPUT",
+            "type": "checkbox",
+            "label": "I accept the quoted total of £103.00 for these addresses and details. This hold does not confirm a booking."
+          },
+          {
+            "i": 12,
+            "tag": "BUTTON",
+            "type": "button",
+            "label": "Hold capacity temporarily"
+          },
+          {
+            "i": 13,
+            "tag": "BUTTON",
+            "type": "button",
+            "label": "Release hold"
+          },
+          {
+            "i": 14,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Vehicle registration"
+          },
+          {
+            "i": 15,
+            "tag": "TEXTAREA",
+            "type": "textarea",
+            "label": "Vehicle details (required if no registration)"
+          },
+          {
+            "i": 16,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Create direct booking"
+          }
+        ],
+        "reached": [
+          {
+            "i": 0,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 1,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 2,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 3,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 4,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 5,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 6,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 7,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 8,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 9,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 10,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 11,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 12,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 13,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 14,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 15,
+            "tag": "TEXTAREA",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 16,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          }
+        ],
+        "statusCount": 3,
+        "namedControls": [
+          {
+            "role": "button",
+            "name": "Hold capacity temporarily"
+          },
+          {
+            "role": "button",
+            "name": "Release hold"
+          },
+          {
+            "role": "button",
+            "name": "Compare published prices"
+          },
+          {
+            "role": "button",
+            "name": "Check availability"
+          },
+          {
+            "role": "combobox",
+            "name": "Available service window (UK time)"
+          },
+          {
+            "role": "checkbox",
+            "name": "I accept the quoted total of £103.00 for these addresses and details. This hold does not confirm a booking."
+          },
+          {
+            "role": "button",
+            "name": "Create direct booking"
+          },
+          {
+            "role": "combobox",
+            "name": "Service"
+          },
+          {
+            "role": "textbox",
+            "name": "Collection postcode"
+          },
+          {
+            "role": "textbox",
+            "name": "Destination postcode"
+          },
+          {
+            "role": "combobox",
+            "name": "Vehicle type"
+          },
+          {
+            "role": "combobox",
+            "name": "Vehicle condition"
+          },
+          {
+            "role": "combobox",
+            "name": "Compare by"
+          },
+          {
+            "role": "textbox",
+            "name": "Vehicle registration"
+          },
+          {
+            "role": "textbox",
+            "name": "Vehicle details (required if no registration)"
+          },
+          {
+            "role": "button",
+            "name": "Show date picker Show date picker"
+          },
+          {
+            "role": "button",
+            "name": "Show date picker Show date picker"
+          }
+        ],
+        "passed": true
+      }
+    },
+    {
+      "name": "calculator-390-dark-100",
+      "width": 390,
+      "scrollWidth": 384,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 52
+        },
+        {
+          "text": "Check availability",
+          "height": 52
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 52
+        },
+        {
+          "text": "Release hold",
+          "height": 52
+        },
+        {
+          "text": "Create direct booking",
+          "height": 52
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 48,
+          "width": 300
+        },
+        {
+          "height": 50,
+          "width": 352
+        },
+        {
+          "height": 48,
+          "width": 352
+        },
+        {
+          "height": 50,
+          "width": 326
+        },
+        {
+          "height": 74,
+          "width": 326
+        }
+      ],
+      "keyboard": {
+        "expected": [
+          {
+            "i": 0,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "ServiceDeliveryCollectionRecoveryInspection"
+          },
+          {
+            "i": 1,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Collection postcode"
+          },
+          {
+            "i": 2,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Destination postcode"
+          },
+          {
+            "i": 3,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Vehicle typeChoose vehicle typecarvan"
+          },
+          {
+            "i": 4,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Vehicle conditionDriveableNon-runningDamaged"
+          },
+          {
+            "i": 5,
+            "tag": "INPUT",
+            "type": "date",
+            "label": "Preferred service date (optional)"
+          },
+          {
+            "i": 6,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Compare byLowest total firstNearest firstEarliest availability first"
+          },
+          {
+            "i": 7,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Compare published prices"
+          },
+          {
+            "i": 8,
+            "tag": "INPUT",
+            "type": "date",
+            "label": "Preferred service date"
+          },
+          {
+            "i": 9,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Check availability"
+          },
+          {
+            "i": 10,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Available service window (UK time)Choose a window09:00–12:00"
+          },
+          {
+            "i": 11,
+            "tag": "INPUT",
+            "type": "checkbox",
+            "label": "I accept the quoted total of £103.00 for these addresses and details. This hold does not confirm a booking."
+          },
+          {
+            "i": 12,
+            "tag": "BUTTON",
+            "type": "button",
+            "label": "Hold capacity temporarily"
+          },
+          {
+            "i": 13,
+            "tag": "BUTTON",
+            "type": "button",
+            "label": "Release hold"
+          },
+          {
+            "i": 14,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Vehicle registration"
+          },
+          {
+            "i": 15,
+            "tag": "TEXTAREA",
+            "type": "textarea",
+            "label": "Vehicle details (required if no registration)"
+          },
+          {
+            "i": 16,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Create direct booking"
+          }
+        ],
+        "reached": [
+          {
+            "i": 0,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 1,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 2,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 3,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 4,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 5,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 6,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 7,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 8,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 9,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 10,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 11,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 12,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 13,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 14,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 15,
+            "tag": "TEXTAREA",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 16,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          }
+        ],
+        "statusCount": 3,
+        "namedControls": [
+          {
+            "role": "button",
+            "name": "Hold capacity temporarily"
+          },
+          {
+            "role": "button",
+            "name": "Release hold"
+          },
+          {
+            "role": "button",
+            "name": "Compare published prices"
+          },
+          {
+            "role": "button",
+            "name": "Check availability"
+          },
+          {
+            "role": "combobox",
+            "name": "Available service window (UK time)"
+          },
+          {
+            "role": "checkbox",
+            "name": "I accept the quoted total of £103.00 for these addresses and details. This hold does not confirm a booking."
+          },
+          {
+            "role": "button",
+            "name": "Create direct booking"
+          },
+          {
+            "role": "combobox",
+            "name": "Service"
+          },
+          {
+            "role": "textbox",
+            "name": "Collection postcode"
+          },
+          {
+            "role": "textbox",
+            "name": "Destination postcode"
+          },
+          {
+            "role": "combobox",
+            "name": "Vehicle type"
+          },
+          {
+            "role": "combobox",
+            "name": "Vehicle condition"
+          },
+          {
+            "role": "combobox",
+            "name": "Compare by"
+          },
+          {
+            "role": "textbox",
+            "name": "Vehicle registration"
+          },
+          {
+            "role": "textbox",
+            "name": "Vehicle details (required if no registration)"
+          },
+          {
+            "role": "button",
+            "name": "Show date picker Show date picker"
+          },
+          {
+            "role": "button",
+            "name": "Show date picker Show date picker"
+          }
+        ],
+        "passed": true
+      }
+    },
+    {
+      "name": "calculator-320-light-130",
+      "width": 320,
+      "scrollWidth": 314,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 85.1875
+        },
+        {
+          "text": "Check availability",
+          "height": 59.1875
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 85.1875
+        },
+        {
+          "text": "Release hold",
+          "height": 59.1875
+        },
+        {
+          "text": "Create direct booking",
+          "height": 85.1875
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 64.375,
+          "width": 273.734375
+        },
+        {
+          "height": 62.390625,
+          "width": 273.734375
+        },
+        {
+          "height": 64.375,
+          "width": 240.546875
+        },
+        {
+          "height": 95.5625,
+          "width": 240.546875
+        }
+      ],
+      "keyboard": {
+        "expected": [
+          {
+            "i": 0,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "ServiceDeliveryCollectionRecoveryInspection"
+          },
+          {
+            "i": 1,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Collection postcode"
+          },
+          {
+            "i": 2,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Destination postcode"
+          },
+          {
+            "i": 3,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Vehicle typeChoose vehicle typecarvan"
+          },
+          {
+            "i": 4,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Vehicle conditionDriveableNon-runningDamaged"
+          },
+          {
+            "i": 5,
+            "tag": "INPUT",
+            "type": "date",
+            "label": "Preferred service date (optional)"
+          },
+          {
+            "i": 6,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Compare byLowest total firstNearest firstEarliest availability first"
+          },
+          {
+            "i": 7,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Compare published prices"
+          },
+          {
+            "i": 8,
+            "tag": "INPUT",
+            "type": "date",
+            "label": "Preferred service date"
+          },
+          {
+            "i": 9,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Check availability"
+          },
+          {
+            "i": 10,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Available service window (UK time)Choose a window09:00–12:00"
+          },
+          {
+            "i": 11,
+            "tag": "INPUT",
+            "type": "checkbox",
+            "label": "I accept the quoted total of £103.00 for these addresses and details. This hold does not confirm a booking."
+          },
+          {
+            "i": 12,
+            "tag": "BUTTON",
+            "type": "button",
+            "label": "Hold capacity temporarily"
+          },
+          {
+            "i": 13,
+            "tag": "BUTTON",
+            "type": "button",
+            "label": "Release hold"
+          },
+          {
+            "i": 14,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Vehicle registration"
+          },
+          {
+            "i": 15,
+            "tag": "TEXTAREA",
+            "type": "textarea",
+            "label": "Vehicle details (required if no registration)"
+          },
+          {
+            "i": 16,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Create direct booking"
+          }
+        ],
+        "reached": [
+          {
+            "i": 0,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 1,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 2,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 3,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 4,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 5,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 6,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 7,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 8,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 9,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 10,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 11,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 12,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 13,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 14,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 15,
+            "tag": "TEXTAREA",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 16,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          }
+        ],
+        "statusCount": 3,
+        "namedControls": [
+          {
+            "role": "button",
+            "name": "Hold capacity temporarily"
+          },
+          {
+            "role": "button",
+            "name": "Release hold"
+          },
+          {
+            "role": "button",
+            "name": "Compare published prices"
+          },
+          {
+            "role": "button",
+            "name": "Check availability"
+          },
+          {
+            "role": "combobox",
+            "name": "Available service window (UK time)"
+          },
+          {
+            "role": "checkbox",
+            "name": "I accept the quoted total of £103.00 for these addresses and details. This hold does not confirm a booking."
+          },
+          {
+            "role": "button",
+            "name": "Create direct booking"
+          },
+          {
+            "role": "combobox",
+            "name": "Service"
+          },
+          {
+            "role": "textbox",
+            "name": "Collection postcode"
+          },
+          {
+            "role": "textbox",
+            "name": "Destination postcode"
+          },
+          {
+            "role": "combobox",
+            "name": "Vehicle type"
+          },
+          {
+            "role": "combobox",
+            "name": "Vehicle condition"
+          },
+          {
+            "role": "combobox",
+            "name": "Compare by"
+          },
+          {
+            "role": "textbox",
+            "name": "Vehicle registration"
+          },
+          {
+            "role": "textbox",
+            "name": "Vehicle details (required if no registration)"
+          },
+          {
+            "role": "button",
+            "name": "Show date picker Show date picker"
+          },
+          {
+            "role": "button",
+            "name": "Show date picker Show date picker"
+          }
+        ],
+        "passed": true
+      }
+    },
+    {
+      "name": "calculator-320-dark-130",
+      "width": 320,
+      "scrollWidth": 314,
+      "overflow": [],
+      "cards": 3,
+      "buttons": [
+        {
+          "text": "Compare published prices",
+          "height": 85.1875
+        },
+        {
+          "text": "Check availability",
+          "height": 59.1875
+        },
+        {
+          "text": "Hold capacity temporarily",
+          "height": 85.1875
+        },
+        {
+          "text": "Release hold",
+          "height": 59.1875
+        },
+        {
+          "text": "Create direct booking",
+          "height": 85.1875
+        }
+      ],
+      "estimate": true,
+      "held": true,
+      "disclosure": true,
+      "charge": true,
+      "controls": [
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 62.390625,
+          "width": 207.359375
+        },
+        {
+          "height": 64.375,
+          "width": 273.734375
+        },
+        {
+          "height": 62.390625,
+          "width": 273.734375
+        },
+        {
+          "height": 64.375,
+          "width": 240.546875
+        },
+        {
+          "height": 95.5625,
+          "width": 240.546875
+        }
+      ],
+      "keyboard": {
+        "expected": [
+          {
+            "i": 0,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "ServiceDeliveryCollectionRecoveryInspection"
+          },
+          {
+            "i": 1,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Collection postcode"
+          },
+          {
+            "i": 2,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Destination postcode"
+          },
+          {
+            "i": 3,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Vehicle typeChoose vehicle typecarvan"
+          },
+          {
+            "i": 4,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Vehicle conditionDriveableNon-runningDamaged"
+          },
+          {
+            "i": 5,
+            "tag": "INPUT",
+            "type": "date",
+            "label": "Preferred service date (optional)"
+          },
+          {
+            "i": 6,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Compare byLowest total firstNearest firstEarliest availability first"
+          },
+          {
+            "i": 7,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Compare published prices"
+          },
+          {
+            "i": 8,
+            "tag": "INPUT",
+            "type": "date",
+            "label": "Preferred service date"
+          },
+          {
+            "i": 9,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Check availability"
+          },
+          {
+            "i": 10,
+            "tag": "SELECT",
+            "type": "select-one",
+            "label": "Available service window (UK time)Choose a window09:00–12:00"
+          },
+          {
+            "i": 11,
+            "tag": "INPUT",
+            "type": "checkbox",
+            "label": "I accept the quoted total of £103.00 for these addresses and details. This hold does not confirm a booking."
+          },
+          {
+            "i": 12,
+            "tag": "BUTTON",
+            "type": "button",
+            "label": "Hold capacity temporarily"
+          },
+          {
+            "i": 13,
+            "tag": "BUTTON",
+            "type": "button",
+            "label": "Release hold"
+          },
+          {
+            "i": 14,
+            "tag": "INPUT",
+            "type": "text",
+            "label": "Vehicle registration"
+          },
+          {
+            "i": 15,
+            "tag": "TEXTAREA",
+            "type": "textarea",
+            "label": "Vehicle details (required if no registration)"
+          },
+          {
+            "i": 16,
+            "tag": "BUTTON",
+            "type": "submit",
+            "label": "Create direct booking"
+          }
+        ],
+        "reached": [
+          {
+            "i": 0,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 1,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 2,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 3,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 4,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 5,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 6,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 7,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 8,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 9,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 10,
+            "tag": "SELECT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 11,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 12,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 13,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 14,
+            "tag": "INPUT",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 15,
+            "tag": "TEXTAREA",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          },
+          {
+            "i": 16,
+            "tag": "BUTTON",
+            "visible": true,
+            "indicator": true,
+            "inViewport": true
+          }
+        ],
+        "statusCount": 3,
+        "namedControls": [
+          {
+            "role": "button",
+            "name": "Hold capacity temporarily"
+          },
+          {
+            "role": "button",
+            "name": "Release hold"
+          },
+          {
+            "role": "button",
+            "name": "Compare published prices"
+          },
+          {
+            "role": "button",
+            "name": "Check availability"
+          },
+          {
+            "role": "combobox",
+            "name": "Available service window (UK time)"
+          },
+          {
+            "role": "checkbox",
+            "name": "I accept the quoted total of £103.00 for these addresses and details. This hold does not confirm a booking."
+          },
+          {
+            "role": "button",
+            "name": "Create direct booking"
+          },
+          {
+            "role": "combobox",
+            "name": "Service"
+          },
+          {
+            "role": "textbox",
+            "name": "Collection postcode"
+          },
+          {
+            "role": "textbox",
+            "name": "Destination postcode"
+          },
+          {
+            "role": "combobox",
+            "name": "Vehicle type"
+          },
+          {
+            "role": "combobox",
+            "name": "Vehicle condition"
+          },
+          {
+            "role": "combobox",
+            "name": "Compare by"
+          },
+          {
+            "role": "textbox",
+            "name": "Vehicle registration"
+          },
+          {
+            "role": "textbox",
+            "name": "Vehicle details (required if no registration)"
+          },
+          {
+            "role": "button",
+            "name": "Show date picker Show date picker"
+          },
+          {
+            "role": "button",
+            "name": "Show date picker Show date picker"
+          }
+        ],
+        "passed": true
+      }
+    }
+  ],
+  "passed": true
+}

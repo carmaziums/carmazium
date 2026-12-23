@@ -12,7 +12,8 @@ const domReact=req('react'),{renderToStaticMarkup}=req('react-dom/server'),ts=re
 globalThis.IS_REACT_ACT_ENVIRONMENT=true
 const chrome=process.env.TRADEXCHANGE_UI_CHROME
 if(!chrome||!existsSync(chrome))throw Error('Set TRADEXCHANGE_UI_CHROME')
-const out=path.join(root,'docs/trade-exchange-v2/evidence/ui-calculator-20261223')
+const keyboard=process.argv.includes('--keyboard')
+const out=path.join(root,keyboard?'docs/trade-exchange-v2/evidence/ui-keyboard-20261223':'docs/trade-exchange-v2/evidence/ui-calculator-20261223')
 if(existsSync(out))throw Error('Evidence directory exists; preserve previous result.')
 const load=(file,mocks)=>{const exports={};const code=ts.transpileModule(readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;new Function('exports','require','React',code)(exports,name=>{if(Object.hasOwn(mocks,name))return mocks[name];throw Error('Unexpected dependency '+name)},React);return exports}
 const {buttonVariants}=load('src/components/ui/buttonVariants.ts',{'class-variance-authority':req('class-variance-authority')})
@@ -85,13 +86,35 @@ try{
    await evaluate('Promise.all([...document.images].map(x=>x.decode().catch(()=>{})))')
    await new Promise(r=>setTimeout(r,200))
    const checks=await evaluate('(()=>{const r=e=>e.getBoundingClientRect();const elements=[...document.querySelectorAll("section,h2,h3,h4,p,span,strong,button,input,select,textarea,label,article")];return {width:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:elements.filter(x=>r(x).width>0&&(r(x).right>innerWidth+1||r(x).left< -1)).map(x=>x.textContent.slice(0,60)),cards:document.querySelectorAll("section").length,buttons:[...document.querySelectorAll("button")].map(x=>({text:x.textContent,height:r(x).height})),estimate:document.body.textContent.includes("Estimated total"),held:document.body.textContent.includes("Held service window"),disclosure:document.body.textContent.includes("Holding capacity does not take payment"),charge:document.body.textContent.includes("Customer service charge (3%)"),controls:[...document.querySelectorAll("input:not([type=checkbox]),select,textarea")].map(x=>({height:r(x).height,width:r(x).width}))}})()')
+
+   if(keyboard){
+     const expected=await evaluate('(()=>[...document.querySelectorAll("input,select,textarea,button,a[href]")].filter(e=>!e.disabled&&e.tabIndex>=0&&e.getClientRects().length).map((e,i)=>{e.dataset.keyboardIndex=String(i);return {i,tag:e.tagName,type:e.type||"",label:e.labels?.[0]?.textContent.trim().slice(0,120)||e.textContent.trim().slice(0,120)}}))()')
+     const reached=[]
+     await evaluate('document.activeElement.blur();window.scrollTo(0,0)')
+     for(let step=0;step<expected.length+16;step++){
+       await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9})
+       await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9})
+       const focus=await evaluate('(()=>{const e=document.activeElement,s=getComputedStyle(e),r=e.getBoundingClientRect();return {i:e.dataset.keyboardIndex===undefined?null:Number(e.dataset.keyboardIndex),tag:e.tagName,visible:e.matches(":focus-visible"),indicator:(s.outlineStyle!=="none"&&parseFloat(s.outlineWidth)>0)||s.boxShadow!=="none",inViewport:r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth}})()')
+       if(focus.i===null){if(reached.length)break;continue}
+       if(reached.at(-1)?.i!==focus.i)reached.push(focus)
+       if(reached.length===expected.length)break
+     }
+     await send('Accessibility.enable')
+     const ax=await send('Accessibility.getFullAXTree')
+     const status=ax.nodes.filter(n=>!n.ignored&&n.role?.value==='status')
+     const namedControls=ax.nodes.filter(n=>!n.ignored&&['button','checkbox','combobox','textbox'].includes(n.role?.value)&&!n.properties?.some(p=>p.name==='disabled'&&p.value?.value===true)).map(n=>({role:n.role.value,name:n.name?.value||''}))
+     checks.keyboard={expected,reached,statusCount:status.length,namedControls,passed:expected.length>0&&reached.length===expected.length&&reached.every((f,i)=>f.i===i&&f.visible&&f.indicator&&f.inViewport)&&status.length>=2&&namedControls.length>0&&namedControls.every(n=>n.name.trim().length>0)}
+   }
+
    const name='calculator-'+width+(dark?'-dark':'-light')+'-'+Math.round(scale*100)
+   if(!keyboard){
    const layout=await send('Page.getLayoutMetrics')
    const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width:width,height:Math.ceil(layout.cssContentSize.height),scale:1}})
    writeFileSync(path.join(out,name+'.png'),Buffer.from(shot.data,'base64'))
-   result.checks.push({name,...checks});console.log(JSON.stringify({name,...checks}))
+   }
+   result.checks.push({name,...checks});console.log(JSON.stringify(keyboard?{name,keyboard:checks.keyboard}: {name,...checks}))
  }
- result.passed=result.checks.every(x=>x.scrollWidth<=x.width+1&&x.overflow.length===0&&x.cards===3&&x.buttons.length===5&&x.buttons.every(b=>b.height>=47)&&x.estimate&&x.held&&x.disclosure&&x.charge&&x.controls.every(c=>c.height>=47&&c.width>0))
+ result.passed=result.checks.every(x=>x.scrollWidth<=x.width+1&&x.overflow.length===0&&x.cards===3&&x.buttons.length===5&&x.buttons.every(b=>b.height>=47)&&x.estimate&&x.held&&x.disclosure&&x.charge&&x.controls.every(c=>c.height>=47&&c.width>0)&&(!keyboard||x.keyboard?.passed))
  writeFileSync(path.join(out,'report.json'),JSON.stringify(result,null,2))
  assert.equal(result.passed,true)
 }finally{ws?.close();browser?.kill();server.closeAllConnections();await new Promise(r=>server.close(r))}
