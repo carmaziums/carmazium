@@ -120,13 +120,21 @@ function AvailabilityForm({ quote, selectedVehicle, initialDate }: { quote: Quot
         current.version++; current.busy = false
         setDate(value); setWindows(null); setSelected(''); setAccepted(false); setBusy(false); setError('')
     }
+    const availableWindows = windows?.filter(w => w.remaining > 0).length ?? 0
+    const holdStatus = hold ? expired ? 'This quotation or hold has expired. Recalculate for a new booking; an interrupted booking can still be recovered.' : 'Capacity held until ' + new Date(hold.expiresAt).toLocaleString('en-GB', { timeZone: 'Europe/London' }) + ' (UK time)' : ''
+    const announcement = error ? '' : !eligible ? 'Confirm the full addresses and recalculate before checking availability.' :
+        cancelled ? 'Your hold has been released. Recalculate to continue.' : hold ? holdStatus :
+        expired ? 'This quotation has expired. Recalculate to continue.' : busy ? holdAttempted ? 'Holding capacity' : 'Checking availability' :
+        windows === null ? '' : availableWindows === 0 ? 'No capacity is available for this date. Choose another date.' :
+        availableWindows + ' available service window' + (availableWindows === 1 ? '' : 's') + ' (UK time). Choose a window.'
     return <section className="space-y-3 border-t border-[var(--border-default)] pt-4" aria-label="Check service availability">
+        <p role="status" aria-atomic="true" className="sr-only">{announcement}</p>
         <div className="rounded-xl border-l-4 border-[#e6323a] bg-[#111c31] p-4 text-white sm:p-5"><p className="text-xs font-bold uppercase tracking-wider text-[#f1f5f9]">Service scheduling</p><h4 className="mt-1 text-xl font-bold">{cancelled ? 'Hold released' : hold ? expired ? 'Hold expired' : 'Capacity held' : expired ? 'Quotation expired' : 'Check availability'}</h4><p className="mt-2 text-sm leading-relaxed text-[#f1f5f9]">Choose a service window, hold capacity, then create your booking.</p></div>
         <p>Availability and booking depend on the current server settings. Holding capacity does not take payment.</p>
-        {!eligible ? <p role="status">Confirm the full addresses and recalculate before checking availability.</p> :
-            cancelled ? <p role="status">Your hold has been released. Recalculate to continue.</p> :
-            hold ? <div role="status" className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-3 text-[var(--text-primary)]">
-                <p className="font-semibold">{expired ? 'This quotation or hold has expired. Recalculate for a new booking; an interrupted booking can still be recovered.' : 'Capacity held until ' + new Date(hold.expiresAt).toLocaleString('en-GB', { timeZone: 'Europe/London' }) + ' (UK time)'}</p>
+        {!eligible ? <p>Confirm the full addresses and recalculate before checking availability.</p> :
+            cancelled ? <p>Your hold has been released. Recalculate to continue.</p> :
+            hold ? <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-3 text-[var(--text-primary)]">
+                <p className="font-semibold">{holdStatus}</p>
                 <div className="my-3 space-y-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] p-3"><p className="text-sm font-semibold">{expired ? 'Previous service window (reference only)' : 'Held service window'}</p><p className="break-words text-lg font-bold">{hold.date} / {clock(hold.startMinute)} - {clock(hold.endMinute)} (UK time)</p></div><p className="my-2">{hold.message} Changing the quotation will not extend this hold.</p>
                 <Button type="button" className="min-h-12 bg-[#c91620] text-white hover:bg-[#a9121b] disabled:opacity-100 disabled:bg-[var(--bg-input)] disabled:text-[var(--text-primary)]" disabled={busy} onClick={cancel}>Release hold</Button>
                 {(!expired || bookingAttempted) && hold.bookingAvailable === true && <form onSubmit={book} className="mt-4 space-y-3">
@@ -141,7 +149,7 @@ function AvailabilityForm({ quote, selectedVehicle, initialDate }: { quote: Quot
                     {bookingAttempted && <p>Retrying recovers the same booking with the same vehicle details. You can also check your service requests.</p>}
                     <Button type="submit" className="min-h-12 bg-[#c91620] text-white hover:bg-[#a9121b] disabled:opacity-100 disabled:bg-[var(--bg-input)] disabled:text-[var(--text-primary)]" disabled={busy || (!registration.trim() && !vehicleDetails.trim())}>{bookingAttempted ? 'Recover direct booking' : 'Create direct booking'}</Button>
                 </form>}
-            </div> : expired ? <p role="status">This quotation has expired. Recalculate to continue.</p> : <>
+            </div> : expired ? <p>This quotation has expired. Recalculate to continue.</p> : <>
                 <form onSubmit={check} className="flex flex-wrap items-end gap-3">
                     <label className="min-w-0 flex-[1_1_12rem] font-semibold">Preferred service date
                         <input type="date" required value={date} disabled={busy || holdAttempted} onChange={e => changeDate(e.target.value)} className={field} />
@@ -160,7 +168,7 @@ function AvailabilityForm({ quote, selectedVehicle, initialDate }: { quote: Quot
                     </label>
                     {holdAttempted && <p>Retry the same request to recover a hold whose response was interrupted. Unused holds expire automatically.</p>}
                     <Button type="button" className="min-h-12 bg-[#c91620] text-white hover:bg-[#a9121b] disabled:opacity-100 disabled:bg-[var(--bg-input)] disabled:text-[var(--text-primary)]" onClick={reserve} disabled={busy || !selected || !accepted}>{holdAttempted ? 'Recover capacity hold' : 'Hold capacity temporarily'}</Button>
-                </div> : <p role="status">No capacity is available for this date. Choose another date.</p>)}
+                </div> : <p>No capacity is available for this date. Choose another date.</p>)}
             </>}
         {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
     </section>

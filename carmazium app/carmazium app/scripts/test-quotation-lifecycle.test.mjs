@@ -304,3 +304,36 @@ test('capacity summary presents the verified window and historical expiry withou
  await h.hold();assert.match(h.text(),/Held service window/);assert.match(h.text(),/2026-12-10/);assert.match(h.text(),/UK time/);assert.deepEqual(h.routes,[]);
  h.advance(700000);await act(async()=>h.tick());assert.match(h.text(),/Previous service window \(reference only\)/);assert.equal(h.button('Create direct booking'),undefined);
 });
+
+test('capacity announcements remain separate from interactive booking controls',async t=>{
+ const q=quote(),h=await harness(t,async path=>path.includes('/availability?')?windows():held(q),{initial:q});
+ await h.hold();
+ const status=h.renderer.root.findAllByProps({role:'status'}).find(n=>n.children.join(' ').includes('Capacity held until'));
+ assert.ok(status);
+ assert.equal(status.findAllByType('form').length,0);
+ assert.equal(status.findAllByType('button').length,0);
+ assert.equal(status.findAllByType('input').length,0);
+ assert.ok(h.button('Create direct booking'));
+});
+test('available windows and in-flight availability announce status without moving into the form',async t=>{
+ const p=deferred(),h=await harness(t,()=>p.promise);
+ await h.changeDate('2026-12-10');await act(async()=>{h.submit();});
+ const status=()=>h.renderer.root.findAllByProps({role:'status'}).map(n=>n.children.join(' ')).join(' ');
+ assert.match(status(),/Checking availability/);
+ await act(async()=>p.resolve(windows()));
+ assert.match(status(),/1 available service window/);
+ assert.equal(h.renderer.root.findByType('select').props.disabled,false);
+});
+
+test('unavailable date and expired hold update the same atomic live region',async t=>{
+ const q=quote(),h=await harness(t,async path=>path.includes('/availability?')?windows('2026-12-10',{windows:[]}):held(q),{initial:q});
+ const region=()=>h.renderer.root.findByProps({role:'status','aria-atomic':'true'});
+ const initial=region();await h.changeDate('2026-12-10');await act(async()=>h.submit());
+ assert.equal(region(),initial);assert.match(region().children.join(' '),/No capacity is available/);
+ assert.equal(h.button('Hold capacity temporarily'),undefined);
+ const h2=await harness(t,async path=>path.includes('/availability?')?windows():held(q),{initial:q});
+ await h2.hold();const status=h2.renderer.root.findByProps({role:'status','aria-atomic':'true'});
+ h2.advance(700000);await act(async()=>h2.tick());
+ assert.match(status.children.join(' '),/has expired/);
+ assert.equal(h2.button('Create direct booking'),undefined);
+});
