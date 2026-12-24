@@ -22,8 +22,9 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
     let db: PrismaService, service: ProviderFeePolicyService, app: any;
     beforeAll(async () => {
         const url = new URL(process.env.DATABASE_URL || '');
-        if (url.hostname !== '127.0.0.1' || url.port !== '5432' ||
-            !(url.pathname === '/carmazium_provider_fee_acceptance_qa_20261205' || url.pathname === '/carmazium_damage_qa_fee_accounting_20261205' || process.env.CI === 'true' && url.pathname === '/carmazium_damage_qa'))
+        const isolated = url.port === '55454' && url.pathname === '/carmazium_payment_receipt_qa_20261224';
+        if (url.hostname !== '127.0.0.1' || (!isolated && (url.port !== '5432' ||
+            !(url.pathname === '/carmazium_provider_fee_acceptance_qa_20261205' || url.pathname === '/carmazium_damage_qa_fee_accounting_20261205' || process.env.CI === 'true' && url.pathname === '/carmazium_damage_qa'))))
             throw Error('Exact disposable provider fee acceptance database required');
         db = new PrismaService();
         for (const sql of readFileSync(resolve(__dirname, '../../prisma/migrations/20261205150000_provider_fee_acceptance/migration.sql'), 'utf8').split('-- statement-break'))
@@ -176,7 +177,7 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
         }
     });
 
-    async function feePayment(marked = true, corruptProof = false) {
+    async function feePayment(marked = true, corruptProof = false, testMode = true) {
         const o = await owner(), buyer = await owner();
         const accepted = await service.accept(o.user.id, input(o.user.id));
         const cap = await db.contractorCapability.create({ data: { contractorId: o.provider.id, serviceType: 'DELIVERY' } });
@@ -196,22 +197,22 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
         const payment = await db.servicePayment.create({ data: { jobId: job.id, customerId: buyer.user.id, contractorId: o.provider.id,
             grossPence: 10000, platformFeeRate: new Prisma.Decimal('0.09'), platformFeePence: 900, contractorPence: 9100 } });
         const suffix = randomUUID();
-        const session: any = { id: 'cs_test_' + suffix, metadata: { type: 'SERVICE_JOB', paymentId: payment.id, jobId: job.id, userId: buyer.user.id },
-            mode: 'payment', status: 'complete', payment_status: 'paid', amount_total: 10000, currency: 'gbp', livemode: false, payment_intent: 'pi_' + suffix };
+        const session: any = { id: (testMode ? 'cs_test_' : 'cs_live_') + suffix, metadata: { type: 'SERVICE_JOB', paymentId: payment.id, jobId: job.id, userId: buyer.user.id },
+            mode: 'payment', status: 'complete', payment_status: 'paid', amount_total: 10000, currency: 'gbp', livemode: !testMode, payment_intent: 'pi_' + suffix };
         const balance: any = { id: 'txn_' + suffix, object: 'balance_transaction', source: 'ch_' + suffix, type: 'charge', currency: 'gbp', amount: 10000,
             exchange_rate: null, status: 'available', fee: 170, net: 9830, fee_details: [{ type: 'stripe_fee', application: null, amount: 170, currency: 'gbp' }] };
-        const charge: any = { id: 'ch_' + suffix, object: 'charge', payment_intent: session.payment_intent, currency: 'gbp', livemode: false, amount: 10000,
+        const charge: any = { id: 'ch_' + suffix, object: 'charge', payment_intent: session.payment_intent, currency: 'gbp', livemode: !testMode, amount: 10000,
             amount_captured: 10000, paid: true, captured: true, status: 'succeeded', payment_method_details: { type: 'card' },
             application_fee: null, application_fee_amount: null, transfer_data: null, on_behalf_of: null, balance_transaction: balance };
-        const intent: any = { id: session.payment_intent, object: 'payment_intent', currency: 'gbp', livemode: false, status: 'succeeded',
+        const intent: any = { id: session.payment_intent, object: 'payment_intent', currency: 'gbp', livemode: !testMode, status: 'succeeded',
             amount: 10000, amount_received: 10000, amount_capturable: 0, latest_charge: charge };
         const stripe = { checkout: { sessions: { retrieve: jest.fn(async () => session) } }, paymentIntents: { retrieve: jest.fn(async () => intent) } };
         return { o, buyer, accepted, q, job, payment, session, balance, charge, intent, stripe,
             bind: (source: 'STANDARD_CARD_BALANCE_TRANSACTION' | 'PAYMENT_FEES_REPORT' | null = 'STANDARD_CARD_BALANCE_TRANSACTION') =>
-                db.$transaction(tx => bindServicePaymentFeePolicy(tx, payment.id, { testMode: true, approvedFeeSource: source })),
+                db.$transaction(tx => bindServicePaymentFeePolicy(tx, payment.id, { testMode, approvedFeeSource: source })),
             paid: () => db.servicePayment.update({ where: { id: payment.id }, data: { status: 'PAID', paidAt: new Date(),
                 stripeCheckoutSessionId: session.id, stripePaymentIntentId: intent.id } }),
-            reconcile: () => reconcileServicePaymentFeeEvidence(db, stripe, payment.id, true),
+            reconcile: () => reconcileServicePaymentFeeEvidence(db, stripe, payment.id, testMode),
         };
     }
     it('reviews a verified allocation without changing payment history and rejects concurrent changes', async () => {
@@ -228,6 +229,44 @@ integration('Provider fee acceptance PostgreSQL persistence and HTTP boundary', 
             return charge;
         };
         expect(await read()).toEqual({ status: 'REVIEW_REQUIRED', reason: 'PAYMENT_CHANGED' });
+    });
+    it('blocks new receipt authority after a synthetic live-mode retained dispute fee without rewriting history', async () => {
+        const f = await feePayment(true, false, false);
+        await f.bind(); await f.paid();
+        expect(await f.reconcile()).toMatchObject({status:'VERIFIED'});
+        const jobId = f.job.id, paymentId = f.payment.id;
+        const empty = {object:'list',has_more:false,data:[]};
+        const id = 'dp_' + randomUUID();
+        let fee = 0;
+        const client = async ():Promise<any> => ({
+            transfers:{list:async()=>empty}, refunds:{list:async()=>empty},
+            charges:{retrieve:async()=>({...f.charge,balance_transaction:f.balance.id,disputed:true,refunded:false,amount_refunded:0})},
+            disputes:{list:async()=>({...empty,data:[{object:'dispute',id,charge:f.charge.id,payment_intent:f.intent.id,
+                amount:10000,currency:'gbp',livemode:true,status:'lost',balance_transactions:[{
+                    object:'balance_transaction',id:'txn_dispute_'+id,source:id,type:'adjustment',reporting_category:'dispute',
+                    currency:'gbp',amount:-10000,net:-10000-fee,status:'available',fee,
+                    fee_details:fee?[{type:'stripe_fee',currency:'gbp',amount:fee}]:[],
+                }]}]})},
+        });
+        const read = () => reviewPaymentAdjustments(db,jobId,false,client);
+        const first = await read();
+        expect(first).toMatchObject({status:'ALLOCATION_ONLY',commissionPence:0,reversedCommissionPence:900,remainingPence:-170});
+        if (!('reviewId' in first)) throw Error('Expected principal-only receipt review');
+        const write = (body:unknown) => recordSupplierReceipt(db,jobId,false,client,'admin',body);
+        const prior = {reference:randomUUID(),amountPence:100,reviewId:first.reviewId};
+        const saved = await write(prior);
+        const before = await db.servicePayment.findUniqueOrThrow({where:{id:paymentId}});
+        const history = await supplierReceipts(db,jobId,false);
+        fee = 2000;
+        expect(await read()).toEqual({status:'REVIEW_REQUIRED',reason:'DISPUTE_FEE_AUTHORITY_REQUIRED'});
+        await expect(write({...prior,reference:randomUUID(),amountPence:70})).rejects.toThrow();
+        expect(await write(prior)).toEqual(saved);
+        expect(await supplierReceipts(db,jobId,false)).toEqual(history);
+        expect(await db.servicePayment.findUniqueOrThrow({where:{id:paymentId}})).toEqual(before);
+        const correction = await write({cancelsId:saved.id});
+        expect(await write({cancelsId:saved.id})).toEqual(correction);
+        expect((await supplierReceipts(db,jobId,false)).reduce((n,r)=>n+r.amountPence,0)).toBe(0);
+        expect(await read()).toEqual({status:'REVIEW_REQUIRED',reason:'DISPUTE_FEE_AUTHORITY_REQUIRED'});
     });
     it('serialises external receipts, caps recovery, preserves corrections and isolates payment modes', async () => {
         const f = await feePayment(); await f.bind(); await f.paid(); await f.reconcile();
