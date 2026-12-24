@@ -85,3 +85,11 @@ test('web and native catalogue policy: malformed review counts, averages and ver
     }
     assert.match(render({rating:{average:5,count:1}}),/Overall account rating 5.0\/5 \(1 review\)/)
 })
+test('guest save control preserves canonical return and readable theme-specific focus and label',()=>{
+    for(const category of ['delivery','collection','recovery','inspection']){
+        const html=render({category},{journey:'collectionPostcode=B19',saved:{actorId:null,authLoading:false}})
+        const guest=html.match(/<a[^>]+href="\/auth\/login\?redirect=[^"]+"[^>]*>Sign in to save provider<\/a>/)?.[0]
+        assert.ok(guest,category)
+        for(const token of ['min-h-12','text-[#c91620]','dark:text-[#fecaca]','focus-visible:outline-2','dark:focus-visible:outline-[#fecaca]','%23service-'+category])assert.ok(guest.includes(token),token)
+    }
+})
