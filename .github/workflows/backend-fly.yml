@@ -169,6 +169,43 @@ jobs:
           TRADE_ROUTING_REDIS_URL: redis://127.0.0.1:16379/15
         run: npm test -- --runInBand src/services/marketplace-routing-budget.integration.spec.ts
 
+      - name: Verify all four direct-booking categories on a separate PostgreSQL instance
+        if: github.event_name == 'pull_request'
+        env:
+          DATABASE_URL: postgresql://engine_qa:synthetic_engine_only@127.0.0.1:55432/carmazium_engine_qa_20261223
+          DIRECT_URL: postgresql://engine_qa:synthetic_engine_only@127.0.0.1:55432/carmazium_engine_qa_20261223
+          TRADE_ENGINE_POSTGRES_TEST: '1'
+        run: |
+          set -euo pipefail
+          # Reuse the already pulled PostgreSQL image, never the shared test database.
+          cid=$(docker run -d --pull=never --name "trade-engine-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            -p 127.0.0.1:55432:55432 -e POSTGRES_USER=engine_qa \
+            -e POSTGRES_PASSWORD=synthetic_engine_only -e POSTGRES_DB=carmazium_engine_qa_20261223 \
+            postgres:17 -p 55432)
+          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          ready=0
+          for attempt in $(seq 1 30); do
+            if docker exec "$cid" pg_isready -h 127.0.0.1 -p 55432 -U engine_qa -d carmazium_engine_qa_20261223; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = 1
+          ./node_modules/.bin/prisma db push --skip-generate
+          npm test -- --runInBand --runTestsByPath src/services/marketplace-engine-journey.integration.spec.ts --json --outputFile="$RUNNER_TEMP/trade-engine-results.json"
+          node - "$RUNNER_TEMP/trade-engine-results.json" <<'NODE'
+          const report = require(process.argv[2]);
+          const cases = report.testResults.flatMap(s => s.assertionResults);
+          const categories = ['delivery', 'collection', 'recovery', 'inspection'];
+          if (!report.success || report.numPassedTests !== 4 || report.numPendingTests !== 0 ||
+              cases.length !== 4 || !categories.every(c => cases.some(t =>
+                t.status === 'passed' && t.title.startsWith(c + ':')))) {
+            throw new Error('All four engine booking journeys must execute and pass');
+          }
+          console.log('Four category booking journeys executed and passed without skips');
+          NODE
+
       - name: Rehearse full synthetic database backup and restore
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
