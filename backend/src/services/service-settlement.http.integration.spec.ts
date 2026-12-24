@@ -308,6 +308,32 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
         expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
         expect(stripe.refunds.create).not.toHaveBeenCalled();
     });
+    it('keeps negative payout funding and contradictory signed money out of supplier settlement', async () => {
+        const f = await fixture();
+        const original = await snapshot(f.job.id);
+        const account = providerUser.stripeConnectAccountId;
+        const payout = {object:'payout', id:'po_'+randomUUID().replace(/-/g,''), amount:-8000,
+            currency:'gbp', status:'paid', livemode:false};
+        stripe.payouts = {retrieve:jest.fn().mockResolvedValue(payout)};
+        const send = (object: any) => {
+            const payload = JSON.stringify({id:'evt_'+randomUUID(),object:'event',type:'payout.paid',account,livemode:false,data:{object}});
+            return request(app.getHttpServer()).post('/payments/webhook/connect-payouts')
+                .set('Content-Type','application/json').set('stripe-signature',sdk.webhooks.generateTestHeaderString({payload,secret:'whsec_'+webhookSecret})).send(payload);
+        };
+        await send({...payout,amount:0}).expect(400);
+        await send({...payout,amount:-8000.5}).expect(400);
+        expect(stripe.payouts.retrieve).not.toHaveBeenCalled();
+        await send({...payout,amount:8000}).expect(503);
+        expect(await db.notification.count({where:{message:{contains:payout.id}}})).toBe(0);
+        await Promise.all([send(payout).expect(200),send(payout).expect(200)]);
+        const notes = await db.notification.findMany({where:{message:{contains:payout.id},userId:{in:[admin.id,customer.id,providerUser.id]}}});
+        expect(notes).toHaveLength(1);
+        expect(notes[0].userId).toBe(admin.id);
+        expect(notes[0].title).toContain('negative payout (balance funding)');
+        expect(notes[0].message).toContain('Do not treat this as supplier bank credit');
+        expect(await snapshot(f.job.id)).toEqual(original);
+        noNewMoney();
+    });
     async function dispute(f: any) {
         await http(customer, 'post', '/services/jobs/' + f.job.id + '/dispute').send({ reason: 'Synthetic customer evidence for manual administrator decision' }).expect(201);
     }
