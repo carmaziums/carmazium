@@ -279,6 +279,20 @@ integration('TradeXchange administrator settlement HTTP boundaries', () => {
             .set('Content-Type','application/json').set('stripe-signature',sdk.webhooks.generateTestHeaderString({payload,secret})).send(payload);
         await send(webhookSecret).expect(400);
         expect(stripe.payouts.retrieve).not.toHaveBeenCalled();
+        // A platform payout must not be treated as a supplier payout even if
+        // a correctly signed message reaches this separate test endpoint.
+        const platformPayload = JSON.stringify({id:'evt_platform_synthetic',object:'event',type:'payout.paid',livemode:false,data:{object:payout}});
+        await request(app.getHttpServer()).post('/payments/webhook/connect-payouts')
+            .set('Content-Type','application/json').set('stripe-signature',sdk.webhooks.generateTestHeaderString({payload:platformPayload,secret:'whsec_'+webhookSecret}))
+            .send(platformPayload).expect(400);
+        expect(stripe.payouts.retrieve).not.toHaveBeenCalled();
+        // Observed sandbox discrepancy: signed paid report versus nonterminal
+        // canonical account read. Request redelivery; do not report paid yet.
+        stripe.payouts.retrieve.mockResolvedValueOnce({...payout,status:'in_transit'});
+        await send().expect(503);
+        expect(await db.notification.count({where:{message:{contains:payout.id}}})).toBe(0);
+        expect(await snapshot(f.job.id)).toEqual(original);
+        noNewMoney();
         await Promise.all([send().expect(200),send().expect(200)]);
         stripe.payouts.retrieve.mockRejectedValueOnce(Error('synthetic outage')).mockResolvedValue({...payout,status:'failed'});
         await send().expect(503);

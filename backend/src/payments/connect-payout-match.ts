@@ -52,17 +52,19 @@ export async function matchConnectPayout(db:PrismaService, stripe:Stripe, key:st
         const p = await read(()=>stripe.payouts.retrieve(payoutId,{},scope()));
         if (p.object!=='payout' || p.id!==payoutId || p.livemode!==live || p.currency!=='gbp' ||
             p.automatic!==true || p.reconciliation_status!=='completed' ||
+            !Number.isSafeInteger(p.amount) || p.amount<=0 ||
             !['pending','in_transit','paid','failed','canceled'].includes(p.status)) throw review();
-        return p.status;
+        return {status:p.status, amount:p.amount};
     };
-    await current();
+    const initial = await current();
     const creditPence = await readUniquePayoutCredit(
         cursor => read(()=>stripe.balanceTransactions.list({payout:payoutId,limit:100,
             ...(cursor ? {starting_after:cursor} : {})},scope())),
         destinationPayment, transfer.amount);
-    const status = await current();
+    const latest = await current();
+    if (latest.amount!==initial.amount) throw review();
     if (JSON.stringify(await binding(db,jobId))!==JSON.stringify(original)) throw review();
-    return {payoutId,status,live,creditPence,checkedAt:new Date().toISOString()};
+    return {payoutId,status:latest.status,live,creditPence,checkedAt:new Date().toISOString()};
 }
 
 // A first-page match is not unique evidence if later pages cannot be read.
