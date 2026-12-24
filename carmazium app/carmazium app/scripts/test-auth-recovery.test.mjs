@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { createMutableStore, workspaceAuthModules } from './helpers/native-workspace-harness.mjs';
+import { decode } from 'base64-arraybuffer';
 import React, { useEffect } from 'react';
 import renderer, { act } from 'react-test-renderer';
 
@@ -11,7 +13,7 @@ const tick = () => new Promise(setImmediate);
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => { resolve=a; reject=b; }); return {promise,resolve,reject}; };
 const token = id => 'header.'+Buffer.from(JSON.stringify({sub:id})).toString('base64url')+'.signature';
 const profile = (id='actor') => ({id,role:'DEALER',email:id+'@example.invalid',firstName:'Example',lastName:'User',
-  phone:'000',postcode:'B1 1AA',location:'Birmingham',dealerStaffMemberships:[{dealerProfile:{id:'a',companyName:'Business A'}}]});
+  phone:'000',postcode:'B1 1AA',location:'Birmingham',dealerStaffMemberships:[{role:'SALES_AGENT',isActive:true,dealerProfile:{id:'a',companyName:'Business A',isVerified:true}}]});
 const session = (id='actor') => ({user:{id,email_confirmed_at:'2026-01-01'},access_token:token(id)});
 const ok = data => ({ok:true,status:200,text:async()=>JSON.stringify(data),json:async()=>data});
 function compile(file, modules={},globals={}) {
@@ -27,19 +29,19 @@ function harness() {
   const calls=[], signOuts=[];
   let detach=async()=>{};
   let serve = async url => ok(url.endsWith('/users/me') ? {success:true,data:responseProfile} : {success:true});
-  const w=compile('lib/nativeWorkspace.ts'),events=compile('lib/authEvents.ts');
+  const modules=workspaceAuthModules(compile),w=modules['../lib/tradeWorkspaceAdapter'],workspace=modules['./workspaceStore'],events=compile('lib/authEvents.ts');
   const auth={
     async getSession(){reads++;return {data:{session:currentSession}};},
     async signInWithPassword({email}){signIns++;currentSession=session(email.split('@')[0]);return {data:{user:currentSession.user,session:currentSession}};},
     async signOut(options){signOuts.push(options);currentSession=null;},
   };
   const {apiClient}=compile('lib/apiClient.ts',{
-    './nativeWorkspace':w,'./nativeWorkspaceCompatibility':{ensureNativeWorkspace:async()=>{}},
+    '../store/workspaceStore':workspace,'./workspaceCompatibility':{ensureNativeWorkspaceSupport:async()=>{}},'base64-arraybuffer':{decode},
     './supabase':{getAccessToken:async()=>currentSession?.access_token??null},'./authEvents':events,'./network':{isOnline:()=>true},
   },{fetch:async(url,options)=>{calls.push({url,options});return serve(url,options);}});
   const {useAuthStore}=compile('store/authStore.ts',{
-    zustand:{create(factory){state=factory(update=>Object.assign(state,typeof update==='function'?update(state):update),()=>state);return {getState:()=>state};}},
-    '../lib/nativeWorkspace':w,'../lib/supabase':{supabase:{auth},hybridStorageAdapter:{}},
+    ...modules,zustand:{create(factory){const store=createMutableStore(factory);state=store.getState();return store;}},
+    '../lib/supabase':{supabase:{auth},hybridStorageAdapter:{}},
     '../lib/apiClient':{apiClient},'../lib/authEvents':events,
     '../lib/authSubscription':{subscribeDeferredAuthChanges(fn){handler=fn;return()=>{};}},
     'expo-secure-store':{getItemAsync:async()=>'1',setItemAsync:async()=>{}},
@@ -47,7 +49,7 @@ function harness() {
     '../lib/sellWizardStore':{detachSellWizardDraft:()=>detach()},
   },{setTimeout:fn=>{queueMicrotask(fn);return 1;},clearTimeout(){}});
   useAuthStore.getState().subscribeToAuthChanges();
-  return {state,w,apiClient,calls,signOuts,auth,
+  return {state,w,workspace,apiClient,calls,signOuts,auth,
     setDetach(fn){detach=fn;},serve(fn){serve=fn;},setProfile(p){responseProfile=p;},setSession(s){currentSession=s;},
     emit:(event,s=currentSession)=>handler(event,s),
     get session(){return currentSession;},get signIns(){return signIns;},get reads(){return reads;}};
@@ -59,7 +61,7 @@ test('timeout preserves the session and remembered workspace, blocking private r
   h.serve(async url=>url.endsWith('/users/me')?timeout():ok({success:true}));
   await h.state.initializeAuth();
   assert.equal(h.state.isAuthenticated,true);assert.equal(h.state.user.id,'actor');
-  assert.equal(h.state.authRecovery,'retry');assert.equal(h.w.getWorkspaceSnapshot().selected,'dealer:a');
+  assert.equal(h.state.authRecovery,'retry');assert.equal(h.w.getWorkspaceSnapshot().selected,null);assert.equal(h.workspace.useWorkspaceStore.getState().selected?.id,'dealer:a');assert.equal(h.workspace.useWorkspaceStore.getState().profileVerified,false);
   assert.equal(h.signOuts.length,0);assert.equal(h.session.user.id,'actor');
   const count=h.calls.length;
   for(const method of ['GET','POST','PUT','DELETE'])await assert.rejects(h.apiClient('/services/jobs',{method}),/AUTH_RECOVERY_REQUIRED/);
@@ -213,8 +215,8 @@ test('old logout cleanup cannot remove a newly signed-in account',async()=>{
   const h=harness();await h.state.initializeAuth();const pending=deferred();h.setDetach(()=>pending.promise);
   const oldLogout=h.state.logout();
   h.serve(async url=>ok(url.endsWith('/users/me')?{success:true,data:profile('new')}:{success:true}));
-  await h.state.login('new@example.invalid','synthetic');pending.resolve();await oldLogout;
-  assert.equal(h.state.user.id,'new');assert.equal(h.session.user.id,'new');assert.equal(h.signOuts.length,0);
+  await assert.rejects(h.state.login('new@example.invalid','synthetic'),/Sign-out is still finishing/);assert.equal(h.signIns,0);assert.equal(h.w.getWorkspaceSnapshot().userId,null);pending.resolve();await oldLogout;await tick();await h.state.login('new@example.invalid','synthetic');
+  assert.equal(h.state.user.id,'new');assert.equal(h.session.user.id,'new');assert.equal(h.signOuts.length,1);assert.equal(h.signOuts[0].scope,'local');
 });
 
 test('removing an unconfirmed saved session retains email verification instead of treating it as expiry',async()=>{
@@ -238,7 +240,7 @@ for(const operation of ['login','signup'])test(operation+' cannot hydrate an old
   h.serve(url=>url.endsWith('/users/me')?pending.promise:Promise.resolve(ok({success:true})));
   const request=operation==='login'?h.state.login('actor@example.invalid','synthetic'):h.state.signup('actor@example.invalid','synthetic','Example User');
   await tick();h.setSession(session('external'));await h.emit('SIGNED_IN',h.session);
-  pending.resolve(ok({success:true,data:profile()}));await request;
+  pending.resolve(ok({success:true,data:profile()}));await assert.rejects(request,/AUTH_STATE_CHANGED/);
   assert.equal(h.state.user,null);assert.equal(h.state.authRecovery,'retry');assert.equal(h.signOuts.length,0);
   assert.equal(h.session.user.id,'external');
   h.serve(async url=>ok(url.endsWith('/users/me')?{success:true,data:profile('external')}:{success:true}));
@@ -259,8 +261,8 @@ test('late forced-logout cleanup cannot detach the next account draft',async()=>
   h.setDetach(async()=>{detaches++;});h.auth.signOut=()=>pending.promise;
   const old=h.state.forceLogout();
   h.serve(async url=>ok(url.endsWith('/users/me')?{success:true,data:profile('new')}:{success:true}));
-  await h.state.login('new@example.invalid','synthetic');pending.resolve();await old;
-  assert.equal(h.state.user.id,'new');assert.equal(detaches,0);
+  await assert.rejects(h.state.login('new@example.invalid','synthetic'),/Sign-out is still finishing/);assert.equal(h.signIns,0);assert.equal(h.w.getWorkspaceSnapshot().userId,null);assert.equal(detaches,1);pending.resolve();await old;await tick();assert.equal(detaches,2);await h.state.login('new@example.invalid','synthetic');const afterLogin=detaches;await tick();assert.equal(detaches,afterLogin);
+  assert.equal(h.state.user.id,'new');assert.equal(h.session.user.id,'new');assert.equal(h.w.getWorkspaceSnapshot().userId,'new');
 });
 
 test('an old-token 401 cannot revoke a newer externally changed session',async()=>{
@@ -340,7 +342,7 @@ test('account change during optional role elevation preserves the newer session 
     if(url.endsWith('/users/elevate')){h.setSession(session('new'));return ok({success:true});}
     return ok(url.endsWith('/users/me')?{success:true,data:h.session.user.id==='actor'?{...profile(),role:'BUYER'}:profile('new')}:{success:true});
   });
-  await h.state.initializeAuth('DEALER');
+  await h.state.beginOAuthSignIn();try { await assert.rejects(h.state.initializeAuth('DEALER'),/AUTH_STATE_CHANGED|WORKSPACE_CHANGED/); } finally { h.state.endOAuthSignIn(); }
   assert.equal(h.state.authRecovery,'retry');assert.equal(h.signOuts.length,0);assert.equal(h.session.user.id,'new');
   assert.equal(h.state.isAuthenticated,false);
 });

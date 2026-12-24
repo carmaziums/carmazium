@@ -696,6 +696,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch (err) {
       if (generation !== authGeneration || !attempt.current()) throw Error('AUTH_STATE_CHANGED');
       const message = (err as Error)?.message ?? '';
+      // The active attempt may encounter an externally replaced saved session.
+      // Keep the new session intact, but require a fresh verified profile before
+      // showing private account state. A superseded local attempt cannot enter here.
+      if (sessionEstablished && message === 'AUTH_STATE_CHANGED') {
+        suspendWorkspace();
+        attempt.set({ isAuthenticated: false, user: null, authRecovery: 'retry', authInitialized: true });
+        throw err;
+      }
       if (message.startsWith('WORKSPACE_CHANGED')) throw err;
       if (sessionEstablished && !['AUTH_REDIRECT', 'NO_SESSION', 'AUTH_IDENTITY_MISMATCH', 'AUTH_STATE_CHANGED'].includes(message)
         && ![401, 403].includes((err as {status?: number})?.status ?? 0)) {
@@ -869,6 +877,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch (err) {
       if (generation !== authGeneration || !attempt.current()) throw Error('AUTH_STATE_CHANGED');
       const message = (err as Error)?.message ?? '';
+      // The active attempt may encounter an externally replaced saved session.
+      // Keep the new session intact, but require a fresh verified profile before
+      // showing private account state. A superseded local attempt cannot enter here.
+      if (sessionEstablished && message === 'AUTH_STATE_CHANGED') {
+        suspendWorkspace();
+        attempt.set({ isAuthenticated: false, user: null, authRecovery: 'retry', authInitialized: true });
+        throw err;
+      }
       if (message.startsWith('WORKSPACE_CHANGED')) throw err;
       if (sessionEstablished && !['AUTH_REDIRECT', 'NO_SESSION', 'AUTH_IDENTITY_MISMATCH', 'AUTH_STATE_CHANGED'].includes(message)
         && ![401, 403].includes((err as {status?: number})?.status ?? 0)) {

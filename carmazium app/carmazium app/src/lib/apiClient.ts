@@ -145,11 +145,12 @@ export async function apiClient<T>(
   if (!token && !isPublic && !guestRead) {
     throw new Error('NO_SESSION');
   }
+  if (token && !accountRequest && !snapshot.profileVerified) throw new Error('AUTH_RECOVERY_REQUIRED');
   if (token && !accountRequest && !snapshot.userId && !isPublic && !isGuestReadable(endpoint, options.method || 'GET')) {
     throw new Error('Your account workspace is still loading. Please try again in a moment.');
   }
 
-  if (token && !accountRequest && !snapshot.profileVerified) throw new Error('AUTH_RECOVERY_REQUIRED');
+
   const { timeoutMs = 10_000, signal: callerSignal, expectedActorId: _expectedActorId, ...fetchOptions } = options;
 
   // FormData has to set its own Content-Type because it carries the multipart
