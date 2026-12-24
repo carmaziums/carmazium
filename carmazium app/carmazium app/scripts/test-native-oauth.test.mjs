@@ -458,3 +458,16 @@ test('email-confirmation requirements remain enforced after OAuth', async () => 
   assert.equal(h.state.pendingEmailVerification, true);
   assert.equal(h.apiCalls.length, 0);
 });
+
+test('Apple grant delivery retries transient failures only and preserves sign-in', async () => {
+  for (const [status, expected] of [[503, 2], [0, 2], [403, 1], [429, 1]]) {
+    let calls = 0;
+    const h = harness({ enableGrants: true, sendGrant: async () => {
+      calls++;
+      if (!status) throw new Error('offline');
+      return { ok: calls === 2, status };
+    }, result: { type: 'success', url: callback + tokens + '&provider_refresh_token=fixture-grant' } });
+    assert.equal(await h.signInWithNativeOAuth('apple'), 'signed-in');
+    assert.equal(calls, expected);
+  }
+});

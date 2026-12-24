@@ -133,17 +133,25 @@ async function finishCallback(callback: AuthCallback, signupRole?: SignupRole): 
       if (grant) {
         const base = (process.env.EXPO_PUBLIC_API_URL || 'https://carmazium-hjoh9w.fly.dev').replace(/\/$/, '');
         if (base.startsWith('https://')) {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 9000);
-          try {
-            const response = await fetch(base + '/auth/apple-grant', {
-              method: 'POST', credentials: 'omit', redirect: 'error', signal: controller.signal,
-              headers: { Authorization: 'Bearer ' + result.data.session.access_token, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ refreshToken: grant }),
-            });
-            if (!response.ok) console.warn('Apple authorisation storage deferred.');
-          } catch { console.warn('Apple authorisation storage unavailable.'); }
-          finally { clearTimeout(timer); }
+          for (let attempt = 0; attempt < 2; attempt++) {
+            if (useAuthStore.getState().user?.id !== installedAccountId) break;
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 4500);
+            try {
+              const response = await fetch(base + '/auth/apple-grant', {
+                method: 'POST', credentials: 'omit', redirect: 'error', signal: controller.signal,
+                headers: { Authorization: 'Bearer ' + result.data.session.access_token, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ refreshToken: grant }),
+              });
+              if (response.ok) break;
+              if (response.status < 500 || attempt) {
+                console.warn('Apple authorisation storage deferred.');
+                break;
+              }
+            } catch {
+              if (attempt) console.warn('Apple authorisation storage unavailable.');
+            } finally { clearTimeout(timer); }
+          }
         }
       } else console.warn('Apple did not supply a provider refresh token.');
     }

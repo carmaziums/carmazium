@@ -1,7 +1,15 @@
 # Apple grant recovery and deletion review, 19 December 2026
 
 PR 1089 follows the 6708e31e app candidates. Those binaries do not contain this change.
-Production activation is pending credential approval and a controlled Apple test.
+## 24 December 2026
+
+App Store Connect accepted 1.0.2 (17) into Waiting for Review. The selected build was changed from 15 to 17. The recording and updated notes persisted on reload, automatic release is selected, and the 174 available territories exclude China mainland. No Android release change. Build 17 cannot capture the provider grant. The review notes disclose that limitation.
+
+The owner approved server credential setup. The encrypted grant migration was applied to the intended project. The private table is empty with RLS on, owned by postgres, and neither anon nor authenticated has table access. The three server settings below were staged on Fly without deployment. A dedicated Apple key was created without replacing the existing key. Local ES256 verification passed. Renew the staged client secret before 12 June 2027. Check actual Apple acceptance on a controlled session. Never place keys, tokens, secret values or account identifiers in this document.
+
+Web session storage now keeps only the matching live callback grant for up to 30 seconds in memory if Supabase consumed the original URL. Capture is one-use. Web waits before navigating. Both clients retry a transient delivery failure once. Tests on the branch passed for 43 web/mobile checks and 16 backend checks including the loopback PostgreSQL 17 deletion suite with synthetic provider responses. Repeat after integration. No customer account mutation. The payment question and live Apple-linked device test are still open.
+
+Before switching on the public client flags, verify server deployment and queue permissions, then use a controlled build and an authorised disposable Apple-linked identity. Verify absence of a provider token is handled separately from transport failure. A user signing in solely by email cannot provide an Apple grant. Do not mark old identities revoked merely because deletion succeeded.
 
 ## Activation and verification
 

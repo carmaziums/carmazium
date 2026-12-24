@@ -7,6 +7,28 @@ if (!supabaseUrl || !supabaseAnonKey) {
     console.error('Missing Supabase environment variables - Image upload will fail');
 }
 
+// Supabase may consume the callback before the page mounts. Keep the
+// provider grant in memory only, for one matching callback session.
+let pendingApple: { access: string; grant: string } | undefined;
+function captureAppleGrant(value: string) {
+    if (process.env.NEXT_PUBLIC_APPLE_GRANTS !== 'true' ||
+        window.location?.pathname !== '/auth/callback' || !value.includes('provider_refresh_token')) return;
+    try {
+        const session = JSON.parse(value);
+        if (session.user?.app_metadata?.provider !== 'apple' ||
+            typeof session.access_token !== 'string' || !session.access_token ||
+            typeof session.provider_refresh_token !== 'string' || !session.provider_refresh_token) return;
+        const pending = { access: session.access_token, grant: session.provider_refresh_token };
+        pendingApple = pending;
+        setTimeout(() => { if (pendingApple === pending) pendingApple = undefined; }, 30000);
+    } catch { /* Storage also receives plain PKCE verifiers. */ }
+}
+export function takeAppleGrant(access: string) {
+    const pending = pendingApple;
+    pendingApple = undefined;
+    return pending?.access === access ? pending.grant : null;
+}
+
 // Do not persist third-party credentials alongside the web session.
 function withoutProviderTokens(value: string) {
     if (!value.includes('provider_token') && !value.includes('provider_refresh_token')) return value;
@@ -36,7 +58,7 @@ function sessionStorageAdapter() {
                 if (filtered !== value) store.setItem(key, filtered);
                 return filtered;
             },
-            setItem(key: string, value: string) { store.setItem(key, withoutProviderTokens(value)); },
+            setItem(key: string, value: string) { captureAppleGrant(value); store.setItem(key, withoutProviderTokens(value)); },
             removeItem(key: string) { store.removeItem(key); },
         };
     } catch {
