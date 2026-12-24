@@ -18,7 +18,7 @@ export async function issueCompletionCode(db: PrismaService, userId: string, job
         await lockJob(tx, jobId);
         const job = await tx.serviceJob.findUnique({ where: { id: jobId }, include: { marketplaceBooking: true, payment: true } });
         if (!job || job.customerId !== customerId) throw new NotFoundException('Booking not found.');
-        if (job.marketplaceBooking?.completionPolicyVersion !== 1 || job.status !== 'IN_PROGRESS' || job.payment?.status !== 'PAID')
+        if (job.marketplaceBooking?.completionPolicyVersion !== 1 || job.status !== 'IN_PROGRESS' || job.payment?.status !== 'PAID' || job.completedAt || job.confirmedAt)
             throw new ConflictException('A completion code is only available for paid work in progress.');
         const [limits] = await tx.$queryRaw<any[]>(Prisma.sql`SELECT COUNT(*)::int AS count, MAX("createdAt") AS latest,
             COALESCE(SUM(attempts), 0)::int AS attempts FROM marketplace_completion_challenges WHERE "jobId" = ${jobId}`);
@@ -43,7 +43,7 @@ export type CompletionProofInput = { completionCode?: string; completionSummary?
 /** Failed attempts commit; successful consumption, proof and completion share the job lock. */
 export async function completeWithProof(db: PrismaService, contractorId: string, jobId: string, actorId: string | undefined,
     input: CompletionProofInput, complete: (tx: Prisma.TransactionClient) => Promise<{ count: number }>) {
-    if (!/^\d{8}$/.test(input.completionCode ?? '') || typeof input.completionSummary !== 'string' ||
+    if (typeof input.completionCode !== 'string' || !/^\d{8}$/.test(input.completionCode) || typeof input.completionSummary !== 'string' ||
         input.completionSummary.trim().length < 10 || input.completionSummary.length > 4000 ||
         !Array.isArray(input.completionEvidenceIds) || input.completionEvidenceIds.length < 1 || input.completionEvidenceIds.length > 10 ||
         input.completionEvidenceIds.some(id => typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) ||
@@ -61,7 +61,7 @@ export async function completeWithProof(db: PrismaService, contractorId: string,
             WHERE "jobId" = ${jobId} AND "revokedAt" IS NULL AND "consumedAt" IS NULL ORDER BY "createdAt" DESC LIMIT 1`);
         const [limits] = await tx.$queryRaw<any[]>(Prisma.sql`SELECT COALESCE(SUM(attempts), 0)::int AS attempts
             FROM marketplace_completion_challenges WHERE "jobId" = ${jobId}`);
-        if (!challenge || new Date(challenge.expiresAt) <= now || challenge.attempts >= 5 || limits.attempts >= 20)
+        if (!challenge || challenge.customerId !== job.customerId || new Date(challenge.expiresAt) <= now || challenge.attempts >= 5 || limits.attempts >= 20)
             return { error: 'The completion code expired or reached its attempt limit. Ask the customer for a new code, or contact support.' };
         const actual = Buffer.from(codeHash(input.completionCode!, challenge.salt), 'hex');
         const expected = Buffer.from(challenge.hash, 'hex');
