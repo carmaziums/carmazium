@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { serviceReceiptReads } from '@/lib/chatMessageSide'
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { MessageSquare, Send, Loader2, ArrowLeft, User, Check, Zap, Paperclip, ShieldAlert, CheckCircle2, Ban, Flag, X, MoreHorizontal } from "lucide-react"
@@ -432,22 +433,22 @@ export function ChatWindow({ room, onBack }: ChatWindowProps) {
             if (
                 isDispute ||
                 data.roomId !== room.id ||
-                data.readBy === user?.id
+                (!data.serviceReaderSide && data.readBy === user?.id)
             ) return
 
             setMessages(prev => prev.map(message =>
-                message.senderId === user?.id && !message.isRead
+                (data.serviceReaderSide ? serviceReceiptReads(message, user?.id, room.serviceViewerSide, data.serviceReaderSide) : message.senderId === user?.id) && !message.isRead
                     ? { ...message, isRead: true }
                     : message
             ))
         })
         return unsubscribe
-    }, [room.id, user?.id, isDispute, onMessagesRead])
+    }, [room.id, room.serviceViewerSide, user?.id, isDispute, onMessagesRead])
 
     // Subscribe to typing indicators
     React.useEffect(() => {
         const unsubscribe = onTyping((data) => {
-            const fromOtherParticipant = isDispute
+            const fromOtherParticipant = data.serviceSide && room.serviceViewerSide ? data.serviceSide !== room.serviceViewerSide : isDispute
                 ? data.userId !== user?.id
                 : data.userId === room.otherUser?.id
             if (data.roomId === room.id && fromOtherParticipant) {
@@ -455,7 +456,7 @@ export function ChatWindow({ room, onBack }: ChatWindowProps) {
             }
         })
         return unsubscribe
-    }, [room.id, room.otherUser?.id, isDispute, user?.id, onTyping])
+    }, [room.id, room.otherUser?.id, room.serviceViewerSide, isDispute, user?.id, onTyping])
 
     const loadOlderMessages = async () => {
         if (!historyCursor || !hasMore || loadingOlder) return

@@ -1,0 +1,7 @@
+# Native booking control lock and accessibility — 23 December 2026
+
+Parent ec566131b5a24d39d10449d7bf2cc7ef67d85016; isolated work/tradexchange-ui-apps. Scoped #1054/#1055. The service-window picker previously remained logically open after its control was disabled, reopened without a user request when enabled again, and a callback captured before disabling could change selection while locked. MarketChoice now closes when disabled and checks the current disabled state before opening or applying a selection. MarketField exposes its disabled state to accessibility APIs while preserving existing editable behaviour. Existing booking, price and authorization guards are untouched.
+
+Three new rendered regressions reproduced all three failures before the fix; final combined suite 80/80 passed, zero failures/skips. Native TypeScript noEmit exited 0 and diff check passed. React test renderer deprecation warnings remain. No claim of physical-device or spoken assistive-technology testing. The parent MarketplaceFields blob matched the current Director integration and review branch; no shared manifests or Director files edited. Scoped fixture only, no live API or spending.
+
+Master register version 29, 09:40 UK, and original issue gates reviewed: 34/48, 64.88% baseline. No additional full criterion acceptance proposed. Next: Director integrates this scoped commit and coordinates a safely isolated signed Android/iPhone candidate and actual TalkBack/VoiceOver journeys, full candidate performance/SEO and owner visual acceptance. No production changes or release.

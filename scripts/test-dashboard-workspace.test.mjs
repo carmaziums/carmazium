@@ -119,3 +119,13 @@ test('employee Work never mounts independent service setup, while owned Work ret
  assert.match(renderWorkspaceBoundary(mixed,{userId:'a',id:'dealer:own'},'/dashboard/partner'),/PRIVATE BUSINESS FORM/);
  assert.doesNotMatch(renderWorkspaceBoundary(mixed,{userId:'a',id:'personal'},'/dashboard/partner'),/PRIVATE BUSINESS FORM/);
 });
+
+test('service history and detail retain explicit business scope with token identity binding', () => {
+  const token = id => 'header.' + Buffer.from(JSON.stringify({ sub: id })).toString('base64url') + '.signature';
+  for (const path of ['/services/jobs', '/services/jobs/job-1']) {
+    const m = load({ userId: 'a', id: 'dealer:employer' }, path);
+    assert.equal(m.workspaceRequestHeader(token('a'))['X-Carmazium-Workspace'], 'dealer:employer');
+    assert.equal(Object.keys(m.workspaceRequestHeader(token('other'))).length, 0);
+    assert.equal(load({ userId: 'a', id: 'personal' }, path).workspaceRequestHeader(token('a'))['X-Carmazium-Workspace'], 'personal');
+  }
+});

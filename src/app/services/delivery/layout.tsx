@@ -1,19 +1,24 @@
 import type { Metadata } from "next"
 import { PageJsonLd, SEO_SITE, SEO_TRADEXCHANGE } from "@/components/seo/PageJsonLd"
+import { marketplaceExperienceEnabled } from "@/lib/tradeMarketplace"
+
+const description = marketplaceExperienceEnabled
+    ? "Browse verified vehicle delivery, collection and recovery providers and compare estimates from their published prices through CarMazium TradeXchange."
+    : "Request vehicle delivery, collection or recovery and compare fixed-price quotes from approved transport providers through CarMazium TradeXchange."
 
 export const metadata: Metadata = {
     title: "Vehicle Delivery, Collection & Recovery UK",
-    description: "Request vehicle delivery, collection or recovery and compare fixed-price quotes from approved transport providers through CarMazium TradeXchange.",
+    description,
     alternates: { canonical: "/services/delivery" },
     openGraph: {
         title: "Vehicle Delivery, Collection & Recovery UK | CarMazium",
-        description: "Request vehicle delivery, collection or recovery and compare fixed-price quotes from approved transport providers through CarMazium TradeXchange.",
+        description,
         url: "/services/delivery",
         type: "website",
     },
     twitter: {
         title: "Vehicle Delivery, Collection & Recovery UK | CarMazium",
-        description: "Request vehicle delivery, collection or recovery and compare fixed-price quotes from approved transport providers through CarMazium TradeXchange.",
+        description,
     },
 }
 

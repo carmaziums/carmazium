@@ -357,7 +357,7 @@
       "icon": "car-outline",
       "href": "/dashboard/dealer/inventory",
       "stackScreen": "DealerInventory",
-      "theme": "ocean",
+      "theme": "rose",
       "access": "VIEW_INVENTORY",
       "metrics": [
         "activeListings",
@@ -371,7 +371,7 @@
       "icon": "hammer-outline",
       "href": "/dashboard/dealer/auctions",
       "stackScreen": "SellerAuctions",
-      "theme": "violet",
+      "theme": "rose",
       "access": "VIEW_TRADE",
       "metrics": [
         "activeAuctions",
@@ -384,7 +384,7 @@
       "icon": "briefcase-outline",
       "href": "/dashboard/partner#service-settings",
       "stackScreen": "PartnerDashboard",
-      "theme": "violet",
+      "theme": "teal",
       "access": "owner",
       "metrics": [
         "approvedServices",
@@ -417,7 +417,7 @@
       "icon": "chatbubble-outline",
       "href": "/dashboard/dealer/messages",
       "stackScreen": "Messages",
-      "theme": "ocean",
+      "theme": "violet",
       "access": "business",
       "metrics": [
         "open"
@@ -429,7 +429,7 @@
       "icon": "wallet-outline",
       "href": "/dashboard/service/jobs?tab=mine",
       "stackScreen": "ProviderJobs",
-      "theme": "emerald",
+      "theme": "violet",
       "access": "providerOwner",
       "metrics": [
         "releasedTransfers",
@@ -445,7 +445,7 @@
       "label": "Customers",
       "icon": "people-outline",
       "href": "/dashboard/dealer/crm",
-      "theme": "amber",
+      "theme": "rose",
       "access": "MANAGE_CRM",
       "metrics": [
         "open"
@@ -470,7 +470,7 @@
       "icon": "bag-outline",
       "href": "/dashboard/dealer/purchases",
       "stackScreen": "DealerPurchases",
-      "theme": "teal",
+      "theme": "ocean",
       "access": "VIEW_PURCHASES",
       "metrics": [
         "open"
@@ -482,7 +482,7 @@
       "icon": "shield-checkmark-outline",
       "href": "/dashboard/partner#provider-business",
       "stackScreen": "PartnerDashboard",
-      "theme": "rose",
+      "theme": "teal",
       "access": "owner",
       "metrics": [
         "open"
@@ -497,7 +497,7 @@
       "icon": "settings-outline",
       "href": "/profile?section=business",
       "stackScreen": "Settings",
-      "theme": "ocean",
+      "theme": "violet",
       "access": "business",
       "metrics": [
         "open"

@@ -1,0 +1,347 @@
+{
+  "verifiedAt": "2026-12-03T14:08:01.418Z",
+  "baseHead": "aee98b53c38009f30ba8941626b2fbca8051ee8c",
+  "environment": "Existing source web and Nest HTTP on loopback; disposable carmazium_policy1_ui_qa clone; actual authorised Supabase sign-ins/private storage; actual Stripe sandbox Checkout and signed CLI HTTP webhooks",
+  "scope": "Four actual browser journeys through calculator, capacity, provider confirmation, hosted payment, private PNG/PDF upload, customer signed previews, customer-only code, provider completion and customer confirmation/settlement",
+  "synthetic": [
+    "local eligibility and capability approval",
+    "postcode/address road routes",
+    "vehicle and handover",
+    "future service windows",
+    "Stripe test card"
+  ],
+  "notVerified": [
+    "real road mileage or geographical acceptance",
+    "real staff sign-in",
+    "physical Android/iPhone",
+    "bank payouts",
+    "commercial VAT/fees",
+    "live marketplace release"
+  ],
+  "productionDeployment": false,
+  "liveMoneyMovement": false,
+  "preservedHistoricalDatabase": {
+    "name": "carmazium_release_stage",
+    "tables": {
+      "users": {
+        "count": 56,
+        "sha256": "1813cbaf0a014f27dfefe97271251146a67e22bf9ac6ccd7d76070821dba9bd1",
+        "unchanged": true
+      },
+      "dealer_profiles": {
+        "count": 30,
+        "sha256": "ca64128e8f57b9dcbd225c38670441738e8a2450477546fb4a9a8da88a36c785",
+        "unchanged": true
+      },
+      "service_jobs": {
+        "count": 11,
+        "sha256": "86b1bd1e4b3a4e7bd99e8de7018289defc57a082bfd0191e7d61188fe86a30b5",
+        "unchanged": true
+      },
+      "service_payments": {
+        "count": 5,
+        "sha256": "cf86978a224f4a9cd41fee02f4229d08910373d31f876df637b7305825fb069c",
+        "unchanged": true
+      },
+      "marketplace_bookings": {
+        "count": 10,
+        "sha256": "841f4c38fe6a4b9fe18812cb3225564ed5faec966bb02e3bdfc6cd9878791406",
+        "unchanged": true
+      },
+      "marketplace_booking_events": {
+        "count": 26,
+        "sha256": "b7f6fdd0d92fb8478b5de817348f2995a1ba75d4ceadd1f7121729b5caa940bd",
+        "unchanged": true
+      },
+      "marketplace_quotation_snapshots": {
+        "count": 59,
+        "sha256": "de1a6e0dc0e45b623745e04573acf5813b671b3d6054f33c7dc80bfd8acd0249",
+        "unchanged": true
+      }
+    }
+  },
+  "runs": [
+    {
+      "category": "delivery",
+      "jobId": "6d772271-74ba-4ff1-8d44-74550822e69d",
+      "createdBy": "actual authenticated customer browser",
+      "at": "2026-12-03T13:46:24.191Z",
+      "privatePreviews": [
+        {
+          "label": "cm-policy1-synthetic.png",
+          "status": 200,
+          "exactBytes": true,
+          "sha256": "59c2170bcd3fd35b6493598c0db328e289c3234e8da4635f38a834800e3653e3"
+        },
+        {
+          "label": "cm-policy1-synthetic.pdf",
+          "status": 200,
+          "exactBytes": true,
+          "sha256": "09487d772f17c87b3e4b0b2f770a8eb372a163f4d5dde00c6cb08896e9201d63"
+        }
+      ],
+      "beforeCompletion": {
+        "job": {
+          "id": "6d772271-74ba-4ff1-8d44-74550822e69d",
+          "status": "IN_PROGRESS",
+          "agreedAmountPence": 6250,
+          "platformFeePence": 563,
+          "contractorAmountPence": 5687,
+          "confirmedAt": null
+        },
+        "payment": {
+          "id": "12f8caba-0aaa-47f5-902a-2ac40b8549cf",
+          "status": "PAID",
+          "grossPence": 6250,
+          "stripePaymentIntentId": "pi_3UiaMx2ffgrHICc50byB2YQb",
+          "stripeCheckoutSessionId": "cs_test_a0OmX4bv0wkpF94xYMQnOz9ndoGiw7H73ydTwRfOuEuW2xtsMK6N6X6ecj",
+          "stripeTransferId": null
+        },
+        "policy": 1,
+        "quoteId": "659b38a6-c848-4498-8863-cde92863a2cc",
+        "quoteHash": "421fc6b177f8149e692d870e168b44411f599e686f0f6e4d5476639aa3c0531b"
+      },
+      "customerCodeIssuedAndProviderCompletedInBrowser": true,
+      "beforeCustomerConfirmation": {
+        "status": "COMPLETED",
+        "confirmedAt": null,
+        "paymentStatus": "PAID",
+        "stripeTransferId": null,
+        "proofCount": 1,
+        "consumedCodes": 1
+      },
+      "settlement": {
+        "jobStatus": "RELEASED",
+        "paymentStatus": "RELEASED",
+        "customerConfirmedAt": "2026-12-03T13:53:44.029Z",
+        "paymentIntentId": "pi_3UiaMx2ffgrHICc50byB2YQb",
+        "checkoutSessionId": "cs_test_a0OmX4bv0wkpF94xYMQnOz9ndoGiw7H73ydTwRfOuEuW2xtsMK6N6X6ecj",
+        "webhookEventId": "evt_1UiaMz2ffgrHICc5VOxn6p8z",
+        "webhookHttpStatus": 201,
+        "chargeId": "ch_3UiaMx2ffgrHICc50mS7bBZC",
+        "transferId": "tr_3UiaMx2ffgrHICc50drF3oiU",
+        "transferDestination": "acct_1UiMeIGUkXaDdHT0",
+        "grossPence": 6250,
+        "platformFeePence": 563,
+        "providerPence": 5687,
+        "transferCount": 1,
+        "sourceLinked": true,
+        "livemode": false,
+        "duplicateConfirmationStatus": 400,
+        "duplicateUnchanged": true,
+        "immutableQuoteUnchanged": true,
+        "proofHash": "d9ce988536dec241830c81f8db8349a5d96698e5ab52a82708389f8a69da0b3d"
+      }
+    },
+    {
+      "category": "collection",
+      "startedAt": "2026-12-03T13:56:42.378Z",
+      "steps": [
+        {
+          "step": "Customer created policy-1 booking through calculator, repricing and capacity UI",
+          "at": "2026-12-03T13:56:47.594Z"
+        },
+        {
+          "step": "Provider confirmed; customer paid through hosted sandbox UI; signed webhook unlocked start",
+          "at": "2026-12-03T13:57:03.770Z"
+        },
+        {
+          "step": "Provider uploaded private files through UI; customer signed previews matched original bytes",
+          "at": "2026-12-03T13:57:05.668Z"
+        },
+        {
+          "step": "Customer code consumed once with proof; payment held awaiting customer confirmation",
+          "at": "2026-12-03T13:57:06.580Z"
+        },
+        {
+          "step": "Customer confirmed in browser; exactly one canonical source-linked sandbox transfer; duplicate rejected",
+          "at": "2026-12-03T13:57:11.101Z"
+        }
+      ],
+      "jobId": "d08ee34e-888b-4ce6-a410-4887aed61209",
+      "privatePreviews": [
+        {
+          "label": "cm-policy1-synthetic.png",
+          "status": 200,
+          "exactBytes": true,
+          "sha256": "59c2170bcd3fd35b6493598c0db328e289c3234e8da4635f38a834800e3653e3"
+        },
+        {
+          "label": "cm-policy1-synthetic.pdf",
+          "status": 200,
+          "exactBytes": true,
+          "sha256": "09487d772f17c87b3e4b0b2f770a8eb372a163f4d5dde00c6cb08896e9201d63"
+        }
+      ],
+      "quoteId": "2fa13686-f2c5-4863-98ae-4d68fa0acaa8",
+      "quoteHash": "d0e489ae1998b43a0392752c2f8394a12f0364ac60625649c1572d387644f1eb",
+      "beforeCustomerConfirmation": {
+        "status": "COMPLETED",
+        "confirmedAt": null,
+        "paymentStatus": "PAID",
+        "stripeTransferId": null,
+        "proofs": 1,
+        "consumed": 1
+      },
+      "settlement": {
+        "jobStatus": "RELEASED",
+        "paymentStatus": "RELEASED",
+        "paymentIntentId": "pi_3UiaVJ2ffgrHICc51I6bBNJE",
+        "checkoutSessionId": "cs_test_a0mWAgyXSTsWqD8DNzd0kiQA17gjayIsSB59DmEldUHEMVg6XiFDaS5uIH",
+        "webhookEventId": "evt_1UiaVL2ffgrHICc5zTLBPsEt",
+        "webhookHttpStatus": 201,
+        "chargeId": "ch_3UiaVJ2ffgrHICc5114KeWBS",
+        "transferId": "tr_3UiaVJ2ffgrHICc51JxQioa8",
+        "grossPence": 6250,
+        "platformFeePence": 563,
+        "providerPence": 5687,
+        "transferCount": 1,
+        "sourceLinked": true,
+        "livemode": false,
+        "duplicateConfirmationStatus": 400,
+        "duplicateUnchanged": true,
+        "immutableQuoteUnchanged": true
+      }
+    },
+    {
+      "category": "recovery",
+      "startedAt": "2026-12-03T13:58:45.297Z",
+      "steps": [
+        {
+          "step": "Customer created policy-1 booking through calculator, repricing and capacity UI",
+          "at": "2026-12-03T13:58:50.157Z"
+        },
+        {
+          "step": "Provider confirmed; customer paid through hosted sandbox UI; signed webhook unlocked start",
+          "at": "2026-12-03T13:59:08.409Z"
+        },
+        {
+          "step": "Provider uploaded private files through UI; customer signed previews matched original bytes",
+          "at": "2026-12-03T13:59:10.294Z"
+        },
+        {
+          "step": "Customer code consumed once with proof; payment held awaiting customer confirmation",
+          "at": "2026-12-03T13:59:11.204Z"
+        },
+        {
+          "step": "Customer confirmed in browser; exactly one canonical source-linked sandbox transfer; duplicate rejected",
+          "at": "2026-12-03T13:59:15.683Z"
+        }
+      ],
+      "jobId": "c003b993-8734-4ea4-9c09-e85f0f2169ed",
+      "privatePreviews": [
+        {
+          "label": "cm-policy1-synthetic.png",
+          "status": 200,
+          "exactBytes": true,
+          "sha256": "59c2170bcd3fd35b6493598c0db328e289c3234e8da4635f38a834800e3653e3"
+        },
+        {
+          "label": "cm-policy1-synthetic.pdf",
+          "status": 200,
+          "exactBytes": true,
+          "sha256": "09487d772f17c87b3e4b0b2f770a8eb372a163f4d5dde00c6cb08896e9201d63"
+        }
+      ],
+      "quoteId": "a15f3a7e-e9e7-474e-a8ed-bf0a53ca96fb",
+      "quoteHash": "6bed8d830833511701a5b8875ff2f1d6021801184b238201ad4d05d0176c38a0",
+      "beforeCustomerConfirmation": {
+        "status": "COMPLETED",
+        "confirmedAt": null,
+        "paymentStatus": "PAID",
+        "stripeTransferId": null,
+        "proofs": 1,
+        "consumed": 1
+      },
+      "settlement": {
+        "jobStatus": "RELEASED",
+        "paymentStatus": "RELEASED",
+        "paymentIntentId": "pi_3UiaXJ2ffgrHICc515sz229N",
+        "checkoutSessionId": "cs_test_a0fA4Jr3qZw8QQxr1r3NhaKFTMgxIVvBwM55zNlB3fVdD2CTp2uy07EWJZ",
+        "webhookEventId": "evt_1UiaXK2ffgrHICc5JesgHeg5",
+        "webhookHttpStatus": 201,
+        "chargeId": "ch_3UiaXJ2ffgrHICc51LA8CQTT",
+        "transferId": "tr_3UiaXJ2ffgrHICc51uklZFhd",
+        "grossPence": 6250,
+        "platformFeePence": 563,
+        "providerPence": 5687,
+        "transferCount": 1,
+        "sourceLinked": true,
+        "livemode": false,
+        "duplicateConfirmationStatus": 400,
+        "duplicateUnchanged": true,
+        "immutableQuoteUnchanged": true
+      }
+    },
+    {
+      "category": "inspection",
+      "startedAt": "2026-12-03T14:03:44.643Z",
+      "steps": [
+        {
+          "step": "Customer created policy-1 booking through calculator, repricing and capacity UI",
+          "at": "2026-12-03T14:03:49.710Z"
+        },
+        {
+          "step": "Provider confirmed; customer paid through hosted sandbox UI; signed webhook unlocked start",
+          "at": "2026-12-03T14:04:05.269Z"
+        },
+        {
+          "step": "Provider uploaded private files through UI; customer signed previews matched original bytes",
+          "at": "2026-12-03T14:04:08.509Z"
+        },
+        {
+          "step": "Customer code consumed once with proof; payment held awaiting customer confirmation",
+          "at": "2026-12-03T14:04:09.426Z"
+        },
+        {
+          "step": "Customer confirmed in browser; exactly one canonical source-linked sandbox transfer; duplicate rejected",
+          "at": "2026-12-03T14:04:14.391Z"
+        }
+      ],
+      "jobId": "1f67f980-6ed6-4b9a-84b8-e53693c08e7c",
+      "privatePreviews": [
+        {
+          "label": "cm-policy1-synthetic.png",
+          "status": 200,
+          "exactBytes": true,
+          "sha256": "59c2170bcd3fd35b6493598c0db328e289c3234e8da4635f38a834800e3653e3"
+        },
+        {
+          "label": "cm-policy1-synthetic.pdf",
+          "status": 200,
+          "exactBytes": true,
+          "sha256": "09487d772f17c87b3e4b0b2f770a8eb372a163f4d5dde00c6cb08896e9201d63"
+        }
+      ],
+      "quoteId": "52490907-be18-4768-a8eb-7811810d9d9c",
+      "quoteHash": "c707f0c82d246fc6d4b2c912e88f369176f5b503fd96582b4a47cbdf2ece9b36",
+      "beforeCustomerConfirmation": {
+        "status": "COMPLETED",
+        "confirmedAt": null,
+        "paymentStatus": "PAID",
+        "stripeTransferId": null,
+        "proofs": 1,
+        "consumed": 1
+      },
+      "settlement": {
+        "jobStatus": "RELEASED",
+        "paymentStatus": "RELEASED",
+        "paymentIntentId": "pi_3Uiac62ffgrHICc50uS99OYw",
+        "checkoutSessionId": "cs_test_a0lyyeTY4j9LWcdadezdK4NvTGhovxgHzrs5klKS9PqqUzxSMv6BXFMhaL",
+        "webhookEventId": "evt_1Uiac72ffgrHICc5JwPx5p9h",
+        "webhookHttpStatus": 201,
+        "chargeId": "ch_3Uiac62ffgrHICc50J7tkGMi",
+        "transferId": "tr_3Uiac62ffgrHICc50rab4ziG",
+        "grossPence": 20000,
+        "platformFeePence": 1800,
+        "providerPence": 18200,
+        "transferCount": 1,
+        "sourceLinked": true,
+        "livemode": false,
+        "duplicateConfirmationStatus": 400,
+        "duplicateUnchanged": true,
+        "immutableQuoteUnchanged": true
+      }
+    }
+  ]
+}

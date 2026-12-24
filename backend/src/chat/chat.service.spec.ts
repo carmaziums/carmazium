@@ -969,8 +969,9 @@ describe('ChatService — conversation context and authorization', () => {
 
         const query = prisma.chatRoom.findMany.mock.calls.at(-1)[0];
         expect(query.where.OR).not.toEqual(expect.arrayContaining([
-            expect.objectContaining({ context: ChatContext.SERVICE_JOB }),
+            expect.objectContaining({ context: ChatContext.SERVICE_JOB, serviceJob: { is: expect.objectContaining({ contractorId: 'contractor-1' }) } }),
         ]));
+        expect(query.where.OR).toContainEqual({ context: ChatContext.SERVICE_JOB, serviceJob: { is: { customerId: otherBuyerId } } });
     });
 
     it('does not expose service-job presence partners when provider staff lacks canView', async () => {
@@ -987,8 +988,9 @@ describe('ChatService — conversation context and authorization', () => {
 
         const query = prisma.chatRoom.findMany.mock.calls.at(-1)[0];
         expect(query.where.OR).not.toEqual(expect.arrayContaining([
-            expect.objectContaining({ context: ChatContext.SERVICE_JOB }),
+            expect.objectContaining({ context: ChatContext.SERVICE_JOB, serviceJob: { is: expect.objectContaining({ contractorId: 'contractor-1' }) } }),
         ]));
+        expect(query.where.OR).toContainEqual({ context: ChatContext.SERVICE_JOB, serviceJob: { is: { customerId: otherBuyerId } } });
     });
 
     it('batches unread counts for non-dispute rooms instead of counting once per room', async () => {

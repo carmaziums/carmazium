@@ -5,6 +5,30 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
+// A generated normal-QA entry is not permission to contact the hosted Auth
+// project. Reject legacy/incomplete markers and mismatched public configuration
+// before constructing a client. Ordinary store builds retain their existing path.
+const qaMarker = (globalThis as typeof globalThis & {
+  __CARMAZIUM_NORMAL_QA_BUILD__?: {
+    sourceSha?: string; apiOrigin?: string; authOrigin?: string; authAnonKey?: string;
+  };
+}).__CARMAZIUM_NORMAL_QA_BUILD__;
+const qaRequested = qaMarker !== undefined ||
+  process.env.EXPO_PUBLIC_NORMAL_APP_QA_DISABLE_PUSH === '1';
+if (qaRequested) {
+  if (!qaMarker || !Object.isFrozen(qaMarker) ||
+      !/^[a-f0-9]{40}$/.test(qaMarker.sourceSha || '') ||
+      qaMarker.sourceSha !== process.env.EXPO_PUBLIC_QA_COMMIT_SHA ||
+      qaMarker.apiOrigin !== 'http://127.0.0.1:3110' ||
+      process.env.EXPO_PUBLIC_API_URL !== qaMarker.apiOrigin ||
+      qaMarker.authOrigin !== 'http://127.0.0.1:54321' ||
+      supabaseUrl !== qaMarker.authOrigin ||
+      !supabaseAnonKey || supabaseAnonKey !== qaMarker.authAnonKey) {
+    throw new Error('Isolated QA Auth configuration is missing or inconsistent.');
+  }
+}
+
+
 if (!supabaseUrl || !supabaseAnonKey) {
   console.warn('Missing Supabase environment variables in Expo config.');
 }

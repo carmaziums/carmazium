@@ -22,7 +22,7 @@ export function workspaceViewFixture(kind = 'personal', isOwner = true, guest = 
   const selected = guest ? null : kind === 'dealer'
     ? { id: 'dealer:fixture-business', kind, dealerProfileId: 'fixture-business', isOwner, label: 'Work · fixture business' }
     : { id: kind, kind, label: kind === 'provider' ? 'Work · service provider' : 'Personal' };
-  const state = { userId: guest ? null : 'fixture-user', selected, choices: selected
+  const state = { userId: guest ? null : 'fixture-user', profileVerified: !guest, selected, choices: selected
     ? selected.kind === 'personal' ? [selected] : [{ id: 'personal', kind: 'personal' }, selected] : [], generation: 0 };
   return { useWorkspaceStore: Object.assign(selector => selector(state), { getState: () => state }) };
 }

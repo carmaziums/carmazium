@@ -67,7 +67,7 @@ const GUEST_READABLE_GET: RegExp[] = [
   /^\/listings\/featured(\?|$)/,
   /^\/listings\/facets\/makes(\?|$)/,
   /^\/listings\/valuation(\?|$)/,
-  // /listings/:slug — static siblings (my, stats, earnings…) are guarded and
+  // /listings/:slug ÔÇö static siblings (my, stats, earningsÔÇª) are guarded and
   // excluded so a guest never fires a request that can only 401.
   /^\/listings\/(?!my(\b|-)|stats|performance|earnings|retail-conversion-candidate)[^/?]+(\?|$)/,
   /^\/damage\/[^/?]+(\?|$)/,
@@ -89,7 +89,7 @@ export function isGuestReadable(endpoint: string, method = 'GET'): boolean {
   return false;
 }
 
-type ApiClientOptions = RequestInit & { timeoutMs?: number };
+type ApiClientOptions = RequestInit & { timeoutMs?: number; expectedActorId?: string };
 
 export async function apiClient<T>(
   endpoint: string,
@@ -121,6 +121,16 @@ export async function apiClient<T>(
   const assertCurrent = () => { if (!current()) throw workspaceChangedError(); };
   const token = await getAccessToken();
   requestSubject = token ? tokenSubject(token) : null;
+  if (options.expectedActorId && requestSubject !== options.expectedActorId) throw workspaceChangedError();
+  if (path === '/auth/supabase-session' && typeof options.body === 'string') {
+    const bridge = JSON.parse(options.body);
+    if (!token || bridge.token !== token) throw workspaceChangedError();
+  }
+  const assertToken = async () => {
+    const latest = await getAccessToken();
+    assertCurrent();
+    if (latest !== token) throw workspaceChangedError();
+  };
   assertCurrent();
   if (token && !accountRequest && snapshot.userId && tokenSubject(token) !== snapshot.userId) {
     throw new Error('Your signed-in account changed. Refresh your account before continuing.');
@@ -135,17 +145,25 @@ export async function apiClient<T>(
   if (!token && !isPublic && !guestRead) {
     throw new Error('NO_SESSION');
   }
+  if (token && !accountRequest && !snapshot.profileVerified) throw new Error('AUTH_RECOVERY_REQUIRED');
   if (token && !accountRequest && !snapshot.userId && !isPublic && !isGuestReadable(endpoint, options.method || 'GET')) {
     throw new Error('Your account workspace is still loading. Please try again in a moment.');
   }
 
-  const { timeoutMs = 10_000, signal: callerSignal, ...fetchOptions } = options;
 
-  // FormData has to set its own Content-Type — it carries the multipart
+  const { timeoutMs = 10_000, signal: callerSignal, expectedActorId: _expectedActorId, ...fetchOptions } = options;
+
+  // FormData has to set its own Content-Type because it carries the multipart
   // boundary, and overriding it makes the server unable to parse the body.
   const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
 
   const headers = new Headers(fetchOptions.headers);
+  // React Native cache flags add an unexpected query parameter; use headers instead.
+  if (fetchOptions.cache === 'no-store' || fetchOptions.cache === 'no-cache') {
+    headers.set('Cache-Control', fetchOptions.cache);
+    headers.set('Pragma', 'no-cache');
+    delete fetchOptions.cache;
+  }
   if (!isFormData && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
   // Call sites cannot manufacture a workplace or retain an old header.
@@ -170,6 +188,7 @@ export async function apiClient<T>(
       await ensureNativeWorkspaceSupport(API_URL, token, snapshot, controller.signal);
     }
     assertCurrent();
+    if (token) await assertToken();
     const response = await fetch(`${API_URL}${endpoint}`, { ...config, signal: controller.signal });
     assertCurrent();
 
@@ -183,10 +202,11 @@ export async function apiClient<T>(
       if (isAuthError(response.status, message)) {
         // A stale response from the previous workspace must never sign out the
         // current one. The generation check above runs before this side effect.
+        await assertToken();
         emitAuthRedirect();
         throw new Error('AUTH_REDIRECT');
       }
-      throw new Error(message);
+      throw Object.assign(new Error(message), { status: response.status });
     }
 
     // Never retry a mutation, including a successful empty response.
@@ -197,6 +217,12 @@ export async function apiClient<T>(
     try { return JSON.parse(body) as T; } catch { throw new Error('INVALID_API_RESPONSE'); }
   } catch (err: any) {
     if (err?.message === 'AUTH_REDIRECT') throw err;
+    if (err?.code === 'WORKSPACE_SESSION_EXPIRED') {
+      // A scope probe is not authority to log out a newly selected session.
+      await assertToken();
+      emitAuthRedirect();
+      throw new Error('AUTH_REDIRECT');
+    }
     assertCurrent();
     if (err?.name === 'AbortError') throw new Error(callerSignal?.aborted ? 'REQUEST_CANCELLED' : 'REQUEST_TIMEOUT');
     // OFFLINE joins NO_SESSION / REQUEST_TIMEOUT / AUTH_REDIRECT as a

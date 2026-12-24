@@ -40,7 +40,7 @@ export const PersonalDashboardBottomNav: React.FC<{
         accessibilityState={{ selected: active }}
         style={[styles.item, { minHeight: getBottomTabItemHeight(fontScale) }]}
       >
-        <Ionicons name={tab.icon as any} size={21} color={active ? Colors.accent : Colors.textMuted} />
+        <Ionicons name={tab.icon as any} size={21} color={active ? Colors.tabActive : Colors.textMuted} />
         <Text numberOfLines={2} style={[styles.label, active && styles.labelActive]}>{tab.label}</Text>
         {active && <View style={styles.dot} />}
       </TouchableOpacity>;
@@ -59,12 +59,12 @@ const styles = StyleSheet.create({
     gap: 5, paddingHorizontal: 4,
   },
   label: {
-    color: Colors.textMuted, fontFamily: FontFamily.medium, fontSize: FontSize.xs,
+    width: '100%', color: Colors.textMuted, fontFamily: FontFamily.medium, fontSize: FontSize.xs,
     textAlign: 'center', flexShrink: 1,
   },
-  labelActive: { color: Colors.accent },
+  labelActive: { color: Colors.tabActive },
   dot: {
     height: 4, width: 4, borderRadius: 2,
-    backgroundColor: Colors.accent, position: 'absolute', bottom: -2,
+    backgroundColor: Colors.tabActive, position: 'absolute', bottom: -2,
   },
 });

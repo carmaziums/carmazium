@@ -1,0 +1,79 @@
+{
+  "recordedAt": "2026-12-05T05:13:26.613Z",
+  "scope": "Actual local Nest HTTP authorization/DTO/operations/webhook with controlled external boundaries; separate actual-page runtime tests with controlled fetch",
+  "backend": {
+    "runner": 41248,
+    "exitCode": 0,
+    "passed": 13,
+    "failed": 0,
+    "jestSeconds": 11.891,
+    "typecheck": {
+      "runner": 44420,
+      "exitCode": 0
+    },
+    "withoutOptIn": {
+      "runner": 4864,
+      "exitCode": 0,
+      "skipped": 13
+    }
+  },
+  "ui": {
+    "baselineRegression": "Committed prior page failed follow-up GET assertion; temporary reproduction left source untouched",
+    "runtimeTestsPassed": 16,
+    "webTypecheck": {
+      "runner": 4784,
+      "exitCode": 0
+    },
+    "finalPostTypecheckChanges": "Wording and CSS only; final runtime and diff checks passed"
+  },
+  "boundaries": {
+    "controllersAndGuards": "Real Nest controllers, current database role/account checks, signed sessions, AuthService session resolution, DTOs and throttle",
+    "identity": "External getUser is controlled; synthetic URL/key only, no real Supabase authentication claimed",
+    "stripe": "Synthetic financial objects; real Stripe SDK local signature primitives, actual PaymentsController and PaymentsService dispatch",
+    "notifications": "Real database persistence/dedup; mocked socket/email/push transport",
+    "externalStripeWrites": 0,
+    "externalIdentityCalls": 0,
+    "normalAppHostOrSessionsChanged": false,
+    "productionWrites": 0
+  },
+  "isolation": {
+    "database": "carmazium_damage_qa_settlement_http_20261205",
+    "cloneInitiallyEmpty": true,
+    "currentPrismaSchemaOnCloneOnly": true,
+    "existingManualPrerequisitesOnCloneOnly": true,
+    "cloneDropped": true,
+    "sourceBefore": {
+      "users": 5443,
+      "jobs": 1805
+    },
+    "sourceBeforeCleanup": {
+      "users": 5443,
+      "jobs": 1805
+    },
+    "sourceAfterCleanup": {
+      "users": 5443,
+      "jobs": 1805
+    },
+    "temporaryFilesRemoved": 7
+  },
+  "limitations": [
+    "No real Supabase account sign-in or browser-to-host acceptance",
+    "No real Stripe financial objects or Stripe-origin delivery",
+    "No external notification delivery",
+    "No commercial policy, bank payout, production or compound acceptance claim"
+  ],
+  "files": [
+    {
+      "path": "backend/src/services/service-settlement.http.integration.spec.ts",
+      "sha256": "58b3b1cd8a1ebf9c197a516dba6d08c24bc2c38d5aca59d712bab60abf3975f6"
+    },
+    {
+      "path": "src/app/dashboard/admin/services/jobs/[id]/page.tsx",
+      "sha256": "ac86efa49e38f7af7d6d066637e599d8d07c0158618c70ebe946912cea44df9d"
+    },
+    {
+      "path": "carmazium app/carmazium app/scripts/test-admin-service-settlement-review.test.mjs",
+      "sha256": "4596a75391bef63a4a074a99808a5f04b561e66402e3d0a49cbbdb56c42103be"
+    }
+  ]
+}

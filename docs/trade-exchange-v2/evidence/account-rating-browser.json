@@ -1,0 +1,384 @@
+{
+  "testedAt": "2026-12-02T23:47:30.360Z",
+  "environment": "Loopback application, isolated PostgreSQL, authorised Supabase test login; synthetic completed job and review",
+  "reviewSubmittedThrough": "existing service-job browser form",
+  "profile": {
+    "average": 4,
+    "count": 1,
+    "distribution": [
+      {
+        "star": 5,
+        "count": 0
+      },
+      {
+        "star": 4,
+        "count": 1
+      },
+      {
+        "star": 3,
+        "count": 0
+      },
+      {
+        "star": 2,
+        "count": 0
+      },
+      {
+        "star": 1,
+        "count": 0
+      }
+    ]
+  },
+  "categories": {
+    "delivery": {
+      "average": 4,
+      "count": 1
+    },
+    "collection": {
+      "average": 4,
+      "count": 1
+    },
+    "recovery": {
+      "average": 4,
+      "count": 1
+    },
+    "inspection": {
+      "average": 4,
+      "count": 1
+    }
+  },
+  "viewports": [
+    1440,
+    390
+  ],
+  "mobileOverflow": false,
+  "responses": [
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/services/jobs/44a71959-19d8-4105-9dfc-b3a60634e8df",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/services/jobs/44a71959-19d8-4105-9dfc-b3a60634e8df",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 200
+    },
+    {
+      "path": "/chat/unread",
+      "status": 200
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 200
+    },
+    {
+      "path": "/services/jobs/44a71959-19d8-4105-9dfc-b3a60634e8df",
+      "status": 200
+    },
+    {
+      "path": "/services/jobs/44a71959-19d8-4105-9dfc-b3a60634e8df",
+      "status": 200
+    },
+    {
+      "path": "/services/jobs/44a71959-19d8-4105-9dfc-b3a60634e8df/review",
+      "status": 204
+    },
+    {
+      "path": "/services/jobs/44a71959-19d8-4105-9dfc-b3a60634e8df/review",
+      "status": 201
+    },
+    {
+      "path": "/services/jobs/44a71959-19d8-4105-9dfc-b3a60634e8df",
+      "status": 200
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/services/marketplace/providers",
+      "status": 204
+    },
+    {
+      "path": "/services/marketplace/providers",
+      "status": 200
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 200
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 200
+    },
+    {
+      "path": "/chat/unread",
+      "status": 200
+    },
+    {
+      "path": "/services/marketplace/providers",
+      "status": 204
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/services/marketplace/providers",
+      "status": 200
+    },
+    {
+      "path": "/auth/supabase-session",
+      "status": 200
+    },
+    {
+      "path": "/analytics/heartbeat",
+      "status": 201
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 204
+    },
+    {
+      "path": "/chat/unread",
+      "status": 204
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 204
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 204
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/legal/terms/status",
+      "status": 200
+    },
+    {
+      "path": "/notifications",
+      "status": 200
+    },
+    {
+      "path": "/notifications/unread-count",
+      "status": 200
+    },
+    {
+      "path": "/offers/pending-count",
+      "status": 200
+    },
+    {
+      "path": "/chat/rooms-page",
+      "status": 200
+    },
+    {
+      "path": "/chat/unread",
+      "status": 200
+    }
+  ],
+  "productionWrites": 0,
+  "profileEditResults": [
+    {
+      "average": 3,
+      "count": 1
+    },
+    {
+      "average": 4,
+      "count": 1
+    }
+  ],
+  "profileEditDidNotDuplicate": true
+}

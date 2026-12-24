@@ -1,0 +1,84 @@
+{
+  "category": "delivery",
+  "startedAt": "2026-12-03T14:11:17.955Z",
+  "steps": [
+    {
+      "step": "Customer created policy-1 booking through calculator, repricing and capacity UI",
+      "at": "2026-12-03T14:11:21.552Z"
+    },
+    {
+      "step": "Customer browser Checkout paid; native provider actions pending",
+      "at": "2026-12-03T14:11:35.357Z"
+    }
+  ],
+  "jobId": "16ab5e1a-568a-476f-9017-346efb9ae5e9",
+  "privatePreviews": [
+    {
+      "label": "cm-policy1-synthetic.png",
+      "exactBytes": true,
+      "sha256": "59c2170bcd3fd35b6493598c0db328e289c3234e8da4635f38a834800e3653e3"
+    },
+    {
+      "label": "cm-policy1-synthetic.pdf",
+      "exactBytes": true,
+      "sha256": "09487d772f17c87b3e4b0b2f770a8eb372a163f4d5dde00c6cb08896e9201d63"
+    }
+  ],
+  "quoteId": "c99e871e-ab43-45dd-8136-c49399336937",
+  "quoteHash": "9a36fee0856d937b31e3040499f8dd7ea5629f4da3aa75ca49e8c7afa2a5e612",
+  "native": {
+    "providerActualLogin": true,
+    "existingFullNativeSource": true,
+    "expoGo": true,
+    "androidEmulator": true,
+    "productionPackageReplaced": false,
+    "uploadedViaAndroidDocumentPicker": [
+      "png",
+      "pdf"
+    ],
+    "customerCodeGeneratedInBrowser": true,
+    "nativeCodeEntered": true,
+    "providerCompletedInNativeUI": true,
+    "customerActualLogin": true,
+    "customerConfirmedInNativeUI": true
+  },
+  "beforeCustomerConfirmation": {
+    "status": "COMPLETED",
+    "confirmedAt": null,
+    "paymentStatus": "PAID",
+    "stripeTransferId": null,
+    "proofs": 1,
+    "consumed": 1
+  },
+  "settlement": {
+    "jobStatus": "RELEASED",
+    "paymentStatus": "RELEASED",
+    "customerConfirmedAt": "2026-12-03T14:21:47.164Z",
+    "paymentIntentId": "pi_3UiajQ2ffgrHICc50rZZuDpf",
+    "checkoutSessionId": "cs_test_a0pVAuMtspC2EafykIdujLCycv6e8ZSPr4czgOll6ZOwgMNhbcVuJg7Yl4",
+    "webhookEventId": "evt_1UiajR2ffgrHICc5Ke0GucBv",
+    "webhookHttpStatus": 201,
+    "chargeId": "ch_3UiajQ2ffgrHICc50pGYxMXR",
+    "transferId": "tr_3UiajQ2ffgrHICc50TgOiyS1",
+    "transferDestination": "acct_1UiMeIGUkXaDdHT0",
+    "grossPence": 6250,
+    "platformFeePence": 563,
+    "providerPence": 5687,
+    "transferCount": 1,
+    "sourceLinked": true,
+    "livemode": false,
+    "duplicateConfirmationStatus": 400,
+    "duplicateUnchanged": true,
+    "immutableQuoteUnchanged": true,
+    "proofHash": "4c1d14b589761bfe900d56b9944b73a5c396005c5e85a81e12ab2b4371eae8fb"
+  },
+  "scope": "Actual Android Expo Go provider login/start/document uploads/code/completion and customer login/evidence/confirmation; browser calculator/hosted Checkout/code generation; real private Supabase and Stripe sandbox signed webhook/settlement; synthetic local eligibility/routes/vehicle/handover",
+  "notVerified": [
+    "physical device",
+    "native booking and hosted checkout return",
+    "native customer code generation",
+    "actual road routing",
+    "bank payout",
+    "commercial fees"
+  ]
+}

@@ -66,8 +66,11 @@ function harness({ profile = employee(), initialToken, respond } = {}) {
     './workspaceCompatibility': compatibility, 'base64-arraybuffer': { decode },
   }, { fetch });
   const access = compile('lib/dealerAccessApi.ts', { './apiClient': api, '../store/workspaceStore': workspace });
+  const adapter = compile('lib/tradeWorkspaceAdapter.ts', {
+    'base64-arraybuffer': { decode }, '../store/workspaceStore': workspace, './nativeWorkspace': model,
+  });
   const select = id => workspace.useWorkspaceStore.getState().selectWorkspace(id);
-  return { workspace, model, compatibility, api, access, calls, select,
+  return { workspace, model, compatibility, api, access, adapter, calls, select,
     setToken(value) { token = value; }, setTokenReader(value) { tokenReader = value; }, respond(value) { handler = value; },
     get redirects() { return redirectCount; },
   };
@@ -219,7 +222,8 @@ test('account bootstrap has no business scope and works before profile hydration
   await h.api.apiClient('/users/me');
   assert.equal(h.calls.length, 1);
   assert.equal(h.calls[0].headers.has('X-Carmazium-Workspace'), false);
-  await assert.rejects(h.api.apiClient('/listings/my'), /workspace is still loading/);
+  await assert.rejects(h.api.apiClient('/listings/my'), /AUTH_RECOVERY_REQUIRED/);
+  assert.equal(h.calls.length, 1, 'unverified profile must not dispatch scoped requests');
 });
 
 test('caller cancellation reaches the real fetch without retrying a mutation', async () => {
@@ -241,13 +245,14 @@ test('dealer access cache is scoped, and a server answer for another business fa
   assert.equal(h.calls.filter(call => call.path === '/dealers/access').length, 1);
   h.select('dealer:company-b');
   assert.equal((await h.access.getDealerAccess()).dealerProfileId, 'company-b');
-  h.respond(call => call.path === '/dealers/access' ? Response.json({ data: { dealerProfileId: 'company-a' } }) : undefined);
+  h.respond(call => call.path === '/dealers/access' ? Response.json({ success: true, data: { dealerProfileId: 'company-a', permissions: ['VIEW_TRADE'] } }) : undefined);
   await assert.rejects(h.access.getDealerAccess(true), /selected workplace could not be confirmed/);
 });
 
 function authFor(h, authOverrides = {}) {
   return compile('store/authStore.ts', {
     zustand: { create: createStore }, './workspaceStore': h.workspace,
+    '../lib/tradeWorkspaceAdapter': h.adapter,
     '../lib/dealerAccessApi': h.access, '../lib/workspaceCompatibility': h.compatibility,
     '../lib/supabase': { supabase: { auth: authOverrides }, hybridStorageAdapter: {} },
     '../lib/authSubscription': { subscribeDeferredAuthChanges() { return () => {}; } },
@@ -265,7 +270,9 @@ test('real auth bridge preserves employee accountRole while switching, and clear
   const h = harness({ profile: null }); const auth = authFor(h);
   auth.setState(signedInProfile(employee()));
   assert.equal(h.workspace.useWorkspaceStore.getState().selected.id, 'personal');
-  auth.getState().setRole('dealer');
+  assert.throws(() => auth.getState().setRole('dealer'), /Choose the business/);
+  assert.equal(h.workspace.useWorkspaceStore.getState().selected.id, 'personal');
+  auth.getState().chooseWorkspace('dealer:company-a');
   assert.equal(h.workspace.useWorkspaceStore.getState().selected.id, 'dealer:company-a');
   assert.equal(auth.getState().accountRole, 'buyer');
   assert.equal(auth.getState().role, 'dealer');
@@ -324,7 +331,7 @@ for (const method of ['login', 'signup']) test(`late ${method} profile failure l
   await until(() => h.calls.some(call => call.path === '/users/me'));
   h.setToken(jwt('user-b')); auth.setState(signedInProfile(employee('user-b')));
   pending.resolve(new Response('', { status: 401 }));
-  await assert.rejects(initial, /WORKSPACE_CHANGED/);
+  await assert.rejects(initial, /AUTH_STATE_CHANGED/);
   assert.equal(auth.getState().user.id, 'user-b');
   assert.equal(auth.getState().isAuthenticated, true);
   assert.equal(h.redirects, 0);
@@ -334,7 +341,9 @@ test('session-expiry sign-out shares the cleanup barrier with the next explicit 
   const cleanup = deferred(); let passwordCalls = 0;
   const h = harness({ profile: null, respond: call => call.path === '/users/me'
     ? Response.json({ success: true, data: employee('user-b') }) : undefined });
-  const auth = authFor(h, { signOut: () => cleanup.promise, signInWithPassword: async () => {
+  const auth = authFor(h, { signOut: () => cleanup.promise,
+    getSession: async () => ({ data: { session: { access_token: jwt('user-b'), user: { id: 'user-b' } } }, error: null }),
+    signInWithPassword: async () => {
     passwordCalls++; return { data: { user: { id: 'user-b', email_confirmed_at: '2026-12-18' }, session: { access_token: jwt('user-b') } }, error: null };
   } });
   auth.setState(signedInProfile(employee()));
@@ -591,14 +600,19 @@ test('workspace selector confirms a real membership and rejects a stale confirma
 });
 
 test('unmounting during a chat token read prevents an orphan connection after workspace switch', async () => {
-  const h = harness(); const pending = deferred(); let connections = 0;
+  const h = harness(); const pending = deferred(); let connections = 0; let tokenReads = 0;
+  const auth = authFor(h); auth.setState(signedInProfile(employee()));
   const { ChatProvider } = compile('context/ChatContext.tsx', {
     react: React, 'socket.io-client': { io() { connections++; throw Error('orphan socket'); } },
-    '../store/authStore': { useAuthStore: selector => selector({ user: { id: 'user-a' }, isAuthenticated: true, isLoading: false }) },
+    '../store/authStore': { useAuthStore: auth },
     '../lib/chatApi': { getChatRooms: async () => [], getUnreadCount: async () => 0 },
-    '../lib/supabase': { getAccessToken: () => pending.promise }, '../store/workspaceStore': h.workspace,
+    '../lib/supabase': { getAccessToken: () => { tokenReads++; return pending.promise; } }, '../store/workspaceStore': h.workspace,
+    '../lib/tradeWorkspaceAdapter': h.adapter,
+    '../lib/useNativeWorkspace': compile('lib/useNativeWorkspace.ts', { react: React, './tradeWorkspaceAdapter': h.adapter }),
+    '../lib/chatSocketScope': compile('lib/chatSocketScope.ts', {}, { atob, fetch: async () => { throw Error('Unexpected workspace network call'); } }),
   });
   let tree; await act(async () => { tree = render(React.createElement(ChatProvider, null, React.createElement('Text'))); });
+  assert.ok(tokenReads > 0, 'the original socket attempt must be awaiting its token');
   await act(async () => { h.select('dealer:company-a'); tree.unmount(); });
   await act(async () => { pending.resolve(jwt('user-a')); await tick(); });
   assert.equal(connections, 0);

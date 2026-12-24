@@ -1,0 +1,19 @@
+{
+  "recordedAt": "2026-12-05T06:18:23.784Z",
+  "baseCommit": "97a21dfa4edf489de1e2b40c0437156ab5a84dfe",
+  "scope": "Reviewed host configuration and greeting UI overlays; compiled domain unchanged",
+  "originalHostSha256": "d121b4548b3db1c084da5015439e715aa6679dd98b4a93a55fb725ac0576fbae",
+  "siblingHostSha256": "96f6ae9d00c1c3cfbfdf9f9ed124a22df226ef1ab411eab814981fccad089191",
+  "greeting": {
+    "path": "carmazium app/carmazium app/src/components/GlobalAIChatBot.tsx",
+    "beforeSha256": "f2b60fafc1f2fad1d17e9883956204f2db0328064cc761f6f986b501152b047e",
+    "afterSha256": "849504f06899bd27ec7ac266aef496aca0e3a075e1e1b49984b12288ae2fe419"
+  },
+  "launcherSha256": "4b1a26b7d0afc75fdd45d09e923999c3fe8b2df48cd18fa2dfef963af8f1b6d7",
+  "localFlags": {
+    "providerDrafts": true,
+    "marketplace": true,
+    "payments": false
+  },
+  "originalHostAndCompiledDomainPreserved": true
+}

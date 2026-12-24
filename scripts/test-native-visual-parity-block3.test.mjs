@@ -63,6 +63,7 @@ test('one set of permission-gated jobs; no altered auction/KYC/buyer routes', ()
   assert.ok(topBar.includes('Personal and Work workspaces'));
   assert.ok(topBar.includes("workspace?.kind === 'dealer' ? 'DealerHome' : 'Profile'"));
   assert.ok(native.includes('<WorkspaceSelector/>'), 'dealer dashboard keeps the way back to Personal');
+  assert.ok(get('carmazium app/carmazium app/src/lib/nativeWorkspace.ts').includes("id: 'personal'"));
   assert.ok(native.includes('showPhoneBanner')); // existing KYC/phone affordance retained
 });
 

@@ -1,0 +1,23 @@
+{
+  "at": "2026-12-03T01:37:48.514Z",
+  "jobId": "d0c1c22c-f91e-4348-9283-ed497b290789",
+  "category": "recovery",
+  "estimate": "Estimated total £50.00",
+  "confirmed": "Address-specific total £62.50",
+  "scope": "Real authorised accounts; synthetic local eligibility and road route; real Stripe sandbox",
+  "providerStarted": true,
+  "providerCompleted": true,
+  "customerConfirmed": true,
+  "screens": [
+    {
+      "width": 1440,
+      "overflow": false,
+      "status": "RELEASED"
+    },
+    {
+      "width": 390,
+      "overflow": false,
+      "status": "RELEASED"
+    }
+  ]
+}

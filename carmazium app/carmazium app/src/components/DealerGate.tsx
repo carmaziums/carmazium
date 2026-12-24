@@ -55,13 +55,14 @@ export const DealerGate: React.FC<{
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
   const workspace = useWorkspaceStore(state => state.selected);
+  const profileVerified = useWorkspaceStore(state => state.profileVerified);
   const isDealerStaff = workspace?.kind === 'dealer' && workspace.isOwner === false;
 
   const dealerIdentity = workspace?.kind === 'dealer';
   // Staff must resolve the business even for screens without a role-specific
   // permission so membership alone never stands in for dealership KYC.
   const legacyOwnerSetup = dealerIdentity && workspace.isOwner === true && !workspace.dealerProfileId;
-  const accessCheckEnabled = dealerIdentity && !legacyOwnerSetup;
+  const accessCheckEnabled = profileVerified && dealerIdentity && !legacyOwnerSetup;
   const {
     access,
     loading: permissionLoading,
@@ -70,6 +71,7 @@ export const DealerGate: React.FC<{
     refresh,
   } = useDealerAccess(accessCheckEnabled);
   const isVerified = !permissionLoading && !permissionError && access?.isVerified === true;
+
 
   const wrongAccountType = !dealerIdentity;
   const ownerVerified = !permissionLoading && !permissionError && access?.isOwner === true
@@ -80,7 +82,7 @@ export const DealerGate: React.FC<{
     && !permissionError
     && access?.isVerified === true;
   const basicDealerAccess =
-    dealerIdentity && (isDealerStaff ? staffVerified : ownerVerified);
+    accessCheckEnabled && (isDealerStaff ? staffVerified : ownerVerified);
   const kycLocked =
     !wrongAccountType
     && !allowUnverifiedOwner
@@ -99,8 +101,9 @@ export const DealerGate: React.FC<{
     && !permissionError
     && !hasPermission(requiredPermission);
 
+  if (!profileVerified) return null;
   if (workspace?.kind !== 'dealer') return <WorkspaceRequirement requirement="work"/>;
-  if (legacyOwnerSetup && allowUnverifiedOwner) return <>{children}</>;
+  if (legacyOwnerSetup && allowUnverifiedOwner && (!requiredPermission || requiredPermission === 'MANAGE_KYC')) return <>{children}</>;
 
   if (basicDealerAccess && !requiredPermission) {
     return <>{children}</>;

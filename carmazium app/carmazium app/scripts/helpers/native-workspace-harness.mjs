@@ -17,13 +17,22 @@ export function createMutableStore(factory) {
   return store;
 }
 
+import { create } from 'zustand';
+import { decode } from 'base64-arraybuffer';
+
 export function workspaceAuthModules(compile) {
   const model = compile('lib/nativeWorkspace.ts', {});
+  // Use actual Zustand snapshot identity for the canonical adapter, not the
+  // mutable auth fixture (which would conceal changed workspace generations).
   const workspace = compile('store/workspaceStore.ts', {
-    zustand: { create: createMutableStore }, '../lib/nativeWorkspace': model,
+    zustand: { create }, '../lib/nativeWorkspace': model,
+  });
+  const adapter = compile('lib/tradeWorkspaceAdapter.ts', {
+    'base64-arraybuffer': { decode }, '../store/workspaceStore': workspace, './nativeWorkspace': model,
   });
   return {
     './workspaceStore': workspace,
+    '../lib/tradeWorkspaceAdapter': adapter,
     '../lib/dealerAccessApi': { clearDealerAccessCache() {} },
     '../lib/workspaceCompatibility': { clearWorkspaceCompatibilityCache() {} },
   };

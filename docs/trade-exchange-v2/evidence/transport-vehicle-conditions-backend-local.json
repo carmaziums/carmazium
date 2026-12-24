@@ -1,0 +1,252 @@
+{
+  "date": "2026-12-05",
+  "kind": "LOCAL_ENGINEERING_ONLY",
+  "feature": "Explicit owner-declared transport vehicle condition support",
+  "sourceHashes": {
+    "backend/src/services/marketplace-vehicle-conditions.ts": "5ac88889483bfd2ec5c1adbf38b436bf5f5b1f2215da107bba504967e07bf008",
+    "backend/src/services/marketplace-vehicle-conditions.spec.ts": "15bbab8552ce267af09428e9db56baf4dc570b0cb374ab733a732a728af69095",
+    "backend/src/services/marketplace-offering-config.ts": "0d600b3f5749c0db01ae441c7e099345558b1b1ddc28b3a96d8226402df16c45",
+    "backend/src/services/marketplace-catalogue-filters.ts": "3bdcd3d48fd90edf5de8e5fdb490753e0d3d6952eab1b85ecb442a55432bfa56",
+    "backend/src/services/marketplace-catalogue.service.ts": "27dadf8419a9896f01d2dd7f19f51e41ea7062c4cc50a356e35357a0df4b3fe7",
+    "backend/src/services/marketplace-catalogue.controller.ts": "161f26d86023706444a369cafa2963c350c87b568a447b785de95e490e19b668",
+    "backend/src/services/marketplace-comparison.spec.ts": "a252ab7e15557b78ed274a60372c8e43a5d65c4e914a1175dc9dd220d2a9b624",
+    "backend/src/services/marketplace-base-radius.spec.ts": "ec4dd4aea6c1703314d1cac629a1ff7ea3278b404e1a2de7d90f5078bdf7c3f6",
+    "backend/src/services/marketplace-base-pricing.spec.ts": "4e0511c64f8a1d635de40cc50ce36bdc817c59981e03f909a58b5b968a9f1b0f",
+    "backend/src/services/marketplace-catalogue-locking.integration.spec.ts": "eabdefacd5e7807c9828651536fa2fc540974d689b0857a5b3f14fe26cb819a1",
+    "backend/src/services/marketplace-offerings.integration.spec.ts": "a346b97aec6e8e8bbd62212971937684e9f433d90adbc824bd03b54179c2fd8d"
+  },
+  "tests": {
+    "unit": {
+      "passed": 237,
+      "failed": 0,
+      "skipped": 0,
+      "suites": [
+        {
+          "file": "marketplace-vehicle-conditions.spec.ts",
+          "passed": 24,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "file": "marketplace-base-pricing.spec.ts",
+          "passed": 37,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "file": "marketplace-offerings.service.spec.ts",
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "file": "marketplace-base-radius.spec.ts",
+          "passed": 25,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "file": "marketplace-comparison.spec.ts",
+          "passed": 35,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "file": "marketplace-catalogue.spec.ts",
+          "passed": 75,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "file": "marketplace-offering-config.spec.ts",
+          "passed": 35,
+          "failed": 0,
+          "skipped": 0
+        }
+      ]
+    },
+    "postgresFocused": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 162,
+      "suites": [
+        {
+          "file": "marketplace-offerings.integration.spec.ts",
+          "passed": 5,
+          "failed": 0,
+          "skipped": 162
+        }
+      ]
+    },
+    "postgresRegression": {
+      "passed": 171,
+      "failed": 0,
+      "skipped": 14,
+      "suites": [
+        {
+          "file": "marketplace-offerings.integration.spec.ts",
+          "passed": 153,
+          "failed": 0,
+          "skipped": 14
+        },
+        {
+          "file": "marketplace-catalogue-locking.integration.spec.ts",
+          "passed": 18,
+          "failed": 0,
+          "skipped": 0
+        }
+      ]
+    },
+    "backendTypecheck": {
+      "exitCode": 0
+    },
+    "scopedDiffCheck": {
+      "exitCode": 0
+    }
+  },
+  "newConditionTests": [
+    {
+      "name": "preserves absent legacy JSON and running-only semantics",
+      "status": "passed"
+    },
+    {
+      "name": "accepts all seven explicit nonempty subsets without forcing running or changing order",
+      "status": "passed"
+    },
+    {
+      "name": "rejects malformed or invented authority: null",
+      "status": "passed"
+    },
+    {
+      "name": "rejects malformed or invented authority: []",
+      "status": "passed"
+    },
+    {
+      "name": "rejects malformed or invented authority: \"RUNNING\"",
+      "status": "passed"
+    },
+    {
+      "name": "rejects malformed or invented authority: {}",
+      "status": "passed"
+    },
+    {
+      "name": "rejects malformed or invented authority: {\"version\":2,\"supported\":[\"RUNNING\"]}",
+      "status": "passed"
+    },
+    {
+      "name": "rejects malformed or invented authority: {\"version\":\"1\",\"supported\":[\"RUNNING\"]}",
+      "status": "passed"
+    },
+    {
+      "name": "rejects malformed or invented authority: {\"version\":1,\"supported\":[]}",
+      "status": "passed"
+    },
+    {
+      "name": "rejects malformed or invented authority: {\"version\":1,\"supported\":[\"RUNNING\",\"RUNNING\"]}",
+      "status": "passed"
+    },
+    {
+      "name": "rejects malformed or invented authority: {\"version\":1,\"supported\":[\"UNKNOWN\"]}",
+      "status": "passed"
+    },
+    {
+      "name": "rejects malformed or invented authority: {\"version\":1,\"supported\":[\"DAMAGED\",null]}",
+      "status": "passed"
+    },
+    {
+      "name": "rejects malformed or invented authority: {\"version\":1,\"supported\":\"DAMAGED\"}",
+      "status": "passed"
+    },
+    {
+      "name": "rejects malformed or invented authority: {\"version\":1,\"supported\":[\"RUNNING\"],\"equipmentApproved\":true}",
+      "status": "passed"
+    },
+    {
+      "name": "rejects transport support on inspections and preserves explicit category overrides",
+      "status": "passed"
+    },
+    {
+      "name": "reports normalized support on transport cards and omits it on inspection cards",
+      "status": "passed"
+    },
+    {
+      "name": "filters legacy NON_RUNNING providers before routing and never infers support from charge conditions",
+      "status": "passed"
+    },
+    {
+      "name": "filters legacy DAMAGED providers before routing and never infers support from charge conditions",
+      "status": "passed"
+    },
+    {
+      "name": "filters support before global price ordering and pagination, including the cheapest beyond20",
+      "status": "passed"
+    },
+    {
+      "name": "prices matching automatic adjustments from customer facts without requiring a surcharge",
+      "status": "passed"
+    },
+    {
+      "name": "fixed-price readiness validates every declared vehicle and condition combination",
+      "status": "passed"
+    },
+    {
+      "name": "rechecks supported condition after routing before saved quotation insertion",
+      "status": "passed"
+    },
+    {
+      "name": "fresh comparison removes a withdrawn condition before returning prices",
+      "status": "passed"
+    },
+    {
+      "name": "new admissions reject missing, malformed or unsupported immutable condition; existing booking continuity is unchanged",
+      "status": "passed"
+    }
+  ],
+  "newPostgresTests": [
+    {
+      "name": "condition SQL rejects malformed declarations and treats only absent transport policy as legacy running",
+      "status": "passed"
+    },
+    {
+      "name": "filters owner-declared conditions before the 500-provider cap and global price pagination",
+      "status": "passed"
+    },
+    {
+      "name": "persists explicit condition defaults and narrower category overrides only through the owner",
+      "status": "passed"
+    },
+    {
+      "name": "rechecks NON_RUNNING support at new admission but retains accepted obligations and immutable customer facts",
+      "status": "passed"
+    },
+    {
+      "name": "rechecks DAMAGED support at new admission but retains accepted obligations and immutable customer facts",
+      "status": "passed"
+    }
+  ],
+  "isolation": {
+    "database": "carmazium_damage_qa_radius_regression_20261205",
+    "initialClone": {
+      "users": 0,
+      "serviceJobs": 0
+    },
+    "sourceBefore": "5443/1805",
+    "sourceAfter": "5443/1805",
+    "cloneDropped": true,
+    "googleCalls": 0,
+    "stripeCalls": 0,
+    "privateStorageCalls": 0,
+    "temporaryFilesRemoved": 15,
+    "temporaryFilesRemaining": 0
+  },
+  "review": {
+    "independentBackendReview": "clear",
+    "notes": "Strict parsing, pre-cap filtering, routing order, fixed price combination validation and immutable admission/history reviewed."
+  },
+  "limits": [
+    "No production deployment, schema change, flag activation or app/API reload.",
+    "No normal-device acceptance or percentage increase.",
+    "Fourteen existing external-service opt-in PostgreSQL cases skipped.",
+    "Provider condition declaration does not certify equipment or infer surcharges."
+  ]
+}

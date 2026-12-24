@@ -11,6 +11,7 @@ describe('ProfilesService', () => {
             update: jest.fn(),
         },
         sellerReview: {
+            findUnique: jest.fn(),
             findMany: jest.fn(),
             findFirst: jest.fn(),
             count: jest.fn(),
@@ -249,7 +250,10 @@ describe('ProfilesService', () => {
         prisma.user.findFirst.mockResolvedValue({ id: 'partner-owner' });
         prisma.sale.findFirst.mockResolvedValue(null);
         prisma.deliveryRequest.findFirst.mockResolvedValue(null);
-        prisma.serviceJob.findFirst.mockResolvedValue({ id: 'service-job-1' });
+        prisma.serviceJob.findFirst.mockResolvedValue({ id: 'service-job-1', customerId: 'customer-1', contractorId: 'provider-1' });
+        const queryRaw = jest.fn().mockResolvedValue([{ id: 'receipt-1' }]);
+        prisma.sellerReview.findUnique.mockResolvedValue({ id: 'service-review:receipt-1' });
+        prisma.$transaction.mockImplementation(async (callback: any) => callback({ $queryRaw: queryRaw, sellerReview: prisma.sellerReview }));
         prisma.serviceRequest.findFirst.mockResolvedValue(null);
         prisma.auction.findFirst.mockResolvedValue(null);
         prisma.sellerProfile.upsert.mockResolvedValue({ id: 'partner-reputation', userId: 'partner-owner' });
@@ -272,27 +276,23 @@ describe('ProfilesService', () => {
 
         expect(prisma.serviceJob.findFirst).toHaveBeenCalledWith({
             where: {
-                status: { in: ['COMPLETED', 'RELEASED'] },
+                status: 'RELEASED',
+                payment: { is: { status: 'RELEASED' } },
                 OR: [
                     { customerId: 'customer-1', contractor: { is: { userId: 'partner-owner' } } },
                     { customerId: 'partner-owner', contractor: { is: { userId: 'customer-1' } } },
                 ],
             },
-            select: { id: true },
+            select: { id: true, customerId: true, contractorId: true },
+            orderBy: [{ completedAt: 'desc' }, { id: 'asc' }],
         });
         expect(prisma.sellerProfile.upsert).toHaveBeenCalledWith({
             where: { userId: 'partner-owner' },
             update: {},
             create: { userId: 'partner-owner' },
         });
-        expect(prisma.sellerReview.create).toHaveBeenCalledWith({
-            data: {
-                sellerId: 'partner-reputation',
-                reviewerId: 'customer-1',
-                listingId: null,
-                rating: 5,
-                comment: 'Excellent delivery service',
-            },
-        });
+        expect(prisma.sellerReview.create).not.toHaveBeenCalled();
+        expect(queryRaw).toHaveBeenCalledTimes(1);
+        expect(prisma.sellerReview.findUnique).toHaveBeenCalledWith({ where: { id: 'service-review:receipt-1' } });
     });
 });

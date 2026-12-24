@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '../store/authStore';
@@ -10,6 +10,7 @@ import { Ionicons } from './BrandIcon';
 
 /** The same Personal/Work choice as the website; it does not change account type. */
 export function WorkspaceSelector() {
+  const profileVerified = useWorkspaceStore(state => state.profileVerified);
   const choices = useWorkspaceStore(state => state.choices);
   const selected = useWorkspaceStore(state => state.selected);
   const userId = useWorkspaceStore(state => state.userId);
@@ -19,7 +20,10 @@ export function WorkspaceSelector() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const insets = useSafeAreaInsets();
-  if (!userId || !choices.length || !selected) return null;
+  useEffect(() => {
+    if (!profileVerified) { setOpen(false); setError(''); }
+  }, [profileVerified]);
+  if (!profileVerified || !userId || !choices.length || !selected) return null;
   const choose = (id: string) => {
     if (id === selected.id) { setOpen(false); return; }
     const target = choices.find(choice => choice.id === id);

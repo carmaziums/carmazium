@@ -1,0 +1,485 @@
+{
+  "mode": "isolated synthetic component fixture",
+  "checks": [
+    {
+      "explicitSyntheticLocationCapture": true,
+      "ownerPostRequests": 0
+    },
+    {
+      "scene": "owner-history",
+      "viewport": "390-light",
+      "width": 390,
+      "scrollWidth": 384,
+      "overflow": [],
+      "buttons": [
+        {
+          "text": "Capture device location",
+          "height": 48,
+          "width": 199.27084350585938
+        },
+        {
+          "text": "Submit operating base for review",
+          "height": 48,
+          "width": 262.2708435058594
+        },
+        {
+          "text": "Reload operating-base record",
+          "height": 48,
+          "width": 239.71875
+        }
+      ],
+      "checkboxes": [
+        {
+          "width": 24,
+          "height": 24,
+          "targetHeight": 48
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "targetHeight": 48
+        }
+      ],
+      "fields": [
+        {
+          "label": "Existing operating-base address",
+          "font": "16px",
+          "height": 48
+        }
+      ]
+    },
+    {
+      "scene": "owner-history",
+      "viewport": "320-dark-130",
+      "width": 320,
+      "scrollWidth": 314,
+      "overflow": [],
+      "buttons": [
+        {
+          "text": "Capture device location",
+          "height": 84.5,
+          "width": 229.5
+        },
+        {
+          "text": "Submit operating base for review",
+          "height": 84.5,
+          "width": 229.5
+        },
+        {
+          "text": "Reload operating-base record",
+          "height": 84.5,
+          "width": 229.5
+        }
+      ],
+      "checkboxes": [
+        {
+          "width": 24,
+          "height": 24,
+          "targetHeight": 155.98959350585938
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "targetHeight": 155.98959350585938
+        }
+      ],
+      "fields": [
+        {
+          "label": "Existing operating-base address",
+          "font": "20.8px",
+          "height": 62.395835876464844
+        }
+      ]
+    },
+    {
+      "scene": "owner-history",
+      "viewport": "1440-light",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "overflow": [],
+      "buttons": [
+        {
+          "text": "Capture device location",
+          "height": 48,
+          "width": 199.27084350585938
+        },
+        {
+          "text": "Submit operating base for review",
+          "height": 48,
+          "width": 262.2708435058594
+        },
+        {
+          "text": "Reload operating-base record",
+          "height": 48,
+          "width": 239.71875
+        }
+      ],
+      "checkboxes": [
+        {
+          "width": 24,
+          "height": 24,
+          "targetHeight": 48
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "targetHeight": 48
+        }
+      ],
+      "fields": [
+        {
+          "label": "Existing operating-base address",
+          "font": "16px",
+          "height": 48
+        }
+      ]
+    },
+    {
+      "scene": "admin-review",
+      "viewport": "390-light",
+      "width": 390,
+      "scrollWidth": 384,
+      "overflow": [],
+      "buttons": [
+        {
+          "text": "Get current private address proof",
+          "height": 48,
+          "width": 263.84375
+        },
+        {
+          "text": "Approve operating-base evidence",
+          "height": 48,
+          "width": 266.1770935058594
+        },
+        {
+          "text": "Reject operating-base evidence",
+          "height": 48,
+          "width": 251.4166717529297
+        },
+        {
+          "text": "Reload operating-base evidence",
+          "height": 48,
+          "width": 256.07293701171875
+        }
+      ],
+      "checkboxes": [
+        {
+          "width": 24,
+          "height": 24,
+          "targetHeight": 48
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "targetHeight": 48
+        }
+      ],
+      "fields": [
+        {
+          "label": "Operating-base review note",
+          "font": "16px",
+          "height": 112
+        }
+      ]
+    },
+    {
+      "scene": "admin-review",
+      "viewport": "320-dark-130",
+      "width": 320,
+      "scrollWidth": 314,
+      "overflow": [],
+      "buttons": [
+        {
+          "text": "Get current private address proof",
+          "height": 84.5,
+          "width": 219.08334350585938
+        },
+        {
+          "text": "Approve operating-base evidence",
+          "height": 110.48958587646484,
+          "width": 219.08334350585938
+        },
+        {
+          "text": "Reject operating-base evidence",
+          "height": 84.5,
+          "width": 219.08334350585938
+        },
+        {
+          "text": "Reload operating-base evidence",
+          "height": 84.5,
+          "width": 219.08334350585938
+        }
+      ],
+      "checkboxes": [
+        {
+          "width": 24,
+          "height": 24,
+          "targetHeight": 155.98959350585938
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "targetHeight": 155.98959350585938
+        }
+      ],
+      "fields": [
+        {
+          "label": "Operating-base review note",
+          "font": "20.8px",
+          "height": 145.59375
+        }
+      ]
+    },
+    {
+      "scene": "admin-review",
+      "viewport": "1440-light",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "overflow": [],
+      "buttons": [
+        {
+          "text": "Get current private address proof",
+          "height": 48,
+          "width": 263.84375
+        },
+        {
+          "text": "Approve operating-base evidence",
+          "height": 48,
+          "width": 266.1770935058594
+        },
+        {
+          "text": "Reject operating-base evidence",
+          "height": 48,
+          "width": 251.4166717529297
+        },
+        {
+          "text": "Reload operating-base evidence",
+          "height": 48,
+          "width": 256.07293701171875
+        }
+      ],
+      "checkboxes": [
+        {
+          "width": 24,
+          "height": 24,
+          "targetHeight": 48
+        },
+        {
+          "width": 24,
+          "height": 24,
+          "targetHeight": 48
+        }
+      ],
+      "fields": [
+        {
+          "label": "Operating-base review note",
+          "font": "16px",
+          "height": 112
+        }
+      ]
+    },
+    {
+      "scene": "admin-withdraw",
+      "viewport": "390-light",
+      "width": 390,
+      "scrollWidth": 384,
+      "overflow": [],
+      "buttons": [
+        {
+          "text": "Get current private address proof",
+          "height": 48,
+          "width": 263.84375
+        },
+        {
+          "text": "Withdraw base approval",
+          "height": 48,
+          "width": 202.25
+        },
+        {
+          "text": "Reload operating-base evidence",
+          "height": 48,
+          "width": 256.07293701171875
+        }
+      ],
+      "checkboxes": [
+        {
+          "width": 24,
+          "height": 24,
+          "targetHeight": 72
+        }
+      ],
+      "fields": [
+        {
+          "label": "Operating-base withdrawal reason",
+          "font": "16px",
+          "height": 112
+        }
+      ]
+    },
+    {
+      "scene": "admin-withdraw",
+      "viewport": "320-dark-130",
+      "width": 320,
+      "scrollWidth": 314,
+      "overflow": [],
+      "buttons": [
+        {
+          "text": "Get current private address proof",
+          "height": 84.5,
+          "width": 219.08334350585938
+        },
+        {
+          "text": "Withdraw base approval",
+          "height": 84.5,
+          "width": 219.08334350585938
+        },
+        {
+          "text": "Reload operating-base evidence",
+          "height": 84.5,
+          "width": 219.08334350585938
+        }
+      ],
+      "checkboxes": [
+        {
+          "width": 24,
+          "height": 24,
+          "targetHeight": 155.98959350585938
+        }
+      ],
+      "fields": [
+        {
+          "label": "Operating-base withdrawal reason",
+          "font": "20.8px",
+          "height": 145.59375
+        }
+      ]
+    },
+    {
+      "scene": "admin-withdraw",
+      "viewport": "1440-light",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "overflow": [],
+      "buttons": [
+        {
+          "text": "Get current private address proof",
+          "height": 48,
+          "width": 263.84375
+        },
+        {
+          "text": "Withdraw base approval",
+          "height": 48,
+          "width": 202.25
+        },
+        {
+          "text": "Reload operating-base evidence",
+          "height": 48,
+          "width": 256.07293701171875
+        }
+      ],
+      "checkboxes": [
+        {
+          "width": 24,
+          "height": 24,
+          "targetHeight": 48
+        }
+      ],
+      "fields": [
+        {
+          "label": "Operating-base withdrawal reason",
+          "font": "16px",
+          "height": 112
+        }
+      ]
+    },
+    {
+      "keyboardTabOrder": [
+        {
+          "label": "Confirm withdrawal of this operating-base approval",
+          "tag": "INPUT"
+        },
+        {
+          "label": "Withdraw base approval",
+          "tag": "BUTTON",
+          "outline": "solid"
+        }
+      ]
+    },
+    {
+      "scene": "admin-withdrawn",
+      "viewport": "390-light",
+      "width": 390,
+      "scrollWidth": 384,
+      "overflow": [],
+      "buttons": [
+        {
+          "text": "Reload operating-base evidence",
+          "height": 48,
+          "width": 256.07293701171875
+        }
+      ],
+      "checkboxes": [],
+      "fields": []
+    },
+    {
+      "scene": "admin-withdrawn",
+      "viewport": "320-dark-130",
+      "width": 320,
+      "scrollWidth": 314,
+      "overflow": [],
+      "buttons": [
+        {
+          "text": "Reload operating-base evidence",
+          "height": 84.5,
+          "width": 219.08334350585938
+        }
+      ],
+      "checkboxes": [],
+      "fields": []
+    },
+    {
+      "scene": "admin-withdrawn",
+      "viewport": "1440-light",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "overflow": [],
+      "buttons": [
+        {
+          "text": "Reload operating-base evidence",
+          "height": 48,
+          "width": 256.07293701171875
+        }
+      ],
+      "checkboxes": [],
+      "fields": []
+    },
+    {
+      "syntheticWrites": [
+        {
+          "path": "/admin/services/operations/capabilities/capability/operating-base/submissions/submission-1/withdraw",
+          "method": "POST",
+          "body": {
+            "expectedRevision": 1,
+            "expectedReviewVersion": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reason": "Synthetic example: this business no longer operates from the recorded premises."
+          }
+        }
+      ],
+      "externalConnectionsBlocked": true
+    }
+  ],
+  "screenshots": [
+    "operating-base-owner-history-390-light.png",
+    "operating-base-owner-history-320-dark-130.png",
+    "operating-base-owner-history-1440-light.png",
+    "operating-base-admin-review-390-light.png",
+    "operating-base-admin-review-320-dark-130.png",
+    "operating-base-admin-review-1440-light.png",
+    "operating-base-admin-withdraw-390-light.png",
+    "operating-base-admin-withdraw-320-dark-130.png",
+    "operating-base-admin-withdraw-1440-light.png",
+    "operating-base-admin-withdrawn-390-light.png",
+    "operating-base-admin-withdrawn-320-dark-130.png",
+    "operating-base-admin-withdrawn-1440-light.png"
+  ]
+}

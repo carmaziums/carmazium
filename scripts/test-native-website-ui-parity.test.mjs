@@ -46,7 +46,22 @@ test('web dealer bottom navigation and native route labels have the same informa
 });
 
 test('workspace switching and permissions retain secured routes and consumer deep links', () => {
-  assert.ok(tabs.includes("const dealerMode = useWorkspaceStore(s => s.selected?.kind === 'dealer')"));
+  // Exercise both the navigator and the rendered tab bar against the selected scope.
+  const dealerModes = [...tabs.matchAll(/const dealerMode = useWorkspaceStore\(([^;]+)\);/g)];
+  assert.equal(dealerModes.length, 2, 'Check both navigator and rendered tab bar');
+  for (const [, expression] of dealerModes) {
+    const select = new Function('actorId', 'return (' + expression + ')');
+    for (const [verified, userId, kind, actorId, expected] of [
+      [true, 'owner', 'dealer', 'owner', true],
+      [true, 'employee', 'dealer', 'employee', true],
+      [false, 'owner', 'dealer', 'owner', false],
+      [true, 'old', 'dealer', 'new', false],
+      [true, 'owner', 'personal', 'owner', false],
+      [true, 'provider', 'provider', 'provider', false],
+      [false, null, null, null, false],
+    ]) assert.equal(!!select(actorId)({ profileVerified: verified, userId, selected: kind ? { kind } : null }), expected);
+  }
+  assert.doesNotMatch(tabs, /role === 'dealer' && accountRole === 'dealer'/);
   assert.ok(tabs.includes("key={dealerMode ? 'dealer-workspace' : 'marketplace-workspace'}"));
   const application = read('carmazium app/carmazium app/App.tsx');
   assert.ok(application.includes('const workspaceGeneration = useWorkspaceStore(state => state.generation)'));
@@ -70,8 +85,8 @@ test('native shared header follows actual website logo, notification, account an
   assert.ok(bar.includes('backgroundColor: Colors.bgElevated'));
   assert.ok(bar.includes("hasMultipleWorkspaces && <TouchableOpacity"));
   assert.ok(bar.includes('Personal and Work workspaces'));
-  assert.ok(bar.includes("const workspace = useWorkspaceStore(s => s.selected)"));
-  assert.ok(bar.includes("const hasMultipleWorkspaces = useWorkspaceStore(s => s.choices.length > 1)"));
+  assert.ok(bar.includes("const workspace = useWorkspaceStore(s => s.profileVerified ? s.selected : null)"));
+  assert.ok(bar.includes("const hasMultipleWorkspaces = useWorkspaceStore(s => s.profileVerified && s.choices.length > 1)"));
   assert.ok(bar.includes("const role = useAuthStore(s => s.accountRole)"));
   assert.ok(bar.includes("workspace?.kind === 'dealer' ? 'DealerHome' : 'Profile'"));
   const workspaceSelector = app('components/WorkspaceSelector.tsx');
@@ -79,7 +94,8 @@ test('native shared header follows actual website logo, notification, account an
   assert.ok(workspaceSelector.includes('Choose Personal or Work workspace'));
   assert.ok(workspaceSelector.includes('current.userId !== userId || current.generation !== generation || !current.selectWorkspace(id)'));
   assert.ok(workspaceStore.includes('const selected = state.choices.find(choice => choice.id === id)'));
-  assert.ok(workspaceStore.includes('if (!state.userId || !selected) return false'));
+  assert.ok(workspaceStore.includes('if (!state.profileVerified || !state.userId || !selected) return false'));
+  assert.ok(app('lib/nativeWorkspace.ts').includes("id: 'personal'"));
   assert.doesNotMatch(workspaceSelector, /setAccountRole|\/users\/elevate/);
   assert.ok(!bar.includes('setRole('));
   assert.ok(!bar.includes("setAccountRole"));

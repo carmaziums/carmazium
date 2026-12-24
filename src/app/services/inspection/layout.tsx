@@ -1,19 +1,24 @@
 import type { Metadata } from "next"
 import { PageJsonLd, SEO_SITE, SEO_TRADEXCHANGE } from "@/components/seo/PageJsonLd"
+import { marketplaceExperienceEnabled } from "@/lib/tradeMarketplace"
+
+const description = marketplaceExperienceEnabled
+    ? "Browse verified vehicle inspection providers, review their published service scope and compare price estimates through CarMazium TradeXchange."
+    : "Request pre-purchase, mechanical, cosmetic or multi-vehicle inspections and compare fixed-price quotes from approved inspection providers through CarMazium TradeXchange."
 
 export const metadata: Metadata = {
     title: "Vehicle Inspections UK | Mechanical & Cosmetic Checks",
-    description: "Request pre-purchase, mechanical, cosmetic or multi-vehicle inspections and compare fixed-price quotes from approved inspection providers through CarMazium TradeXchange.",
+    description,
     alternates: { canonical: "/services/inspection" },
     openGraph: {
         title: "Vehicle Inspections UK | Mechanical & Cosmetic Checks | CarMazium",
-        description: "Request pre-purchase, mechanical, cosmetic or multi-vehicle inspections and compare fixed-price quotes from approved inspection providers through CarMazium TradeXchange.",
+        description,
         url: "/services/inspection",
         type: "website",
     },
     twitter: {
         title: "Vehicle Inspections UK | Mechanical & Cosmetic Checks | CarMazium",
-        description: "Request pre-purchase, mechanical, cosmetic or multi-vehicle inspections and compare fixed-price quotes from approved inspection providers through CarMazium TradeXchange.",
+        description,
     },
 }
 

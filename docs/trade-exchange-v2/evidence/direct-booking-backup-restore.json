@@ -1,0 +1,42 @@
+{
+    "scope":  "Isolated synthetic PostgreSQL 17 backup/restore",
+    "tables":  [
+                   {
+                       "rls":  true,
+                       "table":  "service_offering_revisions",
+                       "checksumAndRowsMatch":  true
+                   },
+                   {
+                       "rls":  true,
+                       "table":  "service_offering_publications",
+                       "checksumAndRowsMatch":  true
+                   },
+                   {
+                       "rls":  true,
+                       "table":  "marketplace_quotation_snapshots",
+                       "checksumAndRowsMatch":  true
+                   },
+                   {
+                       "rls":  true,
+                       "table":  "marketplace_capacity_holds",
+                       "checksumAndRowsMatch":  true
+                   },
+                   {
+                       "rls":  true,
+                       "table":  "marketplace_capacity_cancellations",
+                       "checksumAndRowsMatch":  true
+                   },
+                   {
+                       "rls":  true,
+                       "table":  "marketplace_bookings",
+                       "checksumAndRowsMatch":  true
+                   },
+                   {
+                       "rls":  true,
+                       "table":  "marketplace_booking_events",
+                       "checksumAndRowsMatch":  true
+                   }
+               ],
+    "productionMigrationApplied":  false,
+    "immutableTriggers":  7
+}

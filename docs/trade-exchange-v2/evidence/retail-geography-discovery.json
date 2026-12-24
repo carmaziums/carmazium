@@ -1,0 +1,95 @@
+{
+  "date": "2026-12-04",
+  "baseHead": "368282a552ec764a5d91def8dcbd9c29d45dcf7a",
+  "pr": 1061,
+  "parent": 1046,
+  "implemented": [
+    "retail saved location reuse",
+    "explicit foreground GPS",
+    "postcode-centre radius",
+    "nearest order",
+    "administrative region/county/council matching",
+    "pagination and comparison filtering"
+  ],
+  "tests": {
+    "backendFocused": {
+      "passed": 129
+    },
+    "localPostgreSQL": {
+      "passed": 89,
+      "skippedExternal": 11
+    },
+    "actualPostcodesIo": {
+      "passed": 1,
+      "publicValidPostcodes": 4,
+      "invalidPostcodes": 1,
+      "bulkRequests": 2,
+      "googleRequests": 0,
+      "stripeRequests": 0
+    },
+    "renderedComponents": {
+      "passed": 220
+    },
+    "navigationRerun": {
+      "passed": 27,
+      "overlapsRenderedComponents": true
+    },
+    "typescript": [
+      "backend",
+      "web",
+      "native"
+    ],
+    "knowledgeFingerprints": 118
+  },
+  "visual": {
+    "chrome": {
+      "widths": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "newControlMinimumCssPx": 48,
+      "horizontalOverflow": false,
+      "api": "synthetic"
+    },
+    "android": {
+      "serial": "emulator-5554",
+      "host": "Expo Go",
+      "contentDp": 390,
+      "fontScales": [
+        1,
+        1.3
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "api": "synthetic",
+      "physicalDevice": false
+    }
+  },
+  "limits": [
+    "Great Britain only; BT commercial licensing not accepted",
+    "500 candidate guard before external geographic lookup",
+    "no persistent spatial index",
+    "business address postcode is not independently verified depot",
+    "no BASE_RADIUS booking activation",
+    "no Google retention or cost approval",
+    "no production or store release"
+  ],
+  "progress": {
+    "verifiedWeightedPercent": 52.12,
+    "remainingPercent": 47.88,
+    "issue1049": "3/6",
+    "newPartialGateCredit": 0
+  },
+  "production": {
+    "deployed": false,
+    "migrationApplied": false,
+    "livePaymentsEnabled": false,
+    "storeReleased": false
+  }
+}

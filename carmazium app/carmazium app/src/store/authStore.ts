@@ -1,6 +1,21 @@
+import { clearWorkspace, hydrateWorkspaceProfile, getWorkspaceSnapshot, selectPreviewWorkspace, selectWorkspace, suspendWorkspace, assertWorkspaceVersion } from '../lib/tradeWorkspaceAdapter';
 import { create } from 'zustand';
 import { supabase, hybridStorageAdapter } from '../lib/supabase';
 import { subscribeDeferredAuthChanges } from '../lib/authSubscription';
+
+let authGeneration = 0;
+let passwordRecoveryActive = false;
+const assertAuthAttempt = (generation: number, workspaceVersion: number) => {
+  if (generation !== authGeneration || isSigningOut()) throw Error('AUTH_STATE_CHANGED');
+  assertWorkspaceVersion(workspaceVersion);
+};
+const verifySessionActor = async (expectedId: string, current: () => void) => {
+  const latest = await supabase.auth.getSession();
+  current();
+  if (latest.error) throw latest.error;
+  if (!latest.data.session) throw Error('NO_SESSION');
+  if (latest.data.session.user.id !== expectedId) throw Error('AUTH_STATE_CHANGED');
+};
 import { apiClient } from '../lib/apiClient';
 import * as SecureStore from 'expo-secure-store';
 import { setAuthRedirectHandler, resetAuthRedirectLatch } from '../lib/authEvents';
@@ -71,6 +86,7 @@ export type AccountRole =
 
 type PreviewRole = 'buyer' | 'seller' | 'dealer';
 type SignupRole = 'BUYER' | 'DEALER';
+type PostLoginTarget = { name: string; params?: object; actorId?: string; workspace?: string | null };
 
 const mapAccountRole = (role?: string | null): AccountRole => {
   switch ((role ?? '').toUpperCase()) {
@@ -175,11 +191,13 @@ interface AuthState {
    *  there is a window before initializeAuth runs where both it and
    *  isAuthenticated are false and the app looks signed out. */
   authInitialized: boolean;
+  /** Saved credentials may still be valid, but private UI/actions must wait. */
+  authRecovery: 'checking' | 'retry' | null;
   /** Where to send the user once they sign back in — captured at the moment
    *  the session died, so an expiry does not silently dump them at the root
    *  of the app having lost what they were looking at (AUTH-034). Web does
    *  this with `?redirect=`. */
-  postLoginRedirect: { name: string; params?: object } | null;
+  postLoginRedirect: PostLoginTarget | null;
   // The real, backend-sourced account role — unlike `role`, this is never
   // changed by workspace selection (the dashboard's
   // "VIEW MY PROFILE"). Screens that need to know whether the underlying
@@ -194,13 +212,14 @@ interface AuthState {
    *  already gone, which is why we are here. Called from apiClient's 401
    *  path via authEvents (AUTH-014 / OQ-6). */
   forceLogout: () => Promise<void>;
+  preparePasswordRecovery: () => void;
   /** Subscribe to Supabase auth changes for the life of the app (AUTH-013).
    *  Returns an unsubscribe function. */
   subscribeToAuthChanges: () => () => void;
-  consumePostLoginRedirect: () => { name: string; params?: object } | null;
+  consumePostLoginRedirect: () => PostLoginTarget | null;
   /** Remember where a guest was when they tapped Sign In, so RootNavigator
    *  can return them there once they are signed in. */
-  setPostLoginRedirect: (target: { name: string; params?: object } | null) => void;
+  setPostLoginRedirect: (target: PostLoginTarget | null) => void;
   /** Marks the pre-auth carousel as seen. Deliberately NOT completeOnboarding —
    *  see INTRO_SEEN_KEY. */
   completeIntro: () => Promise<void>;
@@ -213,6 +232,7 @@ interface AuthState {
   logout: () => Promise<void>;
   setLoading: (loading: boolean) => void;
   setRole: (role: PreviewRole) => void;
+  chooseWorkspace: (id: string) => void;
   updateUser: (updates: Partial<User>) => void;
   refreshWorkspaces: () => Promise<void>;
 }
@@ -220,6 +240,7 @@ interface AuthState {
 export const useAuthStore = create<AuthState>((set, get) => ({
   isAuthenticated: false,
   authInitialized: false,
+  authRecovery: null,
   postLoginRedirect: null,
   hasCompletedOnboarding: false,
   // Starts false and is hydrated by initializeAuth. A fresh install has not
@@ -247,18 +268,25 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   forceLogout: async () => {
     // Already signed out — nothing to tear down, and navigating would yank a
     // user who is legitimately sitting on the Login screen.
-    if (!get().isAuthenticated) return;
-    authOperationRevision++;
+    if (!get().isAuthenticated && !get().authRecovery && !get().isLoading) return;
+    if (pendingSignOutCleanup) { await pendingSignOutCleanup; return; }
+    ++authGeneration;
+    ++authOperationRevision;
+    passwordRecoveryActive = false;
 
     // Remember where they were before the stacks swap. getCurrentRoute() is
     // read now because RootNavigator is about to unmount the whole Main stack.
-    let target: { name: string; params?: object } | null = null;
+    let target: PostLoginTarget | null = null;
     try {
       if (navigationRef.isReady()) {
         const route = navigationRef.getCurrentRoute();
         // Auth screens are never a sensible destination to return to.
         if (route?.name && !['Login', 'Signup', 'Onboarding', 'ForgotPassword', 'ResetPassword'].includes(route.name)) {
-          target = { name: route.name, params: route.params as object | undefined };
+          const snapshot = getWorkspaceSnapshot();
+          const actor = get().user?.id;
+          if (actor && snapshot.userId === actor && snapshot.selected) {
+            target = { name: route.name, params: route.params as object | undefined, actorId: actor, workspace: snapshot.selected };
+          }
         }
       }
     } catch {
@@ -266,23 +294,34 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // to sign the user out is not.
     }
 
-    // Publish sign-out before async cleanup and share the same barrier as an
-    // explicit logout. A session-expiry cleanup cannot erase the next login.
+    // Invalidate private workspace authority before exposing the signed-out state.
+    // Both expiry and explicit sign-out must share the cleanup barrier.
     signingOutUntil = Date.now() + 15_000;
+    clearWorkspace();
     set({
-      isAuthenticated: false, pendingEmailVerification: false, user: null,
+      isAuthenticated: false, authRecovery: null, authInitialized: true,
+      pendingEmailVerification: false, user: null,
       role: 'buyer', accountRole: 'buyer', hasCompletedOnboarding: false,
       isLoading: false, postLoginRedirect: target,
     });
-    // The failed backend session must not be used for another logout request.
-    const cleanup = (async () => {
+    const cleanup = Promise.resolve().then(async () => {
       try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* Already invalid or offline. */ }
       await detachSellWizardDraft().catch(error => console.warn('Seller draft detach failed:', error));
-    })();
+    });
     pendingSignOutCleanup = cleanup;
     const clearPending = () => { if (pendingSignOutCleanup === cleanup) pendingSignOutCleanup = null; };
     void cleanup.then(clearPending, clearPending);
     await cleanup;
+  },
+
+  preparePasswordRecovery: () => {
+    passwordRecoveryActive = true;
+    ++authGeneration;
+    ++authOperationRevision;
+    clearWorkspace();
+    set({ isAuthenticated: false, authRecovery: null, authInitialized: true, isLoading: false,
+      pendingEmailVerification: false, user: null, role: 'buyer', accountRole: 'buyer',
+      hasCompletedOnboarding: false, postLoginRedirect: null });
   },
 
   setPostLoginRedirect: (target) => set({ postLoginRedirect: target }),
@@ -290,6 +329,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   consumePostLoginRedirect: () => {
     const target = get().postLoginRedirect;
     if (target) set({ postLoginRedirect: null });
+    if (target?.actorId && (target.actorId !== get().user?.id || target.workspace !== getWorkspaceSnapshot().selected)) return null;
     return target;
   },
 
@@ -302,14 +342,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const state = get();
 
       if (event === 'SIGNED_OUT') {
+        // Removing an unconfirmed session must retain the verification screen.
+        if (state.pendingEmailVerification) return;
         // Fired by a remote sign-out, or by our own logout()/forceLogout().
         // Guarded so it is a no-op in the latter case rather than a second
         // teardown racing the first.
-        if (state.isAuthenticated) await get().forceLogout();
+        if (state.isAuthenticated || state.authRecovery || state.isLoading) await get().forceLogout();
         return;
       }
 
       if (event === 'PASSWORD_RECOVERY') {
+        get().preparePasswordRecovery();
         // Recovery tokens are restricted; bridging them to the backend 401s.
         // Web skips the bridge for exactly this reason (AuthContext.tsx:124-129).
         // Routing to the reset screen is already handled by App.tsx's deep-link
@@ -318,6 +361,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
 
       if (event === 'SIGNED_IN') {
+        if (passwordRecoveryActive) return;
         if (isSigningOut()) return;
         resetAuthRedirectLatch();
         // VerifyEmailScreen runs its own SIGNED_IN handler so it can show a
@@ -325,24 +369,29 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // two initializeAuth() calls racing over the same profile fetch.
         if (state.pendingEmailVerification) return;
         // Explicit login/startup already owns hydration while loading.
-        if (!state.isAuthenticated && !state.isLoading) await get().initializeAuth();
+        if ((!state.isAuthenticated || state.authRecovery || (session?.user?.id && session.user.id !== state.user?.id)) && !state.isLoading) await get().initializeAuth();
         return;
       }
 
       if (event === 'TOKEN_REFRESHED') {
+        if (passwordRecoveryActive) return;
         if (isSigningOut()) return;
         // The backend session outlives a token refresh, so there is nothing to
         // re-bridge in the normal case. The one case worth catching is a
         // refresh arriving while local state thinks it is signed out — a cold
         // restore that lost the race — where rehydrating is right.
         resetAuthRedirectLatch();
-        if (session?.access_token && !state.isAuthenticated && !state.isLoading) await get().initializeAuth();
+        if (session?.access_token && (!state.isAuthenticated || state.authRecovery) && !state.isLoading) await get().initializeAuth();
         return;
       }
     }, event => {
       // Our own logout already changed the UI. Do not queue its notification:
       // it could otherwise run after the next account has finished signing in.
-      if (event === 'SIGNED_OUT' && !get().isAuthenticated) return false;
+      if (event === 'SIGNED_OUT') {
+        const state = get();
+        if (isSigningOut() || state.pendingEmailVerification) return false;
+        if (!state.isAuthenticated && !state.authRecovery && !state.isLoading) return false;
+      }
       return !oauthSignInInProgress || (event !== 'SIGNED_IN' && event !== 'TOKEN_REFRESHED');
     });
 
@@ -366,14 +415,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setLoading: (loading: boolean) => set({ isLoading: loading }),
   setRole: (role: PreviewRole) => {
-    const workspaces = useWorkspaceStore.getState();
-    const target = role === 'dealer'
-      ? workspaces.choices.find(choice => choice.kind === 'dealer' && choice.isOwner)
-        ?? workspaces.choices.find(choice => choice.kind === 'dealer')
-      : workspaces.choices.find(choice => choice.kind === 'personal');
-    // Legacy presentation controls now select a real, authorised workspace.
-    // They never elevate a personal account into a dealer account.
-    if (target) workspaces.selectWorkspace(target.id);
+    if (get().authRecovery) throw Error('Retry account verification before choosing an account.');
+    if (!get().isAuthenticated || !get().user) return;
+    selectPreviewWorkspace(role);
+  },
+  chooseWorkspace: (id: string) => {
+    const user = get().user;
+    if (get().authRecovery) throw Error('Retry account verification before choosing an account.');
+    if (!user || !get().isAuthenticated) throw Error('Sign in before choosing an account.');
+    selectWorkspace(user.id, id);
+    // The canonical workspace subscription derives the presentation role.
   },
   updateUser: (updates) => set((state) => ({ user: state.user ? { ...state.user, ...updates } : state.user })),
   refreshWorkspaces: async () => {
@@ -392,131 +443,149 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   initializeAuth: async (signupRole) => {
-    if (isSigningOut()) return;
-    const attempt = beginAuthOperation(set);
-    attempt.set({ isLoading: true });
+    if (isSigningOut() || passwordRecoveryActive) return;
+    const operation = beginAuthOperation(set);
+    const attempt = ++authGeneration;
+    suspendWorkspace();
+    let workspaceVersion = getWorkspaceSnapshot().version;
+    const current = () => {
+      operation.assertCurrent();
+      assertAuthAttempt(attempt, workspaceVersion);
+    };
+    operation.set({ isLoading: true, authRecovery: 'checking' });
     try {
-      // Read first and unconditionally: the carousel gate matters precisely
-      // when there is no session, which is the branch that returns early below.
       const introSeen = await SecureStore.getItemAsync(INTRO_SEEN_KEY).catch(() => null);
-      attempt.set({ hasSeenIntro: introSeen === '1' });
-
-      const { data: { session } } = await supabase.auth.getSession();
-      attempt.assertCurrent();
-      if (session?.user && session.access_token) {
-        // Match web: no dashboard session is considered complete until the
-        // Supabase email has actually been confirmed.
-        if (!session.user.email_confirmed_at) {
-          const pendingUser = session.user;
-          await supabase.auth.signOut().catch(() => {});
-          attempt.set({
-            isAuthenticated: false,
-            pendingEmailVerification: true,
-            hasCompletedOnboarding: false,
-            user: {
-              id: pendingUser.id,
-              email: pendingUser.email ?? '',
-              firstName: pendingUser.user_metadata?.first_name || null,
-              lastName: pendingUser.user_metadata?.last_name || null,
-            },
-          });
-          return;
-        }
-
-        // Bridge the session with NestJS backend
-        try {
-          await apiClient('/auth/supabase-session', {
-            method: 'POST',
-            body: JSON.stringify({ token: session.access_token }),
-          });
-        } catch (bridgeErr) {
-          console.warn('Backend session bridge failed on init:', bridgeErr);
-        }
-
-        // Fetch user profile info
-        attempt.assertCurrent();
-        let response = await apiClient<UserProfileResponse>('/users/me');
-        attempt.assertCurrent();
-        if (response.success && response.data) {
-          let profile = response.data;
-          if (profile.id !== session.user.id) throw new Error('The returned profile does not match the signed-in account.');
-
-          // Only an explicit in-app OAuth attempt supplies the locally chosen
-          // signup role. Cold-start callbacks do not infer it from the URL,
-          // preview-role state, or intent persisted by a previous attempt.
-          const canApplyPartnerIntent =
-            signupRole === 'DEALER' &&
-            (profile.role === 'BUYER' || profile.role === 'SELLER');
-
-          if (canApplyPartnerIntent) {
-            try {
-              await apiClient('/users/elevate', {
-                method: 'POST',
-                body: JSON.stringify({ newRole: 'DEALER' }),
-              });
-              response = await apiClient<UserProfileResponse>('/users/me');
-              attempt.assertCurrent();
-              profile = response.data;
-              if (!response.success || !profile || profile.id !== session.user.id) throw new Error('The returned profile does not match the signed-in account.');
-            } catch (roleErr) {
-              if (oauthSignInInProgress) throw roleErr;
-              console.warn('Could not apply Partner Account role from OAuth callback:', roleErr);
-            }
-          }
-
-          const accountRole = mapAccountRole(profile.role);
-          const mappedRole = previewRoleForAccount(accountRole);
-          const hasCompletedOnboarding = hasRequiredAccountDetails(profile);
-
-          attempt.set({
-            isAuthenticated: true,
-            pendingEmailVerification: false,
-            hasCompletedOnboarding,
-            role: mappedRole,
-            accountRole,
-            user: {
-              id: profile.id,
-              email: profile.email,
-              firstName: profile.firstName || null,
-              lastName: profile.lastName || null,
-              phone: profile.phone || null,
-              profileImage: profile.profileImage || null,
-              location: profile.location || null,
-              postcode: profile.postcode || null,
-              isAddressVerified: profile.isAddressVerified || false,
-              isEmailVerified: profile.isEmailVerified || false,
-              isVerified: profile.dealerProfile?.isVerified ?? false,
-              isDealerStaff: (profile.dealerStaffMemberships?.length ?? 0) > 0,
-              hasDealerProfile: !!profile.dealerProfile,
-              dealerProfile: profile.dealerProfile,
-              dealerStaffMemberships: profile.dealerStaffMemberships,
-            },
-          });
-        }
-      } else {
-        attempt.set({ isAuthenticated: false, pendingEmailVerification: false, user: null });
+      current();
+      operation.set({ hasSeenIntro: introSeen === '1' });
+      const { data: { session }, error } = await supabase.auth.getSession();
+      current();
+      if (error) throw error;
+      if (!session?.user || !session.access_token) {
+        clearWorkspace();
+        operation.set({ isAuthenticated: false, authRecovery: null, pendingEmailVerification: false,
+          user: null, role: 'buyer', accountRole: 'buyer', hasCompletedOnboarding: false });
+        return;
       }
+      // Never display the previous account while hydrating a different saved session.
+      if (get().user?.id && get().user?.id !== session.user.id) {
+        clearWorkspace();
+        workspaceVersion = getWorkspaceSnapshot().version;
+        operation.set({ isAuthenticated: false, user: null, role: 'buyer', accountRole: 'buyer',
+          hasCompletedOnboarding: false });
+        workspaceVersion = getWorkspaceSnapshot().version;
+      }
+      if (!session.user.email_confirmed_at) {
+        const pendingUser = session.user;
+        operation.set({ pendingEmailVerification: true });
+        // Do not let a delayed verification-session cleanup erase a newer login.
+        const cleanup = Promise.resolve().then(async () => {
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        });
+        pendingSignOutCleanup = cleanup;
+        const release = () => { if (pendingSignOutCleanup === cleanup) pendingSignOutCleanup = null; };
+        void cleanup.then(release, release);
+        await cleanup;
+        release();
+        current();
+        clearWorkspace();
+        operation.set({ isAuthenticated: false, authRecovery: null, pendingEmailVerification: true,
+          hasCompletedOnboarding: false, user: { id: pendingUser.id, email: pendingUser.email ?? '',
+            firstName: pendingUser.user_metadata?.first_name || null,
+            lastName: pendingUser.user_metadata?.last_name || null } });
+        return;
+      }
+      // Bearer authentication works independently of the cookie bridge. A
+      // transient bridge failure may recover through the authenticated profile.
+      try {
+        await apiClient('/auth/supabase-session', {
+          method: 'POST', body: JSON.stringify({ token: session.access_token }),
+        });
+      } catch (bridgeErr) {
+        current();
+        if (['AUTH_REDIRECT', 'NO_SESSION', 'WORKSPACE_CHANGED', 'AUTH_STATE_CHANGED'].includes((bridgeErr as Error)?.message)
+          || [401, 403].includes((bridgeErr as {status?: number})?.status ?? 0)) throw bridgeErr;
+      }
+      current();
+      let response = await apiClient<UserProfileResponse>('/users/me');
+      current();
+      if (!response.success || !response.data) throw Error('The account could not be loaded. Please try again.');
+      let profile = response.data;
+      if (profile.id !== session.user.id) {
+        await verifySessionActor(session.user.id, current);
+        throw Error('AUTH_IDENTITY_MISMATCH');
+      }
+      if (oauthSignInInProgress && signupRole === 'DEALER' && (profile.role === 'BUYER' || profile.role === 'SELLER')) {
+        try {
+          await apiClient('/users/elevate', { method: 'POST', expectedActorId: session.user.id, body: JSON.stringify({ newRole: 'DEALER' }) });
+          current();
+          response = await apiClient<UserProfileResponse>('/users/me');
+          current();
+          if (!response.success || !response.data) throw Error('The account could not be loaded. Please try again.');
+          profile = response.data;
+        } catch (roleErr) {
+          current();
+          if (['AUTH_REDIRECT', 'NO_SESSION', 'WORKSPACE_CHANGED', 'AUTH_STATE_CHANGED'].includes((roleErr as Error)?.message)
+            || [401].includes((roleErr as {status?: number})?.status ?? 0)) throw roleErr;
+          throw roleErr;
+        }
+      }
+      // A late old-account response must not hydrate after a new login/logout.
+      const latest = await supabase.auth.getSession();
+      current();
+      if (latest.error) throw latest.error;
+      if (!latest.data.session) throw Error('NO_SESSION');
+      if (latest.data.session.user.id !== session.user.id) throw Error('AUTH_STATE_CHANGED');
+      if (profile.id !== session.user.id) throw Error('AUTH_IDENTITY_MISMATCH');
+      const accountRole = mapAccountRole(profile.role);
+      hydrateWorkspaceProfile(profile);
+      const selected = getWorkspaceSnapshot().selected;
+      const mappedRole = selected?.startsWith('dealer:') ? 'dealer' : selected === 'personal'
+        ? (accountRole === 'seller' ? 'seller' : 'buyer') : previewRoleForAccount(accountRole);
+      resetAuthRedirectLatch();
+      operation.set({
+        isAuthenticated: true, authRecovery: null, pendingEmailVerification: false,
+        hasCompletedOnboarding: hasRequiredAccountDetails(profile), role: mappedRole, accountRole,
+        user: {
+          id: profile.id, email: profile.email, firstName: profile.firstName || null,
+          lastName: profile.lastName || null, phone: profile.phone || null,
+          profileImage: profile.profileImage || null, location: profile.location || null,
+          postcode: profile.postcode || null, isAddressVerified: profile.isAddressVerified || false,
+          isEmailVerified: profile.isEmailVerified || false, isVerified: profile.dealerProfile?.isVerified ?? false,
+          isDealerStaff: (profile.dealerStaffMemberships?.length ?? 0) > 0,
+          hasDealerProfile: !!profile.dealerProfile,
+          dealerProfile: profile.dealerProfile, dealerStaffMemberships: profile.dealerStaffMemberships,
+        },
+      });
     } catch (err) {
-      if (!attempt.current()) return;
-      console.warn('Failed to initialize auth state:', err);
-      // Also reset role: a failed init must never leave a stale 'dealer'
-      // preview-toggle value in memory (it would otherwise survive into the
-      // next login/signup attempt and contaminate persisted account data).
-      attempt.set({ isAuthenticated: false, user: null, role: 'buyer', accountRole: 'buyer' });
-      // The in-app sign-in screen can display a useful failure and allow a
-      // retry. Background/startup initialization keeps its existing behavior.
+      if (attempt !== authGeneration || !operation.current()) return;
+      const message = (err as Error)?.message;
+      if (['AUTH_REDIRECT', 'NO_SESSION', 'AUTH_IDENTITY_MISMATCH'].includes(message)
+        || [401, 403].includes((err as {status?: number})?.status ?? 0)) {
+        await get().forceLogout();
+        if (oauthSignInInProgress) throw err;
+        return;
+      }
+      // Network errors, timeouts and malformed responses are not proof that a
+      // saved session expired. Keep it for retry, with all private work paused.
+      suspendWorkspace();
+      operation.set({ authRecovery: 'retry' });
+      console.warn('Account verification is paused; retry when the connection is available.');
       if (oauthSignInInProgress) throw err;
     } finally {
-      // Always true afterwards, success or failure: the question this flag
-      // answers is "have we looked?", not "did we find a session?"
-      // (AUTH-035).
-      if (attempt.current()) attempt.set({ isLoading: oauthSignInInProgress, authInitialized: true });
+      if (attempt === authGeneration && operation.current()) operation.set({ isLoading: oauthSignInInProgress, authInitialized: true });
     }
   },
 
   login: async (email, password) => {
+    passwordRecoveryActive = false;
+    const generation = ++authGeneration;
     const attempt = beginAuthOperation(set);
-    attempt.set({ isLoading: true });
+    clearWorkspace();
+    attempt.set({ isLoading: true, authRecovery: null, isAuthenticated: false, user: null, pendingEmailVerification: false,
+      role: 'buyer', accountRole: 'buyer', hasCompletedOnboarding: false });
+    const workspaceVersion = getWorkspaceSnapshot().version;
+    const current = () => { attempt.assertCurrent(); assertAuthAttempt(generation, workspaceVersion); };
+    let sessionEstablished = false;
     try {
       await waitForSignOutCleanup();
       attempt.assertCurrent();
@@ -527,8 +596,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
       attempt.assertCurrent();
 
+      current();
       // Supabase rejects unverified logins when email confirmation is required
       if (error?.message?.toLowerCase().includes('email not confirmed')) {
+        current();
+        clearWorkspace();
         attempt.set({
           isAuthenticated: false,
           pendingEmailVerification: true,
@@ -542,7 +614,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // Frontend guard: block unverified users when Supabase allows optional confirmation
       const supabaseUser = data.user;
       if (supabaseUser && !supabaseUser.email_confirmed_at) {
-        await supabase.auth.signOut();
+        attempt.set({ pendingEmailVerification: true });
+        const cleanup = Promise.resolve().then(async () => {
+          await supabase.auth.signOut({ scope: 'local' });
+        });
+        pendingSignOutCleanup = cleanup;
+        const release = () => { if (pendingSignOutCleanup === cleanup) pendingSignOutCleanup = null; };
+        void cleanup.then(release, release);
+        await cleanup;
+        release();
+        current();
+        clearWorkspace();
         attempt.set({
           isAuthenticated: false,
           pendingEmailVerification: true,
@@ -556,8 +638,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return;
       }
 
+      current();
       const session = data.session;
       if (!session) throw new Error('No session returned from Supabase');
+      sessionEstablished = true;
 
       // Bridge session to NestJS backend
       await apiClient('/auth/supabase-session', {
@@ -565,14 +649,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         body: JSON.stringify({ token: session.access_token }),
       });
 
+      current();
       // Hydrate user profile from backend
       const response = await apiClient<UserProfileResponse>('/users/me');
-      attempt.assertCurrent();
+      current();
+      if (!response.success || !response.data) throw Error('The account could not be loaded. Please try again.');
       if (response.success && response.data) {
         const profile = response.data;
-        if (profile.id !== supabaseUser?.id) throw new Error('The returned profile does not match the signed-in account.');
+        if (!supabaseUser) throw Error('NO_SESSION');
+        await verifySessionActor(supabaseUser.id, current);
+        if (profile.id !== supabaseUser.id) throw Error('AUTH_IDENTITY_MISMATCH');
         const accountRole = mapAccountRole(profile.role);
-        const mappedRole = previewRoleForAccount(accountRole);
+        hydrateWorkspaceProfile(profile);
+        const selected = getWorkspaceSnapshot().selected;
+        const mappedRole = selected?.startsWith('dealer:') ? 'dealer' : selected === 'personal'
+          ? (accountRole === 'seller' ? 'seller' : 'buyer') : previewRoleForAccount(accountRole);
         const hasCompletedOnboarding = hasRequiredAccountDetails(profile);
 
         // A fresh session — re-arm the 401 latch so a later expiry in this
@@ -603,19 +694,46 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         });
       }
     } catch (err) {
+      if (generation !== authGeneration || !attempt.current()) throw Error('AUTH_STATE_CHANGED');
+      const message = (err as Error)?.message ?? '';
+      // The active attempt may encounter an externally replaced saved session.
+      // Keep the new session intact, but require a fresh verified profile before
+      // showing private account state. A superseded local attempt cannot enter here.
+      if (sessionEstablished && message === 'AUTH_STATE_CHANGED') {
+        suspendWorkspace();
+        attempt.set({ isAuthenticated: false, user: null, authRecovery: 'retry', authInitialized: true });
+        throw err;
+      }
+      if (message.startsWith('WORKSPACE_CHANGED')) throw err;
+      if (sessionEstablished && !['AUTH_REDIRECT', 'NO_SESSION', 'AUTH_IDENTITY_MISMATCH', 'AUTH_STATE_CHANGED'].includes(message)
+        && ![401, 403].includes((err as {status?: number})?.status ?? 0)) {
+        suspendWorkspace();
+        attempt.set({ authRecovery: 'retry', authInitialized: true });
+        return;
+      }
       // Reset role on a failed login too — see comment in initializeAuth's
       // catch block: a stale 'dealer' preview-toggle value must never survive
       // an interrupted auth flow into the next login/signup attempt.
-      if (attempt.current()) attempt.set({ isAuthenticated: false, user: null, role: 'buyer', accountRole: 'buyer' });
+      if (attempt.current() && generation === authGeneration) {
+        clearWorkspace();
+        attempt.set({ isAuthenticated: false, user: null, role: 'buyer', accountRole: 'buyer' });
+      }
       throw err;
     } finally {
-      if (attempt.current()) attempt.set({ isLoading: false, authInitialized: true });
+      if (attempt.current() && generation === authGeneration) attempt.set({ isLoading: false, authInitialized: true });
     }
   },
 
   signup: async (email, password, fullName, selectedRole = 'BUYER') => {
+    passwordRecoveryActive = false;
+    const generation = ++authGeneration;
     const attempt = beginAuthOperation(set);
-    attempt.set({ isLoading: true });
+    clearWorkspace();
+    attempt.set({ isLoading: true, authRecovery: null, isAuthenticated: false, user: null, pendingEmailVerification: false,
+      role: 'buyer', accountRole: 'buyer', hasCompletedOnboarding: false });
+    const workspaceVersion = getWorkspaceSnapshot().version;
+    const current = () => { attempt.assertCurrent(); assertAuthAttempt(generation, workspaceVersion); };
+    let sessionEstablished = false;
     try {
       await waitForSignOutCleanup();
       attempt.assertCurrent();
@@ -658,6 +776,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
       attempt.assertCurrent();
 
+      current();
       if (error) throw error;
 
       const user = data.user;
@@ -680,22 +799,30 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
 
       // 3. Bridge session (if active immediately)
+      current();
       const session = data.session;
       attempt.assertCurrent();
       if (session) {
+        sessionEstablished = true;
         await apiClient('/auth/supabase-session', {
           method: 'POST',
           body: JSON.stringify({ token: session.access_token }),
         });
 
+        current();
         // 4. Hydrate profile
         const response = await apiClient<UserProfileResponse>('/users/me');
-        attempt.assertCurrent();
+        current();
+        if (!response.success || !response.data) throw Error('The account could not be loaded. Please try again.');
         if (response.success && response.data) {
           const profile = response.data;
-          if (profile.id !== user.id) throw new Error('The returned profile does not match the signed-in account.');
+          await verifySessionActor(user.id, current);
+          if (profile.id !== user.id) throw Error('AUTH_IDENTITY_MISMATCH');
           const accountRole = mapAccountRole(profile.role);
-          const mappedRole = previewRoleForAccount(accountRole);
+          hydrateWorkspaceProfile(profile);
+          const selected = getWorkspaceSnapshot().selected;
+          const mappedRole = selected?.startsWith('dealer:') ? 'dealer' : selected === 'personal'
+            ? (accountRole === 'seller' ? 'seller' : 'buyer') : previewRoleForAccount(accountRole);
           attempt.set({
             isAuthenticated: true,
             hasCompletedOnboarding: false,
@@ -726,6 +853,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // here; doing so causes ChatContext to fire API calls with no token,
         // producing 401 → AUTH_REDIRECT errors in the dev overlay.
         // Instead, route the user to the VerifyEmail screen and wait.
+        current();
+        clearWorkspace();
         attempt.set({
           isAuthenticated: false,
           pendingEmailVerification: true,
@@ -746,18 +875,40 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         });
       }
     } catch (err) {
+      if (generation !== authGeneration || !attempt.current()) throw Error('AUTH_STATE_CHANGED');
+      const message = (err as Error)?.message ?? '';
+      // The active attempt may encounter an externally replaced saved session.
+      // Keep the new session intact, but require a fresh verified profile before
+      // showing private account state. A superseded local attempt cannot enter here.
+      if (sessionEstablished && message === 'AUTH_STATE_CHANGED') {
+        suspendWorkspace();
+        attempt.set({ isAuthenticated: false, user: null, authRecovery: 'retry', authInitialized: true });
+        throw err;
+      }
+      if (message.startsWith('WORKSPACE_CHANGED')) throw err;
+      if (sessionEstablished && !['AUTH_REDIRECT', 'NO_SESSION', 'AUTH_IDENTITY_MISMATCH', 'AUTH_STATE_CHANGED'].includes(message)
+        && ![401, 403].includes((err as {status?: number})?.status ?? 0)) {
+        suspendWorkspace();
+        attempt.set({ authRecovery: 'retry', authInitialized: true });
+        return;
+      }
       // Reset role on failure too — an interrupted signup must never leave a
       // stale 'dealer' preview-toggle value sitting in memory to leak into
       // whatever auth flow the user lands on next.
-      if (attempt.current()) attempt.set({ isAuthenticated: false, user: null, role: 'buyer', accountRole: 'buyer' });
+      if (attempt.current() && generation === authGeneration) {
+        clearWorkspace();
+        attempt.set({ isAuthenticated: false, user: null, role: 'buyer', accountRole: 'buyer' });
+      }
       throw err;
     } finally {
-      if (attempt.current()) attempt.set({ isLoading: false, authInitialized: true });
+      if (attempt.current() && generation === authGeneration) attempt.set({ isLoading: false, authInitialized: true });
     }
   },
 
   logout: async () => {
-    authOperationRevision++;
+    passwordRecoveryActive = false;
+    ++authGeneration;
+    ++authOperationRevision;
     if (pendingSignOutCleanup) {
       await pendingSignOutCleanup;
       return;
@@ -768,8 +919,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // until the app restarted (owner report). While `signingOutUntil` is in
     // the future, automatic re-authentication is ignored.
     signingOutUntil = Date.now() + 15_000;
+    clearWorkspace();
     set({
       isAuthenticated: false,
+      authRecovery: null,
+      authInitialized: true,
       pendingEmailVerification: false,
       user: null,
       role: 'buyer',

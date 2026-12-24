@@ -1,0 +1,14 @@
+# UI & Apps checkpoint — 22 December 2026 — comparison presentation
+
+Scope: #1054, presentation aspects of #1050/#1052/#1055; planned 0.5-point checkpoint, no formal acceptance. Source 86acc140c78e82d2608db09cca91f4b66e58cf80 on work/tradexchange-ui-apps. Director review 847b1738fe7f75ec8af6e783ed205adc86015404 and PR #1061 handoffs checked. Existing landing redesign evidence is at 0b23de82fa5cba83d7de4287993a08261611eb68; its separate fixture report passed six desktop/mobile layouts. This is not new visual evidence for this increment.
+
+## Changes
+- Web MarketplaceComparison: compact responsive form, dark navy/red-accent calculator identity and estimated-total panel, readable UK-time server comparison expiry and provisional availability disclosure. No new pricing computation or booking authority.
+- NativeMarketplace: matching calculator/total presentation and expiry disclosure; an expired comparison cannot fall back to catalogue cards while selection is blocked. Existing provider, package, saved-account and route logic retained.
+- Existing rendered comparison and journey tests extended to verify expiry disclosure, malformed web expiry and removal of stale price/actions. Tests use synthetic data, no network, no real booking or payments.
+
+## Verification
+Fresh offline test command: node --test scripts/test-tradexchange-provider-card-visual.test.mjs "carmazium app/carmazium app/scripts/test-marketplace-comparison.test.mjs" "carmazium app/carmazium app/scripts/test-native-marketplace-journey.test.mjs" "carmazium app/carmazium app/scripts/test-marketplace-accessibility.test.mjs" "carmazium app/carmazium app/scripts/test-marketplace-price-breakdown.test.mjs". Result 102/102 passed, zero failures/skips, exit 0. Web TypeScript no-emit nonincremental exit 0. Native TypeScript no-emit nonincremental exit 0; both web and native checks completed. Git diff check passed (line-ending normalization notices only).
+
+## Limits and handover
+No screenshots or signed-device acceptance newly captured, no auth/navigation/shared schema/API changes, no production or store release. Director owns score and integration. Rechecked issue weights: 34/48 = 64.88095238%, 35.11904762 remaining, #1054 3/4; no formal criterion completed. Next: review exact delta and both typechecks, capture responsive browser/native evidence, then polish booking screens and complete signed context journeys. Owner visual approval is mandatory. Public September guide still describes competitive quotes: https://www.carmazium.com/blog/what-is-tradexchange-carmazium-automotive-services-marketplace-guide-2026 — flag for coordinated content cutover, do not change live guidance before release.

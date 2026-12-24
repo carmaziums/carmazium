@@ -125,6 +125,13 @@ export class InspectionFromAuctionDto {
 }
 
 export class CompleteJobDto {
+    @IsOptional() @IsString() @Matches(/^\d{8}$/)
+    completionCode?: string;
+    @IsOptional() @IsString() @MaxLength(4000)
+    completionSummary?: string;
+    @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(10) @IsUUID('4', { each: true })
+    completionEvidenceIds?: string[];
+
     @ApiPropertyOptional({ enum: InspectionOutcome, description: 'Required when completing an inspection job.' })
     @IsOptional() @IsEnum(InspectionOutcome)
     inspectionOutcome?: InspectionOutcome;

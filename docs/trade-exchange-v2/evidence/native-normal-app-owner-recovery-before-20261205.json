@@ -1,0 +1,41 @@
+{
+  "recordedAt": "2026-12-05T06:09:41.747Z",
+  "stage": "before",
+  "scope": "Isolated normal-app QA; synthetic service configuration; ordinary real-account owner UI",
+  "actorAlias": "business-owner",
+  "category": "recovery",
+  "revisions": [
+    {
+      "revision": 1,
+      "createdAt": "2026-12-05T03:02:07.283Z",
+      "configurationKeys": [
+        "availability",
+        "collectionCoverage",
+        "description",
+        "destinationCoverage",
+        "inspectionPackages",
+        "pricing",
+        "schemaVersion",
+        "title",
+        "vehicleTypes"
+      ],
+      "configurationSha256": "16b823d4f401312d5c3a9d1f53a75228c8d2150520ab61aa3e6029c3a180a83c",
+      "transportVehicleConditions": null
+    }
+  ],
+  "publications": [
+    {
+      "revision": 1,
+      "action": "PUBLISH",
+      "ownerActed": true,
+      "at": "2026-12-05T03:02:07.284Z"
+    }
+  ],
+  "counts": {
+    "users": 4,
+    "jobs": 3,
+    "holds": 3,
+    "payments": 0
+  },
+  "compiledDomainCommit": "97a21dfa4edf489de1e2b40c0437156ab5a84dfe"
+}

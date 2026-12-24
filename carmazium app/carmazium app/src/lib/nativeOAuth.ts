@@ -107,6 +107,9 @@ async function finishCallback(callback: AuthCallback, signupRole?: SignupRole): 
     // Keep the project's implicit flow and also support a PKCE code. Both
     // paths check the returned error; an unrelated saved session is never
     // evidence that an invalid/expired callback succeeded.
+    // Suspend private navigation before installing restricted recovery credentials.
+    // Supabase can emit SIGNED_IN synchronously inside either installation call.
+    if (callback.recovery) useAuthStore.getState().preparePasswordRecovery();
     const result = callback.code
       ? await supabase.auth.exchangeCodeForSession(callback.code)
       : await supabase.auth.setSession({

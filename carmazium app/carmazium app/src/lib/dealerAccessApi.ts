@@ -39,6 +39,7 @@ export async function getDealerAccess(force = false): Promise<DealerAccess> {
 
   const response = await apiClient<{ success: boolean; data: DealerAccess }>('/dealers/access');
   if (!workspaceIsCurrent(snapshot)) throw workspaceChangedError();
+  if (!response.success || !response.data || !Array.isArray(response.data.permissions)) throw new Error('Dealership permissions could not be verified.');
   if (snapshot.header?.startsWith('dealer:') && response.data.dealerProfileId !== snapshot.header.slice('dealer:'.length)) {
     throw new Error('The selected workplace could not be confirmed. Please refresh your workspaces.');
   }

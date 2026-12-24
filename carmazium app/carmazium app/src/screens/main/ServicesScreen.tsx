@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -12,6 +12,9 @@ import { IconButton } from '../../components/IconButton';
 import { HamburgerButton } from '../../components/HamburgerButton';
 import { Button } from '../../components/Button';
 import { getServiceSettings, type ServiceMarketplaceSettings } from '../../lib/servicesApi';
+import { NativeMarketplace, type NativeMarketplaceEntry } from '../../components/marketplace/NativeMarketplace';
+import { marketplaceExperienceEnabled, type ServiceCategory } from '../../lib/tradeMarketplace';
+import { openSignIn } from '../../components/SignInRequired';
 import { useAuthStore } from '../../store/authStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { WorkspaceSelector } from '../../components/WorkspaceSelector';
@@ -35,7 +38,7 @@ const STEPS = [
   ['Pay and track', 'Pay for the service through CarMazium, track progress and review completion under the service payment terms.'],
 ];
 
-export const ServicesScreen: React.FC = () => {
+export const ServicesScreen: React.FC<{ route?: { params?: { marketplace?: NativeMarketplaceEntry } } }> = ({ route }) => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NavProp>();
   const { width, fontScale } = useWindowDimensions();
@@ -46,8 +49,20 @@ export const ServicesScreen: React.FC = () => {
   const hasOwnedWork = useWorkspaceStore(s => s.choices.some(choice => choice.kind === 'provider' || choice.isOwner));
   const authenticated = useAuthStore(s => s.isAuthenticated);
   const current = authenticated && !!userId;
-  const [snapshot, setSnapshot] = useState<{ userId: string; availability: Availability } | null>(null);
-  const availability = snapshot?.userId === userId ? snapshot?.availability ?? null : null;
+  const [marketplace,setMarketplace]=useState<NativeMarketplaceEntry|null>(route?.params?.marketplace||null);
+  useEffect(()=>{if(route?.params?.marketplace)setMarketplace(route.params.marketplace);},[route?.params?.marketplace]);
+  // A settings response belongs to one authenticated session, not just a reused user ID.
+  const actorId = current ? userId : undefined;
+  const actorScope = useRef({ actorId });
+  if (actorScope.current.actorId !== actorId) actorScope.current = { actorId };
+  const actor = actorScope.current;
+  const [snapshot, setSnapshot] = useState<{ actor: typeof actor; availability: Availability } | null>(null);
+  const availability = snapshot?.actor === actor ? snapshot.availability : null;
+  const viewScope = useRef({ actor, availability });
+  if (viewScope.current.actor !== actor || viewScope.current.availability !== availability) viewScope.current = { actor, availability };
+  const view = viewScope.current;
+  const focused = useRef(false);
+  const isCurrentView = () => focused.current && viewScope.current === view;
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const scroll = useRef<ScrollView>(null);
@@ -55,17 +70,23 @@ export const ServicesScreen: React.FC = () => {
   const businessY = useRef(0);
   useFocusEffect(useCallback(() => {
     let active = true;
+    focused.current = true;
     setSnapshot(null);
     setFailed(false);
-    if (current && userId) getServiceSettings().then(data => { if (active) setSnapshot({ userId, availability: data.availability ?? {} }); })
-      .catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, [current, userId, refresh]));
+    if (current && userId) getServiceSettings().then(data => { if (active && actorScope.current === actor) setSnapshot({ actor, availability: data.availability ?? {} }); })
+      .catch(() => { if (active && actorScope.current === actor) setFailed(true); });
+    return () => { active = false; focused.current = false; };
+  }, [current, userId, refresh, actor]));
   // Guest access to public information remains available; the existing guest gate protects paid-job forms.
-  const enabled = (flag?: keyof Availability) => !flag || !current || (availability !== null && availability[flag] !== false);
+  const allowedCategories: readonly ServiceCategory[] = current ? [
+    ...(availability?.DELIVERY === true ? ['delivery', 'collection', 'recovery'] as const : []),
+    ...(availability?.INSPECTION === true ? ['inspection'] as const : []),
+  ] : [];
+  const enabled = (flag?: keyof Availability) => !flag || !current || (marketplaceExperienceEnabled && (flag === 'DELIVERY' || flag === 'INSPECTION') ? availability?.[flag] === true : availability !== null && availability[flag] !== false);
   const openService = (path: string) => {
     const service = SERVICES.find(item => item.path === path);
-    if (!service || !enabled(service.flag)) return;
+    if (!isCurrentView() || !service || !enabled(service.flag)) return;
+    if (marketplaceExperienceEnabled && (path === '/services/delivery/new' || path === '/services/inspection/new')) { setMarketplace({category:path === '/services/inspection/new'?'inspection':'delivery'}); return; }
     if (path === '/services/delivery/new') navigation.navigate('CreateServiceJob', { serviceType: 'DELIVERY' });
     else if (path === '/services/inspection/new') navigation.navigate('CreateServiceJob', { serviceType: 'INSPECTION' });
     else if (path === '/auctions/how-it-works') navigation.navigate('AuctionGuide');
@@ -84,6 +105,10 @@ export const ServicesScreen: React.FC = () => {
     else if (current && !specialist) navigation.navigate('PartnerDashboard');
     else navigation.navigate('PartnerGuide');
   };
+  if (marketplaceExperienceEnabled && marketplace && enabled(marketplace.category === 'inspection' ? 'INSPECTION' : 'DELIVERY')) return <View style={[styles.container,{paddingTop:insets.top,paddingBottom:insets.bottom}]}><StatusBar barStyle={themeStatusBarStyle} translucent backgroundColor="transparent"/><NativeMarketplace key={JSON.stringify([userId,marketplace])} initial={marketplace} signedIn={current} allowedCategories={allowedCategories}
+    onClose={()=>{if (!isCurrentView()) return; setMarketplace(null);navigation.setParams({marketplace:undefined});}}
+    onSignIn={entry=>{if (isCurrentView()) openSignIn(navigation,'Login',{name:'Services',params:{marketplace:entry}});}}
+    onBooked={jobId=>{if (isCurrentView()) navigation.navigate('CustomerServiceJobDetail',{jobId});}}/></View>;
   const columns = fontScale > 1.25 ? 1 : width >= 1000 ? 3 : width >= 700 ? 2 : 1;
   return <View style={[styles.container, { paddingTop: insets.top }]}>
     <StatusBar barStyle={themeStatusBarStyle} translucent backgroundColor="transparent" />
@@ -104,6 +129,7 @@ export const ServicesScreen: React.FC = () => {
       <View style={styles.section} onLayout={e => { areasY.current = e.nativeEvent.layout.y; }}>
         <Text accessibilityRole="header" style={styles.heading}>What can we help you with?</Text>
         <Text style={styles.body}>Choose the service you need. Each service has its own clear process and terms.</Text>
+        {current && marketplaceExperienceEnabled && marketplace && !enabled(marketplace.category === 'inspection' ? 'INSPECTION' : 'DELIVERY') && <View style={styles.card}><Text accessibilityRole="alert" style={styles.body}>This service is temporarily unavailable or availability has not been confirmed. Existing requests remain accessible.</Text><Button label="Dismiss" variant="outline" onPress={()=>{setMarketplace(null);navigation.setParams({marketplace:undefined});}}/></View>}
         {current && failed && <View style={styles.card}><Text accessibilityRole="alert" style={styles.body}>Service availability could not be checked. Existing requests are still accessible.</Text><Button label="Retry availability" variant="outline" onPress={() => setRefresh(v => v + 1)} /></View>}
         <View style={styles.grid}>
           {SERVICES.map(service => <TouchableOpacity key={service.path} style={[styles.card, { width: columns === 1 ? '100%' : columns === 2 ? '49%' : '32%' }]}

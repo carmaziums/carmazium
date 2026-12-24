@@ -1,4 +1,7 @@
 export const dashboardThemes = ['ocean', 'teal', 'emerald', 'amber', 'violet', 'rose'] as const;
+// Solid category colours approved by the director. White foregrounds are fixed
+// in both appearance modes; saved theme choices still override category defaults.
+export const dashboardThemeColors = { ocean: '#1e40af', teal: '#0f766e', emerald: '#166534', amber: '#92400e', violet: '#6b21a8', rose: '#9d174d' } as const;
 export const dashboardSizes = ['compact', 'standard', 'wide'] as const;
 export type DashboardTheme = typeof dashboardThemes[number];
 export type DashboardSize = typeof dashboardSizes[number];

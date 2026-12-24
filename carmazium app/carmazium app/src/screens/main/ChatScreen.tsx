@@ -1,3 +1,4 @@
+import { serviceReceiptReads } from '../../lib/chatMessageSide';
 import { createNativeWorkspaceScope, bindNativeWorkspaceOperations, bindNativeWorkspaceAlert } from '../../lib/nativeWorkspaceScope';
 import { nativeContentTarget } from '../../lib/nativeContentLinks';
 import React, { useState, useRef, useEffect, useContext, useMemo, useCallback } from 'react';
@@ -470,8 +471,10 @@ export const ChatScreen: React.FC = () => {
   // optimistic bubble and avoids content-based matching when two messages are equal.
   useEffect(() => {
     const unsubscribe = onNewMessage((message) => {
+      if (!workspaceScope.isCurrent()) return;
       if (message.chatRoomId === threadId) {
         setMessages((prev) => {
+          if (!workspaceScope.isCurrent()) return prev;
           if (prev.some((m) => m.id === message.id)) return prev;
 
           if (message.clientMessageId) {
@@ -497,21 +500,23 @@ export const ChatScreen: React.FC = () => {
   useEffect(() => {
     if (!room) return;
     const unsubscribe = onTyping((data) => {
-      if (data.roomId === threadId && data.userId === room.otherUser.id) {
+      if (!workspaceScope.isCurrent()) return;
+      if (data.roomId === threadId && (data.serviceSide && room.serviceViewerSide ? data.serviceSide !== room.serviceViewerSide : data.userId === room.otherUser.id)) {
         setOtherUserTyping(data.isTyping);
       }
     });
     return unsubscribe;
-  }, [threadId, room?.otherUser.id, onTyping]);
+  }, [threadId, room?.otherUser.id, room?.serviceViewerSide, onTyping]);
 
   useEffect(() => {
     if (!room) return;
     const unsubscribe = onMessagesRead((data) => {
-      if (data.roomId === threadId && data.readBy === room.otherUser.id) {
+      if (!workspaceScope.isCurrent()) return;
+      if (data.roomId === threadId && (data.serviceReaderSide || data.readBy === room.otherUser.id)) {
         const readAt = new Date().toISOString();
         setMessages((prev) =>
-          prev.map((msg) =>
-            msg.senderId === user?.id && !msg.isRead
+          !workspaceScope.isCurrent() ? prev : prev.map((msg) =>
+            (data.serviceReaderSide ? serviceReceiptReads(msg, user?.id, room.serviceViewerSide, data.serviceReaderSide) : msg.senderId === user?.id) && !msg.isRead
               ? { ...msg, isRead: true, updatedAt: readAt }
               : msg
           )
@@ -519,7 +524,7 @@ export const ChatScreen: React.FC = () => {
       }
     });
     return unsubscribe;
-  }, [threadId, room?.otherUser.id, onMessagesRead, user?.id]);
+  }, [threadId, room?.otherUser.id, room?.serviceViewerSide, onMessagesRead, user?.id]);
 
   // Clean up typing timeouts
   useEffect(() => {

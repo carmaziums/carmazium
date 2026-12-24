@@ -1,0 +1,59 @@
+{
+  "verifiedAt": "2026-12-03T12:15:37.617Z",
+  "test": "real private Supabase storage with authenticated local HTTP completion",
+  "authentication": "Actual authorised provider/customer Supabase bearer logins; synthetic signed-cookie staff and stranger sessions",
+  "category": "recovery",
+  "project": "bwtnzmevjlowwronylxm",
+  "bucket": "tradexchange-documents",
+  "bucketPublic": false,
+  "jobId": "0e9d412f-d513-429c-a44e-e08ebb28f73b",
+  "results": {
+    "accessAndValidation": {
+      "anonymous": 401,
+      "invalidSession": 401,
+      "stranger": 403,
+      "customerUpload": 403,
+      "staffWithoutCompletion": 403,
+      "spoofedFile": 400,
+      "oversized": 413
+    },
+    "expiredSignedPreviewStatus": 400,
+    "privateDownloads": [
+      {
+        "kind": "PHOTO",
+        "signedStatus": 200,
+        "publicStatus": 400,
+        "unsignedStatus": 400,
+        "signatureTamperRejected": true,
+        "validitySeconds": 600,
+        "sha256": "59c2170bcd3fd35b6493598c0db328e289c3234e8da4635f38a834800e3653e3"
+      },
+      {
+        "kind": "DOCUMENT",
+        "signedStatus": 200,
+        "publicStatus": 400,
+        "unsignedStatus": 400,
+        "signatureTamperRejected": true,
+        "validitySeconds": 600,
+        "sha256": "09487d772f17c87b3e4b0b2f770a8eb372a163f4d5dde00c6cb08896e9201d63"
+      }
+    ],
+    "completion": {
+      "staffActorRecorded": true,
+      "wrongCodeCount": 1,
+      "codeConsumed": true,
+      "duplicateRejected": true,
+      "lateUploadRejected": true,
+      "immutableEvidence": true,
+      "customerConfirmationPending": true,
+      "transferCreated": false
+    }
+  },
+  "cleanupPassed": true,
+  "limits": [
+    "Disposable local account projections and synthetic staff; no browser UI in this test. Authentication mode is recorded separately.",
+    "Real private storage upload/sign/download/delete. Local database only; no production booking/schema writes.",
+    "Synthetic route, eligibility, price and paid state. No Stripe traffic or money movement.",
+    "PNG photo and synthetic PDF attachment; no real vehicle inspection. Browser/native UI and physical-device acceptance remain open."
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-04",
+  "baseHead": "9679fd23950616aab04ff3f0ec95470c3f4abf00",
+  "issue": 1051,
+  "pr": 1061,
+  "focused": {
+    "passed": 93,
+    "newUnitCases": 15
+  },
+  "postgres": {
+    "passed": 97,
+    "skipped": 12,
+    "newCases": 6,
+    "database": "carmazium_damage_qa"
+  },
+  "verified": [
+    "suspended capability cannot self-reactivate",
+    "concurrent first applications preserve unique capability",
+    "one rejected-to-pending transition",
+    "concurrent approval suspension and revised rejection preserved",
+    "stale service verification expiry cleared",
+    "shared core KYC unchanged",
+    "account role and single profile preserved"
+  ],
+  "fixtures": "Synthetic local identities; actual PostgreSQL concurrency; notifications replaced",
+  "production": {
+    "deployment": false,
+    "migration": false,
+    "capabilityActivation": false,
+    "livePayments": false,
+    "storeRelease": false
+  },
+  "progress": {
+    "verifiedPercent": 53.79,
+    "remainingPercent": 46.21,
+    "additionalCredit": 0
+  },
+  "remaining": "Complete authenticated browser/native capability onboarding and real staff/physical-device acceptance",
+  "fullBackend": {
+    "passed": 2943,
+    "skipped": 257,
+    "suites": 219
+  }
+}

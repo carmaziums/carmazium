@@ -15,7 +15,7 @@ import {
     ShieldCheck,
 } from "lucide-react"
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar"
-import { JobListCard } from "@/components/services/JobBits"
+import { JobListCard, ProviderAllocation } from "@/components/services/JobBits"
 import { useAuth } from "@/context/AuthContext"
 import { selectedWorkspace } from "@/lib/dashboardWorkspace"
 import {
@@ -171,7 +171,7 @@ function ProviderOverview() {
                         <StatCard icon={ShieldCheck} label={isDealerStaff ? "Service access" : "Approved services"} value={isDealerStaff ? "Business managed" : loading ? "…" : capabilities ? String(approvedCount) : "Unavailable"} />
                         <StatCard icon={Inbox} label="Available jobs" value={loading ? "…" : feed ? String(feed.length) : approvalRequired ? "Setup needed" : "Unavailable"} />
                         <StatCard icon={Briefcase} label="My active jobs" value={loading ? "…" : assigned ? String(activeAssigned.length) : "Unavailable"} />
-                        <StatCard icon={PoundSterling} label="Released earnings" value={loading ? "…" : assigned ? formatPence(releasedEarnings) : "Unavailable"} />
+                        <StatCard icon={PoundSterling} label="Released share before deductions" value={loading ? "…" : assigned ? formatPence(releasedEarnings) : "Unavailable"} />
                     </section>
 
                     <section className="grid lg:grid-cols-2 gap-5">
@@ -219,7 +219,7 @@ function ProviderOverview() {
                                         job={job}
                                         href={`/dashboard/service/jobs/${job.id}`}
                                         trailing={job.contractorAmountPence != null
-                                            ? <span className="text-xs font-bold">{formatPence(job.contractorAmountPence)} to you</span>
+                                            ? <ProviderAllocation status={job.status} amount={formatPence(job.contractorAmountPence)} />
                                             : undefined}
                                     />
                                 ))}

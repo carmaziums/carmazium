@@ -27,11 +27,24 @@ export const RootNavigator: React.FC = () => {
   const accountRole = useAuthStore(s => s.accountRole);
   const actorId = useAuthStore(s => s.user?.id);
   const workspace = useWorkspaceStore(state => state.selected);
-  const isPartner = (accountRole === 'dealer' && workspace?.kind === 'dealer' && workspace.isOwner === true)
-    || (accountRole === 'contractor' && workspace?.kind === 'provider');
-  const [agreementState, setAgreementState] = useState<'checking' | 'accepted' | 'required'>('checking');
+  const generation = useWorkspaceStore(state => state.generation);
+  const verified = useWorkspaceStore(state => state.profileVerified && state.userId === actorId);
+  const recovery = useAuthStore(s => s.authRecovery);
+  const isPartner = verified && ((accountRole === 'dealer' && workspace?.kind === 'dealer' && workspace.isOwner === true)
+    || (accountRole === 'contractor' && workspace?.kind === 'provider'));
+  const agreementScope = JSON.stringify([actorId, generation]);
+  const scopeCurrent = () => {
+    const current = useWorkspaceStore.getState(), auth = useAuthStore.getState();
+    return current.generation === generation && current.userId === actorId && current.profileVerified
+      && auth.isAuthenticated && !auth.authRecovery && auth.user?.id === actorId;
+  };
+  const [agreement, setAgreement] = useState<{ scope: string; status: 'checking' | 'accepted' | 'required' }>({ scope: '', status: 'checking' });
+  const agreementState = agreement.scope === agreementScope ? agreement.status : 'checking';
+  const setAgreementState = (status: 'checking' | 'accepted' | 'required') => {
+    if (scopeCurrent()) setAgreement({ scope: agreementScope, status });
+  };
   const hasCompletedOnboarding = useAuthStore((s) => s.hasCompletedOnboarding);
-  const requiresAgreementCheck = isAuthenticated && hasCompletedOnboarding && isPartner;
+  const requiresAgreementCheck = isAuthenticated && !recovery && verified && hasCompletedOnboarding && isPartner;
   const pendingEmailVerification = useAuthStore((s) => s.pendingEmailVerification);
   const postLoginRedirect = useAuthStore((s) => s.postLoginRedirect);
   const consumePostLoginRedirect = useAuthStore((s) => s.consumePostLoginRedirect);
@@ -67,7 +80,7 @@ export const RootNavigator: React.FC = () => {
     if (!signedOut || postLoginRedirect || !hasSeenIntro) return;
     const id = setTimeout(() => {
       try {
-        if (navigationRef.isReady()) {
+        if (!useAuthStore.getState().isAuthenticated && navigationRef.isReady()) {
           navigationRef.reset({ index: 0, routes: [{ name: 'Main' as never }] });
         }
       } catch {
@@ -92,19 +105,20 @@ export const RootNavigator: React.FC = () => {
       .then(status => {if(active) setAgreementState(status.accepted ? 'accepted' : 'required')})
       .catch(() => {if(active) setAgreementState('required')});
     return () => {active = false};
-  }, [requiresAgreementCheck, actorId]);
+  }, [requiresAgreementCheck, actorId, generation]);
 
-  const canRestore = isAuthenticated && hasCompletedOnboarding && (!isPartner || agreementState === 'accepted') && !!postLoginRedirect;
+  const canRestore = isAuthenticated && !recovery && verified && hasCompletedOnboarding && (!isPartner || agreementState === 'accepted') && !!postLoginRedirect;
   useEffect(() => {
     if (!canRestore) return;
     // One frame after the stack swap: navigating in the same tick targets the
     // navigator that is being unmounted. The existing deep-link handler in
       // App.tsx defers for the same reason.
     const id = setTimeout(() => {
+      if (!scopeCurrent() || !navigationRef.isReady()) return;
       const target = consumePostLoginRedirect();
       if (!target) return;
       try {
-        if (navigationRef.isReady()) {
+        if (scopeCurrent() && navigationRef.isReady()) {
           (navigationRef.navigate as (name: string, params?: object) => void)('Main', { screen: target.name, params: target.params });
         }
       } catch {
@@ -114,13 +128,14 @@ export const RootNavigator: React.FC = () => {
       }
     }, 300);
     return () => clearTimeout(id);
-  }, [canRestore, consumePostLoginRedirect]);
+  }, [canRestore, consumePostLoginRedirect, actorId, generation, postLoginRedirect]);
 
+  // Never mount a private tree while profile verification is suspended.
+  if (isAuthenticated && (!verified || recovery)) return null;
   return (
     <Stack.Navigator
-      // Remount once when the intro finishes, so the guest app opens on Main
-      // instead of keeping the intro's Auth route on top.
-      key={!isAuthenticated && !hasSeenIntro && !pendingEmailVerification ? 'intro' : 'app'}
+      // Reset navigation on account/workspace changes and when the intro finishes.
+      key={!isAuthenticated && !hasSeenIntro && !pendingEmailVerification ? 'intro' : 'app-' + generation}
       screenOptions={{
         headerShown: false,
         animation: 'fade',

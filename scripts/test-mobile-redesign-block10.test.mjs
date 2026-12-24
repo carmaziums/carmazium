@@ -42,9 +42,21 @@ test('every hardcoded drawer and bottom-tab destination resolves to a registered
     [...consumerTabs, ...dealerTabs].sort(),
     'Only the five established consumer routes and five web-matching dealer routes may be mounted',
   );
-  // A selected, validated dealership membership can belong to a BUYER account.
-  // Navigation follows the workspace; account-role preview never grants access.
-  assert.match(tabs, /const dealerMode = useWorkspaceStore\(s => s\.selected\?\.kind === 'dealer'\)/);
+  // Exercise both the navigator and the rendered tab bar against the selected scope.
+  const dealerModes = [...tabs.matchAll(/const dealerMode = useWorkspaceStore\(([^;]+)\);/g)];
+  assert.equal(dealerModes.length, 2, 'Check both navigator and rendered tab bar');
+  for (const [, expression] of dealerModes) {
+    const select = new Function('actorId', 'return (' + expression + ')');
+    for (const [verified, userId, kind, actorId, expected] of [
+      [true, 'owner', 'dealer', 'owner', true],
+      [true, 'employee', 'dealer', 'employee', true],
+      [false, 'owner', 'dealer', 'owner', false],
+      [true, 'old', 'dealer', 'new', false],
+      [true, 'owner', 'personal', 'owner', false],
+      [true, 'provider', 'provider', 'provider', false],
+      [false, null, null, null, false],
+    ]) assert.equal(!!select(actorId)({ profileVerified: verified, userId, selected: kind ? { kind } : null }), expected);
+  }
   assert.doesNotMatch(tabs, /role === 'dealer' && accountRole === 'dealer'/);
   assert.match(tabs, /hasPermission\('VIEW_INVENTORY'\)/);
   assert.match(tabs, /hasPermission\('MANAGE_CRM'\)/);
@@ -105,7 +117,7 @@ test('buyer/seller/contractor screens keep auction and service safety requiremen
   assert.match(seller, /submitHandoverProof/);
   assert.match(seller, /handoverRejectedAt/);
   assert.match(buyerService, /confirmCustomerServiceJob/);
-  assert.match(buyerService, /Confirm and release payout/);
+  assert.match(buyerService, /Confirm and release payment/);
   assert.match(buyerService, /refuseAuctionAfterInspection/);
   assert.match(buyerService, /AuctionDeepLink/);
   assert.match(provider, /completeProviderJob/);

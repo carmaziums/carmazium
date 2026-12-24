@@ -72,8 +72,34 @@ test('quote actions use the server permission flag rather than open status alone
   assert.match(server, /viewer\.quoteAllowedByActor !== false/);
   assert.match(server, /job\.customerId !== viewer\.businessOwnerUserId/);
   assert.match(controller, /quoteAllowedByActor: actor \? \(!actor\.isStaff \|\| actor\.canQuote\) : false/);
-  assert.match(webJob, /const canQuote = job\?\.status === "OPEN" && job\.canQuote === true/);
-  assert.match(nativeJob, /const canQuote = job\?\.status === 'OPEN' && job\.canQuote === true/);
+  // Exercise the actual permission expressions instead of freezing their source
+  // spelling: native direct bookings add a stricter no-competitive-quote gate.
+  const expression = (source, name) => {
+    const ast = ts.createSourceFile('job.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    let value;
+    const visit = node => {
+      if (ts.isVariableDeclaration(node) && node.name.getText(ast) === name) value = node.initializer?.getText(ast);
+      ts.forEachChild(node, visit);
+    };
+    visit(ast); assert.ok(value, name + ' must exist'); return value;
+  };
+  for (const source of [webJob, nativeJob]) {
+    const quote = expression(source, 'canQuote');
+    for (const status of ['OPEN', 'ACCEPTED', 'PAID', 'CANCELLED']) {
+      for (const permission of [true, false, undefined, 'true']) {
+        const job = { status, canQuote: permission, directBooking: false };
+        assert.equal(Boolean(runInNewContext(quote, { job })), status === 'OPEN' && permission === true);
+      }
+    }
+    assert.equal(Boolean(runInNewContext(quote, { job: null })), false);
+  }
+  for (const directBooking of [false, true]) for (const permission of [false, true]) {
+    const job = { status: 'OPEN', directBooking, canQuote: permission, canWithdrawQuote: permission };
+    assert.equal(Boolean(runInNewContext(expression(nativeJob, 'canQuote'), { job })), !directBooking && permission);
+    for (const hasOpenQuote of [false, true]) {
+      assert.equal(Boolean(runInNewContext(expression(nativeJob, 'canWithdrawQuote'), { job, hasOpenQuote })), !directBooking && permission && hasOpenQuote);
+    }
+  }
   assert.match(webJob, /quotePence === null/);
   assert.match(webJob, /job\.canWithdrawQuote === true/);
   assert.match(nativeJob, /job\.canWithdrawQuote === true/);
@@ -89,7 +115,7 @@ test('bidder privacy is enforced on server before clients receive the job', () =
   const getJob = server.slice(server.indexOf('async getJob('), server.indexOf('async createServiceReview('));
   assert.match(getJob, /const canSeeCustomerContact = isCustomer \|\| isAdmin \|\| \(isAccepted && contactsUnlocked\)/);
   assert.match(getJob, /job\.quotes\.filter\(\(q\) => q\.contractorId === viewer\.contractorProfileId\)/);
-  assert.match(getJob, /this\.redact\(\{ \.\.\.job, quotes \}, canSeeCustomerContact\)/);
+  assert.match(getJob, /this\.redact\(\{ \.\.\.job, payment: job.payment \? publicPayment : null, quotes \}, canSeeCustomerContact\)/);
   assert.match(webJob, /isMine && job\.customer/);
   assert.match(nativeJob, /isMine && job\.customer && ACTIVE_JOB_STATUSES\.includes\(job\.status\)/);
 });

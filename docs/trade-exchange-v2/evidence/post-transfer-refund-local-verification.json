@@ -1,0 +1,293 @@
+{
+  "checkedAt": "2026-12-05T03:48:46.556Z",
+  "databaseScope": "owned disposable local PostgreSQL clone; removed after verification",
+  "postgresAudit": {
+    "passed": 66,
+    "failed": 0,
+    "assertions": [
+      {
+        "name": "gates dealer work on KYC, confirmed £1 payment and the relevant opt-out in real PostgreSQL",
+        "status": "passed"
+      },
+      {
+        "name": "posts a job, receives competing quotes, accepts one and completes synthetic payment and payout",
+        "status": "passed"
+      },
+      {
+        "name": "admin list returns vehicles, searches registrations and paginates matching jobs",
+        "status": "passed"
+      },
+      {
+        "name": "a dispute blocks customer and automatic payout",
+        "status": "passed"
+      },
+      {
+        "name": "a stale release read cannot overtake a committed dispute",
+        "status": "passed"
+      },
+      {
+        "name": "a payout claim blocks a concurrent dispute and refund",
+        "status": "passed"
+      },
+      {
+        "name": "Stripe timeout retains the claim and blocks the opposite action",
+        "status": "passed"
+      },
+      {
+        "name": "does not blind-retry past Stripe idempotency retention",
+        "status": "passed"
+      },
+      {
+        "name": "a pending refund never reports money returned",
+        "status": "passed"
+      },
+      {
+        "name": "a failed refund never reports money returned",
+        "status": "passed"
+      },
+      {
+        "name": "a canceled refund never reports money returned",
+        "status": "passed"
+      },
+      {
+        "name": "£20 refund on £100 settles £72.80 provider and £7.20 platform",
+        "status": "passed"
+      },
+      {
+        "name": "post-payout refund reverses provider funds first and never transfers again",
+        "status": "passed"
+      },
+      {
+        "name": "a late canonical provider reversal leaves the finalized 2000p refund unchanged",
+        "status": "passed"
+      },
+      {
+        "name": "a late canonical provider reversal leaves the finalized 10000p refund unchanged",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching additional reversal",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching truncated reversals",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching different reversal ID",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching reversal amount",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching reversal currency",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching reversal ownership",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching reversal transfer",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching transfer source charge",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching transfer destination",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching transfer original amount",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching transfer currency",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching transfer group",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching refund ID",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching refund amount",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching refund status",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching refund currency",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching refund charge",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching refund payment",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching refund ownership",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching intent identity",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching intent amount received",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching intent source charge",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching intent mode",
+        "status": "passed"
+      },
+      {
+        "name": "a finalized refund still requires review for a mismatching missing canonical modes",
+        "status": "passed"
+      },
+      {
+        "name": "recovers a lost successful reversal response without a second reversal",
+        "status": "passed"
+      },
+      {
+        "name": "re-reads finalized money after waiting for the job lock instead of using an earlier refund claim",
+        "status": "passed"
+      },
+      {
+        "name": "a known late refund reversal preserves independent DISPUTED history",
+        "status": "passed"
+      },
+      {
+        "name": "a known late refund reversal preserves independent CANCELLED history",
+        "status": "passed"
+      },
+      {
+        "name": "a known late refund reversal preserves independent EXPIRED history",
+        "status": "passed"
+      },
+      {
+        "name": "canonical Stripe lookup failure rolls back reversal reconciliation without changing money or history",
+        "status": "passed"
+      },
+      {
+        "name": "an additional provider reversal blocks held-refund reconciliation and admin retry (refund already recorded: false)",
+        "status": "passed"
+      },
+      {
+        "name": "an additional provider reversal blocks held-refund reconciliation and admin retry (refund already recorded: true)",
+        "status": "passed"
+      },
+      {
+        "name": "an additional reversal during the refund response keeps the claim held before finalization",
+        "status": "passed"
+      },
+      {
+        "name": "an unresolved refund amount cannot change",
+        "status": "passed"
+      },
+      {
+        "name": "provider can report inability to complete in PAID",
+        "status": "passed"
+      },
+      {
+        "name": "provider can report inability to complete in IN_PROGRESS",
+        "status": "passed"
+      },
+      {
+        "name": "provider can report inability to complete in COMPLETED",
+        "status": "passed"
+      },
+      {
+        "name": "provider can report inability to complete in RELEASED",
+        "status": "passed"
+      },
+      {
+        "name": "never reopens finished COMPLETED work through a reschedule",
+        "status": "passed"
+      },
+      {
+        "name": "never reopens finished RELEASED work through a reschedule",
+        "status": "passed"
+      },
+      {
+        "name": "only the other party can agree a reschedule; outsiders cannot act",
+        "status": "passed"
+      },
+      {
+        "name": "complete but unpaid Checkout stays reserved",
+        "status": "passed"
+      },
+      {
+        "name": "expired verification preserves assigned-work access but blocks new quotes",
+        "status": "passed"
+      },
+      {
+        "name": "quote price change during acceptance rolls back the reservation",
+        "status": "passed"
+      },
+      {
+        "name": "inspection and delivery coexist for one auction; a duplicate inspection is rejected",
+        "status": "passed"
+      },
+      {
+        "name": "a refund webhook finalizes pending funds once, with no second refund",
+        "status": "passed"
+      },
+      {
+        "name": "a late refund webhook cannot rewrite a finalized payment",
+        "status": "passed"
+      },
+      {
+        "name": "a late refund creation response cannot rewrite webhook-finalized payment",
+        "status": "passed"
+      },
+      {
+        "name": "canonical bank disputes freeze settlement and repeated notifications cannot release funds",
+        "status": "passed"
+      },
+      {
+        "name": "an unrelated refund cannot finalize this payment",
+        "status": "passed"
+      },
+      {
+        "name": "withdrawal during acceptance cannot leave an accepted withdrawn quote",
+        "status": "passed"
+      }
+    ]
+  },
+  "existingServiceUnitTests": {
+    "passed": 105,
+    "verification": "88 tests in three service suites passed; 17 payment-hardening cases passed after its lock-aware mock update"
+  },
+  "backendTypeScript": {
+    "exitCode": 0
+  },
+  "sandboxRecovery": {
+    "passed": 1,
+    "skipped": 160,
+    "exitCode": 0,
+    "runTimeSeconds": 54.53
+  },
+  "sourceSha256": {
+    "backend/src/services/services.service.ts": "609c80362b3dd0601bde3f40fdb71c43db5103fd41150e8a2cdbb72a267382d1",
+    "backend/src/services/services.audit.integration.spec.ts": "a6b4a595819fd0c90d188a76e27d0f83ebf49d7634d1447e3466461b4a880cfe",
+    "backend/src/services/services.payment-hardening.spec.ts": "23c740fe8a8fab68028adba464620054e8549b3dbf600d3981ed6932ec997bc7",
+    "backend/src/services/marketplace-post-transfer-refund.network-fixture.ts": "bea2f329f984fa11a1798b3b388169535ac5e88e49fe7b9f57b299fed4fe517c"
+  }
+}

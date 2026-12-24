@@ -62,7 +62,7 @@ function client(fetchImpl) {
   // Reachability is independent of scope selection. Keep this fixture signed
   // in to one stable, valid identity; workspace cancellation/probe behavior is
   // exercised by the actual-store workspace regression suite.
-  const snapshot = { userId: 'network-test-user', header: 'personal', generation: 1 };
+  const snapshot = { userId: 'network-test-user', header: 'personal', generation: 1, profileVerified: true };
   const token = 'test.' + Buffer.from(JSON.stringify({ sub: snapshot.userId })).toString('base64url') + '.signature';
   return load('apiClient', {
     './supabase': { getAccessToken: async () => token },

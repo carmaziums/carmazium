@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@/components/BrandIcon';
@@ -7,7 +7,7 @@ import { Colors } from '../constants/colors';
 import { FontFamily, FontSize } from '../constants/typography';
 import { Elevation, Radius } from '../constants/spacing';
 import { useAuthStore } from '../store/authStore';
-import { useWorkspaceStore } from '../store/workspaceStore';
+import { captureWorkspace, useWorkspaceStore, workspaceIsCurrent } from '../store/workspaceStore';
 import { HamburgerButton } from './HamburgerButton';
 import { Logo } from './Logo';
 import { openSignIn } from './SignInRequired';
@@ -24,7 +24,7 @@ import { getThemePreference, promptThemeChange, resolveThemeMode } from '../lib/
 export const WebsiteTopBar: React.FC = () => {
   const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   // Web Header.tsx renders a ~160px logo on mobile. Keep that footprint
   // except where a narrow device needs room for the theme toggle plus three
   // 44dp action targets.
@@ -40,26 +40,38 @@ export const WebsiteTopBar: React.FC = () => {
   const initial = (user?.firstName?.trim()?.charAt(0)
     || user?.email?.trim()?.charAt(0)
     || (role === 'dealer' ? 'D' : 'C')).toUpperCase();
-  const workspace = useWorkspaceStore(s => s.selected);
-  const hasMultipleWorkspaces = useWorkspaceStore(s => s.choices.length > 1);
+  const workspace = useWorkspaceStore(s => s.profileVerified ? s.selected : null);
+  const hasMultipleWorkspaces = useWorkspaceStore(s => s.profileVerified && s.choices.length > 1);
   const logout = useAuthStore(s => s.logout);
   const { setSiteMenuTop, closeDrawer } = useDrawer();
   const [accountOpen, setAccountOpen] = useState(false);
   const [headerBottom, setHeaderBottom] = useState(0);
   const themeMode = resolveThemeMode(getThemePreference());
+  const generation = useWorkspaceStore(s => s.generation);
+  const renderedScope = captureWorkspace();
+  useEffect(() => { setAccountOpen(false); }, [generation]);
 
   // Website avatar dropdown: Signed in as · Dashboard · Account Settings ·
   // Theme · Sign Out.
-  const goAccount = (fn: () => void) => { setAccountOpen(false); closeDrawer(); setTimeout(fn, 120); };
+  const goAccount = (fn: () => void) => {
+    const snapshot = renderedScope;
+    if (!snapshot.profileVerified || !workspaceIsCurrent(snapshot)) return;
+    setAccountOpen(false); closeDrawer();
+    setTimeout(() => {
+      if (snapshot.profileVerified && workspaceIsCurrent(snapshot)) fn();
+    }, 120);
+  };
   const openDashboard = () => goAccount(() => navigation.navigate('Main', {
     screen: 'Tabs',
     params: { screen: workspace?.kind === 'dealer' ? 'DealerHome' : 'Profile' },
   }));
   const confirmSignOut = () => {
     setAccountOpen(false);
+    const snapshot = renderedScope;
+    if (!snapshot.profileVerified || !workspaceIsCurrent(snapshot)) return;
     Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: () => { closeDrawer(); void logout(); } },
+      { text: 'Sign Out', style: 'destructive', onPress: () => { if (snapshot.profileVerified && workspaceIsCurrent(snapshot)) { closeDrawer(); void logout(); } } },
     ]);
   };
 
@@ -132,6 +144,7 @@ export const WebsiteTopBar: React.FC = () => {
         <Modal visible={accountOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setAccountOpen(false)}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setAccountOpen(false)} accessibilityLabel="Close account menu" />
           <View style={[styles.dropdown, { top: headerBottom + 4, width: Math.min(360, windowWidth - 24) }]}>
+            <ScrollView style={{ maxHeight: Math.max(0, windowHeight - headerBottom - insets.bottom - 20) }} keyboardShouldPersistTaps="handled">
             {/* ── User card ── */}
             <View style={styles.dropdownHead}>
               <Text style={styles.dropdownEyebrow}>SIGNED IN AS</Text>
@@ -179,6 +192,7 @@ export const WebsiteTopBar: React.FC = () => {
               <Ionicons name="log-out-outline" size={19} color={Colors.accent} />
               <Text style={[styles.dropdownText, { color: Colors.accent }]}>Sign Out</Text>
             </TouchableOpacity>
+            </ScrollView>
           </View>
         </Modal>
         </>)}

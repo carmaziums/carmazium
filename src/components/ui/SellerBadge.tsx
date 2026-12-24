@@ -1,7 +1,7 @@
 /**
- * SellerBadge — compact reliability indicator for use on listing cards.
+ * SellerBadge — compact account rating indicator for use on listing cards.
  *
- * Displays a star icon, numeric reliability score, and a colour-coded
+ * Displays a star icon, overall account rating, and a colour-coded
  * trust tier label. Designed to sit inline inside CarCard without
  * disrupting the existing layout.
  *
@@ -53,8 +53,8 @@ export function SellerBadge({ score, sellerUserId, size = "sm", showLabel = fals
     const content = (
         <>
             <Star size={iconSize} className={`fill-current ${tier.color}`} />
-            <span className={`font-bold ${tier.color}`}>{score.toFixed(1)}</span>
-            {showLabel && (
+            <span className={`font-bold ${tier.color}`}>{score > 0 ? score.toFixed(1) : 'No reviews'}</span>
+            {showLabel && score > 0 && (
                 <span className={`font-medium ${tier.color} ml-0.5`}>{tier.label}</span>
             )}
         </>
@@ -62,7 +62,7 @@ export function SellerBadge({ score, sellerUserId, size = "sm", showLabel = fals
 
     if (!asLink) {
         return (
-            <span className={className} title={`Reliability Score: ${score.toFixed(1)} / 5.0`}>
+            <span className={className} title={`Overall account rating: ${score.toFixed(1)} / 5.0`}>
                 {content}
             </span>
         )
@@ -73,7 +73,7 @@ export function SellerBadge({ score, sellerUserId, size = "sm", showLabel = fals
             href={`/seller/${sellerUserId}`}
             onClick={(e) => e.stopPropagation()}
             className={className}
-            title={`Reliability Score: ${score.toFixed(1)} / 5.0`}
+            title={`Overall account rating: ${score.toFixed(1)} / 5.0`}
         >
             {content}
         </Link>

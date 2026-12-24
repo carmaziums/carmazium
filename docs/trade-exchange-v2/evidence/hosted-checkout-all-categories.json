@@ -1,0 +1,50 @@
+{
+  "at": "2026-12-03T01:40:10.049Z",
+  "scope": "Four real hosted Stripe sandbox happy paths; synthetic local eligibility and routing; no production writes or live funds",
+  "cases": [
+    {
+      "category": "delivery",
+      "jobId": "66f32e26-5dc2-42cc-997b-4cf3c332c0b3",
+      "grossPence": 6250,
+      "commissionPence": 563,
+      "providerPence": 5687,
+      "sessionId": "cs_test_a0y0szOWGNSm9kYT1ssngV0LqPEVSdu9sRvn7tDAX9ODP0Nq2wZgeWQWpO",
+      "paymentIntentId": "pi_3UiOo62ffgrHICc50IAASMAt",
+      "transferId": "tr_3UiOo62ffgrHICc508S5uaOh",
+      "webhookEventId": "evt_1UiOo72ffgrHICc5avNbSet1"
+    },
+    {
+      "category": "collection",
+      "jobId": "ab3022e0-9cf4-4285-a57b-0c8cd2ca31b4",
+      "grossPence": 6250,
+      "commissionPence": 563,
+      "providerPence": 5687,
+      "sessionId": "cs_test_a0ktbxnu2yW16XZ0LvpGcHKYoSnKkvAxH7nuo4GAFU19b7VhyviYJQJUTr",
+      "paymentIntentId": "pi_3UiOww2ffgrHICc50JUfCcWD",
+      "transferId": "tr_3UiOww2ffgrHICc50pMJ6nBy",
+      "webhookEventId": "evt_1UiOwy2ffgrHICc5VIzHouas"
+    },
+    {
+      "category": "recovery",
+      "jobId": "d0c1c22c-f91e-4348-9283-ed497b290789",
+      "grossPence": 6250,
+      "commissionPence": 563,
+      "providerPence": 5687,
+      "sessionId": "cs_test_a0ZaOKqwY8TABogCh4QCn4xmjGZVVWHq4WvT1dNNdhxHBnIiLpMX87o3KP",
+      "paymentIntentId": "pi_3UiOxn2ffgrHICc50tlEDTmZ",
+      "transferId": "tr_3UiOxn2ffgrHICc501E9i1Qq",
+      "webhookEventId": "evt_1UiOxo2ffgrHICc5Qxgitdbi"
+    },
+    {
+      "category": "inspection",
+      "jobId": "9a436174-0289-4837-a73a-8c65a2c8f664",
+      "grossPence": 20000,
+      "commissionPence": 1800,
+      "providerPence": 18200,
+      "sessionId": "cs_test_a0FC5cdeTflI7YoNhHNUoDUAkqFhLk5BaSI3fqO1ANrSkuvrJbohbieyy9",
+      "paymentIntentId": "pi_3UiOzA2ffgrHICc51obsdOY1",
+      "transferId": "tr_3UiOzA2ffgrHICc51itkDjgp",
+      "webhookEventId": "evt_1UiOzB2ffgrHICc5AwalLJ0s"
+    }
+  ]
+}

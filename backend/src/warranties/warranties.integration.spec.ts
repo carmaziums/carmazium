@@ -89,15 +89,45 @@ integration('Warranty orders: real PostgreSQL, synthetic Stripe only', () => {
         expect([...refunds.keys()].filter(k => k === `warranty-refund-${order.id}`)).toHaveLength(1);
         await expect(service.issue(order.id, { warrantyReference: 'NO-COVER', coverStart: '2026-11-14', coverEnd: '2027-11-13', supplierPaidAndIssued: true }, admin.id)).rejects.toThrow();
     });
-    it('keeps an email failure in the durable queue and sends it on retry', async () => {
+    it('keeps an email failure in the durable queue and sends it on retry across bounded batches', async () => {
         const { order } = await paidOrder();
-        email.sendBrandedEmail.mockResolvedValue(false);
-        await service.sendMessages();
         const message = await db.warrantyOrderMessage.findFirstOrThrow({ where: { orderId: order.id, kind: 'PAID_CUSTOMER' } });
-        expect(message.sentAt).toBeNull();
-        email.sendBrandedEmail.mockResolvedValue(true);
-        await db.warrantyOrderMessage.updateMany({ where: { orderId: order.id }, data: { nextAttemptAt: new Date(0) } });
-        await service.sendMessages();
-        expect((await db.warrantyOrderMessage.findUniqueOrThrow({ where: { id: message.id } })).sentAt).not.toBeNull();
+        // Guarantee a backlog larger than one real worker batch. Every fixture belongs
+        // to this order; never clear or reschedule another suite's queue rows.
+        await db.warrantyOrderMessage.createMany({ data: Array.from({ length: 21 }, (_, index) => ({
+            orderId: order.id, kind: 'SYNTHETIC_RETRY_BACKLOG', email: 'warranty-backlog-' + index + '@invalid.example',
+            subject: 'Synthetic backlog', bodyHtml: '<p>Synthetic queue fixture</p>',
+            createdAt: new Date(0), nextAttemptAt: new Date(0),
+        })) });
+        const drainUntil = async (observed: (row: typeof message) => boolean) => {
+            // One tick processes at most 20 rows. Queue length gives a finite bound
+            // without assuming how many admins other suites created.
+            const maximumTicks = await db.warrantyOrderMessage.count({ where: { sentAt: null } }) + 1;
+            for (let ticks = 1; ticks <= maximumTicks; ticks++) {
+                await service.sendMessages();
+                const row = await db.warrantyOrderMessage.findUniqueOrThrow({ where: { id: message.id } });
+                if (observed(row)) return { row, ticks };
+            }
+            throw new Error('The bounded worker did not reach the owned retry message.');
+        };
+        try {
+            email.sendBrandedEmail.mockResolvedValue(false);
+            const startedAt = Date.now();
+            const failed = await drainUntil(row => row.attempts > 0);
+            expect(failed.ticks).toBeGreaterThan(1);
+            expect(failed.row.attempts).toBe(1);
+            expect(failed.row.sentAt).toBeNull();
+            expect(failed.row.claimedAt).toBeNull();
+            expect(failed.row.nextAttemptAt.getTime()).toBeGreaterThan(startedAt);
+            expect(email.sendBrandedEmail).toHaveBeenCalledWith(expect.objectContaining({
+                to: buyer.email, bodyHtml: expect.stringContaining(order.id),
+            }));
+            email.sendBrandedEmail.mockResolvedValue(true);
+            await db.warrantyOrderMessage.update({ where: { id: message.id }, data: { nextAttemptAt: new Date(0) } });
+            const retried = await drainUntil(row => row.sentAt !== null);
+            expect(retried.row.attempts).toBe(2);
+            expect(retried.row.sentAt).not.toBeNull();
+            expect(retried.row.claimedAt).toBeNull();
+        } finally { email.sendBrandedEmail.mockResolvedValue(true); }
     });
 });

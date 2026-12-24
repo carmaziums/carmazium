@@ -10,6 +10,7 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger, UsePipes, ValidationPipe } from '@nestjs/common';
+import { chatWorkspace, inChatWorkspace } from './chat-socket-workspace';
 import { ChatService } from './chat.service';
 import { AuthService } from '../auth/auth.service';
 import { WsMessageDto, WsTypingDto, WsRoomIdDto } from './dto';
@@ -66,18 +67,10 @@ export class ChatGateway
         try {
             // 1. Try session cookie first
             const req = client.request as any;
-            let userId = req?.session?.userId;
-
-            // 2. Fallback to Bearer token in handshake auth
-            if (!userId) {
-                const token = client.handshake.auth?.token || client.handshake.query?.token;
-                if (token) {
-                    const user = await this.authService.verifySupabaseToken(token);
-                    if (user) {
-                        userId = user.id;
-                    }
-                }
-            }
+            const token = client.handshake.auth?.token || client.handshake.query?.token;
+            // An explicit bearer identity must not be replaced by a different browser cookie.
+            const verified = token ? await this.authService.verifySupabaseToken(token) : null;
+            const userId = token ? verified?.id : req?.session?.userId;
 
             if (!userId) {
                 this.logger.warn(
@@ -95,6 +88,8 @@ export class ChatGateway
             // room is the cross-instance presence primitive used by the Redis
             // adapter.
             client.data.userId = userId;
+            client.data.workspace = chatWorkspace(client.handshake.auth?.workspace);
+            client.emit('workspace:ready', { version: 1, userId, workspace: client.data.workspace ?? null });
             client.data.connectedAt = Date.now();
 
             const existingSockets = await this.userSockets(userId);
@@ -123,16 +118,24 @@ export class ChatGateway
             this.connectedUsers.set(userId, socketIds);
 
             // Auto-join user's existing chat rooms
-            const roomIds = await this.chatService.getUserRoomIds(userId);
-            for (const roomId of roomIds) {
-                await client.join(`room:${roomId}`);
+            const candidates = await inChatWorkspace(client, () => this.chatService.getUserRoomIds(userId));
+            const roomIds: string[] = [];
+            const partnerIds = new Set<string>();
+            for (const roomId of candidates) {
+                try {
+                    const room = await inChatWorkspace(client, () => this.chatService.getRoom(roomId, userId));
+                    if (room.chatBlocked) continue;
+                    await client.join(`room:${roomId}`);
+                    roomIds.push(roomId);
+                    if (room.otherUser?.id) partnerIds.add(room.otherUser.id);
+                } catch { /* Removed membership or workspace: do not subscribe. */ }
             }
 
             // First socket for this user this session — tell everyone who
             // shares a room with them that they're actually reachable now.
             if (wasOffline) {
                 for (const roomId of roomIds) {
-                    client.to(`room:${roomId}`).emit('presence:update', { userId, online: true });
+                    await this.emitToRoom(roomId, 'presence:update', { userId, online: true }, client.id);
                 }
             }
 
@@ -140,9 +143,8 @@ export class ChatGateway
             // also needs to know who's already online right now, otherwise
             // every conversation partner reads as offline until their next
             // connect/disconnect.
-            const partnerIds = await this.chatService.getUserPresencePartnerIds(userId);
             const onlineChecks = await Promise.all(
-                partnerIds.map(async (partnerId) => ({
+                [...partnerIds].map(async (partnerId) => ({
                     partnerId,
                     online: (await this.userSockets(partnerId)).length > 0,
                 })),
@@ -192,9 +194,9 @@ export class ChatGateway
             // partners so the "Online" indicator doesn't lie after they've
             // actually left.
             if (wentOffline) {
-                const roomIds = await this.chatService.getUserRoomIds(userId);
+                const roomIds = await inChatWorkspace(client, () => this.chatService.getUserRoomIds(userId)).catch(() => []);
                 for (const roomId of roomIds) {
-                    this.server.to(`room:${roomId}`).emit('presence:update', { userId, online: false });
+                    await this.emitToRoom(roomId, 'presence:update', { userId, online: false });
                 }
             }
 
@@ -229,20 +231,20 @@ export class ChatGateway
 
         try {
             await this.chatRateLimit.consumeMessage(userId);
-            const { message, created, automaticReply } = await this.chatService.sendMessage(
+            const { message, created, automaticReply } = await inChatWorkspace(client, () => this.chatService.sendMessage(
                 data.roomId,
                 userId,
                 {
                     content: data.content,
                     clientMessageId: data.clientMessageId,
                 },
-            );
+            ));
 
             if (created) {
-                this.broadcastMessage(data.roomId, message);
+                await this.broadcastMessage(data.roomId, message);
             }
             if (automaticReply) {
-                this.broadcastMessage(data.roomId, automaticReply);
+                await this.broadcastMessage(data.roomId, automaticReply);
             }
 
             // Returning a value from a Socket.IO gateway handler is delivered
@@ -277,7 +279,7 @@ export class ChatGateway
 
         try {
             // Verify user is a member of the room
-            await this.chatService.getRoom(data.roomId, userId);
+            await inChatWorkspace(client, () => this.chatService.getRoom(data.roomId, userId));
             await client.join(`room:${data.roomId}`);
             client.emit('room:joined', { roomId: data.roomId });
         } catch (error) {
@@ -298,13 +300,13 @@ export class ChatGateway
         if (!userId) return;
 
         try {
-            const count = await this.chatService.markMessagesAsRead(
+            const { count, serviceReaderSide } = await inChatWorkspace(client, () => this.chatService.markRoomRead(
                 data.roomId,
                 userId,
-            );
+            ));
 
             // Notify the other room members that messages were read.
-            this.broadcastReadReceipt(data.roomId, userId, count);
+            await this.broadcastReadReceipt(data.roomId, userId, count, serviceReaderSide);
         } catch (error) {
             client.emit('error', { message: error.message });
         }
@@ -324,12 +326,13 @@ export class ChatGateway
 
         try {
             await this.chatRateLimit.consumeTyping(userId);
-            await this.chatService.assertCanMessageRoom(data.roomId, userId);
-            client.to(`room:${data.roomId}`).emit('user:typing', {
+            const room = await inChatWorkspace(client, () => this.chatService.assertCanMessageRoom(data.roomId, userId));
+            await this.emitToRoom(data.roomId, 'user:typing', {
                 roomId: data.roomId,
                 userId,
                 isTyping: true,
-            });
+                ...(room.serviceViewerSide ? { serviceSide: room.serviceViewerSide } : {}),
+            }, client.id);
         } catch (error) {
             client.emit('error', { message: error.message });
         }
@@ -349,63 +352,98 @@ export class ChatGateway
 
         try {
             await this.chatRateLimit.consumeTyping(userId);
-            await this.chatService.assertCanMessageRoom(data.roomId, userId);
-            client.to(`room:${data.roomId}`).emit('user:typing', {
+            const room = await inChatWorkspace(client, () => this.chatService.assertCanMessageRoom(data.roomId, userId));
+            await this.emitToRoom(data.roomId, 'user:typing', {
                 roomId: data.roomId,
                 userId,
                 isTyping: false,
-            });
+                ...(room.serviceViewerSide ? { serviceSide: room.serviceViewerSide } : {}),
+            }, client.id);
         } catch (error) {
             client.emit('error', { message: error.message });
         }
     }
 
-    /**
-     * Broadcast a newly persisted message to every live socket in the room.
-     * Used by both WebSocket sends and the REST fallback path.
-     */
-    broadcastMessage(roomId: string, message: any): void {
-        this.server?.to(`room:${roomId}`).emit('message:new', message);
+    /** Recheck each recipient, including sockets on other backend instances.
+     * A previously joined room is never continuing authority to receive data. */
+    private async emitToRoom(roomId: string, event: string, payload: unknown, exceptSocketId?: string) {
+        try {
+            const sockets = await this.server?.in(`room:${roomId}`).fetchSockets() ?? [];
+            await Promise.all(sockets.map(async socket => {
+                if (socket.id === exceptSocketId) return;
+                try {
+                    const room = await inChatWorkspace(socket, () => this.chatService.getRoom(roomId, socket.data.userId));
+                    if (room.chatBlocked) { await socket.leave(`room:${roomId}`); return; }
+                    socket.emit(event, payload);
+                } catch { await socket.leave(`room:${roomId}`); }
+            }));
+        } catch { this.logger.warn('Chat realtime delivery unavailable; authenticated history remains available.'); }
     }
 
-    /**
-     * Broadcast an authoritative read receipt. REST and Socket.IO read paths
-     * both call this so sender-side ticks cannot depend on which transport the
-     * recipient happened to use.
-     */
-    broadcastReadReceipt(roomId: string, readBy: string, count: number): void {
-        this.server?.to(`room:${roomId}`).emit('messages:read', {
-            roomId,
-            readBy,
-            count,
-        });
+    async broadcastMessage(roomId: string, message: any): Promise<void> {
+        await this.emitToRoom(roomId, 'message:new', message);
     }
 
-    /**
-     * Makes every currently-connected socket for this user join a room's
-     * channel. `handleConnection` only auto-joins the rooms that already
-     * existed at connect time, so a room created afterwards via REST (any
-     * findOrCreateRoom call — new listing chat, admin-initiated chat,
-     * support chat) is invisible to an already-open socket until it
-     * reconnects. Called right after room creation so real-time delivery
-     * works immediately for both participants, not just after a refresh.
-     */
-    joinRoomForUser(userId: string, roomId: string): void {
-        this.server
-            ?.in(this.userRoom(userId))
-            .socketsJoin(`room:${roomId}`);
+    async broadcastReadReceipt(roomId: string, readBy: string, count: number, serviceReaderSide?: 'customer' | 'provider'): Promise<void> {
+        await this.emitToRoom(roomId, 'messages:read', { roomId, readBy, count, ...(serviceReaderSide ? { serviceReaderSide } : {}) });
+    }
+
+    /** Subscribe connected colleagues when a paid service room is opened or recovered.
+     * Adapter-backed user rooms include sockets on every backend instance. */
+    async subscribeServiceRoom(roomId: string): Promise<void> {
+        if (!this.server) return;
+        try {
+            const candidates = await this.chatService.getServiceRoomSubscriberCandidates(roomId);
+            const results = await Promise.allSettled(candidates.map(async userId => {
+                const sockets = await this.userSockets(userId);
+                const subscriptions = await Promise.allSettled(sockets.map(async socket => {
+                    if (socket.data.userId !== userId) return;
+                    try {
+                        const room = await inChatWorkspace(socket, () => this.chatService.getRoom(roomId, userId));
+                        if (room.chatBlocked) { await socket.leave(`room:${roomId}`); return; }
+                        await socket.join(`room:${roomId}`);
+                        // Adapter joins are asynchronous. Recheck authority and hydrate
+                        // for this recipient before disclosing the new room.
+                        const current = await inChatWorkspace(socket, () => this.chatService.getRoom(roomId, userId));
+                        if (current.chatBlocked) { await socket.leave(`room:${roomId}`); return; }
+                        socket.emit('room:updated', current);
+                    } catch { await socket.leave(`room:${roomId}`); }
+                }));
+                if (subscriptions.some(result => result.status === 'rejected')) {
+                    this.logger.warn('Some chat realtime subscriptions are unavailable.');
+                }
+            }));
+            if (results.some(result => result.status === 'rejected')) {
+                this.logger.warn('Some chat realtime subscriptions are unavailable.');
+            }
+        } catch { this.logger.warn('Chat realtime subscription unavailable; authenticated history remains available.'); }
+    }
+
+    async joinRoomForUser(userId: string, roomId: string): Promise<void> {
+        try {
+            for (const socket of await this.userSockets(userId)) {
+                try {
+                    const room = await inChatWorkspace(socket, () => this.chatService.getRoom(roomId, userId));
+                    if (!room.chatBlocked) await socket.join(`room:${roomId}`);
+                } catch { await socket.leave(`room:${roomId}`); }
+            }
+        } catch { this.logger.warn('Chat realtime subscription unavailable.'); }
     }
 
     leaveRoomForUser(userId: string, roomId: string): void {
-        this.server
-            ?.in(this.userRoom(userId))
-            .socketsLeave(`room:${roomId}`);
+        this.server?.in(this.userRoom(userId)).socketsLeave(`room:${roomId}`);
     }
 
-    emitRoomUpdatedToUser(userId: string, room: any): void {
-        this.server
-            ?.to(this.userRoom(userId))
-            .emit('room:updated', room);
+    async emitRoomUpdatedToUser(userId: string, room: any): Promise<void> {
+        try {
+            for (const socket of await this.userSockets(userId)) {
+                try {
+                    // Rehydrate for this recipient; never reuse another workspace's view.
+                    const current = await inChatWorkspace(socket, () => this.chatService.getRoom(room.id, userId));
+                    socket.emit('room:updated', current);
+                } catch { await socket.leave(`room:${room.id}`); }
+            }
+        } catch { this.logger.warn('Chat realtime room update unavailable.'); }
     }
 
     /**

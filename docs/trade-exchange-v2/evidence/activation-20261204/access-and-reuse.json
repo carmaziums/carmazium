@@ -1,0 +1,80 @@
+{
+  "accessDenials": [
+    {
+      "actor": "provider",
+      "service": "DELIVERY",
+      "action": "admin approval",
+      "status": 403
+    },
+    {
+      "actor": "outsider",
+      "service": "DELIVERY",
+      "action": "admin approval",
+      "status": 403
+    },
+    {
+      "actor": "anonymous",
+      "service": "DELIVERY",
+      "action": "admin approval",
+      "status": 401
+    },
+    {
+      "actor": "outsider",
+      "service": "DELIVERY",
+      "action": "change declaration",
+      "status": 403
+    },
+    {
+      "actor": "provider",
+      "service": "INSPECTION",
+      "action": "admin approval",
+      "status": 403
+    },
+    {
+      "actor": "outsider",
+      "service": "INSPECTION",
+      "action": "admin approval",
+      "status": 403
+    },
+    {
+      "actor": "anonymous",
+      "service": "INSPECTION",
+      "action": "admin approval",
+      "status": 401
+    },
+    {
+      "actor": "outsider",
+      "service": "INSPECTION",
+      "action": "change declaration",
+      "status": 403
+    }
+  ],
+  "prematureApproval": [
+    {
+      "service": "DELIVERY",
+      "status": 400,
+      "message": "Provider verification is incomplete. Complete and approve: Motor Trade Insurance, Public Liability Insurance."
+    },
+    {
+      "service": "INSPECTION",
+      "status": 400,
+      "message": "Provider verification is incomplete. Complete and approve: Public Liability Insurance."
+    }
+  ],
+  "repeatApplication": [
+    {
+      "service": "DELIVERY",
+      "sameId": true,
+      "status": "APPROVED",
+      "http": 201
+    },
+    {
+      "service": "INSPECTION",
+      "sameId": true,
+      "status": "APPROVED",
+      "http": 201
+    }
+  ],
+  "nativeScope": "Actual Android document component displays approved/current evidence for both approved capabilities; isolated Expo/login adapter",
+  "normalInstalledApp": false
+}

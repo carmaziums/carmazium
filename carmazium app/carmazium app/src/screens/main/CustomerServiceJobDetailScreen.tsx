@@ -1,3 +1,5 @@
+import { CompletionEvidencePanel, type CompletionInput } from '../../components/CompletionEvidencePanel';
+import { DirectBookingPanel } from '../../components/DirectBookingPanel';
 import { ServiceJobChanges } from '../../components/ServiceJobChanges';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -30,6 +32,7 @@ import {
   confirmCustomerServiceJob,
   disputeCustomerServiceJob,
   formatPence,
+  formatServiceAddress,
   classifyServiceCheckoutTarget,
   servicePaymentEvidence,
   servicePaymentStatusText,
@@ -140,7 +143,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
   // before React has rendered the first busy state. The backend also claims
   // exactly one quote atomically; the client never assumes payment succeeded.
   const openCheckout = async (quote: ServiceQuote, resume = false) => {
-    if (!job || checkoutPending.current || busy !== null || actionPending.current) return;
+    if (!job || job.directBooking || checkoutPending.current || busy !== null || actionPending.current) return;
     if (resume) {
       if (job.status !== 'ACCEPTED' || job.acceptedQuoteId !== quote.id || job.payment?.status !== 'PENDING') {
         setError('This job is no longer awaiting checkout. Refresh for the current payment status.');
@@ -185,7 +188,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
   };
 
   const chooseProvider = (quote: ServiceQuote) => {
-    if (!job || busy !== null || checkoutPending.current || actionPending.current) return;
+    if (!job || job.directBooking || busy !== null || checkoutPending.current || actionPending.current) return;
     if (job.status !== 'OPEN' || !isServiceQuoteSelectable(quote)) {
       setError('That quote has expired or the job has changed. Refresh and compare current offers.');
       void load();
@@ -242,18 +245,18 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
   };
 
   const confirmJob = () => {
-    if (!job || !serviceCompletionReview(job) || actionPending.current || checkoutPending.current || busy !== null) return;
+    if (!job || job.customerPermissions?.canPay === false || !serviceCompletionReview(job) || actionPending.current || checkoutPending.current || busy !== null) return;
     Alert.alert(
       'Confirm service completion?',
-      'Only confirm after checking the completed work. This releases the provider payout through the existing payment process. If something is wrong, raise a dispute instead.',
+      'Only confirm after checking the completed work. This authorises payment release to the provider. If something is wrong, raise a dispute instead.',
       [
         { text: 'Review again', style: 'cancel' },
         {
-          text: 'Confirm and release payout',
+          text: 'Confirm and release payment',
           onPress: () => void run(
             'confirm',
             () => confirmCustomerServiceJob(job.id),
-            'Service completion confirmed. Provider payout recorded.',
+            'Service completion confirmed. Payment release recorded. Bank delivery is unconfirmed.',
           ),
         },
       ],
@@ -261,7 +264,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
   };
 
   const cancelJob = () => {
-    if (!job) return;
+    if (!job || job.directBooking) return;
     Alert.alert(
       'Cancel this job?',
       'Any active provider quotes will be withdrawn.',
@@ -285,8 +288,8 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
     Alert.alert(
       'Raise a dispute?',
       job.status === 'RELEASED'
-        ? 'This opens a post-payout review. The provider transfer is not automatically reversed.'
-        : 'This pauses the usual provider payout while CarMazium reviews the service.',
+        ? 'This opens a post-release review. The provider transfer is not automatically reversed.'
+        : 'This pauses the usual payment release while CarMazium reviews the service.',
       [
         { text: 'Not now', style: 'cancel' },
         {
@@ -345,6 +348,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
   }
 
   const paymentEvidence = servicePaymentEvidence(job.payment, job.agreedAmountPence);
+  const refundFailed = job.payment?.stripeRefundStatus === 'failed';
   const completionReview = serviceCompletionReview(job);
   const isInspection = job.serviceType === 'INSPECTION';
   const paidState = ['PAID', 'IN_PROGRESS', 'COMPLETED', 'RELEASED', 'DISPUTED'].includes(job.status);
@@ -406,21 +410,22 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>{job.title}</Text>
-              <Text style={styles.status}>{statusText(job.status)}</Text>
+              {(!job.directBooking || paidState) && <Text style={styles.status}>{statusText(job.status)}</Text>}
             </View>
           </View>
 
 
-        <View style={styles.nextStepCard}>
+        {job.directBooking && <DirectBookingPanel key={JSON.stringify([job.id, job.status, job.payment?.status])} jobId={job.id} onChange={load} />}
+        {(!job.directBooking || paidState) && <View style={styles.nextStepCard}>
           <Ionicons name="information-circle-outline" size={20} color={Colors.accent} />
           <View style={{ flex: 1 }}>
             <Text style={styles.sectionLabel}>NEXT STEP</Text>
             <Text style={styles.providerName}>{nextStep.title}</Text>
             <Text style={styles.bodyText}>{nextStep.description}</Text>
           </View>
-        </View>
+        </View>}
 
-        {job.status === 'ACCEPTED' && accepted ? (
+        {!job.directBooking && job.status === 'ACCEPTED' && accepted ? (
           <View style={styles.card}>
             <Text style={styles.sectionLabel}>PAYMENT REQUIRED</Text>
             <Text style={styles.providerName}>{providerName(accepted)}</Text>
@@ -530,24 +535,25 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
             <Text style={styles.sectionLabel}>CONFIRM SERVICE</Text>
             <Text style={styles.bodyText}>
               The provider marked this {isInspection ? 'inspection' : 'delivery'} complete.
-              Confirm only when you are satisfied. Confirming authorises provider payout; raise a dispute if the work is incomplete or incorrect.
+              Confirm only when you are satisfied. Confirming authorises payment release. Raise a dispute if the work is incomplete or incorrect.
             </Text>
             <Text style={styles.muted}>
-              {completionReview
+              {job.requiresCustomerConfirmation || job.payment?.customerPricing !== undefined ? "Confirm only after checking the completed service. Automatic release is disabled for this booking." : job.directBooking && job.requiresCustomerConfirmation === undefined ? "Check the payment record. Automatic release has not been verified." : completionReview
                 ? completionReview.elapsed
                   ? 'The 48-hour review period has elapsed. Automatic confirmation may still be processing; check payment status.'
                   : `Automatic confirmation becomes eligible after ${formatUkServiceDateTime(completionReview.dueAt)}, unless a dispute blocks release.`
-                : 'Completion is awaiting verification. Do not rely on an automatic payout date yet.'}
+                : 'Completion is awaiting verification. Do not rely on an automatic release date yet.'}
             </Text>
             <TouchableOpacity
               style={[styles.primaryButton, busy === 'confirm' && styles.disabled]}
-              disabled={busy !== null || !completionReview}
+              disabled={busy !== null || !completionReview || job.customerPermissions?.canPay === false}
               onPress={confirmJob}
             >
               {busy === 'confirm'
                 ? <ActivityIndicator size="small" color={Colors.onAccent} />
                 : <Text style={styles.primaryText}>CONFIRM COMPLETION</Text>}
             </TouchableOpacity>
+            {job.customerPermissions?.canPay === false && <Text style={styles.bodyText}>The owner must grant payment access before you can release payment to the provider.</Text>}
           </View>
         ) : null}
 
@@ -559,7 +565,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
           </TouchableOpacity>
         ) : null}
 
-        {job.status === 'OPEN' ? (
+        {!job.directBooking && job.status === 'OPEN' ? (
           <View style={styles.card}>
             <Text style={styles.sectionLabel}>PROVIDER QUOTES ({activeQuotes.length})</Text>
             {activeQuotes.length === 0 ? (
@@ -612,7 +618,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
             label={isInspection ? 'Inspection location' : 'Route'}
             value={
               isInspection
-                ? [job.serviceAddress, job.servicePostcode].filter(Boolean).join(', ') || 'Location pending'
+                ? formatServiceAddress(job.serviceAddress, job.servicePostcode) || 'Location pending'
                 : `${job.pickupPostcode || 'Pickup'} → ${job.deliveryPostcode || 'Delivery'}`
             }
           />
@@ -631,22 +637,30 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
 
 
 
-        {job.agreedAmountPence != null ? (
+        {job.agreedAmountPence != null && (!job.directBooking || job.payment) ? (
           <View style={styles.card}>
-            <Text style={styles.sectionLabel}>SERVICE PAYMENT</Text>
+            <Text style={styles.sectionLabel}>{job.customerRefundRows?.length || job.refundReviewPending ? "ORIGINAL PAYMENT" : "SERVICE PAYMENT"}</Text>
             <Text style={styles.bigPrice}>{formatPence(job.agreedAmountPence)}</Text>
-            <Text style={styles.bodyText}>
-              {servicePaymentStatusText(job.payment?.status)}
+            <Text accessibilityRole={refundFailed ? 'alert' : undefined} style={[styles.bodyText, refundFailed && { color: Colors.warning }]}>
+              {servicePaymentStatusText(job.payment?.status, job.payment?.stripeRefundStatus)}
             </Text>
-            {paymentEvidence ? (
+            {job.refundReviewPending ? <Text accessibilityLiveRegion="polite" style={styles.bodyText}>CarMazium is checking a refund for this booking. The final amounts will appear once the payment records agree.</Text> : !refundFailed && job.customerRefundRows?.length ? (
               <View style={{ gap: 8, marginTop: 12 }}>
+                {job.customerRefundRows.map(({label,pence})=><Info key={label} icon="cash-outline" label={label} value={formatPence(pence)} />)}
+              </View>
+            ) : paymentEvidence ? (
+              <View style={{ gap: 8, marginTop: 12 }}>
+                {paymentEvidence.customerServiceChargePence !== undefined && <>
+                    <Info icon="cash-outline" label="Service price" value={formatPence(paymentEvidence.netServicePence)} />
+                    <Info icon="cash-outline" label="Customer service charge (3%)" value={formatPence(paymentEvidence.customerServiceChargePence)} />
+                </>}
                 <Info icon="cash-outline" label="Recorded customer amount" value={formatPence(paymentEvidence.grossPence)} />
                 {paymentEvidence.refundPence > 0 ? <>
-                  <Info icon="cash-outline" label="Recorded customer refund" value={formatPence(paymentEvidence.refundPence)} />
-                  <Info icon="cash-outline" label="Remaining service amount" value={formatPence(paymentEvidence.netServicePence)} />
+                  <Info icon="cash-outline" label={refundFailed ? "Refund amount requiring review" : "Recorded customer refund"} value={formatPence(paymentEvidence.refundPence)} />
+                  <Info icon="cash-outline" label={refundFailed ? "Recorded remaining service amount" : "Remaining service amount"} value={formatPence(paymentEvidence.netServicePence)} />
                 </> : null}
                 <Info icon="cash-outline" label="CarMazium service fee (9%)" value={formatPence(paymentEvidence.platformFeePence)} />
-                <Info icon="cash-outline" label="Provider allocation (91%)" value={formatPence(paymentEvidence.contractorPence)} />
+                <Info icon="cash-outline" label="Provider share (91% of the service price before adjustments)" value={formatPence(paymentEvidence.contractorPence)} />
               </View>
             ) : (
               <Text accessibilityRole="alert" style={styles.muted}>
@@ -656,7 +670,7 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
 
-        {job.status === 'OPEN' ? (
+        {!job.directBooking && job.status === 'OPEN' ? (
           <TouchableOpacity
             style={styles.cancelButton}
             onPress={cancelJob}
@@ -701,8 +715,9 @@ const CustomerJobDetail: React.FC<Props> = ({ navigation, route }) => {
             </>}
           </View>
         ) : null}
-        <ServiceJobChanges job={job} role="customer" onChange={load} disabled={busy !== null}
-          onBusyChange={value => { actionPending.current = value; setBusy(value ? 'support' : null); }} />
+        <>{job.requiresCompletionProof && !(job.directBooking && ['ACCEPTED', 'EXPIRED', 'CANCELLED'].includes(job.status) && !job.startedAt && (!job.payment || (!job.payment.paidAt && ['PENDING', 'FAILED'].includes(job.payment.status)))) && <CompletionEvidencePanel key={job.id} jobId={job.id} status={job.status} role="customer" />}</>
+        {!job.directBooking && <ServiceJobChanges job={job} role="customer" onChange={load} disabled={busy !== null}
+          onBusyChange={value => { actionPending.current = value; setBusy(value ? 'support' : null); }} />}
       </ScrollView>
     </View>
   );

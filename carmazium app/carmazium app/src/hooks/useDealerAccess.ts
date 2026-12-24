@@ -1,51 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DealerAccess, DealerPermission, getDealerAccess } from '../lib/dealerAccessApi';
 import { useWorkspaceStore } from '../store/workspaceStore';
-import {
-  DealerAccess,
-  DealerPermission,
-  getDealerAccess,
-} from '../lib/dealerAccessApi';
 
 export function useDealerAccess(enabled = true) {
   const generation = useWorkspaceStore(state => state.generation);
   const request = useRef(0);
-  const [access, setAccess] = useState<DealerAccess | null>(null);
-  const [loading, setLoading] = useState(enabled);
-  const [error, setError] = useState<string | null>(null);
-
+  const [result, setResult] = useState<{ generation: number; access: DealerAccess | null; loading: boolean; error: string | null }>({
+    generation, access: null, loading: enabled, error: null,
+  });
   const refresh = useCallback(async (force = false) => {
     const sequence = ++request.current;
-    if (!enabled) {
-      setAccess(null);
-      setError(null);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setAccess(null);
-    setError(null);
+    const current = () => sequence === request.current && useWorkspaceStore.getState().generation === generation;
+    setResult({ generation, access: null, loading: enabled, error: null });
+    if (!enabled) return;
     try {
-      const result = await getDealerAccess(force);
-      if (sequence === request.current) setAccess(result);
+      const access = await getDealerAccess(force);
+      if (current()) setResult({ generation, access, loading: false, error: null });
     } catch (err: any) {
-      if (sequence !== request.current) return;
-      setAccess(null);
-      setError(err?.message || 'Unable to load dealership permissions.');
-    } finally {
-      if (sequence === request.current) setLoading(false);
+      if (current()) setResult({ generation, access: null, loading: false, error: err?.message || 'Unable to load dealership permissions.' });
     }
   }, [enabled, generation]);
-
   useEffect(() => {
-    refresh();
-    return () => { request.current += 1; };
+    void refresh();
+    return () => { request.current++; };
   }, [refresh]);
-
+  const access = enabled && result.generation === generation ? result.access : null;
+  const loading = enabled && (result.generation !== generation || result.loading);
+  const error = enabled && result.generation === generation ? result.error : null;
   const hasPermission = useCallback(
-    (permission: DealerPermission) => !!access?.permissions?.includes(permission),
-    [access],
+    (permission: DealerPermission) => !!access?.permissions?.includes(permission), [access],
   );
-
   return { access, loading, error, hasPermission, refresh };
 }

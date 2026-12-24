@@ -1,0 +1,12 @@
+{
+  "theme": "light",
+  "hashes": {
+    "components/tradexchange/NativeOperatingBasePanel.tsx": "24c8f30dbf2c2e7d1ad5118e0751e671b821cb46d32a3f74859f6ae48f33fd4d",
+    "components/Button.tsx": "c5146055aa5b21d7873d0b78016f6b0483cf67468b7cb1e3986c6ea3e168472a",
+    "constants/colors.ts": "9c92f8544d89aac46e0ea2ad93ab04e0d6ad97fbc2ff6bb076ee1a06e2a38532",
+    "constants/typography.ts": "31d7ebe35dbb1259041e83846ff052a2c52c61269c6a61f63d89bcf331b2911c"
+  },
+  "scope": "Real native operating-base panel and controls; offline synthetic owner, location and records. No backend writes, permissions, private evidence, approval or money.",
+  "note": "Initial light-mode Android screenshot predates the final consent hit-target and disabled-text contrast refinements; not full native acceptance.",
+  "image": "native-operating-base-light-top.png"
+}

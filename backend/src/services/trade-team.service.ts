@@ -1,3 +1,4 @@
+import { applyExistingProfileCapability } from './capability-application';
 import {
     BadRequestException,
     ConflictException,
@@ -511,24 +512,8 @@ export class TradeTeamService {
                 ...(dealer.businessAddress ? { serviceArea: dealer.businessAddress } : {}),
             },
         });
-        const existing = await this.prisma.contractorCapability.findUnique({
-            where: { contractorId_serviceType: { contractorId: profile.id, serviceType } },
-        });
-        if (existing?.status === CapabilityStatus.APPROVED || existing?.status === CapabilityStatus.PENDING) return existing;
-        if (existing?.status === CapabilityStatus.SUSPENDED) {
-            throw new ConflictException('This business service capability is suspended. Contact CarMazium support or an administrator.');
-        }
-        const capability = await this.prisma.contractorCapability.upsert({
-            where: { contractorId_serviceType: { contractorId: profile.id, serviceType } },
-            create: { contractorId: profile.id, serviceType },
-            update: {
-                status: CapabilityStatus.PENDING,
-                appliedAt: new Date(),
-                reviewedAt: null,
-                reviewedById: null,
-                reviewNote: null,
-            },
-        });
+        const { capability, changed } = await applyExistingProfileCapability(this.prisma, profile.id, serviceType);
+        if (!changed) return capability;
         await this.announceNewApplication(ownerUserId, dealer.companyName, serviceType, capability.id);
         return capability;
     }

@@ -559,7 +559,7 @@ export default function WonAuctionPage({ params: paramsPromise }: { params: Prom
                                 {inspectionServiceEnabled && !auction.sellerBonusReleased && (
                                     <div className="rounded-xl border border-[var(--border-default)] p-4 space-y-3">
                                         <h3 className="font-bold">Inspect before handover</h3>
-                                        <p className="text-sm leading-6 text-[var(--text-secondary)]">Request quotes for this won vehicle. A completed linked inspection recording faults may allow refusal before approved handover. The £125 buyer fee is refunded if paid; an approved waiver has no cash refund.</p>
+                                        <p className="text-sm leading-6 text-[var(--text-secondary)]">Find an inspection provider for this won vehicle. A completed linked inspection recording faults may allow refusal before approved handover. The £125 buyer fee is refunded if paid; an approved waiver has no cash refund.</p>
                                         <ArrangeInspection auctionId={auction.id} />
                                     </div>
                                 )}

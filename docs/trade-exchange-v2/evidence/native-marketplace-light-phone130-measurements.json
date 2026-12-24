@@ -1,0 +1,51 @@
+{
+  "theme": "light",
+  "contentWidthDp": 390,
+  "fontScale": 1.3,
+  "api": "Synthetic in-memory fixture, network disabled",
+  "pickerControls": [
+    {
+      "label": "Close",
+      "widthDp": 48,
+      "heightDp": 48
+    },
+    {
+      "label": "Choose an option",
+      "widthDp": 600,
+      "heightDp": 52
+    },
+    {
+      "label": "09:00–17:00",
+      "widthDp": 600,
+      "heightDp": 52
+    }
+  ],
+  "reviewControls": [
+    {
+      "label": "1 star",
+      "widthDp": 48,
+      "heightDp": 48
+    },
+    {
+      "label": "2 stars",
+      "widthDp": 48,
+      "heightDp": 48
+    },
+    {
+      "label": "3 stars",
+      "widthDp": 48,
+      "heightDp": 48
+    },
+    {
+      "label": "4 stars",
+      "widthDp": 48,
+      "heightDp": 48
+    },
+    {
+      "label": "5 stars",
+      "widthDp": 48,
+      "heightDp": 48
+    }
+  ],
+  "completed": true
+}

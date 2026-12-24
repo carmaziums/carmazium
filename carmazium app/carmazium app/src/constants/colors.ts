@@ -162,7 +162,7 @@ const darkPalette = {
   dashboardBuy: '#1e40af',
   dashboardBusiness: '#6b21a8',
   dashboardServices: '#0f766e',
-  dashboardAccount: '#334155',
+  dashboardAccount: '#6b21a8',
   dashboardShadowBorder: '#00000030',
   dashboardWhite15: '#ffffff26',
   dashboardWhite25: '#ffffff40',
@@ -192,7 +192,8 @@ const darkPalette = {
   // active dot. This is the translucent ground it sits on.
   tabBarBg: 'rgba(30, 41, 59, 0.92)',
   tabBarBorder: 'rgba(255, 255, 255, 0.14)',
-  tabActive: accent,
+  // Small navigation labels need text contrast, not the decorative brand red.
+  tabActive: errorLight,
   tabInactive: '#A3B1C4',
 
   // ═══ Input ═════════════════════════════════════════════════════════════════
@@ -512,7 +513,7 @@ const lightPalette: Palette = {
   dashboardBuy: '#1e40af',
   dashboardBusiness: '#6b21a8',
   dashboardServices: '#0f766e',
-  dashboardAccount: '#334155',
+  dashboardAccount: '#6b21a8',
   dashboardShadowBorder: '#00000030',
   dashboardWhite15: '#ffffff26',
   dashboardWhite25: '#ffffff40',
@@ -527,6 +528,7 @@ const lightPalette: Palette = {
   // Tab bar / input
   tabBarBg: 'rgba(255, 255, 255, 0.94)',
   tabBarBorder: lBorder,
+  tabActive: accentDeep,
   tabInactive: lMuted,
   inputBg: lInput,
   inputBorder: lBorder,

@@ -91,6 +91,7 @@ test('dealer route remains named and gated, including Block 6 website-canonical 
   assert.ok(workspaceSelector.includes('Choose Personal or Work workspace'));
   assert.ok(workspaceSelector.includes('current.selectWorkspace(id)'));
   assert.doesNotMatch(workspaceSelector, /setAccountRole|\/users\/elevate/);
+  assert.ok(app('lib/nativeWorkspace.ts').includes("id: 'personal'"));
   assert.ok(drawer.includes("navigation.navigate('Main'"));
   assert.ok(!drawer.includes("const isActualDealer = role === 'dealer'"));
 });

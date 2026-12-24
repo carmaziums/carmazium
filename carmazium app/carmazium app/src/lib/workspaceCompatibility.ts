@@ -16,7 +16,7 @@ export async function ensureNativeWorkspaceSupport(apiUrl: string, token: string
     });
     if (!workspaceIsCurrent(snapshot)) throw workspaceChangedError();
     if (!response.ok) {
-      if (response.status === 401) throw new Error('Please sign in again to open this workspace.');
+      if (response.status === 401) throw Object.assign(new Error('Please sign in again to open this workspace.'), { code: 'WORKSPACE_SESSION_EXPIRED' });
       if (response.status === 403) throw new Error('This workplace is no longer available. Choose Personal or refresh your workspaces.');
       throw new Error('Personal/Work is temporarily unavailable. Please retry shortly.');
     }

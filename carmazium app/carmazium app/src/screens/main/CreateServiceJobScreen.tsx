@@ -1,3 +1,5 @@
+import { marketplaceExperienceEnabled } from '../../lib/tradeMarketplace';
+import { nativeContentTarget } from '../../lib/nativeContentLinks';
 import React, { useEffect, useRef, useState } from 'react';
 import { ScreenBackBar } from '../../components/ScreenBackBar';
 import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -23,10 +25,30 @@ const validYear = (year: string) => !year || (/^\d{4}$/.test(year) && Number(yea
 const safeText = (value: unknown, max: number) => typeof value === 'string' ? value.slice(0, max) : '';
 const postcodeValid = (value: string) => /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i.test(value.trim());
 
-export const CreateServiceJobScreen: React.FC<Props> = ({ navigation, route }) => {
+// Existing vehicle and purchase buttons use this route. The marketplace flag
+// must select the same native journey as web links without mounting legacy drafts.
+export const CreateServiceJobScreen: React.FC<Props> = props => marketplaceExperienceEnabled
+  ? <MarketplaceJobEntry {...props} /> : <LegacyCreateServiceJobScreen {...props} />;
+
+function MarketplaceJobEntry({ navigation, route }: Props) {
+  useEffect(() => {
+    const purchase = route.params.purchase;
+    const params = new URLSearchParams();
+    if (route.params.kind) params.set('kind', route.params.kind);
+    if (purchase) for (const [key, value] of Object.entries({ listingId: purchase.listingId, sourceAuctionId: purchase.sourceAuctionId, sourceOfferId: purchase.sourceOfferId, registration: purchase.registration, vehicleTitle: purchase.title, make: purchase.make, model: purchase.model, year: purchase.year })) {
+      if (value !== undefined) params.set(key, String(value));
+    }
+    const target = nativeContentTarget('/services/' + (route.params.serviceType === 'INSPECTION' ? 'inspection' : 'delivery') + '?' + params.toString());
+    if (target?.name === 'Services') navigation.replace('Services', target.params);
+  }, [navigation, route.params]);
+  return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: Colors.bgPrimary }}><ActivityIndicator accessibilityLabel="Opening service marketplace" color={Colors.accent} /></View>;
+}
+
+const LegacyCreateServiceJobScreen: React.FC<Props> = ({ navigation, route }) => {
   const serviceType: ServiceType = route.params.serviceType;
   const delivery = serviceType === 'DELIVERY';
   const purchase = route.params.purchase;
+  const canSelfCollect = delivery && typeof purchase?.listingId === 'string' && purchase.listingId.trim().length > 0;
   const kind = route.params.kind;
   const explicitTransport = kind === 'collection' || kind === 'recovery' || kind === 'delivery' ? kind : undefined;
   const explicitInspection = kind && Object.prototype.hasOwnProperty.call(inspectionKinds, kind) ? kind as InspectionKind : undefined;
@@ -53,7 +75,7 @@ export const CreateServiceJobScreen: React.FC<Props> = ({ navigation, route }) =
   const [inspectionKind, setInspectionKind] = useState<InspectionKind>('prepurchase');
   const [transportKind, setTransportKind] = useState<TransportKind>('delivery');
   const recovery = transportKind === 'recovery';
-  const selfCollection = delivery && transportKind === 'self';
+  const selfCollection = canSelfCollect && transportKind === 'self';
   const [saving, setSaving] = useState(false);
   const [asap, setAsap] = useState(true);
   const [requestedFor, setRequestedFor] = useState<Date | null>(null);
@@ -91,7 +113,7 @@ export const CreateServiceJobScreen: React.FC<Props> = ({ navigation, route }) =
             setDeliveryAddress(safeText(saved.deliveryAddress, 300));
             setAddress(safeText(saved.address, 300));
             setInspectionKind(explicitInspection ?? (typeof saved.inspectionKind === 'string' && Object.prototype.hasOwnProperty.call(inspectionKinds,saved.inspectionKind) ? saved.inspectionKind as InspectionKind : 'prepurchase'));
-            setTransportKind(explicitTransport ?? (saved.transportKind === 'self' || saved.transportKind === 'collection' || saved.transportKind === 'recovery' || saved.transportKind === 'delivery' ? saved.transportKind : saved.recovery === true ? 'recovery' : 'delivery'));
+            setTransportKind(explicitTransport ?? ((canSelfCollect && saved.transportKind === 'self') || saved.transportKind === 'collection' || saved.transportKind === 'recovery' || saved.transportKind === 'delivery' ? saved.transportKind : saved.recovery === true ? 'recovery' : 'delivery'));
             setAsap(saved.asap !== false);
             const date = typeof saved.requestedFor === 'string' ? new Date(saved.requestedFor) : null;
             setRequestedFor(date && Number.isFinite(date.getTime()) ? date : null);
@@ -109,7 +131,7 @@ export const CreateServiceJobScreen: React.FC<Props> = ({ navigation, route }) =
       setDraftOwner(draftKey);
     }).catch(() => { if (!cancelled) setDraftOwner(draftKey); });
     return () => { cancelled = true; };
-  }, [draftKey, delivery, purchase, explicitTransport, explicitInspection]);
+  }, [draftKey, delivery, purchase, explicitTransport, explicitInspection, canSelfCollect]);
 
   useEffect(() => {
     if (!draftReady || !draftKey || posted.current) return;
@@ -154,7 +176,7 @@ export const CreateServiceJobScreen: React.FC<Props> = ({ navigation, route }) =
   );
   const submit = async () => {
     // Self-collection is a plan, never a provider job or a completed handover.
-    if (selfCollection || saving || !draftReady) return;
+    if (transportKind === 'self' || saving || !draftReady) return;
     const incomplete = vehicles.findIndex(vehicle =>
       !vehicle.registration.trim() && !(vehicle.make.trim() && vehicle.model.trim()));
     if (incomplete !== -1) {
@@ -229,7 +251,7 @@ export const CreateServiceJobScreen: React.FC<Props> = ({ navigation, route }) =
     <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>{delivery ? 'Request vehicle transport' : 'Request vehicle inspection'}</Text>
       <Text style={styles.subtitle}>Approved providers can quote for your request. Posting does not book a provider or take payment.</Text>
-      {delivery && <View style={styles.whenCard}><Text style={styles.label}>Choose transport type</Text>{(['delivery','collection','recovery','self'] as const).map(kind => <TouchableOpacity key={kind} style={[styles.addVehicle, transportKind === kind && {borderColor: Colors.accent}]} accessibilityRole="radio" accessibilityState={{checked: transportKind === kind}} onPress={() => setTransportKind(kind)}><Text style={styles.addVehicleText}>{kind === 'self' ? "I'm collecting this car myself" : kind.charAt(0).toUpperCase() + kind.slice(1)}{transportKind === kind ? ' — selected' : ''}</Text></TouchableOpacity>)}</View>}
+      {delivery && <View style={styles.whenCard}><Text style={styles.label}>Choose transport type</Text>{(['delivery','collection','recovery',...(canSelfCollect ? ['self'] : [])] as TransportKind[]).map(kind => <TouchableOpacity key={kind} style={[styles.addVehicle, transportKind === kind && {borderColor: Colors.accent}]} accessibilityRole="radio" accessibilityState={{checked: transportKind === kind}} onPress={() => setTransportKind(kind)}><Text style={styles.addVehicleText}>{kind === 'self' ? "I'm collecting this car myself" : kind.charAt(0).toUpperCase() + kind.slice(1)}{transportKind === kind ? ' — selected' : ''}</Text></TouchableOpacity>)}</View>}
       {selfCollection ? (
         <View style={styles.whenCard}>
           <Text style={styles.label}>Collect the vehicle yourself</Text>
