@@ -233,7 +233,12 @@ async function browserChecks(mode) {
         assert.equal(rejected.status, 405);
         report.adapterSafety = { credentialedCors: true, renderableProviderCount: 20, mutationRejectedStatus: 405 };
         const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => ['PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'TEMP', 'TMP', 'COMSPEC', 'NUMBER_OF_PROCESSORS'].includes(key.toUpperCase())));
-        const version = await (await fetch('http://127.0.0.1:9223/json/version')).json();
+        const cdpPort = process.env.TRADEXCHANGE_QA_CDP_PORT || '9223';
+        if (!/^\d{1,5}$/.test(cdpPort) || Number(cdpPort) < 1 || Number(cdpPort) > 65535) throw Error('Invalid loopback CDP port');
+        const version = await (await fetch('http://127.0.0.1:' + cdpPort + '/json/version')).json();
+        const debuggerUrl = new URL(version.webSocketDebuggerUrl);
+        if (debuggerUrl.protocol !== 'ws:' || debuggerUrl.hostname !== '127.0.0.1' || debuggerUrl.port !== cdpPort) throw Error('CDP must remain on selected loopback port');
+        report.browserEndpoint = { port: Number(cdpPort), ownedLauncher: process.env.TRADEXCHANGE_QA_CDP_PORT !== undefined };
         browser = await connect(version.webSocketDebuggerUrl);
         report.browser = await browser.send('Browser.getVersion');
         for (const mode of modes) {
