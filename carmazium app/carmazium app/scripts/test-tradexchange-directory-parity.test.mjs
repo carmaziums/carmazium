@@ -1,3 +1,4 @@
+import { workspaceViewFixture, workspaceScopeFixtureModules } from './helpers/native-workspace-view-fixture.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -22,6 +23,8 @@ async function mount({ marketplaceEnabled = false, role = 'buyer', staff = false
   const navigation = { navigate: (...args) => destinations.push(args), goBack() {}, setParams() {} };
   const native = Object.fromEntries(['ScrollView', 'StatusBar', 'Text', 'TouchableOpacity', 'View'].map(name => [name, name]));
   const { ServicesScreen } = compile('screens/main/ServicesScreen.tsx', {
+    '../../store/workspaceStore': workspaceViewFixture(role === 'contractor' ? 'provider' : role === 'dealer' || staff ? 'dealer' : 'personal', !staff || hasDealerProfile, guest),
+    '../../components/WorkspaceSelector': { WorkspaceSelector: 'WorkspaceSelector' },
     react: React,
     'react-native': { ...native, StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width, fontScale }) },
     'expo-image': { Image: 'Image' },
@@ -69,7 +72,7 @@ test('business-owner access is direct, staff use dealer dashboard and specialist
   for (const [role, staff, label, target, provider, hasDealerProfile = false] of [
     ['dealer', false, 'Manage Partner Account', 'PartnerDashboard', true],
     ['contractor', false, 'Manage Partner Account', 'PartnerDashboard', true],
-    ['dealer', true, 'Open dealer dashboard', 'Tabs', false],
+    ['dealer', true, 'Open dealer dashboard', 'Tabs', true],
     ['dealer', true, 'Manage Partner Account', 'PartnerDashboard', true, true],
     ['contractor', true, 'Manage Partner Account', 'PartnerDashboard', true],
     ['finance_partner', false, 'Explore Partner Accounts', 'PartnerGuide', false],
@@ -135,7 +138,7 @@ test('native content links retain validated service scope, warranty listing and 
 });
 
 test('enabled marketplace opens in existing Services and hands the booking to the existing customer job screen',async()=>{
- const m=await mount({marketplaceEnabled:true,settings:{availability:{DELIVERY:false,INSPECTION:false}}});
+ const m=await mount({marketplaceEnabled:true,settings:{availability:{DELIVERY:true,INSPECTION:true}}});
  try{
   assert.equal(m.card('Get transport quotes').props.disabled,false);await m.tap(m.card('Get transport quotes'));
   let market=m.renderer.root.findByType('NativeMarketplace');assert.equal(market.props.initial.category,'delivery');
@@ -143,6 +146,20 @@ test('enabled marketplace opens in existing Services and hands the booking to th
   await act(async()=>market.props.onClose());await m.tap(m.card('Request an inspection'));
   market=m.renderer.root.findByType('NativeMarketplace');assert.equal(market.props.initial.category,'inspection');
  }finally{await m.close();}
+});
+
+test('enabled marketplace still blocks paused or unconfirmed service entry and keeps history accessible',async()=>{
+ for(const [availability,transport,inspection] of [[{DELIVERY:false,INSPECTION:true},true,false],[{DELIVERY:true,INSPECTION:false},false,true],[{},true,true]]){
+  const m=await mount({marketplaceEnabled:true,settings:{availability}});
+  try{
+   for(const [label,disabled] of [['Get transport quotes',transport],['Request an inspection',inspection]]){
+    assert.equal(m.card(label).props.disabled,disabled);
+    assert.equal(m.card(label).props.accessibilityState.disabled,disabled);
+    if(disabled){await m.tap(m.card(label));assert.equal(m.renderer.root.findAllByType('NativeMarketplace').length,0);assert.equal(m.destinations.length,0);}
+   }
+   assert.ok(m.button('My service requests'));
+  }finally{await m.close();}
+ }
 });
 
 test('existing purchase buttons open the enabled marketplace without restoring or posting a legacy draft',async()=>{
