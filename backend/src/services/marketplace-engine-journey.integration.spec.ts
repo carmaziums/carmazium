@@ -1,4 +1,4 @@
-import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -172,6 +172,23 @@ suite('Engine-only PostgreSQL cross-category comparison and booking', () => {
             expect((await bookings.create(customer.id, hold.id, input)).jobId).toBe(booking.jobId);
             expect(await db.servicePayment.count({ where: { jobId: booking.jobId } })).toBe(0);
             expect(await db.serviceQuote.count({ where: { jobId: booking.jobId } })).toBe(0);
+            // Converted bookings keep the shared slot occupied; cancelling an unconverted
+            // hold frees only its own capacity and never resurrects the cancelled quote.
+            expect((await reservations.availability(competingCustomer.id, competingQuote.id, date)).windows[0].remaining).toBe(0);
+            await expect(reservations.reserve(competingCustomer.id, competingQuote.id, request)).rejects.toBeInstanceOf(ConflictException);
+            const nextDate = new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10);
+            const nextRequest = { ...request, date: nextDate };
+            const temporary = await reservations.reserve(competingCustomer.id, competingQuote.id, nextRequest);
+            await expect(reservations.cancel(customer.id, temporary.id)).rejects.toBeInstanceOf(NotFoundException);
+            expect((await reservations.cancel(competingCustomer.id, temporary.id)).status).toBe('CANCELLED');
+            expect((await reservations.cancel(competingCustomer.id, temporary.id)).status).toBe('CANCELLED');
+            expect(await db.marketplaceCapacityCancellation.count({ where: { holdId: temporary.id } })).toBe(1);
+            await expect(bookings.create(competingCustomer.id, temporary.id, input)).rejects.toBeInstanceOf(ConflictException);
+            expect(await db.marketplaceBooking.count({ where: { holdId: temporary.id } })).toBe(0);
+            const replacementQuote = await market.quote(customer.id, low.revision.id, quoteInput);
+            const replacement = await reservations.reserve(customer.id, replacementQuote.id, nextRequest);
+            expect(replacement.id).not.toBe(temporary.id);
+            expect((await reservations.cancel(customer.id, replacement.id)).status).toBe('CANCELLED');
             const snapshot = await db.marketplaceQuotationSnapshot.findUniqueOrThrow({ where: { id: quote.id } });
             expect((snapshot.snapshot as any).price).toEqual(quote.price);
             expect(snapshot.details).toMatchObject({ precision: 'ADDRESS_ESTIMATE' });
