@@ -28,7 +28,9 @@ export async function observeConnectPayout(db: PrismaService, config: ConfigServ
     const account = event.account;
     const object = event.data.object as Stripe.Payout;
     if (event.livemode !== live || !account || !/^acct_[a-zA-Z0-9]+$/.test(account) ||
-        object?.object !== 'payout' || object.livemode !== live || !/^po_[a-zA-Z0-9]+$/.test(object.id))
+        object?.object !== 'payout' || object.livemode !== live || !/^po_[a-zA-Z0-9]+$/.test(object.id) ||
+        !Number.isSafeInteger(object.amount) || object.amount === 0 ||
+        typeof object.currency !== 'string' || !/^[a-z]{3}$/.test(object.currency))
         throw new BadRequestException('Invalid connected payout.');
     const owner = await db.user.findUnique({ where: { stripeConnectAccountId: account }, select: { id: true } });
     if (!owner || !await db.servicePayment.findFirst({
@@ -54,13 +56,17 @@ export async function observeConnectPayout(db: PrismaService, config: ConfigServ
     const admins = await db.user.findMany({ where: { role: 'ADMIN', deletedAt: null, isEmailVerified: true }, select: { id: true } });
     if (!admins.length) throw unavailable();
     const mode = live ? 'Live' : 'Test';
-    const action = status === 'paid'
-        ? 'Reconcile the payout against its balance entries. Check Stripe for later changes.'
-        : 'Review the destination and balance in Stripe before considering any retry. Do not repeat the booking transfer.';
+    // Negative payouts can represent funding of a negative Stripe balance, not supplier bank credit.
+    const direction = payout.amount < 0 ? 'negative payout (balance funding)' : 'payout';
+    const action = payout.amount < 0
+        ? 'Review the balance funding in Stripe. Do not treat this as supplier bank credit or repeat a booking transfer.'
+        : status === 'paid'
+            ? 'Reconcile the payout against its balance entries. Check Stripe for later changes.'
+            : 'Review the destination and balance in Stripe before considering any retry. Do not repeat the booking transfer.';
     await db.notification.createMany({ skipDuplicates: true, data: admins.map(admin => {
         const digest = createHash('sha256').update(JSON.stringify(['connect-payout',live,account,payout.id,status,admin.id])).digest('hex');
         const id = [digest.slice(0,8),digest.slice(8,12),'8'+digest.slice(13,16),'a'+digest.slice(17,20),digest.slice(20,32)].join('-');
-        return { id, userId: admin.id, type: 'SYSTEM', title: mode+' Stripe payout reported '+status,
+        return { id, userId: admin.id, type: 'SYSTEM', title: mode+' Stripe '+direction+' reported '+status,
             message: 'Stripe reported '+status+' for '+payout.id+' on '+account+'. '+action+' A payout may cover several transactions.',
             data: { kind: 'CONNECT_PAYOUT_OBSERVATION', account, payoutId: payout.id, status, live } };
     }) });

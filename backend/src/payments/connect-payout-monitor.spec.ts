@@ -70,6 +70,40 @@ describe('connected account payout observations',()=>{
         await expect(f.run({...f.event,type:'payout.failed'})).rejects.toMatchObject({status:503});
         expect(f.db.notification.createMany).not.toHaveBeenCalled();
     });
+    it.each([
+        {amount:0}, {amount:1.5}, {amount:Number.MAX_SAFE_INTEGER+1},
+        {amount:'1500'}, {amount:null}, {currency:''}, {currency:'GBP'}, {currency:'gb'},
+        {currency:null},
+    ])('rejects signed malformed payout money before lookup: %j',async(fields)=>{
+        const f=fixture();
+        const invalid={...f.payout,...fields};
+        f.retrieve.mockResolvedValue(invalid as any);
+        await expect(f.run({...f.event,data:{object:invalid}} as any)).rejects.toMatchObject({status:400});
+        expect(f.db.user.findUnique).not.toHaveBeenCalled();
+        expect(f.retrieve).not.toHaveBeenCalled();
+        expect(f.db.notification.createMany).not.toHaveBeenCalled();
+    });
+    it('distinguishes negative balance funding from supplier bank credit and deduplicates replay',async()=>{
+        const f=fixture();
+        const payout={...f.payout,amount:-1500};
+        f.retrieve.mockResolvedValue(payout as any);
+        const event={...f.event,data:{object:payout}};
+        await f.run(event);
+        await f.run(event);
+        const [first,second]=f.db.notification.createMany.mock.calls.map(([x])=>x);
+        expect(first).toEqual(second);
+        expect(first.skipDuplicates).toBe(true);
+        expect(first.data[0].title).toContain('negative payout (balance funding)');
+        expect(first.data[0].message).toContain('Do not treat this as supplier bank credit');
+    });
+    it('preserves review-only non-GBP observations without allocating them to a booking',async()=>{
+        const f=fixture();
+        const payout={...f.payout,currency:'eur'};
+        f.retrieve.mockResolvedValue(payout as any);
+        await expect(f.run({...f.event,data:{object:payout}})).resolves.toEqual({received:true});
+        expect(f.db.notification.createMany).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(f.db.notification.createMany.mock.calls)).not.toMatch(/jobId|bookingId/);
+    });
     it('requests redelivery on retrieval errors, mismatches, absent recipients and failed writes',async()=>{
         const f=fixture();
         f.retrieve.mockRejectedValueOnce(Error('private')).mockResolvedValueOnce({...f.payout,amount:1} as any);
