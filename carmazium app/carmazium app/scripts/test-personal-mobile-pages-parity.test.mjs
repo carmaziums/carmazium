@@ -20,25 +20,30 @@ test('Personal performance rejects malformed and failed reads without false no-d
 test('Personal earnings preserves pennies, average sale and native receipts; failure hides zero totals',async()=>{
  for(const fail of [false,true]){const nav=[],paths=[];const {EarningsScreen}=compile('screens/seller/EarningsScreen.tsx',{'../../lib/apiClient':{apiClient:async p=>{paths.push(p);if(fail)throw Error('offline');return{success:true,data:{sales:[],totalRevenue:701.05,totalSales:1,auctionSales:[]}};}}});let t;await act(async()=>{t=create(React.createElement(EarningsScreen,{navigation:{navigate:p=>nav.push(p)}}));});assert.equal(paths[0],'/listings/earnings?scope=personal');if(fail){assert.equal(t.root.findAllByType('ErrorBanner').length,1);assert.doesNotMatch(words(t),/£0.00|TOTAL REVENUE/);}else{assert.match(words(t),/Avg. Sale Price/);assert.match(words(t),/£701.05/);await act(async()=>t.root.findAllByType('Button').find(n=>n.props.label==='Payment receipts').props.onPress());assert.deepEqual(nav,['PaymentHistory']);}await act(async()=>t.unmount());}
 });
-test('Saved dispatch follows selected Personal or authenticated Work membership, not preview role',()=>{
+test('Saved dispatch follows selected Personal or authenticated Work membership, not preview role',async()=>{
  let state={accountRole:'dealer',role:'dealer'};function DealerSavedScreen(){};
  const workspace=workspaceAuthModules(compile)['./workspaceStore'];
  const store=workspace.useWorkspaceStore;
  const business={id:'fixture-business',isVerified:true};
  store.getState().reconcileProfile({id:'owner',role:'DEALER',dealerProfile:business});
  const {SavedScreen}=compile('screens/main/SavedScreen.tsx',{'expo-image':{Image:'Image'},'../../screens/main/DealerSavedScreen':{},'./DealerSavedScreen':{DealerSavedScreen},'../../lib/nativeLayoutParity':{},'../../components/IconButton':{},'../../data/listings':{},'../../store/watchlistStore':{},'../../store/authStore':{useAuthStore:selector=>selector(state)},'../../store/workspaceStore':workspace,'../../lib/listingsApi':{},'../../lib/watchlistApi':{},'../../navigation/MainStackNavigator':{}});
- assert.equal(SavedScreen().type,DealerSavedScreen);
- assert.equal(store.getState().selectWorkspace('personal'),true);
- assert.equal(SavedScreen().type.name,'PersonalSavedScreen');
+ let selectedType,tree;
+ function DispatchProbe(){selectedType=SavedScreen().type;return null;}
+ await act(async()=>{tree=create(React.createElement(DispatchProbe));});
+ try {
+ assert.equal(selectedType,DealerSavedScreen);
+ await act(async()=>assert.equal(store.getState().selectWorkspace('personal'),true));
+ assert.equal(selectedType.name,'PersonalSavedScreen');
  state={accountRole:'buyer',role:'dealer'};
- store.getState().reconcileProfile({id:'buyer',role:'BUYER'});
+ await act(async()=>store.getState().reconcileProfile({id:'buyer',role:'BUYER'}));
  assert.equal(store.getState().selectWorkspace('dealer:fixture-business'),false);
- assert.equal(SavedScreen().type.name,'PersonalSavedScreen');
+ assert.equal(selectedType.name,'PersonalSavedScreen');
  state={accountRole:'buyer',role:'buyer'};
- store.getState().reconcileProfile({id:'buyer',role:'BUYER',dealerStaffMemberships:[{role:'SALES_AGENT',isActive:true,dealerProfile:business}]});
- assert.equal(SavedScreen().type.name,'PersonalSavedScreen');
- assert.equal(store.getState().selectWorkspace('dealer:fixture-business'),true);
- assert.equal(SavedScreen().type,DealerSavedScreen);
+ await act(async()=>store.getState().reconcileProfile({id:'buyer',role:'BUYER',dealerStaffMemberships:[{role:'SALES_AGENT',isActive:true,dealerProfile:business}]}));
+ assert.equal(selectedType.name,'PersonalSavedScreen');
+ await act(async()=>assert.equal(store.getState().selectWorkspace('dealer:fixture-business'),true));
+ assert.equal(selectedType,DealerSavedScreen);
+ } finally {await act(async()=>tree.unmount());}
 });
 
 test('Saved hydration retains hearts on failure, rejects repeated pages and ignores stale responses',async()=>{
