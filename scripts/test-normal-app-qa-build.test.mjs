@@ -123,7 +123,12 @@ test('CLI refuses local preparation and malformed branch without changing app.js
     const command = path.join(root, 'scripts/prepare-normal-app-qa.mjs');
     assert.notEqual(spawnSync(process.execPath, [command], { env, encoding: 'utf8' }).status, 0);
     assert.notEqual(spawnSync(process.execPath, [command, '--validate-only'], { env: { ...env, GITHUB_REF: 'refs/heads/main' }, encoding: 'utf8' }).status, 0);
-    assert.equal(spawnSync(process.execPath, [command, '--validate-only'], { env, encoding: 'utf8' }).status, 0);
+    for (const args of [[command, '--validate-only'], [command]]) {
+        const blocked = spawnSync(process.execPath, args, { env: { ...env, GITHUB_ACTIONS: 'true' }, encoding: 'utf8' });
+        assert.notEqual(blocked.status, 0);
+        assert.match(blocked.stderr, /Normal QA dispatch suspended: verified isolated Auth issuer required/);
+    }
+    assert.equal(spawnSync(process.execPath, [command, '--validate-only'], { env: { ...env, NORMAL_APP_QA_MODE: 'read-only' }, encoding: 'utf8' }).status, 0);
     assert.equal(fs.readFileSync(path.join(native, 'app.json'), 'utf8'), before);
 });
 

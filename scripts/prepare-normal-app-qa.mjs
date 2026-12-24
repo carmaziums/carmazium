@@ -108,6 +108,10 @@ export function buildNormalAppQa({ app, eas, ...dispatch }) {
 function main() {
     const dispatch = { mode: process.env.NORMAL_APP_QA_MODE || 'read-only', eventName: process.env.GITHUB_EVENT_NAME, ref: process.env.GITHUB_REF, sourceSha: process.env.GITHUB_SHA, expectedSha: process.env.NORMAL_APP_QA_EXPECTED_SHA, runNumber: process.env.GITHUB_RUN_NUMBER };
     const normal = validateNormalQaDispatch(dispatch);
+    // Historical hosted-Auth mode is no longer safe for isolated QA.
+    // Keep pure historical configuration tests, but refuse actual CLI invocations
+    // before SDK setup or manifest writes until the local issuer is verified.
+    if (normal) throw Error('Normal QA dispatch suspended: verified isolated Auth issuer required.');
     if (process.argv.includes('--validate-only')) { console.log(normal ? 'Approved branch and exact source SHA validated for normal-loopback QA.' : 'Existing read-only QA mode retained.'); return; }
     if (!normal || process.env.GITHUB_ACTIONS !== 'true' || !process.env.GITHUB_ENV || !process.env.RUNNER_TEMP) throw Error('Preparing a normal QA manifest requires its GitHub Actions dispatch.');
     validateNormalQaSourceFiles(fs.readdirSync(nativePath));
