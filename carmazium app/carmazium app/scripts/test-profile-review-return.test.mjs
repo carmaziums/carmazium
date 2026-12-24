@@ -7,6 +7,8 @@ import { runInNewContext } from 'node:vm';
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 import ts from 'typescript';
+import { create as createStore } from 'zustand';
+import { decode } from 'base64-arraybuffer';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const src = resolve(dirname(fileURLToPath(import.meta.url)), '../src');
@@ -56,7 +58,7 @@ async function harness(t, { initial = entry, standalone = false, profileOverride
     };
     const component = name => props => React.createElement(name, props, props.children);
     const globalModules = {
-        react: React, 'react-native': native,
+        react: React, 'react-native': native, zustand: { create: createStore }, 'base64-arraybuffer': { decode },
         '@react-navigation/native': { useNavigation: () => navigation, useFocusEffect: callback => React.useEffect(callback, [callback]) },
         '@react-navigation/native-stack': { createNativeStackNavigator: () => ({
             Navigator: component('Navigator'), Screen: component('Screen') }) },
@@ -73,9 +75,9 @@ async function harness(t, { initial = entry, standalone = false, profileOverride
             if (Object.hasOwn(globalModules, name)) return globalModules[name];
             if (name.endsWith('/store/authStore')) return { useAuthStore };
             if (name.endsWith('/apiClient')) return { apiClient: api };
-            if (name.endsWith('/servicesApi')) return { getServiceSettings: async () => ({ availability: {} }) };
+            if (name.endsWith('/servicesApi')) return { getServiceSettings: async () => ({ availability: { DELIVERY: true, INSPECTION: true } }) };
             if (name.endsWith('/supabase')) return { supabase: { auth: {} } };
-            if (name.endsWith('/useNativeWorkspace')) return { useNativeWorkspace: () => ({ selected: 'personal', version: 1 }) };
+            if (name.endsWith('/nativeOAuth')) return { signInWithNativeOAuth: async () => assert.fail('No OAuth expected') };
             if (name.endsWith('/navigationRef')) return { navigationRef: { isReady: () => true, reset() {},
                 navigate: (...args) => restored.push(plain(args)) } };
             if (name.endsWith('/partnerAgreementApi')) return { fetchPartnerAgreementStatus: async () => ({ accepted: true }) };
@@ -97,7 +99,9 @@ async function harness(t, { initial = entry, standalone = false, profileOverride
             if (name.endsWith('/ListPickerSheet')) return { ListPickerSheet: component('Picker') };
             if (name.endsWith('/ProfileImagePresentation')) return { PresentedProfileImage: component('ProfileImage') };
             if (name.endsWith('/ProviderLocationFilters')) return { ProviderLocationFilters: component('LocationFilters') };
+            if (name.endsWith('/WorkspaceSelector')) return { WorkspaceSelector: component('WorkspaceSelector') };
             if (name.endsWith('/NativeQuotation')) return { NativeQuotation: component('Quotation') };
+            if (name.startsWith('.') && ['.webp', '.png', '.jpg'].some(ext => name.endsWith(ext))) return name;
             if (name.startsWith('.')) {
                 const base = resolve(dirname(file), name);
                 return load(existsSync(base + '.tsx') ? base + '.tsx' : base + '.ts');
@@ -112,6 +116,7 @@ async function harness(t, { initial = entry, standalone = false, profileOverride
             clearTimeout: id => timers.delete(id), console });
         return exports;
     }
+    const adapter = load('lib/tradeWorkspaceAdapter.ts');
     const Services = load('screens/main/ServicesScreen.tsx').ServicesScreen;
     const Form = load('components/profile/ProfileReviewForm.tsx').ProfileReviewForm;
     const Root = load('navigation/RootNavigator.tsx').RootNavigator;
@@ -119,6 +124,8 @@ async function harness(t, { initial = entry, standalone = false, profileOverride
     const renderService = () => standalone ? React.createElement(Form, standaloneProps)
         : React.createElement(Services, { route: { params: { marketplace: routeEntry } } });
     const sync = async () => act(async () => {
+        if (state.isAuthenticated && state.user) adapter.hydrateWorkspaceProfile({ id: state.user.id, role: 'BUYER' });
+        else adapter.clearWorkspace();
         services.update(renderService()); root.update(React.createElement(Root));
     });
     await act(async () => { services = create(renderService()); root = create(React.createElement(Root)); });
