@@ -689,6 +689,29 @@ export class UsersService {
                 data: { comment: null },
             });
 
+            // Delete only this author's ordinary conversation text. Evidence
+            // decisions use relations at deletion time, including closed cases.
+            await tx.message.updateMany({
+                where: {
+                    senderId: userId,
+                    reports: { none: {} },
+                    chatRoom: { is: {
+                        context: { not: 'DISPUTE' },
+                        disputeAsSource: null, disputeCase: null,
+                        reports: { none: {} },
+                        NOT: [
+                            { listing: { is: { sale: { isNot: null } } } },
+                            { listing: { is: { disputes: { some: {} } } } },
+                            { serviceJob: { is: { OR: [
+                                { payment: { isNot: null } },
+                                { status: { in: ['PAID','IN_PROGRESS','COMPLETED','RELEASED','DISPUTED'] } },
+                            ] } } },
+                        ],
+                    } },
+                },
+                data: { content: '[Message removed]', clientMessageId: null },
+            });
+
             // User-authored private attachment files have already been erased.
             // Keep message text only where the shared transcript itself is a
             // legitimate transaction/safety record, but remove file pointers.
