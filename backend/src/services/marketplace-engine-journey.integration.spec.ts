@@ -155,6 +155,18 @@ suite('Engine-only PostgreSQL cross-category comparison and booking', () => {
             const input = { acceptedGrossPence: total, vehicleRegistration: 'TEST 123', vehicleDetails: 'Synthetic vehicle' };
             await expect(bookings.create(customer.id, hold.id, { ...input, acceptedGrossPence: total - 1 })).rejects.toBeInstanceOf(ConflictException);
             expect(await db.marketplaceBooking.count({ where: { holdId: hold.id } })).toBe(0);
+            const competingCustomer = await db.user.create({ data: { email: randomUUID() + '@invalid.example', passwordHash: 'synthetic', role: 'BUYER', isEmailVerified: true } });
+            const competingQuote = await market.quote(competingCustomer.id, low.revision.id, quoteInput);
+            await expect(reservations.reserve(competingCustomer.id, competingQuote.id, request)).rejects.toBeInstanceOf(ConflictException);
+            expect(await db.marketplaceCapacityHold.count({ where: { quotationId: competingQuote.id } })).toBe(0);
+            // A valid hold does not grandfather an expired or revoked category approval.
+            await db.contractorCapability.update({ where: { id: low.cap.id }, data: { verificationStatus: 'REVERIFICATION_REQUIRED' } });
+            await expect(bookings.create(customer.id, hold.id, input)).rejects.toBeInstanceOf(ConflictException);
+            expect(await db.marketplaceBooking.count({ where: { holdId: hold.id } })).toBe(0);
+            await db.contractorCapability.update({ where: { id: low.cap.id }, data: { verificationStatus: 'VERIFIED', verificationExpiresAt: new Date(Date.now() - 60000) } });
+            await expect(bookings.create(customer.id, hold.id, input)).rejects.toBeInstanceOf(ConflictException);
+            expect(await db.marketplaceBooking.count({ where: { holdId: hold.id } })).toBe(0);
+            await db.contractorCapability.update({ where: { id: low.cap.id }, data: { verificationExpiresAt: new Date(Date.now() + 365 * 86400000) } });
             const booking = await bookings.create(customer.id, hold.id, input);
             expect(booking).toMatchObject({ grossPence: total, paymentAvailable: false });
             expect((await bookings.create(customer.id, hold.id, input)).jobId).toBe(booking.jobId);
