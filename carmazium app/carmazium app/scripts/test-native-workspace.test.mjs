@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { decode } from 'base64-arraybuffer';
+import { createMutableStore, workspaceAuthModules } from './helpers/native-workspace-harness.mjs';
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -14,12 +16,18 @@ function compile(path, modules = {}, globals = {}) {
     atob, Headers, AbortController, FormData, setTimeout, clearTimeout, console, process: { env: {} }, ...globals });
   return exports;
 }
-const member = id => ({ dealerProfile: { id, companyName: 'Business ' + id } });
+const member = id => ({ role: 'SALES_AGENT', isActive: true, dealerProfile: { id, companyName: 'Business ' + id } });
 const profile = { id: 'actor', role: 'BUYER', dealerStaffMemberships: [member('a'), member('b')] };
 const token = id => 'header.' + Buffer.from(JSON.stringify({ sub: id })).toString('base64url') + '.signature';
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 const tick = () => new Promise(setImmediate);
-function workspace() { const w = compile('lib/nativeWorkspace.ts'); w.hydrateWorkspaceProfile(profile); return w; }
+function workspaceHarness() {
+  const modules = workspaceAuthModules(compile);
+  const w = modules['../lib/tradeWorkspaceAdapter'];
+  const canonical = modules['./workspaceStore'];
+  return { w, canonical, modules };
+}
+function workspace() { const {w,canonical}=workspaceHarness(); w.hydrateWorkspaceProfile(profile); return {...w, canonical}; }
 test('mixed accounts default to personal and retain only available account-bound choices', () => {
   const w = workspace();
   assert.equal(w.getWorkspaceSnapshot().selected, 'personal');
@@ -45,7 +53,7 @@ test('provider and personal remain distinct without granting a dealer identity',
   const w = workspace();
   w.hydrateWorkspaceProfile({ id: 'provider', role: 'CONTRACTOR' });
   assert.equal(w.getWorkspaceSnapshot().selected, 'provider');
-  assert.equal(Object.keys(w.workspaceHeaders(token('provider'))).length, 0);
+  assert.equal(w.workspaceHeaders(token('provider'))['X-Carmazium-Workspace'], 'personal');
   w.selectWorkspace('provider', 'personal');
   assert.equal(w.workspaceHeaders(token('provider'))['X-Carmazium-Workspace'], 'personal');
   w.hydrateWorkspaceProfile({ id: 'admin', role: 'ADMIN' });
@@ -61,15 +69,15 @@ test('JWT subject binding, role-preview ambiguity and logout fail closed', () =>
   const version = w.getWorkspaceSnapshot().version; w.clearWorkspace();
   assert.throws(() => w.assertWorkspaceVersion(version), /WORKSPACE_CHANGED/);
 });
-function apiHarness({ fetch, getToken, probe } = {}) {
+function apiHarness({ fetch, getToken, probe, probeResponse } = {}) {
   const w = workspace(); w.selectWorkspace('actor','dealer:a');
   const calls = []; let redirects = 0;
   const request = fetch || (async () => ({ ok:true, status:200, text:async()=>'{"success":true}' }));
-  const compatibility = probe ? { ensureNativeWorkspace: probe } : compile('lib/nativeWorkspaceCompatibility.ts', {}, {
-    fetch: async (...args) => { calls.push(args); return { ok:true, json:async()=>({data:{version:1,workspace:args[1].headers['X-Carmazium-Workspace']}}) }; },
+  const compatibility = probe ? { ensureNativeWorkspaceSupport: probe } : compile('lib/workspaceCompatibility.ts', {'../store/workspaceStore':w.canonical}, {
+    fetch: async (...args) => { calls.push(args); return probeResponse || { ok:true, json:async()=>({data:{version:1,workspace:args[1].headers['X-Carmazium-Workspace']}}) }; },
   });
   const { apiClient } = compile('lib/apiClient.ts', {
-    './nativeWorkspace':w, './nativeWorkspaceCompatibility':compatibility,
+    '../store/workspaceStore':w.canonical, './workspaceCompatibility':compatibility, 'base64-arraybuffer':{decode},
     './supabase':{getAccessToken:getToken || (async()=>token('actor'))}, './authEvents':{emitAuthRedirect(){redirects++;}},
     './network':{isOnline:()=>true},
   }, { fetch:async(...args)=>{calls.push(args); return request(...args);} });
@@ -114,25 +122,27 @@ for(const [label,response] of [
  ['wrong business',{ok:true,json:async()=>({data:{version:1,workspace:'dealer:b'}})}],
 ]){
  test('compatibility rejects '+label,async()=>{
-  const {ensureNativeWorkspace}=compile('lib/nativeWorkspaceCompatibility.ts',{}, {fetch:async()=>response});
-  await assert.rejects(ensureNativeWorkspace('http://local',token('actor'),'dealer:a',new AbortController().signal));
+  const h=apiHarness({probeResponse:response});
+  await assert.rejects(h.apiClient('/services/jobs'));
+  assert.equal(h.calls.length,1,'failed compatibility must prevent business API dispatch');
+  assert.equal(h.redirects,0);
  });
 }
 test('permission cache cannot cross selections or accept a mismatched business',async()=>{
  const w=workspace();w.selectWorkspace('actor','dealer:a');let calls=0;
- const {getDealerAccess}=compile('lib/dealerAccessApi.ts',{'./nativeWorkspace':w,'./apiClient':{apiClient:async()=>{calls++;return{success:true,data:{dealerProfileId:'a',permissions:['MANAGE_TEAM']}}}}});
+ const {getDealerAccess}=compile('lib/dealerAccessApi.ts',{'../store/workspaceStore':w.canonical,'./apiClient':{apiClient:async()=>{calls++;return{success:true,data:{dealerProfileId:'a',permissions:['MANAGE_TEAM']}}}}});
  await getDealerAccess();await getDealerAccess();assert.equal(calls,1);
- w.selectWorkspace('actor','dealer:b');await assert.rejects(getDealerAccess(),/could not be verified/);assert.equal(calls,2);
+ w.selectWorkspace('actor','dealer:b');await assert.rejects(getDealerAccess(),/could not be confirmed/);assert.equal(calls,2);
 });
 test('pending permission response is never cached after a selection change',async()=>{
  const w=workspace();w.selectWorkspace('actor','dealer:a');const pending=deferred();
- const {getDealerAccess}=compile('lib/dealerAccessApi.ts',{'./nativeWorkspace':w,'./apiClient':{apiClient:()=>pending.promise}});
+ const {getDealerAccess}=compile('lib/dealerAccessApi.ts',{'../store/workspaceStore':w.canonical,'./apiClient':{apiClient:()=>pending.promise}});
  const request=getDealerAccess();w.selectWorkspace('actor','dealer:b');pending.resolve({success:true,data:{dealerProfileId:'a'}});
  await assert.rejects(request,/WORKSPACE_CHANGED/);
 });
 function reactHarness(w) {
- const hook=compile('lib/useNativeWorkspace.ts',{react:React,'./nativeWorkspace':w});
- return {'../lib/useNativeWorkspace':hook,'../lib/nativeWorkspace':w};
+ const hook=compile('lib/useNativeWorkspace.ts',{react:React,'./tradeWorkspaceAdapter':w});
+ return {'../lib/useNativeWorkspace':hook,'../store/workspaceStore':w.canonical};
 }
 test('actual chooser labels each business, selects it and ignores a stale account callback',async()=>{
  const w=workspace();let account={id:'actor'},closed=0;
@@ -143,7 +153,7 @@ test('actual chooser labels each business, selects it and ignores a stale accoun
   '../store/authStore':{useAuthStore:store},...reactHarness(w),'../constants/colors':{Colors:{}},'../constants/typography':{FontFamily:{},FontSize:{}},
  });
  let tree;await act(async()=>{tree=renderer.create(React.createElement(NativeWorkspaceSelector,{onSelected:()=>closed++}));});
- const button=tree.root.findAllByType('Button').find(n=>n.props.accessibilityLabel==='Work — Business b');
+ const button=tree.root.findAllByType('Button').find(n=>n.props.accessibilityLabel==='Work · Business b');
  await act(async()=>button.props.onPress());assert.equal(w.getWorkspaceSnapshot().selected,'dealer:b');assert.equal(closed,1);
  account={id:'new-user'};await act(async()=>button.props.onPress());assert.equal(closed,1);
  await act(async()=>tree.unmount());
@@ -164,12 +174,11 @@ test('permission hook removes old grants immediately and ignores late/unmounted 
 });
 
 function authHarness({ backendProfile, detach = async()=>{}, signOut = async()=>{} }={}) {
- const w=compile('lib/nativeWorkspace.ts');let state;
+ const {w,modules}=workspaceHarness();
  const sessionUser={id:'actor',email_confirmed_at:'2026-01-01'};
  const p=backendProfile||{...profile,firstName:'Example',lastName:'Staff',phone:'000',postcode:'AB1 2CD',location:'Example',email:'fixture@example.invalid'};
  const {useAuthStore}=compile('store/authStore.ts',{
-  zustand:{create(factory){state=factory(update=>Object.assign(state,typeof update==='function'?update(state):update),()=>state);return{getState:()=>state};}},
-  '../lib/nativeWorkspace':w,
+  ...modules, zustand:{create:createMutableStore},
   '../lib/supabase':{supabase:{auth:{getSession:async()=>({data:{session:{user:sessionUser,access_token:token('actor')}}}),
    signInWithPassword:async()=>({data:{user:sessionUser,session:{user:sessionUser,access_token:token('actor')}}}),
    signOut}},hybridStorageAdapter:{}},
@@ -180,6 +189,7 @@ function authHarness({ backendProfile, detach = async()=>{}, signOut = async()=>
   '../lib/navigationRef':{navigationRef:{isReady:()=>false}},
   '../lib/sellWizardStore':{detachSellWizardDraft:detach},
  },{console:{warn(){},error(){}},setTimeout:fn=>{queueMicrotask(fn);return 1;},clearTimeout(){}});
+ useAuthStore.getState().subscribeToAuthChanges();
  return{w,store:useAuthStore.getState()};
 }
 test('real auth hydration and chooser retain canonical business selection on same-account refresh',async()=>{
@@ -193,7 +203,7 @@ test('real auth hydration and chooser retain canonical business selection on sam
 test('a backend profile for another JWT subject cannot hydrate native workspaces',async()=>{
  const h=authHarness({backendProfile:{...profile,id:'foreign'}});
  await h.store.initializeAuth();assert.equal(h.store.isAuthenticated,false);assert.equal(h.w.getWorkspaceSnapshot().userId,null);
- await assert.rejects(h.store.login('fixture@example.invalid','synthetic'),/WORKSPACE_CHANGED/);
+ await assert.rejects(h.store.login('fixture@example.invalid','synthetic'),/AUTH_IDENTITY_MISMATCH/);
  assert.equal(h.w.getWorkspaceSnapshot().userId,null);
 });
 test('explicit logout clears user and workspace before asynchronous draft detachment',async()=>{
@@ -203,9 +213,11 @@ test('explicit logout clears user and workspace before asynchronous draft detach
  pending.resolve();await result;
 });
 
-test('account dropdown keeps account choices and sign-out in one height-bounded scroll area',async()=>{
+test('account dropdown keeps Personal/Work dashboard entry and sign-out in one height-bounded scroll area',async()=>{
  const auth={user:{id:'actor',email:'fixture@example.invalid'},isAuthenticated:true,accountRole:'buyer',role:'buyer',logout:async()=>{}};
+ const w=workspace();
  const {WebsiteTopBar}=compile('components/WebsiteTopBar.tsx',{
+  '../store/workspaceStore':w.canonical,
   react:React,'react-native':{View:'View',Text:'Text',ScrollView:'ScrollView',TouchableOpacity:'Button',Pressable:'Pressable',
    Modal:({visible,children})=>visible?React.createElement('Modal',null,children):null,
    StyleSheet:{create:x=>x,absoluteFill:{}},Alert:{alert(){}},useWindowDimensions:()=>({width:320,height:480})},
@@ -221,7 +233,7 @@ test('account dropdown keeps account choices and sign-out in one height-bounded 
  await act(async()=>tree.root.findAllByType('View').find(n=>n.props.onLayout).props.onLayout({nativeEvent:{layout:{y:0,height:96}}}));
  await act(async()=>tree.root.findAllByType('Button').find(n=>n.props.accessibilityLabel==='Account menu').props.onPress());
  const scroll=tree.root.findByType('ScrollView');assert.equal(scroll.props.style.maxHeight,348);
- assert.equal(scroll.findByType('Chooser').props.scroll,false);
+ assert.ok(scroll.findAllByType('Text').some(n=>n.props.children==='Personal and Work workspaces'));
  assert.ok(scroll.findAllByType('Text').some(n=>n.props.children==='Sign Out'));
  assert.ok(scroll.findAllByType('Button').some(n=>n.props.accessibilityLabel==='Open all account settings'));
  await act(async()=>tree.unmount());
@@ -239,12 +251,11 @@ test('platform admin with staff memberships never inherits a personal or busines
  assert.equal(w.getWorkspaceSnapshot().selected,null);assert.equal(w.getWorkspaceSnapshot().choices.length,0);
 });
 test('expired compatibility session redirects only the still-current account',async()=>{
- const {ensureNativeWorkspace}=compile('lib/nativeWorkspaceCompatibility.ts',{}, {fetch:async()=>({status:401,ok:false})});
- const h=apiHarness({probe:ensureNativeWorkspace});
+ const h=apiHarness({probeResponse:{status:401,ok:false}});
  await assert.rejects(h.apiClient('/services/jobs'),/AUTH_REDIRECT/);assert.equal(h.redirects,1);
  const pending=deferred(),changed=apiHarness({probe:()=>pending.promise});
  const request=changed.apiClient('/services/jobs');await tick();changed.w.clearWorkspace();
- pending.reject(Error('WORKSPACE_SESSION_EXPIRED'));await assert.rejects(request,/WORKSPACE_CHANGED/);assert.equal(changed.redirects,0);
+ pending.reject(Object.assign(Error('Please sign in again'),{code:'WORKSPACE_SESSION_EXPIRED'}));await assert.rejects(request,/WORKSPACE_CHANGED/);assert.equal(changed.redirects,0);
 });
 
 test('selected and unselected chooser text retains readable contrast in both actual themes',async()=>{
