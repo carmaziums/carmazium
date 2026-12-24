@@ -151,3 +151,28 @@ describe('combined refund and final bank adjustment evidence',()=>{
             .toBe('REVIEW_REQUIRED');
     });
 });
+
+describe('live dispute fee authority gate (synthetic inputs, no Stripe calls)',()=>{
+    const live={...original,testMode:false};
+    const current={...charge,livemode:true};
+    it.each([1500,2000])('holds a live loss with retained fee %i without a supplier allocation', fee=>{
+        const dispute={...loss,livemode:true,balance_transactions:[movement(loss.id,-10000,fee)]};
+        expect(verifiedMovements(live,current,list(),list(dispute))).toMatchObject({status:'VERIFIED',lost:10000,disputeFees:fee});
+        expect(reviewAdjustments(live,current,list(),list(dispute)))
+            .toEqual({status:'REVIEW_REQUIRED',reason:'DISPUTE_FEE_AUTHORITY_REQUIRED'});
+    });
+    it('keeps a principal-only loss and commission reversal separate from disputed fees',()=>{
+        const dispute={...loss,livemode:true,balance_transactions:[movement(loss.id,-10000,0)]};
+        expect(reviewAdjustments(live,current,list(),list(dispute))).toMatchObject({
+            status:'ALLOCATION_ONLY',commissionPence:0,reversedCommissionPence:900,lostPrincipalPence:10000,
+            disputeFeePence:0,supplierNetBeforeTransfersPence:-170,
+        });
+    });
+    it('allows a restored win after all dispute fees are returned',()=>{
+        const dispute={...loss,livemode:true,status:'won',balance_transactions:[
+            movement(loss.id,-10000,1500),movement(loss.id,10000,-1500,'b')]};
+        expect(reviewAdjustments(live,current,list(),list(dispute))).toMatchObject({
+            status:'ALLOCATION_ONLY',commissionPence:900,disputeFeePence:0,supplierNetBeforeTransfersPence:8930,
+        });
+    });
+});

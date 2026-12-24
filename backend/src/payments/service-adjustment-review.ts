@@ -96,6 +96,11 @@ export function reviewAdjustments(original: Original, charge: any, refunds: any,
     if (movements.status!=='VERIFIED') return movements;
     const {grossPence,processingFeePence}=original;
     const {refunded,credits,lost,disputeFees}=movements;
+    // Verified fee evidence does not establish authority to recover it from a connected account.
+    // UK standard Connect pricing restricts dispute-fee pass-through. Hold live allocation
+    // and receipt/preview authorization for manual review; preserve historical terms and
+    // sandbox-only diagnostic calculations. Do not silently change the principal split.
+    if (!original.testMode && disputeFees > 0) return review('DISPUTE_FEE_AUTHORITY_REQUIRED');
     try {
         const allocation = calculateProviderProcessingSettlement({ policyVersion: PROVIDER_PROCESSING_POLICY,
             grossPence, refundedPence: refunded + lost, processingFeePence, processingFeeReturnedPence: credits });
