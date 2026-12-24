@@ -222,7 +222,8 @@ test('account bootstrap has no business scope and works before profile hydration
   await h.api.apiClient('/users/me');
   assert.equal(h.calls.length, 1);
   assert.equal(h.calls[0].headers.has('X-Carmazium-Workspace'), false);
-  await assert.rejects(h.api.apiClient('/listings/my'), /workspace is still loading/);
+  await assert.rejects(h.api.apiClient('/listings/my'), /AUTH_RECOVERY_REQUIRED/);
+  assert.equal(h.calls.length, 1, 'unverified profile must not dispatch scoped requests');
 });
 
 test('caller cancellation reaches the real fetch without retrying a mutation', async () => {

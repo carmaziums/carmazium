@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-12-23",
+  "reviewedAt": "2026-12-24",
   "sources": {
     "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
     "backend/prisma/migrations/20261204210000_service_customer_permissions/migration.sql": "aebe43a7b8cb04dec222d79ea0643e06cf426198a8f60cc62bc36252a3a226c8",
@@ -41,7 +41,7 @@
     "backend/src/sale-cancellations/sale-cancellations.service.ts": "0c53e375cdedb595a7afc32d0122608b34fd988717bcf1201caa5998714a1b1f",
     "backend/src/services/marketplace-bookings.service.ts": "7d12d2219680b270f674865a65cb6690d17f88c72b40a9d1bbe04639195755ee",
     "backend/src/services/marketplace-checkout-recovery.ts": "9d2fe1544583b6a6a34be76f456237671a19e9371bbf37a4c74c7a6689a4059c",
-    "backend/src/services/marketplace-completion.ts": "377edf71b9318589f43521c4a86d5e88d88967669fae3ef26273991131856645",
+    "backend/src/services/marketplace-completion.ts": "8bf6175fcc4cdd2708be86df28f266bfd7aadcd6c52a2f087f0c01b35ffd07cd",
     "backend/src/services/marketplace-fee-policy-snapshot.ts": "b5844833fdffa90adfc95f7329cf7647c4d8c381c2fd9d561eccf98f3c80fb0b",
     "backend/src/services/marketplace-provider-fees.ts": "3127781fda5ae06dbe92a41e150b43bc6ebd8522e4eb6613ac839fd2dd89f55f",
     "backend/src/services/marketplace-reservation-calendar.ts": "cdb027ceb4e0977a20c6be256332a09c0c3b033d7dd6ac7b20e86a1da90a9c0e",
@@ -66,7 +66,7 @@
     "carmazium app/carmazium app/src/components/WorkspaceSelector.tsx": "44128570a6a52732450154ec7760f14bd7003c0f925fbf823a1be1cba75d65d4",
     "carmazium app/carmazium app/src/components/damage/ThreeDVehicleViewer.tsx": "2ef038e4e52e6585e3e5217ced69bae6b4e6bcbe1dd845a2f39f87dc5b25afdc",
     "carmazium app/carmazium app/src/components/dealer/CustomerPurchasePermissions.tsx": "72888b79439ee8a49ad77a61db496b9897a4bf921795dbf36579cdfa1fb529ce",
-    "carmazium app/carmazium app/src/lib/apiClient.ts": "1a9a790db9d20acf0f95cf6192656108233514c1a3b1dbc7c1e5b4147f3c3eff",
+    "carmazium app/carmazium app/src/lib/apiClient.ts": "ccac41d9a7368a5e86f84019a512d8be671157ed6747132cd6fbce9e35ec75df",
     "carmazium app/carmazium app/src/lib/appUpdater.play.ts": "8072cb7f2bc83c33d9a3a118ee4f522ee2040a15056b1f0c15654899aeee2ac0",
     "carmazium app/carmazium app/src/lib/appUpdater.ts": "be04704a8f03315b3d75c5e007bfd84fe6b1bf5f04bd03a672a20338aa7a1715",
     "carmazium app/carmazium app/src/lib/damageMarkers.ts": "349cbab43cdf46b41303ba9101a1542243bea20db30b48b349903c34f9b75145",
