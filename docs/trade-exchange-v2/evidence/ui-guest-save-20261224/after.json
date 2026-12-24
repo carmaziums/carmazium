@@ -1,0 +1,138 @@
+{
+  "mode": "Offline real ProviderCard and guest ProviderSaveButton; synthetic provider, static markup, actual CSS; no authentication or live requests",
+  "checks": [
+    {
+      "name": "guest-1440-light-1",
+      "text": "Sign in to save provider",
+      "href": "/auth/login?redirect=%2Fprofile%2Fsynthetic-owner%3FcollectionPostcode%3DB19%23service-delivery",
+      "fg": "rgb(201, 22, 32)",
+      "bg": [
+        255,
+        255,
+        255,
+        1
+      ],
+      "contrast": 5.802512168952662,
+      "width": 181.375,
+      "height": 48,
+      "focus": true,
+      "outline": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(201, 22, 32)",
+      "focusContrast": 5.802512168952662,
+      "scrollWidth": 1434,
+      "viewport": 1440
+    },
+    {
+      "name": "guest-1440-dark-1",
+      "text": "Sign in to save provider",
+      "href": "/auth/login?redirect=%2Fprofile%2Fsynthetic-owner%3FcollectionPostcode%3DB19%23service-delivery",
+      "fg": "rgb(254, 202, 202)",
+      "bg": [
+        59.13333333333333,
+        70.45490196078431,
+        88.19607843137254,
+        1
+      ],
+      "contrast": 6.55068557341768,
+      "width": 181.375,
+      "height": 48,
+      "focus": true,
+      "outline": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(254, 202, 202)",
+      "focusContrast": 6.55068557341768,
+      "scrollWidth": 1434,
+      "viewport": 1440
+    },
+    {
+      "name": "guest-390-light-1",
+      "text": "Sign in to save provider",
+      "href": "/auth/login?redirect=%2Fprofile%2Fsynthetic-owner%3FcollectionPostcode%3DB19%23service-delivery",
+      "fg": "rgb(201, 22, 32)",
+      "bg": [
+        255,
+        255,
+        255,
+        1
+      ],
+      "contrast": 5.802512168952662,
+      "width": 181.375,
+      "height": 48,
+      "focus": true,
+      "outline": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(201, 22, 32)",
+      "focusContrast": 5.802512168952662,
+      "scrollWidth": 384,
+      "viewport": 390
+    },
+    {
+      "name": "guest-390-dark-1",
+      "text": "Sign in to save provider",
+      "href": "/auth/login?redirect=%2Fprofile%2Fsynthetic-owner%3FcollectionPostcode%3DB19%23service-delivery",
+      "fg": "rgb(254, 202, 202)",
+      "bg": [
+        54.51764705882353,
+        66.25882352941176,
+        84.41960784313726,
+        1
+      ],
+      "contrast": 6.997247232657755,
+      "width": 181.375,
+      "height": 48,
+      "focus": true,
+      "outline": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(254, 202, 202)",
+      "focusContrast": 6.997247232657755,
+      "scrollWidth": 384,
+      "viewport": 390
+    },
+    {
+      "name": "guest-320-light-1.3",
+      "text": "Sign in to save provider",
+      "href": "/auth/login?redirect=%2Fprofile%2Fsynthetic-owner%3FcollectionPostcode%3DB19%23service-delivery",
+      "fg": "rgb(201, 22, 32)",
+      "bg": [
+        255,
+        255,
+        255,
+        1
+      ],
+      "contrast": 5.802512168952662,
+      "width": 228.8125,
+      "height": 62.390625,
+      "focus": true,
+      "outline": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(201, 22, 32)",
+      "focusContrast": 5.802512168952662,
+      "scrollWidth": 314,
+      "viewport": 320
+    },
+    {
+      "name": "guest-320-dark-1.3",
+      "text": "Sign in to save provider",
+      "href": "/auth/login?redirect=%2Fprofile%2Fsynthetic-owner%3FcollectionPostcode%3DB19%23service-delivery",
+      "fg": "rgb(254, 202, 202)",
+      "bg": [
+        54.51764705882353,
+        66.25882352941176,
+        84.41960784313726,
+        1
+      ],
+      "contrast": 6.997247232657755,
+      "width": 228.8125,
+      "height": 62.390625,
+      "focus": true,
+      "outline": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "rgb(254, 202, 202)",
+      "focusContrast": 6.997247232657755,
+      "scrollWidth": 314,
+      "viewport": 320
+    }
+  ],
+  "passed": true
+}
