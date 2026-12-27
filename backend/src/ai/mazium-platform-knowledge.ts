@@ -70,15 +70,17 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
     },
     {
         id: 'edit-existing-listing',
-        triggers: /\b(?:edit|update|change|modify|correct|revise|amend|replace|manage)\b.{0,90}\b(?:listing|advert|ad|car|vehicle|stock|photo|price|description)\b|\b(?:listing|advert|vehicle)\b.{0,90}\b(?:edit|update|change|modify|correct|revise)\b/i,
+        triggers: /\b(?:edit|update|change|modify|correct|revise|amend|replace|manage|lower|reduce|raise|set)\b.{0,90}\b(?:listing|advert|ad|car|vehicle|stock|photo|price|description)\b|\b(?:listing|advert|vehicle)\b.{0,90}\b(?:edit|update|change|modify|correct|revise)\b|\b(?:asking price|retail price)\b|\b(?:put|list|advertise)\s+(?:(?:my|the|this|that|a)\s+)?(?:car|vehicle|it)\s+(?:up\s+)?(?:for|at)\s*£?\s*\d/i,
         facts: [
             'To EDIT an existing listing, DO NOT send anyone to /sell (that creates a new listing).',
             'Private seller: /dashboard/user?tab=cars -> find vehicle -> Edit -> existing listing editor.',
             'Dealer: /dashboard/dealer/inventory -> find stock vehicle -> Edit -> existing listing editor.',
+            'The Retail asking price is the seller\'s advertised vehicle price, separate from the Basic £1 advertising fee and from an Auction reserve. A request such as "Put car up for 5000" proposes a £5,000 vehicle asking price; use the preceding conversation to identify Retail versus Auction and the saved vehicle, asking one clarification only when those details remain unclear.',
+            'MaziuM can explain where the owner enters or changes a price; it cannot publish an advert or save a price change. Never claim a customer\'s requested price has been applied. A requested asking price is not a verified market valuation and never guarantees a sale.',
             'Only the actual owner with sufficient privileges may edit; status and review rules can restrict changes.',
-            'If role unknown, provide both private seller and dealer routes and ask which account type they use.'
+            'If role unknown, do not guess permissions; provide the applicable owner routes and ask the account type only when needed to guide the next step.'
         ].join(' '),
-        sources: ['src/app/dashboard/user/page.tsx','src/app/dashboard/dealer/inventory/page.tsx']
+        sources: ['src/app/dashboard/user/page.tsx','src/app/dashboard/dealer/inventory/page.tsx','src/app/dashboard/seller/auctions/page.tsx','src/lib/pricingConfig.ts']
     },
     {
         id: 'sell-caravan-campervan',
@@ -305,15 +307,17 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
     },
     {
         id: 'listing-status-and-relisting',
-        triggers: /\b(?:relist|re-list|list again|withdraw|remove listing|mark sold|mark as sold|sold elsewhere|expired|auction ended|reserve not met|draft to retail|convert to retail|switch to retail|also list retail|listing status)\b/i,
+        triggers: /\b(?:relist|re-list|list again|withdraw|remove listing|mark sold|mark as sold|sold elsewhere|expired|auction ended|ended without a sale|unsold|did not sell|didn't sell|reserve not met|draft to retail|convert to retail|switch to retail|move.{0,20}to retail|list in retail|list on retail|also(?: list)? retail|listing status)\b/i,
         facts: [
             'Owners can locate existing listings in private seller My Cars (/dashboard/user?tab=cars) or dealer Stock / Inventory (/dashboard/dealer/inventory). Statuses include Draft, Pending Review, Rejected, Active, Offer Accepted and Sold, with actions dependent on status.',
             'If a vehicle sold elsewhere, use the relevant Mark Sold workflow and identify the outside sale correctly rather than implying that a CarMazium buyer paid or collected it.',
             'An auction ending without meeting reserve is not automatically a completed sale. Depending on its recorded state, the seller dashboard can offer re-auction or moving the saved vehicle details to Retail.',
+            'After an unsold-auction notice recommending Retail, use the existing vehicle and the Retail link in that notice or its available post-auction options. The support notice calls this "List in Retail"; eligible auction-result screens may show "List on Retail (£1)". The link reuses saved vehicle details. Do not invent an edit URL or promise that the same button appears in every auction state or installed app.',
+            'When Also Retail is available in My Auctions (/dashboard/seller/auctions), its form asks for Retail Price (£), a Listing Plan and Create & Pay. Basic is £1 one-off until sold; Standard is £10 and Premium is £25. The customer must complete the applicable payment and review steps. If a linked Retail listing already exists, manage it instead of creating a duplicate.',
             'Existing listing edit and relist actions should start with the saved vehicle, not creating an unrelated new listing at /sell; live auction bidding can restrict changes.',
             'Only the owner or authorised team can determine eligibility for a particular status change; MaziuM must not claim it has marked, relisted or approved a vehicle.'
         ].join(' '),
-        sources: ['src/app/dashboard/user/page.tsx','src/app/dashboard/dealer/inventory/page.tsx','src/app/dashboard/seller/auctions/page.tsx','backend/src/listings/listings.service.ts']
+        sources: ['src/app/dashboard/user/page.tsx','src/app/dashboard/dealer/inventory/page.tsx','src/app/dashboard/seller/auctions/page.tsx','src/components/auctions/AuctionResultsModal.tsx','backend/src/auctions/auctions.service.ts','backend/src/listings/listings.service.ts','src/lib/pricingConfig.ts']
     },
     {
         id: 'bidding-reserve-and-provisional',
@@ -384,7 +388,7 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
             'Never claim a payment, listing edit, message delivery or account problem has been resolved unless verified by an authorised transaction.',
             'AI may use permission-scoped read-only account tools. It cannot modify a listing, bid, payment or account.'
         ].join(' '),
-        sources: ['backend/src/chat/support-automatic-responses.ts','backend/src/ai/ai.controller.ts','src/components/features/MaziumWidget.tsx']
+        sources: ['backend/src/chat/support-automatic-responses.ts','backend/src/chat/support-local-guidance.ts','backend/src/chat/support-conversation-context.ts','backend/src/ai/ai.controller.ts','src/components/features/MaziumWidget.tsx']
     },
 ];
 
@@ -393,7 +397,7 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
  * entries. This is retrieval from an audited first-party catalogue, not a
  * generative guess and not live access to private account state.
  */
-export function platformKnowledgeFor(query: string, maxTopics = 5): string {
+function matchingPlatformTopics(query: string, maxTopics: number): PlatformKnowledgeTopic[] {
     const text = query.trim().slice(0, 600);
     // Specific user journeys must outrank broad words such as "seller",
     // "dealer", "account" and "support". Otherwise the first five generic
@@ -428,20 +432,57 @@ export function platformKnowledgeFor(query: string, maxTopics = 5): string {
         'customer-support': 15,
         'accounts-and-roles': 10,
     };
-    const matched = PLATFORM_KNOWLEDGE
+    return PLATFORM_KNOWLEDGE
         .map((topic, index) => ({ topic, index }))
         .filter(({ topic }) => topic.triggers.test(text))
         .sort((a, b) => (priority[b.topic.id] ?? 50) - (priority[a.topic.id] ?? 50) || a.index - b.index)
         .slice(0, Math.max(1, Math.min(8, maxTopics)))
         .map(({ topic }) => topic);
+}
+
+function renderPlatformKnowledge(matched: readonly PlatformKnowledgeTopic[], maxTopics: number): string {
     const topics = matched.length ? matched : [
         PLATFORM_KNOWLEDGE.find(t => t.id === 'accounts-and-roles')!,
         PLATFORM_KNOWLEDGE.find(t => t.id === 'customer-support')!,
-    ];
+    ].slice(0, Math.max(1, Math.min(8, maxTopics)));
     return [
         'CARMAZIUM VERIFIED PLATFORM KNOWLEDGE (source-checked, not live account data):',
         ...topics.map(t => `[${t.id}] ${t.facts}`),
         'These facts are public platform guidance only; where a task requires knowing customer permissions, payment, status, current stock or availability, do not guess or imply you checked an account.',
         'Never give an invented CarMazium URL or a made-up button. Prefer the route and UI label from the verified facts; if absent, say you cannot confirm the exact route.',
     ].join('\n');
+}
+
+export function platformKnowledgeFor(query: string, maxTopics = 5): string {
+    return renderPlatformKnowledge(matchingPlatformTopics(query, maxTopics), maxTopics);
+}
+
+/**
+ * Short follow-ups often name only a price, a failed step or "yes please".
+ * Retrieve the latest question first, then fill unused topic slots from up to
+ * six recent turns. Callers supply their already bounded/redacted conversation.
+ * Historical text is used only to match reviewed catalogue entries; it never
+ * becomes a system instruction or evidence of account state or permission.
+ */
+export function platformKnowledgeForConversation(
+    messages: readonly { role: 'user' | 'assistant'; content: string }[],
+    maxTopics = 8,
+): string {
+    const limit = Math.max(1, Math.min(8, maxTopics));
+    let latestIndex = messages.length - 1;
+    while (latestIndex >= 0 && messages[latestIndex].role !== 'user') latestIndex--;
+    if (latestIndex < 0) return renderPlatformKnowledge([], limit);
+    const topics = matchingPlatformTopics(messages[latestIndex].content, limit);
+    const seen = new Set(topics.map(topic => topic.id));
+    const recent = messages.slice(Math.max(0, latestIndex - 6), latestIndex).reverse();
+    for (const message of recent) {
+        if (topics.length >= limit) break;
+        for (const topic of matchingPlatformTopics(message.content, limit)) {
+            if (seen.has(topic.id)) continue;
+            topics.push(topic);
+            seen.add(topic.id);
+            if (topics.length >= limit) break;
+        }
+    }
+    return renderPlatformKnowledge(topics, limit);
 }

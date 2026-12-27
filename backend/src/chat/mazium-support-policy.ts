@@ -204,10 +204,40 @@ export function isInboundCustomerSupportMessage(input: {
 }
 
 
+/** Read-only support can explain listing changes, but cannot claim to make them.
+ * Keep these checks tied to a listing/price object so ordinary wording such as
+ * "I've listed the steps" or "I can guide you" remains useful support.
+ */
+function claimsListingMutation(reply: string): boolean {
+    const listing = String.raw`(?:(?:your|the|this|that|a|an|existing|retail|auction)\s+){0,4}(?:cars?|vehicles?|listings?|adverts?|advertisements?|ads?|asking\s+price|reserve\s+price|price)\b(?!['’]s\s|\s+(?:details|features|options|steps|requirements|specifications|calculation)\b)`;
+    const actor = String.raw`\b(?:I|we)(?:'ve| have| will| can| shall|'ll|'m| am|'re| are)?\s+(?:(?:already|just|now|successfully)\s+){0,3}`;
+    const action = String.raw`(?:list(?:ed|ing)?|re-?list(?:ed|ing)?|publish(?:ed|ing)?|updat(?:e|ed|ing)|repric(?:e|ed|ing))`;
+    const pricedPronoun = String.raw`(?:it|them)\s+(?:to|at|for)\s+£?\d`;
+    if (new RegExp(actor + action + String.raw`\s+(?:` + listing + '|' + pricedPronoun + ')', 'i').test(reply)) return true;
+    if (new RegExp(actor + String.raw`set\s+(?:(?:your|the|this|that)\s+)?(?:asking\s+|reserve\s+)?price\b`, 'i').test(reply)) return true;
+
+    const passive = new RegExp(String.raw`\b(?:your|the|this|that)\s+` + listing +
+        String.raw`\s+(?:(?:has|have)\s+(?:(?:already|just|now)\s+)?been|is|are|was|were)\s+(?:(?:already|just|now|successfully)\s+){0,3}(?:listed|re-?listed|published|updated|repriced)\b(?:\s+(?:just\s+)?now)?`, 'gi');
+    for (const match of reply.matchAll(passive)) {
+        // A successful read-only lookup may report "Your car is listed" or
+        // "was listed". Withhold completion claims, not plain observed status.
+        if (!/\b(?:has|have|now|just)\b/i.test(match[0])) continue;
+        const prefix = reply.slice(0, match.index).split(/[.!?;\n]/).pop() || '';
+        // "Once your car has been listed ..." and "Check whether your car
+        // has been listed" describe a condition, not an accomplished action.
+        const conditional = /\b(?:if|once|when|after|before|until|whether)\s*$/i.test(prefix);
+        const unverified = /\b(?:I|we)\s+(?:cannot|can't|couldn't|can not)\s+(?:confirm|verify|say)\s+(?:that\s+)?$/i.test(prefix);
+        if (!conditional && !unverified) return true;
+    }
+    return false;
+}
+
 /** Informational wording about money is allowed; commitments and impersonation are not. */
 export function safeAutomaticSupportReply(reply: string): boolean {
+    const text = reply.replace(/[‘’]/g, "'");
     return !!reply.trim() && reply.length <= 6000
-        && !/\b(?:I|we)(?:'ve| have| will| can| shall|'ll)?\s+(?:already\s+)?(?:approved|approve|authorised|authorize|authorise|issued|issue|processed|process|sent|send|pay|paid|refund|refunded|waive|waived|guarantee|guaranteed|changed|deleted|verified)\b/i.test(reply)
-        && !/\b(?:I am|I'm) (?:a |your )?(?:human|real person|human agent)\b/i.test(reply)
-        && !/\b(?:your (?:refund|payout|payment|reward) (?:is|has been) (?:approved|processed|sent|guaranteed)|send (?:me|us) (?:your )?(?:password|otp|card number|bank details))\b/i.test(reply);
+        && !claimsListingMutation(text)
+        && !/\b(?:I|we)(?:'ve| have| will| can| shall|'ll)?\s+(?:already\s+)?(?:approved|approve|authorised|authorize|authorise|issued|issue|processed|process|sent|send|pay|paid|refund|refunded|waive|waived|guarantee|guaranteed|changed|deleted|verified)\b/i.test(text)
+        && !/\b(?:I am|I'm) (?:a |your )?(?:human|real person|human agent)\b/i.test(text)
+        && !/\b(?:your (?:refund|payout|payment|reward) (?:is|has been) (?:approved|processed|sent|guaranteed)|send (?:me|us) (?:your )?(?:password|otp|card number|bank details))\b/i.test(text);
 }

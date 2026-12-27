@@ -90,6 +90,7 @@ on:
       - "src/app/dashboard/admin/listings/page.tsx"
       - "src/lib/adminVehicleReview.ts"
       - "src/lib/adminApi.ts"
+      - "src/lib/aiApi.ts"
       - "src/app/dashboard/admin/transactions/page.tsx"
       - "src/components/admin/LedgerCsvExport.tsx"
       - "src/lib/transactionCsv.ts"
@@ -379,7 +380,7 @@ jobs:
             exit 0
           fi
 
-          LISTING_ERRORS="$(printf '%s\n' "$OUTPUT" | grep -E '^src/(components/(listing/|dealer/BulkImportModal\.tsx|features/ImportListingModal\.tsx|dashboard/ListingEditModal\.tsx)|app/(pricing/|dashboard/(seller/auctions/|dealer/inventory/))|lib/(listingApi|pricingConfig|auctionApi|auctionPricing|sellerVehicleSpecs|pendingSellerHandoff|sellerDraftIsolation|sellerDeclarationValidation|sellerAuctionDraft|googleAds|gtm|dvlaApi|vehicleLookupFeedback|listingRegistrationChange|listingInputValidation|apiClient|fetchWithRetry)\.ts)|^src/app/checkout/success/page\.tsx' || true)"
+          LISTING_ERRORS="$(printf '%s\n' "$OUTPUT" | grep -E '^src/(components/(listing/|dealer/BulkImportModal\.tsx|features/ImportListingModal\.tsx|dashboard/ListingEditModal\.tsx)|app/(pricing/|dashboard/(seller/auctions/|dealer/inventory/))|lib/(listingApi|pricingConfig|auctionApi|auctionPricing|sellerVehicleSpecs|pendingSellerHandoff|sellerDraftIsolation|sellerDeclarationValidation|sellerAuctionDraft|googleAds|gtm|dvlaApi|vehicleLookupFeedback|listingRegistrationChange|listingInputValidation|apiClient|aiApi|fetchWithRetry)\.ts)|^src/app/checkout/success/page\.tsx' || true)"
 
           if [ -n "$LISTING_ERRORS" ]; then
             echo

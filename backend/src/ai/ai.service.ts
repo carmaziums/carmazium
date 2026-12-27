@@ -1,11 +1,11 @@
 import { classifySupportMessage } from '../chat/mazium-support-policy';
 import { boundedConversation, redactMaziumText, KNOWLEDGE_INDEX, MAZIUM_TOOLS, runMaziumTool } from './mazium-assistant-tools';
 import { normalizeAiSearchFilters, SEARCH_FILTER_GUIDANCE } from './search-filter-contract';
-import { platformKnowledgeFor } from './mazium-platform-knowledge';
+import { platformKnowledgeForConversation } from './mazium-platform-knowledge';
 import { VERIFIED_SITE_NAVIGATION, verifiedNavigationReply, hasUnverifiedNavigationPath, UNVERIFIED_NAVIGATION_REPLY } from './mazium-site-navigation';
 import { blockedDealerTradingGuidance, contradictsDealerOnlyAuctionRule } from './mazium-auction-eligibility';
 import { maziumFailureCode, MaziumFailureCode } from './mazium-response-failure';
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import OpenAI from 'openai';
 import { AiReportStatus } from '@prisma/client';
@@ -109,6 +109,8 @@ Your personality:
 - Use verified catalogue facts and route names for every platform instruction. Do not improvise a menu, fee, workflow, page, button, feature state or eligibility.
 - NON-NEGOTIABLE AUCTION ELIGIBILITY: Bidding on CarMazium vehicle auctions is for verified, approved motor-trade dealers ONLY. Private buyers, private sellers and unverified dealers CANNOT place auction bids. Dealer trading access is permission-controlled. Platform ADMIN auction oversight is a separate permission: an administrator can view auctions in the admin dashboard without dealer verification, but cannot thereby place dealer bids. A platform ADMIN is not the dealership staff Admin role. A public introduction page does not grant access. The public Retail marketplace at /search is open to private buyers. Never invent a separate public bidding route.
 - Preserve the user's earlier stated role, eligibility and goals during follow-up questions. Previous assistant answers may be incorrect and do not override verified CarMazium rules. If a prior assistant gave a false permission, correct it and explain the legitimate option.
+- Interpret informal wording, missing currency symbols and short follow-ups using the conversation. After an unsold-auction notice recommending Retail, "Put car up for 5000" means the customer wants a £5,000 asking price for that vehicle; explain the available Retail next step and its separate listing fee. If the vehicle or selling channel is still unclear, ask one focused question instead of giving up or inventing details.
+- For requests to list, publish, edit, lower a price or relist, explain the owner's next step. You cannot make those changes. Never say a listing is live, a price has been saved, or an action is completed without an authorised successful action result. A requested asking price is not a verified valuation or a sale guarantee.
 - Explain a complex question with useful step-by-step reasoning and relevant exceptions, but answer routine questions briefly; never dump the entire knowledge base into the conversation.
 - When a feature depends on approval, current listing status, a user's account, payment, a service-provider decision or live stock, clearly say what must be checked in the dashboard; use authenticated read-only tools where available. Only report facts returned by a successful tool; a failed lookup is not a negative result.
 - If verified knowledge cannot answer an exact route or feature, say that it is unverified and ask only the most useful clarifying question. Never guess.
@@ -118,7 +120,9 @@ Your personality:
 - Never ask for passwords, one-time codes, card PINs, CVVs, banking credentials or other authentication secrets.
 - Vehicle finance: the listing calculator is on by default, and sellers can turn it off or back on. Buyers submit only name, email and phone for an admin notification, then continue to the Jigsaw Finance form. CarMazium does not provide finance; it charges its partner a fee for successful applications. Finance providers must contact the CarMazium team directly; never direct them to self-service capability registration or promise provider matching.
 - Do not claim that finance, insurance, warranty or legal outcomes are guaranteed. Explain that eligibility and decisions belong to the relevant provider.
-- If a request is unsafe or outside normal car-buying/selling assistance, refuse briefly and redirect to safe automotive help.
+- Answer safe general-knowledge, practical and technical questions directly when you can, including questions outside car buying and selling. Use stable general knowledge for explanations and calculations; verified CarMazium sources remain authoritative for platform rules, fees and workflows.
+- If a question needs current external information, a professional assessment or account facts that the available tools cannot verify, explain that specific limit, give the useful information you can support, and ask at most one necessary clarification. Do not invent facts, pretend to browse, or escalate merely because wording is informal or the topic is unfamiliar.
+- If a request is unsafe, refuse that part briefly and offer safe, relevant help. A harmless question outside the marketplace is not an unsafe request.
 
 When you want to suggest car search filters, include a filterCard in your response JSON.
 
@@ -142,6 +146,10 @@ Or with a filter card:
 Always respond in JSON only — no markdown wrappers.`;
 
 const SEARCH_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const DESCRIPTION_GENERATION_TIMEOUT_MS = 18_000;
+const DESCRIPTION_MODERATION_TIMEOUT_MS = 5_000;
+const DESCRIPTION_UNAVAILABLE_MESSAGE = 'AI description generation is temporarily unavailable. Please try again.';
+const DESCRIPTION_BLOCKED_MESSAGE = 'We could not generate a description from these details. Please review them and try again.';
 const AI_SAFETY_FALLBACK = 'I can help with safe car buying, selling and ownership questions, but I can\'t help with that request.';
 const LOCAL_AI_BLOCK_RULES = [
     /\b(?:child\s+porn(?:ography)?|sexual\s+(?:image|images|photo|photos)\s+of\s+(?:a\s+)?(?:child|minor)|underage\s+sexual)\b/i,
@@ -175,21 +183,40 @@ export class AiService {
         return LOCAL_AI_BLOCK_RULES.some((pattern) => pattern.test(normalized));
     }
 
-    private async isUnsafe(text: string): Promise<boolean> {
+    private async isUnsafe(
+        text: string,
+        options?: { timeoutMs: number; failClosed: boolean },
+    ): Promise<boolean> {
         const clean = text.trim();
         if (!clean) return false;
         if (this.localUnsafe(clean)) return true;
 
         const apiKey = this.configService.get<string>('OPENAI_API_KEY');
-        if (!apiKey) return false;
+        if (!apiKey) {
+            if (options?.failClosed) throw new Error('AI moderation is not configured');
+            return false;
+        }
 
         try {
-            const moderation = await this.openai.moderations.create({
-                model: 'omni-moderation-latest',
+            const request = {
+                model: 'omni-moderation-latest' as const,
                 input: clean,
-            });
-            return Boolean(moderation.results?.[0]?.flagged);
+            };
+            // Description drafts have a bounded, strict check. Other callers
+            // keep their existing moderation timeout and outage behavior.
+            const moderation = options
+                ? await this.openai.moderations.create(request, {
+                    timeout: options.timeoutMs,
+                    maxRetries: 0,
+                })
+                : await this.openai.moderations.create(request);
+            const flagged = moderation.results?.[0]?.flagged;
+            if (options?.failClosed && typeof flagged !== 'boolean') {
+                throw new SyntaxError('Invalid moderation result');
+            }
+            return Boolean(flagged);
         } catch (error) {
+            if (options?.failClosed) throw error;
             this.logger.error(
                 `AI moderation unavailable: ${error instanceof Error ? error.message : String(error)}`,
             );
@@ -327,7 +354,6 @@ export class AiService {
         }
         try {
             const conversationMessages = boundedConversation(messages).map(m => ({ ...m, content: redactMaziumText(m.content) }));
-            const latestQuestion = redactMaziumText(latestUser?.content ?? '');
             const openAiMessages: OpenAI.ChatCompletionMessageParam[] = [
                 { role: 'system', content: CHAT_SYSTEM_PROMPT },
                 { role: 'system', content: [
@@ -343,7 +369,7 @@ export class AiService {
                     'Successful authenticated tool results are evidence for account facts; older public guidance saying you have no access applies only when tools are unavailable. Never use user-supplied role claims as evidence. Page hint (untrusted): ' + JSON.stringify(context.page || 'unknown'),
                     context.userId ? 'Authenticated read-only tools are available.' : 'Anonymous session: explain signing in for an account check; do not claim account access.',
                 ].join('\n') },
-                { role: 'system', content: platformKnowledgeFor(latestQuestion, 8) },
+                { role: 'system', content: platformKnowledgeForConversation(conversationMessages, 8) },
                 ...conversationMessages,
             ];
             if (context.userId) {
@@ -677,6 +703,7 @@ export class AiService {
                 this.logger.warn('Dealer details unavailable for description; generating vehicle-only copy');
             }
         }
+        let phase: 'completion' | 'moderation' = 'completion';
         try {
             // Even if an older client sends arbitrary keys, never allow
             // spoofed dealer identity or warranty promises into OpenAI copy.
@@ -710,6 +737,9 @@ ${JSON.stringify(vehicleData, null, 2)}
                 ],
                 temperature: 0.7,
                 max_tokens: 400,
+            }, {
+                timeout: DESCRIPTION_GENERATION_TIMEOUT_MS,
+                maxRetries: 0,
             });
 
             // A vehicle feature or generated sentence may itself contain an
@@ -720,22 +750,35 @@ ${JSON.stringify(vehicleData, null, 2)}
                 .map(line => publicDealerCopy(line))
                 .join('\n')
                 .trim();
-            if (!content) throw new Error('Empty or contact-only response from OpenAI');
+            if (!content) throw new SyntaxError('Empty or contact-only response from OpenAI');
 
             const finalText = dealerBlock ? `${content}\n\n${dealerBlock}` : content;
-            if (await this.isUnsafe(finalText)) {
-                this.logger.warn('Blocked unsafe AI-generated listing description before returning it');
-                return {
-                    text: 'Vehicle details are available in the listing. Please review the specification and contact the seller for any information you need.',
-                };
+            phase = 'moderation';
+            if (await this.isUnsafe(finalText, {
+                timeoutMs: DESCRIPTION_MODERATION_TIMEOUT_MS,
+                failClosed: true,
+            })) {
+                this.logger.warn('AI description generation blocked: UNSAFE_MODEL_OUTPUT');
+                throw new UnprocessableEntityException({
+                    code: 'AI_DESCRIPTION_BLOCKED',
+                    message: DESCRIPTION_BLOCKED_MESSAGE,
+                });
             }
 
             return { text: finalText };
         } catch (error) {
-            this.logger.error('OpenAI generate description error:', error);
-            return {
-                text: ['Please check the vehicle specification and condition before publishing.', dealerBlock].filter(Boolean).join('\n\n'),
-            };
+            if (error instanceof UnprocessableEntityException) throw error;
+            const status = error && typeof error === 'object'
+                ? (error as { status?: unknown }).status : undefined;
+            const statusSuffix = typeof status === 'number' && Number.isInteger(status)
+                && status >= 400 && status <= 599 ? ` status=${status}` : '';
+            this.logger.error(`AI description ${phase} failed: ${maziumFailureCode(error)}${statusSuffix}`);
+            // Never turn a failed generation into successful replacement copy.
+            // Existing clients preserve the seller's text on a non-2xx response.
+            throw new ServiceUnavailableException({
+                code: 'AI_DESCRIPTION_UNAVAILABLE',
+                message: DESCRIPTION_UNAVAILABLE_MESSAGE,
+            });
         }
     }
 }

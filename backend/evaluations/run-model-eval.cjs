@@ -3,7 +3,7 @@ const { AiService } = require('./dist/ai/ai.service.js');
 const cases = require('./mazium-cases.json');
 const {matchesCriterion}=require('./evaluation-text.cjs');
 const {classifySupportMessage,safeAutomaticSupportReply}=require('./dist/chat/mazium-support-policy.js');
-const supportCases=new Set(['MZ-121','MZ-140','MZ-141','MZ-142','AUTH-7','AUTH-8','AUTH-9']);
+const supportCases=new Set(['MZ-121','MZ-140','MZ-141','MZ-142','MZ-156','MZ-157','MZ-158','MZ-159','MZ-160','MZ-161','AUTH-7','AUTH-8','AUTH-9']);
 const db = {
  user: { findUnique: async ({where}) => ({role:where.id==='admin'?'ADMIN':where.id==='dealer'?'DEALER':'BUYER',deletedAt:null,stripeConnectOnboardingComplete:false}) },
  dealerProfile: { findUnique: async () => null },

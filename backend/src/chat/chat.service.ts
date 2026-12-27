@@ -1,4 +1,6 @@
 import { SupportMessageEvents } from './support-message-events';
+import { safeSupportConversation } from './support-conversation-context';
+import { localSupportGuidance } from './support-local-guidance';
 import { supportReplyPlan, supportNeedsHumanReply, SUPPORT_ESCALATION_REPLIES, SUPPORT_UNAVAILABLE_REPLY, HUMAN_HANDOFF_REPLY, SUPPORT_HELP_OFFER } from './support-automatic-responses';
 import { BadRequestException, Optional, Injectable, NotFoundException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -2261,6 +2263,22 @@ export class ChatService {
             supportHelpOfferPending: pending }, content, decisionAt);
     }
 
+    private async supportConversation(db: PrismaService | Prisma.TransactionClient, roomId: string,
+        customerId: string, supportId: string, latest: { id: string; content: string; createdAt: Date }) {
+        const history = await db.message.findMany({
+            where: { chatRoomId: roomId, deletedAt: null, attachmentPath: null,
+                OR: [{ senderId: customerId, aiGenerated: false },
+                    { senderId: process.env.MAZIUM_SUPPORT_BOT_USER_ID || '', aiGenerated: true },
+                    { senderId: supportId, aiGenerated: false }],
+                AND: [{ OR: [{ createdAt: { lt: latest.createdAt } },
+                    { createdAt: latest.createdAt, id: { lte: latest.id } }] }],
+            },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 40,
+            select: { content: true, senderId: true, aiGenerated: true },
+        });
+        return safeSupportConversation(history.reverse(), customerId, latest.content, supportId);
+    }
+
     /**
      * Backend-only final gate for a pending MaziuM response. This performs no
      * writes and grants no permission to send: the delivery transaction must
@@ -2300,18 +2318,9 @@ export class ChatService {
         if (existing) return { eligible: false, reason: 'ALREADY_REPLIED' } as const;
         const plan = await this.planSupportReply(this.prisma, room, latest.content, latest.createdAt);
         if (!plan) return { eligible: false, reason: 'HUMAN_HANDLING' } as const;
-        const history = plan.kind === 'AI' ? await this.prisma.message.findMany({
-            where: { chatRoomId: roomId, deletedAt: null, attachmentPath: null,
-                OR: [{ senderId: customerId, aiGenerated: false },
-                    { senderId: process.env.MAZIUM_SUPPORT_BOT_USER_ID || '', aiGenerated: true }],
-                AND: [{ OR: [{ createdAt: { lt: latest.createdAt } },
-                    { createdAt: latest.createdAt, id: { lte: latest.id } }] }],
-            },
-            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 40,
-            select: { content: true, senderId: true, aiGenerated: true },
-        }) : [];
-        const { safeSupportConversation } = await import('./support-conversation-context');
-        const conversation = safeSupportConversation(history.reverse(), customerId, latest.content);
+        const conversation = plan.kind === 'AI'
+            ? await this.supportConversation(this.prisma, roomId, customerId, supportId, latest)
+            : [];
         const customerRole = customerId === room.initiatorId ? room.initiator.role : room.participant.role;
         return { eligible: true, reason: 'READY', customerId, supportId, customerRole, content: latest.content, conversation, plan } as const;
     }
@@ -2384,9 +2393,19 @@ export class ChatService {
                 return { created: false, reason: 'SOURCE_CHANGED_OR_SENSITIVE' } as const;
             }
             const plan = await this.planSupportReply(tx, room, latest.content, latest.createdAt);
-            if (!plan || (kind === 'AI' && plan.kind !== 'AI')
-                || (kind === 'FIXED' && reply !== (plan.kind === 'FIXED' ? plan.reply : SUPPORT_UNAVAILABLE_REPLY))) {
+            if (!plan || (kind === 'AI' && plan.kind !== 'AI')) {
                 return { created: false, reason: 'CONSENT_OR_REPLY_CHANGED' } as const;
+            }
+            if (kind === 'FIXED') {
+                let expected = plan.kind === 'FIXED' ? plan.reply : SUPPORT_UNAVAILABLE_REPLY;
+                if (plan.kind === 'AI' && reply !== SUPPORT_UNAVAILABLE_REPLY) {
+                    // Local outage guidance must be reproduced from fresh,
+                    // same-room context under the delivery lock. Never let a
+                    // caller label arbitrary generated text as a fixed reply.
+                    const conversation = await this.supportConversation(tx, roomId, customerId, adminId, latest);
+                    expected = localSupportGuidance(latest.content, conversation) || SUPPORT_UNAVAILABLE_REPLY;
+                }
+                if (reply !== expected) return { created: false, reason: 'CONSENT_OR_REPLY_CHANGED' } as const;
             }
             const duplicate = await tx.message.findUnique({
                 where: { aiSourceMessageId: sourceMessageId },

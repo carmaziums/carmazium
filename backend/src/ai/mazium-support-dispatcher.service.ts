@@ -49,7 +49,7 @@ export class MaziumSupportDispatcher implements OnModuleInit, OnModuleDestroy {
             !details.modelAvailable ? 'MODEL_UNAVAILABLE' : 'READY';
         return {
             ready: reason === 'READY',
-            assistantVersion: 'context-tools-v1',
+            assistantVersion: 'context-help-v2',
             configuredModel: this.config.get<string>('OPENAI_MAZIUM_CHAT_MODEL') || 'gpt-6.2-sol',
             status: reason,
             fixedRepliesAvailable: details.botReady,

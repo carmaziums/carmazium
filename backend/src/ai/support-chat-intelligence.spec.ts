@@ -1,6 +1,9 @@
 import { AiService } from './ai.service';
 
 describe('Messages customer-support intelligence', () => {
+    const retrievedKnowledge = (request: any): string => request.input.find((item: any) =>
+        item.role === 'system' && typeof item.content === 'string'
+        && item.content.startsWith('CARMAZIUM VERIFIED PLATFORM KNOWLEDGE'))?.content || '';
     const setup = () => {
         const config = { get: jest.fn(key => key === 'OPENAI_API_KEY' ? 'synthetic-test-only' : undefined) };
         const service = new AiService(config as any, {} as any);
@@ -21,7 +24,8 @@ describe('Messages customer-support intelligence', () => {
         expect(await service.draftSupportReply(conversation, { automatic: true })).toBeTruthy();
         const request = create.mock.calls[0][0];
         expect(request.model).toBe('gpt-6.2-sol');
-        expect(JSON.stringify(request.input)).toContain('edit-existing-listing');
+        expect(retrievedKnowledge(request)).toContain('To EDIT an existing listing, DO NOT send anyone to /sell');
+        expect(retrievedKnowledge(request)).toContain('/dashboard/user?tab=cars -> find vehicle -> Edit');
         expect(JSON.stringify(request.input)).toContain('already in the official customer-support conversation');
         expect(request.input).toEqual(expect.arrayContaining(conversation));
     });
@@ -31,7 +35,32 @@ describe('Messages customer-support intelligence', () => {
             { role: 'user', content: 'Tell me about photos. '.repeat(50) },
             { role: 'user', content: 'How do I post a TradeXchange job?' },
         ], { automatic: true });
-        expect(JSON.stringify(create.mock.calls[0][0].input)).toContain('[tradexchange-jobs]');
+        expect(retrievedKnowledge(create.mock.calls[0][0])).toContain('[tradexchange-jobs]');
+    });
+    it('carries an unsold-auction notice into price-setting knowledge', async () => {
+        const { service, create } = setup();
+        const conversation = [
+            { role: 'assistant' as const, content: 'Your auction ended without a sale. We recommend moving it to a Retail Listing using List in Retail.' },
+            { role: 'user' as const, content: 'Put car up for 5000' },
+        ];
+        await service.draftSupportReply(conversation, { automatic: true });
+        const request = create.mock.calls[0][0];
+        const knowledge = retrievedKnowledge(request);
+        expect(knowledge).toContain('The support notice calls this "List in Retail"');
+        expect(knowledge).toContain('The link reuses saved vehicle details');
+        expect(knowledge).toContain('Basic is £1 one-off until sold');
+        expect(knowledge).toContain('cannot publish an advert or save a price change');
+        expect(request.input).toEqual(expect.arrayContaining(conversation));
+    });
+    it('allows a useful answer to a harmless general question without inventing live access', async () => {
+        const { service, create } = setup();
+        create.mockResolvedValue({ output: [], output_text: JSON.stringify({ text: 'Ten per cent of £5,000 is £500.' }) });
+        expect(await service.draftSupportReply([{ role: 'user', content: 'What is 10 per cent of 5000?' }], { automatic: true }))
+            .toBe('Ten per cent of £5,000 is £500.');
+        const prompt = create.mock.calls[0][0].input[0].content;
+        expect(prompt).toContain('including questions outside car buying and selling');
+        expect(prompt).toContain('Do not invent facts, pretend to browse');
+        expect(prompt).not.toContain('unsafe or outside normal car-buying/selling assistance');
     });
     it('rejects a made-up support route instead of delivering it', async () => {
         const { service, create } = setup();

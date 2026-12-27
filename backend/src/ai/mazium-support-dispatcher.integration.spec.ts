@@ -69,7 +69,7 @@ integration('support dispatcher processes real PostgreSQL messages', () => {
         expect(autoReply.processCustomerMessage).toHaveBeenCalledWith(room.id, message.id, true);
         expect(await dispatcher.publicHealth()).toMatchObject({
             ready: true, status: 'READY', fixedRepliesAvailable: true, pollFailureCode: null,
-            assistantVersion: 'context-tools-v1', configuredModel: 'gpt-6.2-sol',
+            assistantVersion: 'context-help-v2', configuredModel: 'gpt-6.2-sol',
         });
         dispatcher.onModuleDestroy();
     });
