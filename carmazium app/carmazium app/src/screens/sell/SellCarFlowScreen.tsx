@@ -1743,6 +1743,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
     try {
       const res = await apiClient<any>('/ai/generate-description', {
         method: 'POST',
+        timeoutMs: 30000,
         body: JSON.stringify({
           make, model, year, mileage, fuelType, transmission, color: colour, features, vrm, motStatus,
           condition, bodyType, serviceHistory, owners, engineSize,
@@ -1750,10 +1751,20 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
         }),
       });
       // API may return { data: { text: "..." } } or { text: "..." } directly
-      const text = String(res?.data?.text || res?.text || '');
-      if (text) setDescription(text);
-    } catch {
-      Alert.alert('Failed', 'Could not generate description. Write one manually.');
+      const rawText = res?.data?.text ?? res?.text;
+      const text = typeof rawText === 'string' ? rawText.trim() : '';
+      const legacyFailure = [
+        'Please check the vehicle specification and condition before publishing.',
+        'Vehicle details are available in the listing. Please review the specification and contact the seller for any information you need.',
+      ].some(message => text === message || text.startsWith(message + '\n') || text.startsWith(message + '\r\n'));
+      if (res?.success === false || !text || legacyFailure) {
+        throw new Error('MaziuM could not generate a description. Your current text has been kept. Please try again.');
+      }
+      setDescription(text);
+    } catch (error) {
+      Alert.alert('Description unavailable', error instanceof Error
+        ? error.message
+        : 'Could not generate a description. Your current text has been kept. Please try again.');
     } finally {
       setAiGenerating(false);
     }

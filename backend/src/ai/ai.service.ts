@@ -5,7 +5,7 @@ import { platformKnowledgeForConversation } from './mazium-platform-knowledge';
 import { VERIFIED_SITE_NAVIGATION, verifiedNavigationReply, hasUnverifiedNavigationPath, UNVERIFIED_NAVIGATION_REPLY } from './mazium-site-navigation';
 import { blockedDealerTradingGuidance, contradictsDealerOnlyAuctionRule } from './mazium-auction-eligibility';
 import { maziumFailureCode, MaziumFailureCode } from './mazium-response-failure';
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import OpenAI from 'openai';
 import { AiReportStatus } from '@prisma/client';
@@ -146,6 +146,10 @@ Or with a filter card:
 Always respond in JSON only — no markdown wrappers.`;
 
 const SEARCH_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const DESCRIPTION_GENERATION_TIMEOUT_MS = 18_000;
+const DESCRIPTION_MODERATION_TIMEOUT_MS = 5_000;
+const DESCRIPTION_UNAVAILABLE_MESSAGE = 'AI description generation is temporarily unavailable. Please try again.';
+const DESCRIPTION_BLOCKED_MESSAGE = 'We could not generate a description from these details. Please review them and try again.';
 const AI_SAFETY_FALLBACK = 'I can help with safe car buying, selling and ownership questions, but I can\'t help with that request.';
 const LOCAL_AI_BLOCK_RULES = [
     /\b(?:child\s+porn(?:ography)?|sexual\s+(?:image|images|photo|photos)\s+of\s+(?:a\s+)?(?:child|minor)|underage\s+sexual)\b/i,
@@ -179,21 +183,40 @@ export class AiService {
         return LOCAL_AI_BLOCK_RULES.some((pattern) => pattern.test(normalized));
     }
 
-    private async isUnsafe(text: string): Promise<boolean> {
+    private async isUnsafe(
+        text: string,
+        options?: { timeoutMs: number; failClosed: boolean },
+    ): Promise<boolean> {
         const clean = text.trim();
         if (!clean) return false;
         if (this.localUnsafe(clean)) return true;
 
         const apiKey = this.configService.get<string>('OPENAI_API_KEY');
-        if (!apiKey) return false;
+        if (!apiKey) {
+            if (options?.failClosed) throw new Error('AI moderation is not configured');
+            return false;
+        }
 
         try {
-            const moderation = await this.openai.moderations.create({
-                model: 'omni-moderation-latest',
+            const request = {
+                model: 'omni-moderation-latest' as const,
                 input: clean,
-            });
-            return Boolean(moderation.results?.[0]?.flagged);
+            };
+            // Description drafts have a bounded, strict check. Other callers
+            // keep their existing moderation timeout and outage behavior.
+            const moderation = options
+                ? await this.openai.moderations.create(request, {
+                    timeout: options.timeoutMs,
+                    maxRetries: 0,
+                })
+                : await this.openai.moderations.create(request);
+            const flagged = moderation.results?.[0]?.flagged;
+            if (options?.failClosed && typeof flagged !== 'boolean') {
+                throw new SyntaxError('Invalid moderation result');
+            }
+            return Boolean(flagged);
         } catch (error) {
+            if (options?.failClosed) throw error;
             this.logger.error(
                 `AI moderation unavailable: ${error instanceof Error ? error.message : String(error)}`,
             );
@@ -680,6 +703,7 @@ export class AiService {
                 this.logger.warn('Dealer details unavailable for description; generating vehicle-only copy');
             }
         }
+        let phase: 'completion' | 'moderation' = 'completion';
         try {
             // Even if an older client sends arbitrary keys, never allow
             // spoofed dealer identity or warranty promises into OpenAI copy.
@@ -713,6 +737,9 @@ ${JSON.stringify(vehicleData, null, 2)}
                 ],
                 temperature: 0.7,
                 max_tokens: 400,
+            }, {
+                timeout: DESCRIPTION_GENERATION_TIMEOUT_MS,
+                maxRetries: 0,
             });
 
             // A vehicle feature or generated sentence may itself contain an
@@ -723,22 +750,35 @@ ${JSON.stringify(vehicleData, null, 2)}
                 .map(line => publicDealerCopy(line))
                 .join('\n')
                 .trim();
-            if (!content) throw new Error('Empty or contact-only response from OpenAI');
+            if (!content) throw new SyntaxError('Empty or contact-only response from OpenAI');
 
             const finalText = dealerBlock ? `${content}\n\n${dealerBlock}` : content;
-            if (await this.isUnsafe(finalText)) {
-                this.logger.warn('Blocked unsafe AI-generated listing description before returning it');
-                return {
-                    text: 'Vehicle details are available in the listing. Please review the specification and contact the seller for any information you need.',
-                };
+            phase = 'moderation';
+            if (await this.isUnsafe(finalText, {
+                timeoutMs: DESCRIPTION_MODERATION_TIMEOUT_MS,
+                failClosed: true,
+            })) {
+                this.logger.warn('AI description generation blocked: UNSAFE_MODEL_OUTPUT');
+                throw new UnprocessableEntityException({
+                    code: 'AI_DESCRIPTION_BLOCKED',
+                    message: DESCRIPTION_BLOCKED_MESSAGE,
+                });
             }
 
             return { text: finalText };
         } catch (error) {
-            this.logger.error('OpenAI generate description error:', error);
-            return {
-                text: ['Please check the vehicle specification and condition before publishing.', dealerBlock].filter(Boolean).join('\n\n'),
-            };
+            if (error instanceof UnprocessableEntityException) throw error;
+            const status = error && typeof error === 'object'
+                ? (error as { status?: unknown }).status : undefined;
+            const statusSuffix = typeof status === 'number' && Number.isInteger(status)
+                && status >= 400 && status <= 599 ? ` status=${status}` : '';
+            this.logger.error(`AI description ${phase} failed: ${maziumFailureCode(error)}${statusSuffix}`);
+            // Never turn a failed generation into successful replacement copy.
+            // Existing clients preserve the seller's text on a non-2xx response.
+            throw new ServiceUnavailableException({
+                code: 'AI_DESCRIPTION_UNAVAILABLE',
+                message: DESCRIPTION_UNAVAILABLE_MESSAGE,
+            });
         }
     }
 }

@@ -171,6 +171,14 @@ export function ListingEditModal({ listingId, onClose, onSaved }: ListingEditMod
     const [savedMsg, setSavedMsg] = React.useState<string | null>(null)
     const [isGeneratingDescription, setIsGeneratingDescription] = React.useState(false)
     const [descriptionAiError, setDescriptionAiError] = React.useState<string | null>(null)
+    const [descriptionAiStatus, setDescriptionAiStatus] = React.useState<string | null>(null)
+    const descriptionRequestRef = React.useRef(0)
+    const descriptionInFlightRef = React.useRef(false)
+    const descriptionListingRef = React.useRef(listingId)
+    const currentDescriptionRef = React.useRef('')
+    const descriptionSourceRevisionRef = React.useRef(0)
+    descriptionListingRef.current = listingId
+    const canGenerateDescription = [editForm.make, editForm.model, editForm.year].some(value => Boolean(value?.trim()))
 
     React.useEffect(() => {
         if (!listingId) return
@@ -181,16 +189,21 @@ export function ListingEditModal({ listingId, onClose, onSaved }: ListingEditMod
 
     React.useEffect(() => {
         if (!listingId) return
+        let cancelled = false
         setLoading(true)
         setListing(null)
         setError(null)
         setLoadError(null)
         setSavedMsg(null)
         setDescriptionAiError(null)
+        setDescriptionAiStatus(null)
         setIsGeneratingDescription(false)
+        descriptionInFlightRef.current = false
+        currentDescriptionRef.current = ''
         setActiveSection('core')
         getAdminListing(listingId)
             .then((l) => {
+                if (cancelled) return
                 setListing(l)
                 const str = (v: unknown) => v != null ? String(v) : ''
                 const bool = (v: unknown) => v === true ? 'true' : v === false ? 'false' : ''
@@ -269,6 +282,7 @@ export function ListingEditModal({ listingId, onClose, onSaved }: ListingEditMod
                     buyItNowPrice: str(l.auction?.buyItNowPrice),
                     startTime: localDatetime(l.auction?.startTime),
                 }
+                currentDescriptionRef.current = form.description
                 setEditForm(form)
                 setOriginalForm(form)
                 if (!form.serviceHistory.trim() || !form.numberOfKeys || faultDeclarationError(form.mechanicalIssues, 'mechanical') || faultDeclarationError(form.electricalIssues, 'electrical')) setActiveSection('declarations')
@@ -277,16 +291,35 @@ export function ListingEditModal({ listingId, onClose, onSaved }: ListingEditMod
                 setOriginalImages(images)
                 setAdjustingImageIndex(null)
             })
-            .catch(err => setLoadError(errorMessage(err, 'Failed to load listing')))
-            .finally(() => setLoading(false))
+            .catch(err => { if (!cancelled) setLoadError(errorMessage(err, 'Failed to load listing')) })
+            .finally(() => { if (!cancelled) setLoading(false) })
+        return () => {
+            cancelled = true
+            descriptionRequestRef.current += 1
+            descriptionInFlightRef.current = false
+        }
     }, [listingId])
 
-    const set = (key: string) => (v: string) => setEditForm(prev => ({ ...prev, [key]: v }))
+    const set = (key: string) => (v: string) => {
+        descriptionSourceRevisionRef.current += 1
+        if (key === 'description') currentDescriptionRef.current = v
+        setEditForm(prev => ({ ...prev, [key]: v }))
+    }
 
     const handleGenerateDescription = async () => {
-        if (isGeneratingDescription) return
+        if (descriptionInFlightRef.current) return
+        if (!listingId || !canGenerateDescription) {
+            setDescriptionAiError('Add the vehicle make, model or year in Vehicle Identity first.')
+            return
+        }
 
+        const requestId = ++descriptionRequestRef.current
+        const originalDescription = editForm.description || ''
+        const sourceRevision = descriptionSourceRevisionRef.current
+        const requestIsCurrent = () => descriptionRequestRef.current === requestId && descriptionListingRef.current === listingId
+        descriptionInFlightRef.current = true
         setDescriptionAiError(null)
+        setDescriptionAiStatus(null)
         setIsGeneratingDescription(true)
         try {
             const features = (editForm.features || '')
@@ -312,15 +345,29 @@ export function ListingEditModal({ listingId, onClose, onSaved }: ListingEditMod
                 owners: editForm.owners,
             })
 
+            if (!requestIsCurrent()) return
             if (!result?.text?.trim()) {
-                throw new Error('AI returned an empty description')
+                throw new Error('MaziuM returned no description. Your current text has been kept. Please try again.')
+            }
+            if (currentDescriptionRef.current !== originalDescription) {
+                setDescriptionAiStatus('You edited the description while MaziuM was working. Your edits have been kept. Generate again when you are ready.')
+                return
+            }
+
+            if (descriptionSourceRevisionRef.current !== sourceRevision) {
+                setDescriptionAiStatus('You edited the listing details while MaziuM was working. Your edits have been kept. Generate again when you are ready.')
+                return
             }
 
             set('description')(result.text.trim())
+            setDescriptionAiStatus('AI description ready. Review the text, then select Save Changes to keep it.')
         } catch (err) {
-            setDescriptionAiError(errorMessage(err, 'Failed to generate an AI description. Please try again.'))
+            if (requestIsCurrent()) setDescriptionAiError(errorMessage(err, 'Failed to generate an AI description. Your current text has been kept. Please try again.'))
         } finally {
-            setIsGeneratingDescription(false)
+            if (requestIsCurrent()) {
+                descriptionInFlightRef.current = false
+                setIsGeneratingDescription(false)
+            }
         }
     }
 
@@ -993,8 +1040,11 @@ export function ListingEditModal({ listingId, onClose, onSaved }: ListingEditMod
                                                     <button
                                                         type="button"
                                                         onClick={handleGenerateDescription}
-                                                        disabled={isGeneratingDescription || (!editForm.make && !editForm.model && !editForm.year)}
-                                                        className="mt-3 inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-4 py-2.5 text-xs font-black uppercase tracking-widest text-indigo-300 transition-colors hover:bg-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                                                        data-testid="admin-mazium-description"
+                                                        disabled={isGeneratingDescription || !canGenerateDescription}
+                                                        aria-busy={isGeneratingDescription}
+                                                        aria-describedby="admin-description-feedback"
+                                                        className="mt-3 inline-flex w-full min-w-0 sm:w-auto items-center justify-center gap-2 whitespace-normal rounded-lg border border-indigo-600 bg-indigo-600 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:border-indigo-400 dark:bg-indigo-400 dark:text-slate-950 dark:hover:bg-indigo-300 disabled:cursor-not-allowed disabled:border-slate-500 disabled:bg-slate-100 disabled:text-slate-900 disabled:opacity-100 dark:disabled:border-slate-400 dark:disabled:bg-slate-800 dark:disabled:text-slate-100"
                                                     >
                                                         {isGeneratingDescription
                                                             ? <Loader2 size={14} className="animate-spin" />
@@ -1006,9 +1056,20 @@ export function ListingEditModal({ listingId, onClose, onSaved }: ListingEditMod
                                                                 : 'Generate AI Description'}
                                                     </button>
 
-                                                    {descriptionAiError && (
-                                                        <p className="mt-2 text-xs font-medium text-red-400">{descriptionAiError}</p>
-                                                    )}
+                                                    <div id="admin-description-feedback" className="mt-2 text-xs leading-5">
+                                                        {!canGenerateDescription && (
+                                                            <p className="text-[var(--text-secondary)]">Add the vehicle make, model or year in Vehicle Identity to enable MaziuM.</p>
+                                                        )}
+                                                        {isGeneratingDescription && (
+                                                            <p role="status" className="text-[var(--text-secondary)]">MaziuM is drafting your description. This may take a few seconds.</p>
+                                                        )}
+                                                        {descriptionAiError && (
+                                                            <p role="alert" className="font-medium text-red-700 dark:text-red-300">{descriptionAiError}</p>
+                                                        )}
+                                                        {descriptionAiStatus && (
+                                                            <p role="status" className="font-medium text-[var(--text-primary)]">{descriptionAiStatus}</p>
+                                                        )}
+                                                    </div>
 
                                                     {editForm.description.trim() && !isGeneratingDescription && (
                                                         <p className="mt-2 text-[10px] leading-4 text-[var(--text-secondary)]">

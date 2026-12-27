@@ -36,7 +36,7 @@ async function contextualAssistantAvailable(): Promise<boolean> {
     if (assistantCapability && assistantCapability.expires > Date.now()) return assistantCapability.supported;
     try {
         const health = await apiClient<{ data: { assistantVersion?: string } }>('/ai/support/health');
-        const supported = health.data.assistantVersion === 'context-tools-v1';
+        const supported = ['context-tools-v1', 'context-help-v2'].includes(health.data.assistantVersion || '');
         assistantCapability = { supported, expires: Date.now() + 60000 };
         return supported;
     } catch { return false; }
@@ -62,11 +62,21 @@ export async function aiChat(
  * AI description generator — sends vehicle data and gets a crafted listing description.
  */
 export async function aiGenerateDescription(data: Record<string, any>): Promise<{ text: string }> {
-    const json = await apiClient<{ data: { text: string } }>('/ai/generate-description', {
+    const json = await apiClient<{ success?: boolean; data?: { text?: unknown } }>('/ai/generate-description', {
         method: 'POST',
         body: JSON.stringify({ ...data, aiConsentAcknowledged: true }),
     });
-    return json.data;
+    const text = typeof json?.data?.text === 'string' ? json.data.text.trim() : '';
+    // Web and backend deploy independently. Older servers returned these failure
+    // messages as successful copy, sometimes followed by a dealer introduction.
+    const legacyFailure = [
+        'Please check the vehicle specification and condition before publishing.',
+        'Vehicle details are available in the listing. Please review the specification and contact the seller for any information you need.',
+    ].some(message => text === message || text.startsWith(message + '\n') || text.startsWith(message + '\r\n'));
+    if (json?.success === false || !text || legacyFailure) {
+        throw new Error('MaziuM could not generate a description. Your current text has been kept. Please try again.');
+    }
+    return { text };
 }
 
 
