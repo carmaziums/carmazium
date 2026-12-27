@@ -1,4 +1,4 @@
-import { canAutoReplyToSupport, canPrepareSupportDraft, classifySupportMessage, supportAutoReplyClientMessageId, requestsHumanSupport, isInboundCustomerSupportMessage } from './mazium-support-policy';
+import { canAutoReplyToSupport, canPrepareSupportDraft, classifySupportMessage, supportAutoReplyClientMessageId, requestsHumanSupport, isInboundCustomerSupportMessage, safeAutomaticSupportReply } from './mazium-support-policy';
 
 describe('MaziuM support safety policy', () => {
     it.each([
@@ -119,6 +119,56 @@ describe('MaziuM support safety policy', () => {
         expect(canAutoReplyToSupport({ ...eligibleAuto, withinRateAndBudgetLimits: false })).toBe(false);
         expect(canAutoReplyToSupport({ ...eligibleAuto, incomingMessage: 'Refund my fee' })).toBe(false);
         expect(canAutoReplyToSupport({ ...eligibleAuto, proposedReply: 'I will refund your fee' })).toBe(false);
+        expect(canAutoReplyToSupport({ ...eligibleAuto, proposedReply: 'I’ve listed your car at £5,000.' })).toBe(false);
+    });
+
+    it.each([
+        "I've listed your car at £5,000.",
+        'I’ve published your vehicle in Retail.',
+        'We have now updated the listing.',
+        'I have repriced your car to £5,000.',
+        'I can publish your advert for you.',
+        'I’ll update the asking price to £5,000.',
+        'I am publishing your vehicle now.',
+        'We’re relisting your car.',
+        'I have set your asking price to £5,000.',
+        'I have updated it to £5,000.',
+        'Your car has been listed at £5,000.',
+        'Your vehicle has now been published in Retail.',
+        'The asking price is now updated to £5,000.',
+        'Your listings have been repriced.',
+        'That advert was just relisted for you.',
+        'Your car is now listed at £5,000.',
+        'Your car is listed now.',
+        'Once your car has been listed, buyers can enquire. Your vehicle has been published now.',
+    ])('withholds unsupported listing-action claims: %s', reply => {
+        expect(safeAutomaticSupportReply(reply)).toBe(false);
+    });
+
+    it.each([
+        'You can list your car at £5,000 from your dashboard.',
+        'I can guide you through updating your advert.',
+        'I cannot change your listing from this chat.',
+        'I can’t publish your car for you; you can review it in your dashboard.',
+        'I have not listed your car or changed the asking price.',
+        'Your car has not been listed by me.',
+        'Your car is listed at £5,000.',
+        'Your car was listed at £5,000.',
+        'Your vehicle is already listed in Retail.',
+        'I cannot confirm that your car has been listed.',
+        'I can’t verify your advert has been updated.',
+        'Once your car has been listed, buyers can enquire.',
+        'If your car has been listed, open it in your dashboard.',
+        'Check whether your listing has been updated before leaving the page.',
+        "I've listed the steps for publishing your car below.",
+        'I can list the options for changing your asking price.',
+        "I've updated the example, not your listing.",
+        "I've updated it with clearer instructions.",
+        "I've listed your car's features in the suggested description.",
+        'I have listed the vehicle specifications below.',
+        'I have set out the steps for changing your asking price.',
+    ])('keeps listing instructions and truthful limitations available: %s', reply => {
+        expect(safeAutomaticSupportReply(reply)).toBe(true);
     });
 
     it('creates a stable per-inbound-message idempotency key', () => {

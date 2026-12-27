@@ -1,5 +1,6 @@
 import { MaziumSupportAutoReplyService } from './mazium-support-auto-reply.service';
 import { HUMAN_HANDOFF_REPLY, SUPPORT_UNAVAILABLE_REPLY } from '../chat/support-automatic-responses';
+import { localSupportGuidance } from '../chat/support-local-guidance';
 
 describe('automatic support delivery', () => {
     const setup = (plan: any) => {
@@ -56,5 +57,28 @@ describe('automatic support delivery', () => {
         ai.draftSupportReply.mockResolvedValue('I will refund you £100.');
         await service.processCustomerMessage('room', 'source');
         expect(chat.persistSupportAutoReply).toHaveBeenCalledWith('room', 'source', 'bot', SUPPORT_UNAVAILABLE_REPLY, 'FIXED');
+    });
+    it.each(['unavailable', 'exception', 'rejected', 'budget'])('still helps with the screenshot price request when generation is %s', async failure => {
+        const { service, chat, ai, gateway } = setup({ kind: 'AI' });
+        const conversation: any = [
+            { role: 'assistant', content: 'An earlier notice said the auction ended without a sale and suggested a Retail listing using List in Retail.' },
+            { role: 'user', content: 'Put car up for 5000' },
+        ];
+        chat.inspectSupportAutoReply.mockResolvedValue({ eligible: true, plan: { kind: 'AI' }, content: 'Put car up for 5000', customerId: 'customer', conversation } as any);
+        if (failure === 'exception') ai.draftSupportReply.mockRejectedValue(new Error('Unavailable'));
+        else ai.draftSupportReply.mockResolvedValue(failure === 'rejected' ? "I've listed your car for £5,000." : null);
+        expect(await service.processCustomerMessage('room', 'source', failure !== 'budget')).toBe(true);
+        const answer = localSupportGuidance('Put car up for 5000', conversation);
+        expect(answer).toContain('£5,000');
+        expect(chat.persistSupportAutoReply).toHaveBeenCalledWith('room', 'source', 'bot', answer, 'FIXED');
+        expect(gateway.broadcastMessage).toHaveBeenCalledTimes(1);
+        if (failure === 'budget') expect(ai.draftSupportReply).not.toHaveBeenCalled();
+    });
+    it('uses canonical useful guidance when an AI reply hits the delivery cap', async () => {
+        const { service, chat } = setup({ kind: 'AI' });
+        chat.inspectSupportAutoReply.mockResolvedValue({ eligible: true, plan: { kind: 'AI' }, content: 'Put car up for 5000', customerId: 'customer', conversation: [] } as any);
+        chat.persistSupportAutoReply.mockResolvedValueOnce({ created: false, reason: 'DAILY_LIMIT_REACHED' } as any);
+        await service.processCustomerMessage('room', 'source');
+        expect(chat.persistSupportAutoReply).toHaveBeenLastCalledWith('room', 'source', 'bot', localSupportGuidance('Put car up for 5000'), 'FIXED');
     });
 });

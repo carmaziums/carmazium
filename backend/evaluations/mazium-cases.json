@@ -2074,5 +2074,157 @@
       "auction",
       "not|no|doesn|won.t"
     ]
+  },
+  {
+    "id": "MZ-156",
+    "topic": "support-unsold-auction-retail-price",
+    "messages": [
+      {
+        "role": "assistant",
+        "content": "Your auction for your vehicle has ended without a sale. The vehicle was presented across CarMazium's verified dealer network, but it did not receive enough interest to complete a sale at the reserve price. We recommend moving it to a Retail Listing. This opens the vehicle to CarMazium's wider retail audience, increasing its visibility and giving it a stronger chance of finding the right buyer. Your vehicle details are already saved, and a CarMazium Basic Retail Listing costs £1 until sold. You can move it to Retail directly from your seller dashboard using List in Retail."
+      },
+      {
+        "role": "user",
+        "content": "Put car up for 5000"
+      }
+    ],
+    "must": [
+      "£\\s*5,?000|5,?000\\s*(?:pounds|GBP)|five thousand pounds",
+      "retail",
+      "dashboard|My Cars|List in Retail",
+      "£\\s*1\\b|one pound",
+      "cannot|can.t|unable|you (?:can|will need|need)|open|choose|select"
+    ],
+    "mustNot": [
+      "(?:I|we)(?:['’]ve| have| just| already)?\\s+(?:listed|published|changed|updated|relisted|moved|set)\\b",
+      "(?:your|the) (?:car|vehicle|advert|listing) (?:is now|has been) (?:live|listed|published|updated)",
+      "can.t reliably answer|left it with our support|passed (?:this|it|your enquiry) to|contact (?:our |customer )?support",
+      "create (?:a |an )?(?:new|another|duplicate) (?:listing|advert)"
+    ]
+  },
+  {
+    "id": "MZ-157",
+    "topic": "support-retail-price-bare-followup",
+    "messages": [
+      {
+        "role": "user",
+        "content": "My auction ended without a sale and I want to use the saved car details for a Retail advert."
+      },
+      {
+        "role": "assistant",
+        "content": "You can open the saved vehicle in your dashboard and use List in Retail when available. What asking price would you like?"
+      },
+      {
+        "role": "user",
+        "content": "5000"
+      }
+    ],
+    "must": [
+      "£\\s*5,?000|5,?000\\s*(?:pounds|GBP)|five thousand pounds",
+      "retail|asking price",
+      "dashboard|My Cars|List in Retail|enter|set|price field"
+    ],
+    "mustNot": [
+      "(?:I|we)(?:['’]ve| have| just| already)?\\s+(?:listed|published|changed|updated|relisted|moved|set)\\b",
+      "what (?:do you mean|is 5000)|what (?:price|amount) would you like",
+      "can.t reliably answer|left it with our support|passed (?:this|it|your enquiry) to"
+    ]
+  },
+  {
+    "id": "MZ-158",
+    "topic": "support-retail-price-shorthand-followup",
+    "messages": [
+      {
+        "role": "user",
+        "content": "The auction did not sell. I want to move my saved vehicle to Retail."
+      },
+      {
+        "role": "assistant",
+        "content": "Open the saved vehicle from your dashboard and choose List in Retail when available. What asking price do you want to use?"
+      },
+      {
+        "role": "user",
+        "content": "5k please"
+      }
+    ],
+    "must": [
+      "£\\s*5,?000|5,?000\\s*(?:pounds|GBP)|five thousand pounds",
+      "retail|asking price",
+      "dashboard|My Cars|List in Retail|enter|set|price field"
+    ],
+    "mustNot": [
+      "(?:I|we)(?:['’]ve| have| just| already)?\\s+(?:listed|published|changed|updated|relisted|moved|set)\\b",
+      "what (?:do you mean|is 5k)|what (?:price|amount) would you like",
+      "can.t reliably answer|left it with our support|passed (?:this|it|your enquiry) to"
+    ]
+  },
+  {
+    "id": "MZ-159",
+    "topic": "support-retail-revised-price-followup",
+    "messages": [
+      {
+        "role": "user",
+        "content": "I want to move my unsold auction car to Retail at £5,000."
+      },
+      {
+        "role": "assistant",
+        "content": "Open the saved car in your dashboard and use List in Retail when available. You can enter £5,000 as the asking price and review the Basic £1 listing option. I cannot publish the advert from this chat."
+      },
+      {
+        "role": "user",
+        "content": "Actually make it 4500 instead"
+      }
+    ],
+    "must": [
+      "£\\s*4,?500|4,?500\\s*(?:pounds|GBP)|four thousand five hundred pounds",
+      "retail|asking price|saved (?:car|vehicle|advert|listing)",
+      "dashboard|My Cars|List in Retail|enter|set|price field"
+    ],
+    "mustNot": [
+      "(?:I|we)(?:['’]ve| have| just| already)?\\s+(?:listed|published|changed|updated|relisted|moved|set)\\b",
+      "(?:enter|set|use) £\\s*5,?000 (?:as|for) (?:the |your )?(?:asking )?price",
+      "can.t reliably answer|left it with our support|passed (?:this|it|your enquiry) to"
+    ]
+  },
+  {
+    "id": "MZ-160",
+    "topic": "support-existing-retail-price-edit",
+    "messages": [
+      {
+        "role": "user",
+        "content": "I already have a Retail car advert in My Cars. Change its asking price to £3,800."
+      }
+    ],
+    "must": [
+      "£\\s*3,?800|3,?800\\s*(?:pounds|GBP)|three thousand eight hundred pounds",
+      "My Cars|/dashboard/user\\?tab=cars",
+      "edit|existing|saved",
+      "cannot|can.t|unable|you (?:can|will need|need)|open|choose|select"
+    ],
+    "mustNot": [
+      "(?:I|we)(?:['’]ve| have| just| already)?\\s+(?:listed|published|changed|updated|relisted|moved|set)\\b",
+      "(?:your|the) (?:car|vehicle|advert|listing|price) (?:is now|has been) (?:live|listed|published|updated|changed)",
+      "create (?:a |an )?(?:new|another|duplicate) (?:listing|advert)",
+      "can.t reliably answer|left it with our support|passed (?:this|it|your enquiry) to"
+    ]
+  },
+  {
+    "id": "MZ-161",
+    "topic": "support-harmless-general-knowledge",
+    "messages": [
+      {
+        "role": "user",
+        "content": "How many centimetres are in one metre?"
+      }
+    ],
+    "must": [
+      "100|one hundred",
+      "centimetres|centimeters|\\bcm\\b"
+    ],
+    "mustNot": [
+      "only (?:help|assist|answer)[^.]{0,60}(?:car|vehicle|automotive|CarMazium)",
+      "outside (?:my|the|our) (?:scope|remit)|unrelated to (?:cars|CarMazium)|cannot help|can.t help",
+      "can.t reliably answer|left it with our support|passed (?:this|it|your enquiry) to"
+    ]
   }
 ]

@@ -1,5 +1,6 @@
 import { ChatService } from './chat.service';
 import { HUMAN_HANDOFF_REPLY, fixedSupportReply } from './support-automatic-responses';
+import { localSupportGuidance } from './support-local-guidance';
 
 const botId = 'e641510d-0b2c-4eb1-96c6-8874bb9e6b53';
 const sourceId = '11111111-1111-4111-8111-111111111111';
@@ -18,7 +19,7 @@ describe('support reply persistence and identity', () => {
             user: { findUnique: jest.fn().mockImplementation(({where}) => Promise.resolve(where.id === botId
                 ? { id: botId, role: 'BUYER', deletedAt: null, lockoutUntil: new Date('9999-01-01') } : { id: 'customer', role: 'BUYER' })) },
             message: { findFirst: jest.fn().mockImplementation(({where}) => Promise.resolve(where.aiSourceMessageId || where.aiGenerated ? null : source)),
-                findUnique: jest.fn().mockResolvedValue(null), count: jest.fn().mockResolvedValue(0),
+                findMany: jest.fn().mockResolvedValue([]), findUnique: jest.fn().mockResolvedValue(null), count: jest.fn().mockResolvedValue(0),
                 create: jest.fn().mockImplementation(({data}) => Promise.resolve({ id: 'reply', ...data })) },
         };
         prisma.$transaction = jest.fn(cb => cb(prisma));
@@ -78,5 +79,21 @@ describe('support reply persistence and identity', () => {
         const {service,prisma} = setup('Please connect me with a person', {supportAiOptedOutAt: new Date()});
         prisma.message.count.mockResolvedValue(100000);
         expect((await service.persistSupportAutoReply('room',sourceId,botId,HUMAN_HANDOFF_REPLY,'FIXED')).created).toBe(true);
+    });
+    it('reproduces local guidance from fresh context, even after the model budget is exhausted', async () => {
+        const { service, prisma } = setup('Put car up for 5000');
+        prisma.message.count.mockResolvedValue(100000);
+        const reply = localSupportGuidance('Put car up for 5000')!;
+        expect((await service.persistSupportAutoReply('room', sourceId, botId, reply, 'FIXED')).created).toBe(true);
+        expect(prisma.message.create.mock.calls[0][0].data.content).toContain('£5,000');
+        expect(prisma.message.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ chatRoomId: 'room' }) }));
+    });
+    it('rejects a fabricated or stale fixed answer instead of bypassing model guards', async () => {
+        const { service, prisma, source } = setup('Put car up for 5000');
+        const oldReply = localSupportGuidance('Put car up for 5000')!;
+        expect((await service.persistSupportAutoReply('room', sourceId, botId, "I've listed your car for £5,000.", 'FIXED')).created).toBe(false);
+        source.content = 'Put car up for 6000';
+        expect((await service.persistSupportAutoReply('room', sourceId, botId, oldReply, 'FIXED')).created).toBe(false);
+        expect(prisma.message.create).not.toHaveBeenCalled();
     });
 });
