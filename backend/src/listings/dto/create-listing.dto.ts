@@ -313,6 +313,8 @@ export class CreateListingDto {
     ulezCompliant?: boolean;
 
     @ApiProperty({ description: 'European emission standard', enum: EuroStandard, example: EuroStandard.EURO_6, required: false })
+    // Older clients send an empty string when the optional standard is unknown.
+    @Transform(({ value }) => typeof value === 'string' && value.trim() === '' ? undefined : value, { toClassOnly: true })
     @IsEnum(EuroStandard)
     @IsOptional()
     euroStandard?: EuroStandard;

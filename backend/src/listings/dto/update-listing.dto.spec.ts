@@ -41,4 +41,15 @@ describe('UpdateListingDto protected fields', () => {
             transform({ title: 'Updated vehicle title' }),
         ).resolves.toMatchObject({ title: 'Updated vehicle title' });
     });
+    it.each(['', '   '])('accepts blank optional emissions standard from legacy clients (%j)', async euroStandard => {
+        const result = await transform({ title: 'Updated vehicle title', euroStandard });
+        expect(result.euroStandard).toBeUndefined();
+        expect(result.title).toBe('Updated vehicle title');
+    });
+    it.each(['EURO_4', 'EURO_5', 'EURO_6', 'EURO_6D'])('preserves valid emissions standard %s', async euroStandard => {
+        await expect(transform({ euroStandard })).resolves.toMatchObject({ euroStandard });
+    });
+    it('rejects unknown nonblank emissions classifications', async () => {
+        await expect(transform({ euroStandard: 'UNKNOWN' })).rejects.toBeInstanceOf(BadRequestException);
+    });
 });

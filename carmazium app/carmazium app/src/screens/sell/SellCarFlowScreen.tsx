@@ -2229,7 +2229,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
         torqueNm: torque ? parseInt(torque) : undefined,
         combinedMpg: combinedMpg ? parseFloat(combinedMpg) : undefined,
         extraUrbanMpg: extraUrbanMpg ? parseFloat(extraUrbanMpg) : undefined,
-        ulezCompliant, euroStandard, co2Emissions: co2Emissions ? parseInt(co2Emissions) : undefined,
+        ulezCompliant, euroStandard: EURO_STANDARDS.includes(euroStandard) ? euroStandard : undefined, co2Emissions: co2Emissions ? parseInt(co2Emissions) : undefined,
         features, title, description, condition,
         owners: owners || undefined,
         isImported,
