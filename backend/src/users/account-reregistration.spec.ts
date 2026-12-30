@@ -12,6 +12,7 @@ const supabaseUser = (id: string, email: string) => ({
 });
 
 function makeAuth(prisma: any, getUser: any, deleteUser = jest.fn().mockResolvedValue({ error: null })) {
+    prisma.$queryRaw ??= jest.fn().mockResolvedValue([{ protected: false }]);
     const service = new AuthService(prisma, { sendWelcomeEmail: jest.fn().mockResolvedValue(undefined) } as any);
     (service as any).supabase = { auth: { getUser, admin: { deleteUser } } };
     jest.spyOn(service as any, 'verifyTokenLocally').mockResolvedValue(null);

@@ -11,6 +11,14 @@ integration('Account introduction with disposable PostgreSQL', () => {
         if (!process.env.DATABASE_URL?.includes('@127.0.0.1:5432/carmazium_damage_qa')) throw new Error('Requires the disposable CI PostgreSQL database');
         prisma = new PrismaService();
         service = new UsersService(prisma, {} as any, { get: () => undefined } as any);
+        // db push omits private SQL-only tables. Supply the empty owner registry
+        // for real profile lookups in this disposable loopback fixture.
+        await prisma.$executeRaw`CREATE SCHEMA IF NOT EXISTS carmazium_security`;
+        await prisma.$executeRaw`CREATE TABLE IF NOT EXISTS carmazium_security.protected_admin_accounts (
+            user_id TEXT PRIMARY KEY,
+            protected_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 200)
+        )`;
         for (let i = 0; i < 2; i++) {
             const user = await prisma.user.create({ data: { email: `intro-${randomUUID()}@invalid.example`, passwordHash: 'synthetic-only', preferences: { theme: 'dark', nested: { keep: true } } } });
             ids.push(user.id);

@@ -63,6 +63,16 @@ integration('account deletion recovery against disposable PostgreSQL', () => {
         // added table using the exact migration, including SQL-only checks/RLS.
         await sql.query('DROP TABLE IF EXISTS account_deletion_requests');
         await sql.query(readFileSync(join(__dirname, '../../prisma/migrations/20261218183000_account_deletion_recovery/migration.sql'), 'utf8'));
+        // Prisma db push does not create the private owner registry. This
+        // loopback-only fixture supplies it for real service lookups; the exact
+        // owner migration and trigger permissions are covered separately by
+        // scripts/test-protected-admin-database.cjs.
+        await sql.query(`CREATE SCHEMA IF NOT EXISTS carmazium_security;
+            CREATE TABLE IF NOT EXISTS carmazium_security.protected_admin_accounts (
+                user_id TEXT PRIMARY KEY,
+                protected_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 200)
+            )`);
     }, 30_000);
 
     afterAll(async () => {

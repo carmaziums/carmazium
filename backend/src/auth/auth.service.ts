@@ -1,4 +1,5 @@
 import { SELF_DELETED_PASSWORD_MARKER } from '../users/account-deletion';
+import { assertAccountNotProtected } from '../users/protected-admin';
 import {
     Injectable,
     ConflictException,
@@ -408,6 +409,7 @@ export class AuthService {
      */
     private async releaseSelfDeletedIdentity(supabaseUserId: string): Promise<void> {
         try {
+            await assertAccountNotProtected(this.prisma, supabaseUserId);
             const { error } = await this.supabase.auth.admin.deleteUser(supabaseUserId);
             if (error && !/not found/i.test(error.message || '')) {
                 this.logger.error(`Could not release sign-in identity of deleted account ${supabaseUserId}: ${error.message}`);

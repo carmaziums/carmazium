@@ -9,6 +9,7 @@ const mockLogout = jest.fn();
 const mockNavigate = jest.fn();
 let mockAuth: any;
 let mockRoute: any;
+let mockProfile: any;
 
 jest.mock('../../../store/authStore', () => ({
   useAuthStore: Object.assign(
@@ -71,6 +72,7 @@ beforeEach(() => {
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   mockLogout.mockResolvedValue(undefined);
   mockRoute = { params: undefined };
+  mockProfile = { isProtectedAdmin: false };
   mockAuth = {
     user: { id: 'synthetic-user', email: 'test@example.com', firstName: 'Synthetic', lastName: 'User' },
     accountRole: 'buyer', updateUser: jest.fn(), initializeAuth: jest.fn(),
@@ -80,7 +82,7 @@ beforeEach(() => {
     ? { success: true }
     : path.startsWith('/profiles/')
       ? { success: true, data: { badges: [], rating: { average: 0, count: 0 } } }
-      : { success: true, data: { ...mockAuth.user, notifyOnSale: true, showPublicProfile: true } }));
+      : { success: true, data: { ...mockAuth.user, role: mockAuth.accountRole.toUpperCase(), ...mockProfile, notifyOnSale: true, showPublicProfile: true } }));
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -97,6 +99,29 @@ test.each(['buyer', 'dealer', 'contractor', 'admin'])('%s can find deletion from
   const ui = await openDeletion();
   expect(ui.getByText('Delete your account?')).toBeTruthy();
   expect(ui.getByText(/Some transaction, payment and dispute records are retained/)).toBeTruthy();
+  expect(deleteRequests()).toHaveLength(0);
+});
+
+test.each([true, undefined])('protected or older-backend administrator %p has no deletion controls and keeps public-profile access', async protectedFlag => {
+  mockAuth.accountRole = 'admin';
+  mockProfile = { isProtectedAdmin: protectedFlag };
+  mockRoute = { params: { section: 'security' } };
+  const ui = render(<SettingsScreen />);
+  await act(async () => {});
+  expect(ui.queryByRole('button', { name: 'Delete account' })).toBeNull();
+  expect(ui.getByRole('button', { name: 'View Public Profile' })).toBeTruthy();
+  expect(ui.getByText(protectedFlag === true ? 'PROTECTED OWNER ADMINISTRATOR' : 'ADMINISTRATOR ACCOUNT')).toBeTruthy();
+  expect(deleteRequests()).toHaveLength(0);
+  expect(mockLogout).not.toHaveBeenCalled();
+});
+
+test('profile loading cannot expose deletion before the server protection status is known', async () => {
+  const pendingProfile = deferred<any>();
+  request.mockImplementation(path => path === '/users/me' ? pendingProfile.promise : Promise.resolve({ success: true, data: {} }));
+  const ui = render(<SettingsScreen />);
+  expect(ui.queryByRole('button', { name: 'Delete account' })).toBeNull();
+  await act(async () => pendingProfile.resolve({ success: true, data: { ...mockAuth.user, role: 'ADMIN', isProtectedAdmin: true } }));
+  expect(ui.queryByRole('button', { name: 'Delete account' })).toBeNull();
   expect(deleteRequests()).toHaveLength(0);
 });
 
