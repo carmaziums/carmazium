@@ -5,6 +5,7 @@ import Image from "next/image"
 import { Mail, Phone, MapPin } from "lucide-react"
 import { FooterAppPromo } from "./FooterAppPromo"
 import { useConsent } from "@/context/ConsentContext"
+import { TRUSTPILOT } from "@/lib/trustpilot"
 
 const footerLinkClass = "rounded-sm text-sm text-slate-300 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
 
@@ -51,6 +52,7 @@ export function Footer() {
                             <li><Link href="/pricing" className={footerLinkClass}>Pricing</Link></li>
                             <li><Link href="/about" className={footerLinkClass}>About</Link></li>
                             <li><Link href="/reviews" className={footerLinkClass}>Feedback &amp; Reviews</Link></li>
+                            <li><a href={TRUSTPILOT.profileUrl} target="_blank" rel="noopener noreferrer" className={footerLinkClass}>CarMazium on Trustpilot</a></li>
                             <li><Link href="/business-spotlight" className={footerLinkClass}>Business Spotlight</Link></li>
                             <li><Link href="/download-app" className={footerLinkClass}>Get the App</Link></li>
                             <li><Link href="/report-problem" className={footerLinkClass}>Report a problem</Link></li>

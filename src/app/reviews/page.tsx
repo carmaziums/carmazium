@@ -1,6 +1,8 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { buttonVariants } from "@/components/ui/buttonVariants"
+import { TrustpilotReviewCollector } from "@/components/reviews/TrustpilotReviewCollector"
+import { TRUSTPILOT } from "@/lib/trustpilot"
 import {
     ArrowRight,
     BadgeCheck,
@@ -8,6 +10,7 @@ import {
     CarFront,
     CheckCircle2,
     CreditCard,
+    ExternalLink,
     Mail,
     MessageSquareText,
     SearchCheck,
@@ -18,11 +21,11 @@ const SITE_URL = "https://www.carmazium.com"
 
 export const metadata: Metadata = {
     title: { absolute: "CarMazium Reviews & Customer Feedback" },
-    description: "Learn how to share feedback about CarMazium and what to check when buying a used car. We do not publish unverified testimonials or unsupported review scores.",
+    description: "Read CarMazium reviews on Trustpilot, share your genuine experience and learn what to check before buying a used car. No unsupported review scores.",
     alternates: { canonical: SITE_URL + "/reviews" },
     openGraph: {
         title: "Reviews & Customer Feedback | CarMazium",
-        description: "A transparent guide to customer feedback, vehicle checks, marketplace payments and buyer due diligence.",
+        description: "Read customer feedback on Trustpilot, share your CarMazium experience and understand vehicle checks, marketplace payments and buyer due diligence.",
         url: SITE_URL + "/reviews",
         type: "website",
     },
@@ -85,10 +88,20 @@ export default function ReviewsPage() {
                     </p>
                     <div className="mt-8 flex flex-wrap gap-3">
                         <a
-                            href="mailto:info@carmazium.com?subject=CarMazium%20customer%20feedback"
+                            href={TRUSTPILOT.profileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
                             className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-bold text-white shadow-md hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         >
-                            <Mail size={17} aria-hidden="true" /> Share your experience
+                            <ExternalLink size={17} aria-hidden="true" /> Read reviews on Trustpilot
+                        </a>
+                        <a
+                            href={TRUSTPILOT.writeReviewUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-5 py-3 text-sm font-bold text-[var(--text-primary)] hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        >
+                            <MessageSquareText size={17} aria-hidden="true" /> Write a review on Trustpilot
                         </a>
                         <Link
                             href="/search"
@@ -109,10 +122,19 @@ export default function ReviewsPage() {
                             <p className="mt-3 max-w-4xl text-sm leading-7 text-[var(--text-secondary)]">
                                 We do not currently display a sourced customer-review feed or a calculated star average on this page.
                                 We will not use made-up customer quotes, names, star ratings or customer counts as substitutes for real feedback.
-                                If authenticated reviews become available, their publication will need an appropriate source and permission.
+                                You can read independently hosted feedback on our Trustpilot profile using the links above.
                             </p>
                         </div>
                     </div>
+                </section>
+
+                <section aria-labelledby="trustpilot-heading" className="mt-10 rounded-3xl border border-[var(--border-default)] bg-[var(--bg-card)] p-6 md:p-8">
+                    <h2 id="trustpilot-heading" className="text-2xl font-black text-[var(--text-primary)]">Share your experience on Trustpilot</h2>
+                    <p className="mt-3 max-w-3xl text-sm leading-7 text-[var(--text-secondary)]">
+                        Share an honest account of your CarMazium experience, whether positive, mixed or negative.
+                        Reviews are published on Trustpilot. The optional collector below provides another way to leave your feedback.
+                    </p>
+                    <TrustpilotReviewCollector />
                 </section>
 
                 <section className="mt-16 md:mt-20" aria-labelledby="buyer-checks-heading">
