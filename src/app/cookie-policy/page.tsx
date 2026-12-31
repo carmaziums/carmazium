@@ -2,6 +2,7 @@
 
 import { Cookie, Lock, LineChart } from "lucide-react"
 import { useConsent } from "@/context/ConsentContext"
+import { TRUSTPILOT } from "@/lib/trustpilot"
 
 const TRACKERS = [
     { name: "Google Tag Manager", does: "The container that loads everything below — nothing extra of its own." },
@@ -91,6 +92,23 @@ export default function CookiePolicyPage() {
                         <p className="text-sm">AdSense helps fund CarMazium by displaying third-party ads. Its code loads on eligible public pages after you accept optional technologies above. Google and its advertising partners may use cookies, device identifiers and browsing or ad-interaction information to serve, personalise and measure ads.</p>
                         <p className="text-sm mt-3">For UK, EEA and Swiss visitors, Google&apos;s separate consent message lets you consent, decline or manage advertising purposes and partners. Accepting our analytics cookies does not replace that choice. You can revisit Google&apos;s choices using its privacy and cookie settings link when available. You can also turn optional technologies off above and reload the page to stop the AdSense code loading.</p>
                         <p className="text-sm mt-3"><a href="https://policies.google.com/technologies/partner-sites" className="text-primary underline" target="_blank" rel="noopener noreferrer">How Google uses information from partner sites</a></p>
+                    </section>
+
+                    <section id="trustpilot" className="bg-[var(--bg-card)] rounded-2xl border border-[var(--border-default)] p-6">
+                        <h2 className="text-lg font-bold text-[var(--text-primary)] mb-3">Optional Trustpilot review collector</h2>
+                        <p className="text-sm">
+                            The embedded collector on our reviews page loads only after you select &quot;Load Trustpilot review collector&quot;.
+                            Accepting analytics and marketing cookies does not load it automatically. Loading the collector connects
+                            your browser to Trustpilot, which may receive your IP address and browser details and use cookies.
+                        </p>
+                        <p className="text-sm mt-3">
+                            This choice is not stored for future visits. Reload the page to stop already loaded Trustpilot code.
+                            The ordinary read and write review links remain available without loading the embedded collector.
+                            When you follow those links, Trustpilot&apos;s own privacy and cookie choices apply.
+                        </p>
+                        <p className="text-sm mt-3">
+                            <a href={TRUSTPILOT.privacyUrl} className="text-primary underline" target="_blank" rel="noopener noreferrer">Trustpilot privacy policy</a>
+                        </p>
                     </section>
 
                     <p className="text-center text-sm text-[var(--text-muted)]">
