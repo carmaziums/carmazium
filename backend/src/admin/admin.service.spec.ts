@@ -3,6 +3,7 @@ import { validateSync } from 'class-validator';
 import { AdminUpdateListingDto } from './dto/admin-update-listing.dto';
 import { BadRequestException } from '@nestjs/common';
 import { AdminService } from './admin.service';
+import * as trustpilot from '../email/trustpilot-invitations';
 
 describe('AdminService listing approval readiness', () => {
     const makeService = (listing: any) => {
@@ -150,6 +151,19 @@ describe('AdminService listing approval readiness', () => {
         prisma.listing.update.mockResolvedValue({ ...listing, status: 'ACTIVE' });
         await expect(service.approveListing(listing.id)).resolves.toMatchObject({ status: 'ACTIVE' });
         expect(prisma.listing.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'ACTIVE' }) }));
+    });
+    it('captures the review invitation inside the successful publication transaction', async () => {
+        const listing = { ...manualCaravan, type: 'CLASSIFIED', badgeTier: 'BASIC' };
+        const { service, prisma } = makeService(listing);
+        prisma.user.findUnique.mockResolvedValue({ role: 'SELLER' });
+        prisma.transaction.findFirst.mockResolvedValue({ id: 'synthetic-paid-fee' });
+        prisma.listing.update.mockResolvedValue({ ...listing, status: 'ACTIVE' });
+        const capture = jest.spyOn(trustpilot, 'queueTrustpilotListingPublication').mockImplementation(async (tx, item) => {
+            expect(tx).toBe(prisma); expect(item.id).toBe(listing.id);
+            expect(prisma.listing.update).toHaveBeenCalled();
+        });
+        try { await service.approveListing(listing.id); expect(capture).toHaveBeenCalledTimes(1); }
+        finally { capture.mockRestore(); }
     });
     it('admin cannot approve an unpaid retail caravan', async () => {
         const { service, prisma } = makeService({ ...manualCaravan, type: 'CLASSIFIED', badgeTier: 'BASIC' });

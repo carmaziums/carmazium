@@ -1,4 +1,5 @@
 import { AdminService } from './admin.service';
+import * as trustpilot from '../email/trustpilot-invitations';
 const completeDraft = {
     id: 'listing-1',
     sellerId: 'seller-1',
@@ -81,6 +82,15 @@ function buildSubject(overrides: Record<string, any> = {}) {
 
 
 describe('admin one-time free retail publication', () => {
+    it('captures a customer review event in the same transaction as free publication', async () => {
+        const { service, prisma } = buildSubject();
+        const capture = jest.spyOn(trustpilot, 'queueTrustpilotListingPublication').mockImplementation(async (tx, item) => {
+            expect(tx).toBe(prisma); expect(item.sellerId).toBe('seller-1');
+            expect(prisma.listing.updateMany).toHaveBeenCalled();
+        });
+        try { await service.publishDraftRetailFree('listing-1', 'admin-1'); expect(capture).toHaveBeenCalledTimes(1); }
+        finally { capture.mockRestore(); }
+    });
     it('publishes BASIC without charging, preserves price, records the actor and waiver', async () => {
         const { service, prisma } = buildSubject({ type: 'AUCTION', price: 9500, slug: 'test-car' });
         prisma.auction.findMany.mockResolvedValue([{ id: 'auction-1', status: 'ENDED' }]);

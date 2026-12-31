@@ -1,6 +1,7 @@
 
 import { BadRequestException } from '@nestjs/common';
 import { AdminService } from './admin.service';
+import * as trustpilot from '../email/trustpilot-invitations';
 
 const completeDraft = {
     id: 'listing-1',
@@ -80,6 +81,15 @@ function buildSubject(overrides: Record<string, any> = {}) {
 }
 
 describe('AdminService one-click auction relisting', () => {
+    it('captures a new customer publication event inside the auction transaction', async () => {
+        const { service, prisma } = buildSubject();
+        const capture = jest.spyOn(trustpilot, 'queueTrustpilotListingPublication').mockImplementation(async (tx, item) => {
+            expect(tx).toBe(prisma); expect(item.sellerId).toBe('seller-1');
+            expect(prisma.listing.update).toHaveBeenCalled();
+        });
+        try { await service.relistDraftAsAuction('listing-1', 'admin-1'); expect(capture).toHaveBeenCalledTimes(1); }
+        finally { capture.mockRestore(); }
+    });
     it('re-lists an eligible standalone retail draft in one atomic transaction', async () => {
         const { service, prisma, notifications } = buildSubject();
         const outcome = await service.relistDraftAsAuction('listing-1', 'admin-1');

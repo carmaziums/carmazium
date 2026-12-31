@@ -51,6 +51,7 @@ import { DvlaService } from '../dvla/dvla.service';
 import { motEnrichmentUpdate } from './mot-backfill';
 import { normalizeOfficialVehicleData, mergeOfficialVehicleData } from './official-vehicle-data';
 import { buildListingActivationData } from './listing-activation';
+import { queueTrustpilotListingPublication } from '../email/trustpilot-invitations';
 import { brandAdminSeller, brandListingSeller } from './admin-seller-branding';
 import {
     AUCTION_DURATION_MS,
@@ -3377,9 +3378,14 @@ export class ListingsService {
         // No approval email or notification is sent: those tell a seller that
         // someone reviewed their listing, and here nobody did.
         if (isAdmin) {
-            await this.prisma.listing.update({
-                where: { id },
-                data: buildListingActivationData(effectiveBadgeTier),
+            await this.prisma.$transaction(async tx => {
+                await tx.listing.update({
+                    where: { id },
+                    data: buildListingActivationData(effectiveBadgeTier),
+                });
+                // An administrator may publish for a genuine seller; eligibility
+                // checks the listing owner and excludes internal/admin inventory.
+                await queueTrustpilotListingPublication(tx, listing);
             });
             if (listing.sellerId) {
                 await this.sellersService.incrementListings(listing.sellerId).catch(() => { });
