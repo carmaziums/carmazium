@@ -1,5 +1,6 @@
 import { BadGatewayException, BadRequestException, ConflictException } from '@nestjs/common';
 import { AdminService } from './admin.service';
+import * as trustpilot from '../email/trustpilot-invitations';
 
 function makeAuction(overrides: Record<string, any> = {}) {
     return {
@@ -19,6 +20,9 @@ function makeAuction(overrides: Record<string, any> = {}) {
 
 function makeHarness() {
     const prisma: any = {
+        sale: { findUnique: jest.fn().mockResolvedValue(null) },
+        analyticsEvent: { findFirst: jest.fn().mockResolvedValue(null) },
+        $queryRaw: jest.fn().mockResolvedValue([]),
         auction: {
             findUnique: jest.fn(),
             update: jest.fn(),
@@ -30,6 +34,8 @@ function makeHarness() {
             findMany: jest.fn().mockResolvedValue([]),
         },
     };
+
+    prisma.$transaction = jest.fn((fn: any) => fn(prisma));
 
     const paymentsService = {
         isStripeInTestMode: jest.fn().mockReturnValue(false),
@@ -571,4 +577,38 @@ describe('AdminService — seller bonus payout idempotency', () => {
     });
 
 
+});
+
+
+describe('Trustpilot handover capture shares the first physical-completion boundary', () => {
+    it('captures a new approved handover inside the transaction before payout handling', async () => {
+        const h = makeHarness();
+        h.prisma.auction.findUnique.mockResolvedValue(makeAuction({ listingId: 'listing-1', listing: { sellerId: null } }));
+        h.prisma.auction.updateMany.mockResolvedValue({ count: 1 });
+        h.prisma.sale.findUnique.mockResolvedValue({ id: 'sale-1', purchaseStatus: 'AWAITING_CONFIRMATION' });
+        const capture = jest.spyOn(trustpilot, 'queueTrustpilotSaleCompletion').mockImplementation(async (tx, saleId) => {
+            expect(tx).toBe(h.prisma); expect(saleId).toBe('sale-1');
+            expect(h.prisma.auction.updateMany).toHaveBeenCalled();
+            expect(h.paymentsService.issueSellerPayout).not.toHaveBeenCalled();
+        });
+        try {
+            await h.service.approveHandover('auction-1');
+            expect(capture).toHaveBeenCalledTimes(1);
+            expect(h.prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(h.prisma.sale.findUnique.mock.invocationCallOrder[1]);
+        } finally { capture.mockRestore(); }
+    });
+    it.each(['collection-audit', 'CHECKS_COMPLETE', 'DELIVERY_REQUESTED'])('does not backfill an earlier completion identified by %s', async evidence => {
+        const h = makeHarness();
+        h.prisma.auction.findUnique.mockResolvedValue(makeAuction({ listingId: 'listing-1', listing: { sellerId: null } }));
+        h.prisma.auction.updateMany.mockResolvedValue({ count: 1 });
+        h.prisma.sale.findUnique.mockResolvedValueOnce({ id: 'sale-1', purchaseStatus: 'AWAITING_CONFIRMATION' })
+            .mockResolvedValue({ id: 'sale-1', purchaseStatus: evidence === 'collection-audit' ? 'AWAITING_CONFIRMATION' : evidence });
+        if (evidence === 'collection-audit') h.prisma.analyticsEvent.findFirst.mockResolvedValue({ id: 'collected-1' });
+        const capture = jest.spyOn(trustpilot, 'queueTrustpilotSaleCompletion').mockResolvedValue(undefined);
+        try {
+            await h.service.approveHandover('auction-1');
+            expect(capture).not.toHaveBeenCalled();
+            expect(h.prisma.auction.updateMany).toHaveBeenCalled();
+        } finally { capture.mockRestore(); }
+    });
 });

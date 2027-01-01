@@ -51,7 +51,8 @@ import { DvlaService } from '../dvla/dvla.service';
 import { motEnrichmentUpdate } from './mot-backfill';
 import { normalizeOfficialVehicleData, mergeOfficialVehicleData } from './official-vehicle-data';
 import { buildListingActivationData } from './listing-activation';
-import { queueTrustpilotListingPublication } from '../email/trustpilot-invitations';
+import { queueTrustpilotSaleCompletion } from '../email/trustpilot-invitations';
+import { currentSaleCancellationWhere } from './sale-cancellation-scope';
 import { brandAdminSeller, brandListingSeller } from './admin-seller-branding';
 import {
     AUCTION_DURATION_MS,
@@ -3011,6 +3012,7 @@ export class ListingsService {
         userId: string,
         status: ListingStatus,
         buyerPostcode?: string,
+        buyerContact?: { buyerName?: string; buyerEmail?: string },
     ): Promise<Listing> {
         const listing = await this.findById(id);
 
@@ -3065,6 +3067,8 @@ export class ListingsService {
             return this.recordSale(id, userId, {
                 soldPrice: Number(listing.price),
                 buyerPostcode,
+                buyerName: buyerContact?.buyerName,
+                buyerEmail: buyerContact?.buyerEmail,
             });
         }
 
@@ -3385,7 +3389,6 @@ export class ListingsService {
                 });
                 // An administrator may publish for a genuine seller; eligibility
                 // checks the listing owner and excludes internal/admin inventory.
-                await queueTrustpilotListingPublication(tx, listing);
             });
             if (listing.sellerId) {
                 await this.sellersService.incrementListings(listing.sellerId).catch(() => { });
@@ -3652,7 +3655,7 @@ export class ListingsService {
         const sale = await this.prisma.sale.findUnique({
             where: { id: saleId },
             select: {
-                id: true, listingId: true, buyerId: true, purchaseStatus: true,
+                id: true, listingId: true, buyerId: true, purchaseStatus: true, createdAt: true,
                 listing: { select: {
                     status: true, type: true,
                     auction: { select: {
@@ -3681,10 +3684,7 @@ export class ListingsService {
             || !auction.buyerFeePaid || !auction.buyerFeeTransactionId))
             throw new BadRequestException('The auction win and buyer fee must be settled before collection is confirmed');
 
-        const cancellationWhere = {
-            listingId: sale.listingId,
-            status: { in: ['PENDING_COUNTERPARTY', 'PENDING_ADMIN', 'APPROVED'] as ('PENDING_COUNTERPARTY' | 'PENDING_ADMIN' | 'APPROVED')[] },
-        };
+        const cancellationWhere = currentSaleCancellationWhere(sale);
         const blocked = await this.prisma.saleCancellationRequest.findFirst({
             where: cancellationWhere, select: { id: true },
         });
@@ -3708,6 +3708,12 @@ export class ListingsService {
                 where: cancellationWhere, select: { id: true },
             });
             if (pending) throw new ConflictException('Cancellation changed. Refresh the purchase.');
+            // The same Sale lock is used by admin handover approval. A completion
+            // recorded while invitations were disabled must not be backfilled by the other route.
+            const approvedHandover = isAuction ? await tx.auction.findUnique({
+                where: { listingId: sale.listingId },
+                select: { sellerBonusReleased: true, sellerBonusReleasedAt: true },
+            }) : null;
             const updated = await tx.sale.updateMany({
                 where: { id: sale.id, buyerId: sale.buyerId,
                     purchaseStatus: { in: ['AWAITING_CONFIRMATION', 'REVIEWING_DOCS'] } },
@@ -3724,6 +3730,9 @@ export class ListingsService {
                     },
                 }, select: { createdAt: true },
             });
+            if (isAuction && !(approvedHandover?.sellerBonusReleased && approvedHandover.sellerBonusReleasedAt)) {
+                await queueTrustpilotSaleCompletion(tx, sale.id);
+            }
             return { saleId: sale.id, purchaseStatus: 'CHECKS_COMPLETE', buyerCollectedAt: audit.createdAt };
         });
     }
@@ -3881,7 +3890,7 @@ export class ListingsService {
                 },
             });
 
-            await tx.sale.upsert({
+            const completedSale = await tx.sale.upsert({
                 where: { listingId: id },
                 create: {
                     listingId: id,
@@ -3902,6 +3911,7 @@ export class ListingsService {
                 },
             });
 
+            await queueTrustpilotSaleCompletion(tx, completedSale?.id);
             return updatedListing;
         });
         // Post-commit and best-effort: keep the advert the buyer committed to.

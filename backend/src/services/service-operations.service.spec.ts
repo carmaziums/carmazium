@@ -168,7 +168,7 @@ describe('ServiceOperationsService', () => {
                 label: 'Trade insurance',
                 issuer: 'Example Insurer',
                 reference: 'GIT-1',
-                expiresAt: '2027-01-01',
+                expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
             },
         );
 

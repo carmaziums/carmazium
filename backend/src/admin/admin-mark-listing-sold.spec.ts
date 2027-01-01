@@ -1,5 +1,6 @@
 import { AdminController } from './admin.controller';
 import { markListingSold } from './admin-mark-listing-sold';
+import * as trustpilot from '../email/trustpilot-invitations';
 
 const listing = { id: 'car', sellerId: 'seller', linkedListingId: null, status: 'DRAFT', deletedAt: null };
 const input = { source: 'EXTERNAL' as const, reason: 'Seller confirmed sold elsewhere in support chat.' };
@@ -10,7 +11,7 @@ function setup(rows: any[] = [listing]) {
         auction: { findFirst: jest.fn().mockResolvedValue(null) },
         offer: { findFirst: jest.fn().mockResolvedValue(null), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
         sale: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn() },
-        analyticsEvent: { create: jest.fn().mockResolvedValue({}) },
+        analyticsEvent: { create: jest.fn().mockResolvedValue({ id: 'closure-1' }) },
     };
     const prisma: any = { $transaction: jest.fn(fn => fn(tx)) };
     return { tx, prisma, run: () => markListingSold(prisma, 'car', 'admin', input) };
@@ -64,3 +65,22 @@ describe('admin reported sold closure', () => {
     await controller.markListingSold('car', {id:'authenticated-admin'}, input);
     expect(service.markListingSold).toHaveBeenCalledWith('car','authenticated-admin',input);
  });
+
+
+describe('Trustpilot external sale boundary', () => {
+    it('captures the selected seller once after the closure audit, not the linked copy', async () => {
+        const { run, tx } = setup([{ ...listing, linkedListingId: 'sibling' }, { ...listing, id: 'sibling', linkedListingId: 'car' }]);
+        const capture = jest.spyOn(trustpilot, 'queueTrustpilotAdminSold').mockImplementation(async (provided, item, closureId) => {
+            expect(provided).toBe(tx); expect(item.id).toBe('car'); expect(closureId).toBe('closure-1');
+            expect(tx.analyticsEvent.create).toHaveBeenCalled();
+        });
+        try { await run(); expect(capture).toHaveBeenCalledTimes(1); }
+        finally { capture.mockRestore(); }
+    });
+    it('does not capture an already sold closure again after a disabled period', async () => {
+        const { run } = setup([{ ...listing, status: 'SOLD' }]);
+        const capture = jest.spyOn(trustpilot, 'queueTrustpilotAdminSold').mockResolvedValue(undefined);
+        try { await run(); expect(capture).not.toHaveBeenCalled(); }
+        finally { capture.mockRestore(); }
+    });
+});

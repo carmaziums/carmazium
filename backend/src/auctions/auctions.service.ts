@@ -15,6 +15,7 @@ import {
     Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { currentSaleCancellationWhere } from '../listings/sale-cancellation-scope';
 import { NotificationsService } from '../notifications/notifications.service';
 import { BUYER_FEE_GRACE_MS, buyerFeeDeadlineAt } from './buyer-fee-deadline';
 import { provisionalOfferExpired } from './provisional-expiry.policy';
@@ -265,12 +266,14 @@ export class AuctionsService {
             throw new BadRequestException('This purchase was refused after inspection and cannot proceed to handover');
         }
 
+        const currentSale = await this.prisma.sale.findUnique({
+            where: { listingId: auction.listingId }, select: { id: true, listingId: true, createdAt: true },
+        });
         const cancellation = await this.prisma.saleCancellationRequest.findFirst({
-            where: {
+            where: currentSale ? currentSaleCancellationWhere(currentSale, auctionId) : {
+                // Legacy handovers without a Sale retain the broad, fail-closed rule.
                 auctionId,
-                status: {
-                    in: ['PENDING_COUNTERPARTY', 'PENDING_ADMIN', 'APPROVED'] as any,
-                },
+                status: { in: ['PENDING_COUNTERPARTY', 'PENDING_ADMIN', 'APPROVED'] },
             },
             select: { id: true, status: true },
         });

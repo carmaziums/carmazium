@@ -550,7 +550,9 @@ export class ListingsController {
         @Body() updateStatusDto: UpdateStatusDto,
         @CurrentUser() user: any,
     ): Promise<StandardResponse<Listing>> {
-        const listing = await this.listingsService.updateStatus(id, user.id, updateStatusDto.status, updateStatusDto.buyerPostcode);
+        const listing = await this.listingsService.updateStatus(id, user.id, updateStatusDto.status, updateStatusDto.buyerPostcode, {
+            buyerName: updateStatusDto.buyerName, buyerEmail: updateStatusDto.buyerEmail,
+        });
         return new StandardResponse(listing);
     }
 

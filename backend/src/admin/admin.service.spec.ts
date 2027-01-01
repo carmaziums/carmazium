@@ -152,17 +152,14 @@ describe('AdminService listing approval readiness', () => {
         await expect(service.approveListing(listing.id)).resolves.toMatchObject({ status: 'ACTIVE' });
         expect(prisma.listing.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'ACTIVE' }) }));
     });
-    it('captures the review invitation inside the successful publication transaction', async () => {
+    it('does not invite customers merely because a listing is published', async () => {
         const listing = { ...manualCaravan, type: 'CLASSIFIED', badgeTier: 'BASIC' };
         const { service, prisma } = makeService(listing);
         prisma.user.findUnique.mockResolvedValue({ role: 'SELLER' });
         prisma.transaction.findFirst.mockResolvedValue({ id: 'synthetic-paid-fee' });
         prisma.listing.update.mockResolvedValue({ ...listing, status: 'ACTIVE' });
-        const capture = jest.spyOn(trustpilot, 'queueTrustpilotListingPublication').mockImplementation(async (tx, item) => {
-            expect(tx).toBe(prisma); expect(item.id).toBe(listing.id);
-            expect(prisma.listing.update).toHaveBeenCalled();
-        });
-        try { await service.approveListing(listing.id); expect(capture).toHaveBeenCalledTimes(1); }
+        const capture = jest.spyOn(trustpilot, 'queueTrustpilotSaleCompletion').mockResolvedValue(undefined);
+        try { await service.approveListing(listing.id); expect(capture).not.toHaveBeenCalled(); }
         finally { capture.mockRestore(); }
     });
     it('admin cannot approve an unpaid retail caravan', async () => {
