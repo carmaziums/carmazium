@@ -13,6 +13,7 @@ import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { ListingsService } from './listings.service';
+import * as trustpilot from '../email/trustpilot-invitations';
 import { PrismaService } from '../prisma/prisma.service';
 import { SellersService } from '../sellers/sellers.service';
 import { ScraperService } from '../scraper/scraper.service';
@@ -1075,6 +1076,22 @@ describe('ListingsService', () => {
             isDepartedSale: false,
         };
 
+        it('captures an admin-assisted customer publication in the activation transaction', async () => {
+            prisma.listing.findUnique.mockResolvedValue({ id: 'assisted-listing', sellerId: 'seller-1', type: 'CLASSIFIED',
+                status: 'DRAFT', badgeTier: 'BASIC', price: 9000, createdAt: new Date('2026-09-19'), ...submissionReady });
+            prisma.user.findUnique.mockResolvedValue({ role: 'ADMIN' });
+            prisma.dealerStaff.findFirst.mockResolvedValue({ role: 'ADMIN', dealerProfile: {
+                id: 'dealer-1', userId: 'seller-1', isVerified: true, deletedAt: null,
+            } });
+            const capture = jest.spyOn(trustpilot, 'queueTrustpilotListingPublication').mockImplementation(async (tx, item) => {
+                expect(tx).toBe(prisma); expect(item.sellerId).toBe('seller-1');
+                expect(prisma.listing.update).toHaveBeenCalled();
+            });
+            try {
+                expect(await service.publishListing('assisted-listing', 'admin-1')).toEqual({ activated: true });
+                expect(capture).toHaveBeenCalledTimes(1);
+            } finally { capture.mockRestore(); }
+        });
         it.each(['AUCTION', 'CLASSIFIED'])('keeps manual caravan %s behind the correct payment/review gate', async (type) => {
             prisma.listing.findUnique.mockResolvedValue({
                 id: 'caravan-review', sellerId: 'seller-1', type, badgeTier: type === 'AUCTION' ? 'FREE' : 'BASIC',

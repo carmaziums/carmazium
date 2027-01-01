@@ -38,6 +38,7 @@ import {
 } from '../auctions/auction-pricing';
 import { londonMonthlyRanges } from '../analytics/london-traffic-range';
 import { queueApprovedAuctionConversion } from '../analytics/approved-auction-conversions';
+import { queueTrustpilotListingPublication } from '../email/trustpilot-invitations';
 
 @Injectable()
 export class AdminService {
@@ -728,6 +729,7 @@ export class AdminService {
                         : {}),
                 },
             });
+            await queueTrustpilotListingPublication(tx, listing);
             // The actor (not the seller) is deliberately recorded: this is a
             // privileged admin intervention rather than an ordinary seller action.
             await tx.analyticsEvent.create({
@@ -1409,6 +1411,7 @@ export class AdminService {
                 },
             });
             await queueApprovedAuctionConversion(tx, listing);
+            await queueTrustpilotListingPublication(tx, listing);
             return approved;
         });
 

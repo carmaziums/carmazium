@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-12-27",
+  "reviewedAt": "2026-12-31",
   "sources": {
     "backend/prisma/manual-migrations/20261129_unverified_signup_retention.sql": "2a32a8add8462705e92b27f80740624b88806d0217e82b529f23bea4530a757f",
     "backend/prisma/schema.prisma": "06be4b86945e8f4482d43d2daaa0f46a7c60f7a86321dca78ea227de592478b0",
@@ -30,7 +30,7 @@
     "backend/src/dealers/dealers.service.ts": "d4f087fc5fbaf5ab9b0fbd6b5fe62eb15c228f4b6441121b1ce1ad01f0682d9a",
     "backend/src/listings/caravan-listings.spec.ts": "a6e463ff47452a2845d4dd91379f74ce07ef36db696180d2e371d90facec7ded",
     "backend/src/listings/guest-enquiry.service.ts": "f4fd3ae029424b5d7259d7b0b8c348394061fb558d0274b8087f9fe9b7801ce6",
-    "backend/src/listings/listings.service.ts": "858838c560703a3dc62fa9356a24bf4823d205875152cc7f9978d1374a8b844a",
+    "backend/src/listings/listings.service.ts": "b49e7ee6776a24f7961d7d2cb379c6cb3ab4e641ac3d2e16ddd8592a9a96682b",
     "backend/src/listings/retail-collections.controller.ts": "909aac38f009ded748ab1745ac3c499b597365fff28e582e5f3a751de2b00620",
     "backend/src/payments/payments.service.ts": "ddf3f1d4246f516df82da5e3e2f21e09e255623288b7d86f8a02b84573428dd3",
     "backend/src/sale-cancellations/sale-cancellations.service.ts": "0c53e375cdedb595a7afc32d0122608b34fd988717bcf1201caa5998714a1b1f",

@@ -13,6 +13,8 @@ type Provider = 'gmail' | 'resend';
 /** One outbound email, in provider-neutral terms. */
 interface Message {
     to: string[];
+    /** Private integration routing addresses must not appear in failure logs. */
+    sensitiveRecipients?: boolean;
     subject: string;
     html: string;
     replyTo?: string;
@@ -157,9 +159,15 @@ export class EmailService {
                     this.logger.log(`Email "${message.subject}" sent via ${provider}${note} (id: ${id})`);
                     return { id };
                 }
+                if (message.sensitiveRecipients) {
+                    // A provider may have accepted DATA without returning a receipt.
+                    // Do not submit a second integration message through fallback.
+                    this.logger.error('Private integration provider acceptance unconfirmed; no automatic fallback');
+                    return null;
+                }
             } catch (error: any) {
                 this.logger.error(
-                    `Email "${message.subject}" failed via ${provider}: ${error?.message || error}`,
+                    `Email "${message.subject}" failed via ${provider}: ${message.sensitiveRecipients ? 'private integration submission unsuccessful' : error?.message || error}`,
                 );
                 const status = /\b([45]\.\d{1,3}\.\d{1,3})\b/.exec(error?.response || '')?.[1] || '';
                 const reason = classifyDeliveryFailure(status, error?.response || error?.message || '');
@@ -168,13 +176,17 @@ export class EmailService {
                         await this.delivery.recordFailure(email, reason, `smtp:${Date.now()}`).catch(() => undefined);
                     }
                 }
+                // ECONNECTION can also mean closure during DATA. Private integration
+                // messages only fall back after a definite pre-submission failure.
+                if (message.sensitiveRecipients && error?.code !== 'EAUTH'
+                    && !/^(Gmail transport not configured|Resend not configured)$/.test(error?.message || '')) break;
                 // An ambiguous send, bad recipient or sender rejection must not trigger duplicate fallback.
                 if (!['EAUTH','ECONNECTION'].includes(error?.code) && !/transport not configured|Resend not configured/.test(error?.message || '')) break;
             }
         }
 
         this.logger.error(
-            `Email "${message.subject}" to ${message.to.join(', ')} was NOT sent — every provider failed.`,
+            `Email "${message.subject}" to ${message.sensitiveRecipients ? '[private integration destination]' : message.to.join(', ')} was NOT sent — every provider failed.`,
         );
         return null;
     }
@@ -472,6 +484,7 @@ export class EmailService {
      */
     async sendEmail(options: {
         to: string | string[];
+        sensitiveRecipients?: boolean;
         subject: string;
         html: string;
         replyTo?: string;
@@ -481,6 +494,7 @@ export class EmailService {
             to: Array.isArray(options.to) ? options.to : [options.to],
             subject: options.subject,
             html: options.html,
+            sensitiveRecipients: options.sensitiveRecipients,
             replyTo: options.replyTo,
             attachments: options.attachments,
         });

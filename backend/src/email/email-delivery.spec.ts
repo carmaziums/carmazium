@@ -64,6 +64,27 @@ describe('outbound delivery enforcement',()=>{
         const s=make();s.sendViaGmail.mockRejectedValue({code:'EAUTH',message:'auth failed'});
         expect(await s.sendEmail(message)).toEqual({id:'fallback'});
     });
+    it('does not fallback when a private integration provider returns no acceptance receipt',async()=>{
+        const s=make();s.sendViaGmail.mockResolvedValue(null);
+        expect(await s.sendEmail({...message,sensitiveRecipients:true})).toBeNull();
+        expect(s.sendViaResend).not.toHaveBeenCalled();
+    });
+    it.each(['ECONNECTION','ETIMEDOUT','ECONNRESET'])('does not fallback for private integration %s after possible submission',async code=>{
+        const s=make();s.sendViaGmail.mockRejectedValue({code,message:'connection closed during DATA'});
+        expect(await s.sendEmail({...message,sensitiveRecipients:true})).toBeNull();
+        expect(s.sendViaResend).not.toHaveBeenCalled();
+    });
+    it('can safely fallback a private integration after authentication rejection',async()=>{
+        const s=make();s.sendViaGmail.mockRejectedValue({code:'EAUTH',message:'auth failed'});
+        expect(await s.sendEmail({...message,sensitiveRecipients:true})).toEqual({id:'fallback'});
+    });
+    it('redacts private integration routing addresses from failure logs',async()=>{
+        const s=make();const address='synthetic-route@invite.trustpilot.com';
+        s.sendViaGmail.mockRejectedValue({code:'ETIMEDOUT',message:'Timeout for '+address});
+        expect(await s.sendEmail({...message,to:address,sensitiveRecipients:true})).toBeNull();
+        expect(JSON.stringify(s.logger.error.mock.calls)).not.toContain(address);
+        expect(s.sendViaResend).not.toHaveBeenCalled();
+    });
 });
 
 describe('verification request boundaries',()=>{

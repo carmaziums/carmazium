@@ -1,3 +1,5 @@
+import { queueTrustpilotListingPublication } from './trustpilot-invitations';
+import { TrustpilotInvitationsService } from './trustpilot-invitations.service';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -48,5 +50,97 @@ integration('durable email policy against disposable PostgreSQL',()=>{
         expect(await delivery.allowed(email)).toBe(false);expect(await delivery.claimVerification(email)).toBe(false);
         const rows=await db.$queryRaw<any[]>`SELECT reason,"blockedUntil" FROM email_delivery_blocks WHERE "recipientHash"=${recipientHash(email)}`;
         expect(rows[0]).toMatchObject({reason:'INVALID_RECIPIENT',blockedUntil:null});
+    });
+});
+
+integration('Trustpilot outbox against disposable PostgreSQL', () => {
+    let db: PrismaService; let other: PrismaService; let userId: string;
+    const listingIds: string[] = [];
+    const oldEnabled = process.env.TRUSTPILOT_AFS_ENABLED;
+    const oldAddress = process.env.TRUSTPILOT_AFS_EMAIL;
+    beforeAll(async () => {
+        const target = new URL(process.env.DATABASE_URL || 'http://invalid');
+        if (target.hostname !== '127.0.0.1' || target.port !== '5432' || target.pathname !== '/carmazium_damage_qa') {
+            throw new Error('Disposable localhost carmazium_damage_qa database only');
+        }
+        db = new PrismaService(); other = new PrismaService();
+        // Keep DO $$ blocks intact while executing the exact additive migration
+        // in one transaction. No production URL, SMTP provider or customer fixture is used.
+        const sql = readFileSync(join(__dirname, '../../prisma/manual-migrations/20261231_trustpilot_listing_invitations.sql'), 'utf8').replace(/^--.*$/gm, '');
+        const statements: string[] = []; let dollar = false; let start = 0;
+        for (let i = 0; i < sql.length; i++) {
+            if (sql.slice(i, i + 2) === '$$') { dollar = !dollar; i++; }
+            else if (sql[i] === ';' && !dollar) { statements.push(sql.slice(start, i).trim()); start = i + 1; }
+        }
+        await db.$transaction(async tx => {
+            for (const statement of statements.filter(s => s && !/^(BEGIN|COMMIT)$/.test(s))) await tx.$executeRawUnsafe(statement);
+        });
+        const user = await db.user.create({ data: {
+            email: `trustpilot-${randomUUID()}@customer-mail.co.uk`, passwordHash: 'synthetic-only', role: 'SELLER', isEmailVerified: true,
+        } });
+        userId = user.id;
+        process.env.TRUSTPILOT_AFS_ENABLED = 'true';
+        process.env.TRUSTPILOT_AFS_EMAIL = 'synthetic-route@invite.trustpilot.com';
+    });
+    beforeEach(async () => { await db.$executeRaw`DELETE FROM public.trustpilot_listing_invitations WHERE "userId" = ${userId}`; });
+    afterAll(async () => {
+        oldEnabled === undefined ? delete process.env.TRUSTPILOT_AFS_ENABLED : process.env.TRUSTPILOT_AFS_ENABLED = oldEnabled;
+        oldAddress === undefined ? delete process.env.TRUSTPILOT_AFS_EMAIL : process.env.TRUSTPILOT_AFS_EMAIL = oldAddress;
+        if (db) {
+            await db.listing.deleteMany({ where: { id: { in: listingIds } } });
+            if (userId) await db.user.delete({ where: { id: userId } });
+            await db.$disconnect();
+        }
+        if (other) await other.$disconnect();
+    });
+    async function listing() {
+        const saved = await db.listing.create({ data: {
+            sellerId: userId, title: 'Synthetic Trustpilot concurrency fixture', price: 1000,
+            slug: `trustpilot-${randomUUID()}`, images: [], videoUrls: [], status: 'DRAFT',
+        } });
+        listingIds.push(saved.id); return saved;
+    }
+    it('keeps the outbox behind RLS and denies frontend-role table privileges', async () => {
+        const tables = await db.$queryRaw<Array<{ relrowsecurity: boolean }>>`
+            SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relname = 'trustpilot_listing_invitations'`;
+        expect(tables).toEqual([{ relrowsecurity: true }]);
+        const roles = await db.$queryRaw<Array<{ rolname: string }>>`SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated')`;
+        for (const role of roles) {
+            const rights = await db.$queryRaw<any[]>`
+                SELECT has_table_privilege(${role.rolname}, 'public.trustpilot_listing_invitations', 'SELECT') AS can_read,
+                       has_table_privilege(${role.rolname}, 'public.trustpilot_listing_invitations', 'INSERT') AS can_insert,
+                       has_table_privilege(${role.rolname}, 'public.trustpilot_listing_invitations', 'UPDATE') AS can_update,
+                       has_table_privilege(${role.rolname}, 'public.trustpilot_listing_invitations', 'DELETE') AS can_delete`;
+            expect(rights).toEqual([{ can_read: false, can_insert: false, can_update: false, can_delete: false }]);
+        }
+    });
+    it('rolls back the invitation with the publication transaction', async () => {
+        const item = await listing();
+        await expect(db.$transaction(async tx => {
+            await tx.listing.update({ where: { id: item.id }, data: { status: 'ACTIVE' } });
+            await queueTrustpilotListingPublication(tx, item);
+            throw new Error('synthetic publication rollback');
+        })).rejects.toThrow('synthetic publication rollback');
+        expect((await db.listing.findUniqueOrThrow({ where: { id: item.id } })).status).toBe('DRAFT');
+        const rows = await db.$queryRaw<any[]>`SELECT * FROM public.trustpilot_listing_invitations WHERE "listingId" = ${item.id}`;
+        expect(rows).toHaveLength(0);
+    });
+    it('deduplicates concurrent publication captures by the listing primary key', async () => {
+        const item = await listing();
+        await Promise.all(Array.from({ length: 12 }, () => db.$transaction(tx => queueTrustpilotListingPublication(tx, item))));
+        const rows = await db.$queryRaw<any[]>`SELECT state FROM public.trustpilot_listing_invitations WHERE "listingId" = ${item.id}`;
+        expect(rows).toEqual([{ state: 'PENDING' }]);
+    });
+    it('lets only one independent worker submit a claimed row and never reclaims it', async () => {
+        const item = await listing(); await db.$transaction(tx => queueTrustpilotListingPublication(tx, item));
+        const email = { sendEmail: jest.fn().mockResolvedValue({ id: 'synthetic-accepted' }) };
+        const delivery = { allowed: jest.fn().mockResolvedValue(true) };
+        const a = new TrustpilotInvitationsService(db, email as any, delivery as any);
+        const b = new TrustpilotInvitationsService(other, email as any, delivery as any);
+        await Promise.all([a.process(), b.process()]); await Promise.all([a.process(), b.process()]);
+        expect(email.sendEmail).toHaveBeenCalledTimes(1);
+        const rows = await db.$queryRaw<any[]>`SELECT state FROM public.trustpilot_listing_invitations WHERE "listingId" = ${item.id}`;
+        expect(rows).toEqual([{ state: 'SUBMITTED' }]);
     });
 });
