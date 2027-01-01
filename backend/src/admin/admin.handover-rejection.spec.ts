@@ -24,6 +24,7 @@ describe('AdminService handover evidence rejection', () => {
 
     const setup = (initial: any = submitted()) => {
         const prisma: any = {
+            sale: { findUnique: jest.fn().mockResolvedValue(null) },
             auction: {
                 findUnique: jest.fn().mockResolvedValue(initial),
                 updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -32,6 +33,7 @@ describe('AdminService handover evidence rejection', () => {
                 findUnique: jest.fn().mockResolvedValue({ email: 'seller@example.com', firstName: 'Jane' }),
             },
         };
+        prisma.$transaction = jest.fn((fn: any) => fn(prisma));
         const payments: any = { issueRefundForAuction: jest.fn(), issueFullRefundForAuctionInspection: jest.fn() };
         const email: any = { sendHandoverDeniedEmail: jest.fn().mockResolvedValue(undefined) };
         const notifications: any = { create: jest.fn().mockResolvedValue({ id: 'notification-1' }) };

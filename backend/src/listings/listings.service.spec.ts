@@ -822,7 +822,15 @@ describe('ListingsService', () => {
                 },
             });
 
-            await service.updateStatus('listing-1', 'seller-1', 'SOLD' as any);
+            const capture = jest.spyOn(trustpilot, 'queueTrustpilotSaleCompletion').mockResolvedValue(undefined);
+            prisma.sale.upsert.mockResolvedValue({ id: 'completed-sale-1' });
+            try {
+                await service.updateStatus('listing-1', 'seller-1', 'SOLD' as any, undefined, {
+                    buyerName: 'Unrelated supplied name', buyerEmail: 'unrelated@customer-mail.co.uk',
+                });
+                expect(capture).toHaveBeenCalledWith(prisma, 'completed-sale-1');
+                expect(prisma.sale.upsert.mock.invocationCallOrder[0]).toBeLessThan(capture.mock.invocationCallOrder[0]);
+            } finally { capture.mockRestore(); }
 
             expect(prisma.sale.upsert).toHaveBeenCalledWith(
                 expect.objectContaining({
@@ -831,6 +839,7 @@ describe('ListingsService', () => {
                         listingId: 'listing-1',
                         sellerId: 'seller-1',
                         buyerId: 'buyer-1',
+                        buyerEmail: 'buyer@example.test',
                         soldPrice: 10500,
                     }),
                     update: expect.objectContaining({
@@ -1076,20 +1085,17 @@ describe('ListingsService', () => {
             isDepartedSale: false,
         };
 
-        it('captures an admin-assisted customer publication in the activation transaction', async () => {
+        it('does not invite customers merely because a listing is published', async () => {
             prisma.listing.findUnique.mockResolvedValue({ id: 'assisted-listing', sellerId: 'seller-1', type: 'CLASSIFIED',
                 status: 'DRAFT', badgeTier: 'BASIC', price: 9000, createdAt: new Date('2026-09-19'), ...submissionReady });
             prisma.user.findUnique.mockResolvedValue({ role: 'ADMIN' });
             prisma.dealerStaff.findFirst.mockResolvedValue({ role: 'ADMIN', dealerProfile: {
                 id: 'dealer-1', userId: 'seller-1', isVerified: true, deletedAt: null,
             } });
-            const capture = jest.spyOn(trustpilot, 'queueTrustpilotListingPublication').mockImplementation(async (tx, item) => {
-                expect(tx).toBe(prisma); expect(item.sellerId).toBe('seller-1');
-                expect(prisma.listing.update).toHaveBeenCalled();
-            });
+            const capture = jest.spyOn(trustpilot, 'queueTrustpilotSaleCompletion').mockResolvedValue(undefined);
             try {
                 expect(await service.publishListing('assisted-listing', 'admin-1')).toEqual({ activated: true });
-                expect(capture).toHaveBeenCalledTimes(1);
+                expect(capture).not.toHaveBeenCalled();
             } finally { capture.mockRestore(); }
         });
         it.each(['AUCTION', 'CLASSIFIED'])('keeps manual caravan %s behind the correct payment/review gate', async (type) => {

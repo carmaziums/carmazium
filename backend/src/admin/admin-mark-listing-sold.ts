@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { queueTrustpilotAdminSold } from '../email/trustpilot-invitations';
 
 /** Administrative closure of an advert, not evidence of a platform purchase. */
 export async function markListingSold(
@@ -53,7 +54,7 @@ export async function markListingSold(
             where: { listingId: { in: ids }, status: { in: ['PENDING', 'COUNTERED'] } },
             data: { status: 'CANCELLED' },
         });
-        await tx.analyticsEvent.create({ data: {
+        const closure = await tx.analyticsEvent.create({ data: {
             type: 'admin_listing_marked_sold', userId: adminId,
             payload: {
                 listingId, listingIds: ids, source: input.source, reason,
@@ -61,6 +62,7 @@ export async function markListingSold(
                 platformSaleRecorded: false,
             },
         } });
+        await queueTrustpilotAdminSold(tx, current, closure?.id);
         return { listingId, status: 'SOLD', alreadySold: false };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }

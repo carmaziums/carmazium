@@ -128,6 +128,9 @@ export default function DealerInventoryPage() {
     // Mark-as-sold modal
     const [soldModal,            setSoldModal]            = React.useState<any | null>(null)
     const [soldModalPostcode,    setSoldModalPostcode]    = React.useState("")
+    const [soldModalBuyerName, setSoldModalBuyerName] = React.useState("")
+    const [soldModalBuyerEmail, setSoldModalBuyerEmail] = React.useState("")
+    const [soldModalError, setSoldModalError] = React.useState<string | null>(null)
     const [soldModalLoading,     setSoldModalLoading]     = React.useState(false)
 
     React.useEffect(() => {
@@ -171,23 +174,46 @@ export default function DealerInventoryPage() {
 
     function openSoldModal(listing: any) {
         setSoldModalPostcode("")
+        setSoldModalBuyerName("")
+        setSoldModalBuyerEmail("")
+        setSoldModalError(null)
         setSoldModal(listing)
         setActiveDropdown(null)
+    }
+
+    function closeSoldModal() {
+        setSoldModal(null)
+        setSoldModalPostcode("")
+        setSoldModalBuyerName("")
+        setSoldModalBuyerEmail("")
+        setSoldModalError(null)
     }
 
     async function confirmMarkSold() {
         if (!soldModal) return
         const postcode = soldModalPostcode.trim().toUpperCase()
+        const acceptedBuyer = soldModal.status === 'OFFER_ACCEPTED'
+        const buyerEmail = acceptedBuyer ? undefined : soldModalBuyerEmail.trim() || undefined
+        setSoldModalError(null)
+        if (buyerEmail && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(buyerEmail)) {
+            setSoldModalError("Enter a valid buyer email address or leave it blank.")
+            return
+        }
         setSoldModalLoading(true)
         try {
             await apiClient(`/listings/${soldModal.id}/status`, {
                 method: 'PATCH',
-                body: JSON.stringify({ status: 'SOLD', buyerPostcode: postcode || undefined }),
+                body: JSON.stringify({
+                    status: 'SOLD', buyerPostcode: postcode || undefined,
+                    buyerName: acceptedBuyer ? undefined : soldModalBuyerName.trim() || undefined,
+                    buyerEmail,
+                }),
             })
-            setSoldModal(null)
+            closeSoldModal()
             fetchListings()
-        } catch (err) {
+        } catch (err: any) {
             console.error('Failed to mark sold:', err)
+            setSoldModalError(err?.message || 'We could not mark this vehicle as sold. Please try again.')
         } finally {
             setSoldModalLoading(false)
         }
@@ -813,7 +839,7 @@ export default function DealerInventoryPage() {
             {/* ── Mark as Sold modal ─────────────────────────────────── */}
             {canManageInventory && soldModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-                    <div className="bg-[var(--bg-input)] border border-[var(--border-default)] rounded-2xl w-full max-w-sm p-6 space-y-5 shadow-2xl">
+                    <div className="bg-[var(--bg-input)] border border-[var(--border-default)] rounded-2xl w-full max-w-sm max-h-[90dvh] overflow-y-auto p-6 space-y-5 shadow-2xl">
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
                                 <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
@@ -824,7 +850,7 @@ export default function DealerInventoryPage() {
                                     <p className="text-[var(--text-muted)] text-xs truncate max-w-[180px]">{soldModal.title}</p>
                                 </div>
                             </div>
-                            <button onClick={() => setSoldModal(null)} className="text-[var(--text-muted)] hover:text-primary dark:hover:text-white transition-colors">
+                            <button onClick={closeSoldModal} disabled={soldModalLoading} className="text-[var(--text-muted)] hover:text-primary dark:hover:text-white transition-colors">
                                 <X size={18} />
                             </button>
                         </div>
@@ -847,9 +873,39 @@ export default function DealerInventoryPage() {
                             </p>
                         </div>
 
+                        {soldModal.status === 'OFFER_ACCEPTED' ? (
+                            <p className="text-xs text-[var(--text-muted)]">
+                                The buyer from the accepted offer is already recorded for this sale.
+                            </p>
+                        ) : (
+                            <div className="space-y-3">
+                                <div>
+                                    <label htmlFor="sold-buyer-name" className="block text-xs font-bold text-[var(--text-muted)] mb-1.5">
+                                        Buyer name (optional)
+                                    </label>
+                                    <input id="sold-buyer-name" type="text" maxLength={120}
+                                        value={soldModalBuyerName} onChange={e => setSoldModalBuyerName(e.target.value)}
+                                        className="w-full bg-[var(--bg-input)] border border-[var(--border-default)] rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-emerald-500"
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="sold-buyer-email" className="block text-xs font-bold text-[var(--text-muted)] mb-1.5">
+                                        Buyer email (optional)
+                                    </label>
+                                    <input id="sold-buyer-email" type="email" maxLength={254}
+                                        value={soldModalBuyerEmail} onChange={e => setSoldModalBuyerEmail(e.target.value)}
+                                        className="w-full bg-[var(--bg-input)] border border-[var(--border-default)] rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-emerald-500"
+                                    />
+                                    <p className="text-xs text-[var(--text-muted)] mt-1.5">
+                                        The buyer can receive a review invitation after this completed sale. Leave blank if their email is unavailable.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                        {soldModalError && <p role="alert" className="text-xs text-red-400">{soldModalError}</p>}
                         <div className="flex gap-3 pt-1">
                             <Button variant="outline" className="flex-1 border-[var(--border-default)] text-[var(--text-muted)] hover:text-primary dark:hover:text-white h-10"
-                                onClick={() => setSoldModal(null)} disabled={soldModalLoading}>
+                                onClick={closeSoldModal} disabled={soldModalLoading}>
                                 Cancel
                             </Button>
                             <Button className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold h-10 gap-2"

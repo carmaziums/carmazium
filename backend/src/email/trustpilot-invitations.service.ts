@@ -3,9 +3,15 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from './email.service';
 import { EmailDeliveryService } from './email-delivery.service';
-import { trustpilotAfsConfig, trustpilotAfsHtml, trustpilotRecipientExclusion, trustpilotRecipientSelect } from './trustpilot-invitations';
+import {
+    loadCompletedTrustpilotSale, trustpilotAfsConfig, trustpilotAfsHtml, TrustpilotContact,
+    TrustpilotParty, trustpilotEmailHash, trustpilotRecipientExclusion, trustpilotRecipientSelect, trustpilotSaleContacts,
+} from './trustpilot-invitations';
 
-type Invitation = { listingId: string; userId: string };
+type Invitation = {
+    completionKey: string; party: TrustpilotParty; listingId: string; saleId: string | null;
+    closureEventId: string | null; userId: string | null; recipientEmailHash: string | null; preferenceUserIds: string[];
+};
 
 @Injectable()
 export class TrustpilotInvitationsService {
@@ -22,23 +28,22 @@ export class TrustpilotInvitationsService {
         if (this.running || !trustpilotAfsConfig()) return;
         this.running = true;
         try {
-            // Persist the claim BEFORE SMTP. Claims have no automatic expiry/replay:
-            // a timeout or process death after DATA may still mean the message was accepted.
+            // Only the completion outbox is consumed. Legacy publication rows remain untouched.
+            // Commit each claim BEFORE SMTP; ambiguous acceptance must never be automatically replayed.
             const rows = await this.db.$queryRaw<Invitation[]>`
                 WITH picked AS (
-                    SELECT "listingId" FROM public.trustpilot_listing_invitations
-                    WHERE state = 'PENDING' ORDER BY "createdAt", "listingId"
+                    SELECT "completionKey", party FROM public.trustpilot_sale_invitations
+                    WHERE state = 'PENDING' ORDER BY "createdAt", "completionKey", party
                     LIMIT 10 FOR UPDATE SKIP LOCKED
-                ) UPDATE public.trustpilot_listing_invitations i
+                ) UPDATE public.trustpilot_sale_invitations i
                 SET state = 'CLAIMED', "claimedAt" = NOW()
-                FROM picked WHERE i."listingId" = picked."listingId"
-                RETURNING i."listingId", i."userId"
+                FROM picked WHERE i."completionKey" = picked."completionKey" AND i.party = picked.party
+                RETURNING i."completionKey", i.party, i."listingId", i."saleId",
+                    i."closureEventId", i."userId", i."recipientEmailHash", i."preferenceUserIds"
             `;
             for (const row of rows) {
                 try { await this.deliver(row); }
                 catch {
-                    // This also covers a receipt-write failure AFTER provider acceptance.
-                    // Never turn it back into a pending send.
                     await this.finish(row, 'UNCONFIRMED', 'submission-unconfirmed').catch(() => undefined);
                     this.logger.error('Trustpilot invitation requires delivery review; no automatic replay');
                 }
@@ -48,25 +53,66 @@ export class TrustpilotInvitationsService {
         } finally { this.running = false; }
     }
 
+    private async resolveContact(row: Invitation): Promise<TrustpilotContact | null> {
+        if (row.saleId) {
+            const sale = await loadCompletedTrustpilotSale(this.db, row.saleId);
+            if (!sale || sale.listingId !== row.listingId || row.completionKey !== `sale:${sale.id}`) return null;
+            const contact = (await trustpilotSaleContacts(this.db, sale)).find(c => c.party === row.party);
+            // Changing buyer/seller/contact after capture must not redirect an old completion invitation.
+            if (!contact || contact.userId !== row.userId || contact.emailHash !== row.recipientEmailHash) return null;
+            if (row.preferenceUserIds.length) {
+                // A guest's account match is retained only to enforce preferences/deletion.
+                // Anonymisation or an email change must not make a prior account match disappear.
+                const accounts = await this.db.user.findMany({
+                    where: { id: { in: row.preferenceUserIds } }, select: trustpilotRecipientSelect,
+                });
+                if (accounts.length !== row.preferenceUserIds.length || accounts.some(account =>
+                    trustpilotRecipientExclusion(account) || trustpilotEmailHash(account.email) !== row.recipientEmailHash)) return null;
+            }
+            return contact;
+        }
+        if (!row.closureEventId || row.party !== 'SELLER' || !row.userId
+            || row.completionKey !== `admin-sold:${row.closureEventId}:${row.listingId}`) return null;
+        const listing = await this.db.listing.findUnique({
+            where: { id: row.listingId },
+            select: { sellerId: true, deletedAt: true, status: true, auction: { select: { winnerId: true } } },
+        });
+        if (!listing || listing.deletedAt || listing.status !== 'SOLD'
+            || listing.sellerId !== row.userId || listing.auction?.winnerId) return null;
+        if (await this.db.sale.findUnique({ where: { listingId: row.listingId }, select: { id: true } })) return null;
+        const closure = await this.db.analyticsEvent.findFirst({
+            where: { type: 'admin_listing_marked_sold', OR: [
+                { payload: { path: ['listingId'], equals: row.listingId } },
+                { payload: { path: ['listingIds'], array_contains: [row.listingId] } },
+            ] }, orderBy: { createdAt: 'desc' }, select: { id: true, createdAt: true },
+        });
+        if (!closure || closure.id !== row.closureEventId) return null;
+        const cancellation = await this.db.saleCancellationRequest.findFirst({
+            where: { listingId: row.listingId, OR: [
+                { status: { in: ['PENDING_COUNTERPARTY', 'PENDING_ADMIN'] } },
+                { status: 'APPROVED', OR: [{ resolvedAt: null }, { resolvedAt: { gte: closure.createdAt } }] },
+            ] }, select: { id: true },
+        });
+        if (cancellation) return null;
+        const seller = await this.db.user.findUnique({ where: { id: row.userId }, select: trustpilotRecipientSelect });
+        if (!seller || trustpilotRecipientExclusion(seller)) return null;
+        return { party: 'SELLER', userId: seller.id, emailHash: null, email: seller.email, firstName: seller.firstName, preferenceUserIds: [] };
+    }
+
     private async deliver(row: Invitation): Promise<void> {
         const config = trustpilotAfsConfig();
         if (!config) return this.finish(row, 'SKIPPED', 'integration-disabled');
-        const listing = await this.db.listing.findUnique({
-            where: { id: row.listingId }, select: { sellerId: true, deletedAt: true },
-        });
-        if (!listing || listing.deletedAt || listing.sellerId !== row.userId) {
-            return this.finish(row, 'SKIPPED', 'listing-unavailable');
-        }
-        const seller = await this.db.user.findUnique({ where: { id: row.userId }, select: trustpilotRecipientSelect });
-        const exclusion = trustpilotRecipientExclusion(seller);
-        if (!seller || exclusion) return this.finish(row, 'SKIPPED', exclusion || 'account-unavailable');
-        // dispatch() checks the AFS routing destination; the embedded customer's
-        // suppression must be checked independently before any data leaves CarMazium.
-        if (!await this.delivery.allowed(seller.email)) return this.finish(row, 'SKIPPED', 'recipient-suppressed');
+        const contact = await this.resolveContact(row);
+        if (!contact) return this.finish(row, 'SKIPPED', 'completion-or-recipient-ineligible');
+        // The AFS destination is separate from the customer's own delivery suppression.
+        if (!await this.delivery.allowed(contact.email)) return this.finish(row, 'SKIPPED', 'recipient-suppressed');
+        const referenceId = row.saleId
+            ? `carmazium-sale-${row.saleId}-${row.party.toLowerCase()}`
+            : `carmazium-external-sale-${row.closureEventId}-${row.listingId}-seller`;
         const result = await this.email.sendEmail({
             to: config.address,
-            subject: 'CarMazium listing experience',
-            html: trustpilotAfsHtml(seller, row.listingId),
+            subject: 'CarMazium experience',
+            html: trustpilotAfsHtml(contact, referenceId),
             sensitiveRecipients: true,
         });
         const accepted = typeof result?.id === 'string' && result.id.length > 0;
@@ -76,9 +122,9 @@ export class TrustpilotInvitationsService {
 
     private async finish(row: Invitation, state: string, reason: string, submissionId?: string): Promise<void> {
         await this.db.$executeRaw`
-            UPDATE public.trustpilot_listing_invitations
+            UPDATE public.trustpilot_sale_invitations
             SET state = ${state}, reason = ${reason}, "finishedAt" = NOW(), "submissionId" = ${submissionId || null}
-            WHERE "listingId" = ${row.listingId} AND state = 'CLAIMED'
+            WHERE "completionKey" = ${row.completionKey} AND party = ${row.party} AND state = 'CLAIMED'
         `;
     }
 }

@@ -2,7 +2,6 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { buildListingActivationData } from '../listings/listing-activation';
-import { queueTrustpilotListingPublication } from '../email/trustpilot-invitations';
 import { getListingSubmissionReadiness } from '../listings/listing-readiness';
 import { hasOtherActiveRetailRegistration } from '../listings/retail-uniqueness';
 
@@ -95,7 +94,6 @@ export async function publishDraftRetailFree(prisma: PrismaService, id: string, 
             data: { ...buildListingActivationData(tier), type: 'CLASSIFIED', badgeTier: tier, linkedListingId: null },
         });
         if (changed.count !== 1) throw new ConflictException('The draft changed. Refresh and try again.');
-        await queueTrustpilotListingPublication(tx, listing);
         await tx.bid.updateMany({ where: { listingId: id, archivedAt: null }, data: { archivedAt: new Date() } });
         await tx.analyticsEvent.create({ data: {
             type: ADMIN_FREE_RETAIL_EVENT, userId: adminId,

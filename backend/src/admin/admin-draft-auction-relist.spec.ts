@@ -81,13 +81,10 @@ function buildSubject(overrides: Record<string, any> = {}) {
 }
 
 describe('AdminService one-click auction relisting', () => {
-    it('captures a new customer publication event inside the auction transaction', async () => {
+    it('does not invite customers merely because a listing is published', async () => {
         const { service, prisma } = buildSubject();
-        const capture = jest.spyOn(trustpilot, 'queueTrustpilotListingPublication').mockImplementation(async (tx, item) => {
-            expect(tx).toBe(prisma); expect(item.sellerId).toBe('seller-1');
-            expect(prisma.listing.update).toHaveBeenCalled();
-        });
-        try { await service.relistDraftAsAuction('listing-1', 'admin-1'); expect(capture).toHaveBeenCalledTimes(1); }
+        const capture = jest.spyOn(trustpilot, 'queueTrustpilotSaleCompletion').mockResolvedValue(undefined);
+        try { await service.relistDraftAsAuction('listing-1', 'admin-1'); expect(capture).not.toHaveBeenCalled(); }
         finally { capture.mockRestore(); }
     });
     it('re-lists an eligible standalone retail draft in one atomic transaction', async () => {

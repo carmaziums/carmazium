@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Min } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsEmail, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
 
 export class RecordSaleDto {
     @ApiProperty({
@@ -25,8 +26,10 @@ export class RecordSaleDto {
         example: 'John Doe',
         required: false,
     })
+    @Transform(({ value }) => typeof value === 'string' ? value.trim() || undefined : value)
     @IsOptional()
     @IsString()
+    @MaxLength(120)
     buyerName?: string;
 
     @ApiProperty({
@@ -34,8 +37,10 @@ export class RecordSaleDto {
         example: 'buyer@example.com',
         required: false,
     })
+    @Transform(({ value }) => typeof value === 'string' ? value.trim() || undefined : value)
     @IsOptional()
-    @IsString()
+    @IsEmail()
+    @MaxLength(254)
     buyerEmail?: string;
 
     @ApiProperty({

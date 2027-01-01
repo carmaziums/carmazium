@@ -38,7 +38,7 @@ import {
 } from '../auctions/auction-pricing';
 import { londonMonthlyRanges } from '../analytics/london-traffic-range';
 import { queueApprovedAuctionConversion } from '../analytics/approved-auction-conversions';
-import { queueTrustpilotListingPublication } from '../email/trustpilot-invitations';
+import { queueTrustpilotSaleCompletion } from '../email/trustpilot-invitations';
 
 @Injectable()
 export class AdminService {
@@ -729,7 +729,6 @@ export class AdminService {
                         : {}),
                 },
             });
-            await queueTrustpilotListingPublication(tx, listing);
             // The actor (not the seller) is deliberately recorded: this is a
             // privileged admin intervention rather than an ordinary seller action.
             await tx.analyticsEvent.create({
@@ -1411,7 +1410,6 @@ export class AdminService {
                 },
             });
             await queueApprovedAuctionConversion(tx, listing);
-            await queueTrustpilotListingPublication(tx, listing);
             return approved;
         });
 
@@ -2007,34 +2005,52 @@ export class AdminService {
         // write so a refusal/cancellation/fee/proof change between validation
         // and this update cannot flip the auction into a payout-ready state.
         const releasedAt = new Date();
-        const approved = await this.prisma.auction.updateMany({
-            where: {
-                id: auctionId,
-                deletedAt: null,
-                status: 'ENDED',
-                winnerId: auction.winnerId,
-                buyerFeePaid: true,
-                buyerFeeTransactionId: auction.buyerFeeTransactionId,
-                buyerRefusedAt: null,
-                // Match the exact evidence this admin reviewed. A rejected
-                // proof followed by a replacement cannot be approved using a
-                // stale review tab from before the replacement.
-                handoverSubmittedAt: auction.handoverSubmittedAt,
-                handoverProofPath: auction.handoverProofPath,
-                handoverProofUrl: auction.handoverProofUrl,
-                sellerBonusReleased: false,
-                sellerBonusReleasedAt: null,
-                stripePayoutTransferId: null,
-                manualPayoutConfirmedAt: null,
-                OR: [
-                    { handoverProofPath: { not: null } },
-                    { handoverProofUrl: { not: null } },
-                ],
-            },
-            data: {
-                sellerBonusReleased: true,
-                sellerBonusReleasedAt: releasedAt,
-            },
+        const approved = await this.prisma.$transaction(async tx => {
+            const sale = await tx.sale.findUnique({ where: { listingId: auction.listingId }, select: { id: true } });
+            if (sale) await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${sale.id}, 0))::text`;
+            const lockedSale = sale ? await tx.sale.findUnique({
+                where: { id: sale.id }, select: { id: true, purchaseStatus: true },
+            }) : null;
+            // Collection and approval are alternative completion events for the same sale.
+            // Check the other event under their shared lock even while invitations are disabled.
+            const alreadyCollected = sale ? await tx.analyticsEvent.findFirst({
+                where: { type: 'buyer_vehicle_collected', payload: { path: ['saleId'], equals: sale.id } },
+                select: { id: true },
+            }) : null;
+            const claim = await tx.auction.updateMany({
+                where: {
+                    id: auctionId,
+                    deletedAt: null,
+                    status: 'ENDED',
+                    winnerId: auction.winnerId,
+                    buyerFeePaid: true,
+                    buyerFeeTransactionId: auction.buyerFeeTransactionId,
+                    buyerRefusedAt: null,
+                    // Match the exact evidence this admin reviewed. A rejected
+                    // proof followed by a replacement cannot be approved using a
+                    // stale review tab from before the replacement.
+                    handoverSubmittedAt: auction.handoverSubmittedAt,
+                    handoverProofPath: auction.handoverProofPath,
+                    handoverProofUrl: auction.handoverProofUrl,
+                    sellerBonusReleased: false,
+                    sellerBonusReleasedAt: null,
+                    stripePayoutTransferId: null,
+                    manualPayoutConfirmedAt: null,
+                    OR: [
+                        { handoverProofPath: { not: null } },
+                        { handoverProofUrl: { not: null } },
+                    ],
+                },
+                data: {
+                    sellerBonusReleased: true,
+                    sellerBonusReleasedAt: releasedAt,
+                },
+            });
+            const alreadyCompleted = lockedSale && ['CHECKS_COMPLETE', 'DELIVERY_REQUESTED'].includes(lockedSale.purchaseStatus);
+            if (claim.count === 1 && lockedSale && !alreadyCollected && !alreadyCompleted) {
+                await queueTrustpilotSaleCompletion(tx, lockedSale.id);
+            }
+            return claim;
         });
 
         if (approved.count !== 1) {
