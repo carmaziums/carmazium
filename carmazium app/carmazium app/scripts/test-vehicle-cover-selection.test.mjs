@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import ts from 'typescript';
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
-function load(source,modules={}){const exports={};runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:n=>{if(!(n in modules))throw Error(n);return modules[n];}});return exports;}
+function load(source,modules={},context={}){const exports={};runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,...context,require:n=>{if(!(n in modules))throw Error(n);return modules[n];}});return exports;}
 const metadata=load(read('../src/lib/vehicleImageMetadata.ts'));
 const plain=v=>JSON.parse(JSON.stringify(v));
 const photo=(name,category='EXTERIOR')=>'https://example.test/'+name+'.jpg#cm-photo=contain,25,75,1.4,'+category;
@@ -53,7 +53,42 @@ test('wizard sends the selected order to create/edit and persists it in account-
  assert.match(screen,/await selectAutomaticVehicleCover\(combined\)/);
  assert.match(screen,/setPhotoOrder\(l.images\)/);assert.match(screen,/setPhotoOrder\(store.photoOrder \?\? \[\]\)/);
  assert.equal((screen.match(/images: allImages/g)||[]).length,2);
- assert.equal((screen.match(/photoOrder: allImages/g)||[]).length,2);
+ const ast=ts.createSourceFile('SellCarFlowScreen.tsx',screen,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),functions=new Map();
+ const visit=node=>{if(ts.isFunctionDeclaration(node)&&node.name)functions.set(node.name.text,node);ts.forEachChild(node,visit);};visit(ast);
+ const capture=functions.get('captureSellerDraft'),persist=functions.get('persistSellerDraft');
+ assert.ok(capture&&persist,'ordinary and HPI drafts must share the real captured form');
+ const capturedObject=capture.body.statements.find(ts.isReturnStatement)?.expression;
+ assert.ok(ts.isObjectLiteralExpression(capturedObject));
+ const evidenceSource=read('../src/lib/nativeDamageEvidence.ts');
+ const evidenceAst=ts.createSourceFile('nativeDamageEvidence.ts',evidenceSource,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
+ const fields=load(evidenceAst.statements.filter(node=>ts.isFunctionDeclaration(node)&&['object','clone','nativeDamageDraftFields'].includes(node.name?.text)).map(node=>node.getText(evidenceAst)).join('\n'));
+ const selected=[photo('cabin','INTERIOR'),photo('front'),photo('dent','DAMAGE')];
+ const context={...Object.fromEntries(capturedObject.properties.filter(ts.isShorthandPropertyAssignment).map(node=>[node.name.text,''])),
+   exteriorImages:[selected[1]],interiorImages:[selected[0]],damageImages:[selected[2]],allImages:selected,
+   priceAsking:'7500',hpiDraftListingId:'saved-listing',savedAuctionCreatedRef:{current:false},damageBoundListingIdRef:{current:'saved-listing'},
+   currentDamageState:{damageSchemaVersion:1,damageModelId:null,records:[]},nativeDamageDraftFields:fields.nativeDamageDraftFields,
+   step:2,
+ };
+ const actualCapture=load('export '+capture.getText(ast),{},context).captureSellerDraft;
+ const snapshot=actualCapture(4);
+ assert.deepEqual(plain(snapshot.photoOrder),selected);
+ assert.deepEqual(plain(snapshot.exteriorImages),[selected[1]]);
+ assert.deepEqual(plain(snapshot.interiorImages),[selected[0]]);
+ assert.deepEqual(plain(snapshot.damageImages),[selected[2]]);
+ assert.equal(snapshot.savedListingId,'saved-listing');assert.equal(snapshot.damageBoundListingId,'saved-listing');
+ const updates=[];let current=true;
+ const persistence={captureSellerDraft:actualCapture,assertSellerCurrent:()=>{if(!current)throw Error('scope changed');},
+   updateDraft:value=>updates.push(value),damageCompletedRef:{current:false},damageReady:true,editMode:false,step:2};
+ const persistDraft=load('export '+persist.getText(ast),{},persistence).persistSellerDraft;
+ persistDraft(3);assert.equal(updates.length,1);assert.deepEqual(plain(updates[0].photoOrder),selected);assert.equal(updates[0].lastStep,3);
+ load('export '+persist.getText(ast),{},{...persistence,editMode:true}).persistSellerDraft(3);
+ assert.equal(updates.length,1,'editing an existing listing cannot overwrite the fresh draft');
+ current=false;assert.throws(()=>persistDraft(3),/scope changed/);assert.equal(updates.length,1);
+ const hpi=functions.get('handleUnlockHpi').getText(ast),publish=functions.get('handlePublish').getText(ast);
+ assert.match(hpi,/const snapshot = captureSellerDraft\(\)/);
+ assert.match(hpi,/buildNativeSellerSavedDraft\(snapshot, listingId, paymentDamageState/);
+ assert.match(hpi,/if \(!editMode\) updateDraft\(paymentSnapshot\)/);
+ assert.match(publish,/let writeSnapshot = captureSellerDraft\(\)/);
  assert.match(store,/photoOrder: state.photoOrder/);
  assert.match(screen,/function handleNext\(\) {\s+if \(uploadingPhoto\) return/);
  assert.match(screen,/onPress={\(\) => makeCoverPhoto\(uri\)}/);

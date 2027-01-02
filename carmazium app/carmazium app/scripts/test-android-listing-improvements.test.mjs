@@ -13,6 +13,19 @@ function load(source, modules = {}) {
     { exports, require: name => { assert.ok(name in modules, name); return modules[name]; } });
   return exports;
 }
+const pureModules = new Map();
+function loadPure(url) {
+  if (pureModules.has(url.href)) return pureModules.get(url.href);
+  const exports = {}; pureModules.set(url.href, exports);
+  runInNewContext(ts.transpileModule(readFileSync(url, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, { exports, URL, require: name => {
+    assert.ok(name.startsWith('.'), `Unexpected pure helper dependency: ${name}`);
+    return loadPure(new URL(name + '.ts', url));
+  } });
+  return exports;
+}
+const buyerPresentation = loadPure(new URL('../src/lib/buyerDamagePresentation.ts', import.meta.url));
 const math = load(read('lib/photoZoom.ts'));
 let platform = 'android';
 const rn = { View: 'View', Text: 'Text', Modal: 'Modal', TouchableOpacity: 'Button', Platform: { get OS() { return platform; } }, StyleSheet: { create: x => x, absoluteFill: {} }, useWindowDimensions: () => ({width:390,height:844,fontScale:1}) };
@@ -135,20 +148,23 @@ test(`${target} damage rows open their own zoomable evidence independently of mo
     '../ListingText':{ListingText:'Text'},'../ImageLightbox':{ImageLightbox},
     '../../constants/colors':{Colors:{}},'../../constants/typography':{FontFamily:{},FontSize:{}},
     './ThreeDVehicleViewer':{ThreeDVehicleViewer:()=>null},'./damageZones':{DAMAGE_ZONES_3D:[]},
-    '../../lib/damageMarkers':{buildBuyerDamagePins:()=>[]},'./DamageViewerErrorBoundary':{DamageViewerErrorBoundary:'Boundary'},
+    '../../lib/buyerDamagePresentation':buyerPresentation,'./DamageViewerErrorBoundary':{DamageViewerErrorBoundary:'Boundary'},
+    '../../lib/nativeWorkspaceScope':{},'../../store/authStore':{},'../../store/workspaceStore':{},
   });
-  const records=[{id:'a',part:'bonnet',type:'Paint bubble',imageUrl:'actual-damage.jpg'},{id:'b',part:'door',type:'Dent'},{id:'c',part:'bumper',type:'Scuff',imageUrl:'bumper-damage.jpg'}];let tree;
-  await act(async()=>{tree=create(React.createElement(BuyerDamageViewer,{records,isLoading:false}));});
-  await act(async()=>button(tree,'View damage: Bonnet').props.onPress());
+  const records=[{id:'a',part:'bonnet',type:'Paint bubble',imageUrl:'https://example.test/actual-damage.jpg'},{id:'b',part:'door',type:'Dent'},{id:'c',part:'bumper',type:'Scuff',imageUrl:'https://example.test/bumper-damage.jpg'}];let tree;
+  const presentation=buyerPresentation.presentBuyerDamage({source:'listing',snapshot:{damageSchemaVersion:1,damageModelId:null,bodyType:'SEDAN',damageRecords:records}});
+  assert.equal(presentation.records.length,3);assert.equal(presentation.photoUrls.length,2);
+  await act(async()=>{tree=create(React.createElement(BuyerDamageViewer,{presentation,identityKey:'listing:photo-evidence'}));});
+  await act(async()=>button(tree,'View damage: '+presentation.records[0].part).props.onPress());
   await act(async()=>layoutPhoto(tree));
-  assert.equal(tree.root.findByType('Modal').findByType('Image').props.source.uri,'actual-damage.jpg');
+  assert.equal(tree.root.findByType('Modal').findByType('Image').props.source.uri,records[0].imageUrl);
   await act(async()=>button(tree,'Zoom in').props.onPress());assert.equal(scale(tree),1.5);
   await act(async()=>button(tree,'Close photo').props.onPress());
   assert.equal(tree.root.findAllByType('Modal').length,0);
-  await act(async()=>button(tree,'View damage: Door').props.onPress());assert.equal(tree.root.findAllByType('Modal').length,0);
-  await act(async()=>button(tree,'View damage: Bumper').props.onPress());
+  await act(async()=>button(tree,'View damage: '+presentation.records[1].part).props.onPress());assert.equal(tree.root.findAllByType('Modal').length,0);
+  await act(async()=>button(tree,'View damage: '+presentation.records[2].part).props.onPress());
   await act(async()=>layoutPhoto(tree));
-  assert.equal(tree.root.findByType('Modal').findByType('Image').props.source.uri,'bumper-damage.jpg');
+  assert.equal(tree.root.findByType('Modal').findByType('Image').props.source.uri,records[2].imageUrl);
   assert.equal(scale(tree),1,'opening different evidence resets the previous zoom');
   await act(async()=>tree.unmount());
 });
@@ -169,7 +185,7 @@ test(`${target} vehicle-detail photo entry keeps fullscreen navigation and the i
   let photo;
   let lightbox;
   function visit(node) {
-    if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'VehicleDetailScreen') screen = node.initializer;
+    if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'VehicleDetailContent') screen = node.initializer;
     if (ts.isJsxElement(node) && node.openingElement.tagName.getText(ast) === 'TouchableOpacity' &&
         node.openingElement.attributes.getText(ast).includes('styles.galleryImageWrap')) photo = node;
     if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(ast) === 'ImageLightbox') lightbox = node;
@@ -177,6 +193,9 @@ test(`${target} vehicle-detail photo entry keeps fullscreen navigation and the i
   }
   visit(ast);
   assert.ok(screen && photo && lightbox);
+  assert.match(source, /const scope = useNativeBuyerScope\('listing:' \+ props\.route\.params\.listing\.id\)/);
+  assert.match(source, /if \(scope\.pending\) return/);
+  assert.match(source, /<VehicleDetailContent key=\{scope\.identityKey\}[^>]*isCurrent=\{scope\.isCurrent\}/);
   // Do not extract an Android-only branch and accidentally treat it as iOS coverage.
   assert.ok(ts.isJsxElement(lightbox.parent), 'The shared viewer must be mounted directly on both platforms');
   const bindings = new Set([

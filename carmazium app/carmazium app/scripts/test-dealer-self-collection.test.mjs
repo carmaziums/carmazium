@@ -7,6 +7,42 @@ import { act, create } from 'react-test-renderer';
 import ts from 'typescript';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const pureModules = new Map();
+function loadPure(url) {
+  if (pureModules.has(url.href)) return pureModules.get(url.href);
+  const exports = {}; pureModules.set(url.href, exports);
+  runInNewContext(ts.transpileModule(readFileSync(url, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, { exports, URL, require: name => {
+    assert.ok(name.startsWith('.'), `Unexpected pure helper dependency: ${name}`);
+    return loadPure(new URL(name + '.ts', url));
+  } });
+  return exports;
+}
+const buyerPresentation = loadPure(new URL('../src/lib/buyerDamagePresentation.ts', import.meta.url));
+const buyerSource = readFileSync(new URL('../src/components/damage/BuyerDamageViewer.tsx', import.meta.url), 'utf8');
+const buyerTree = ts.createSourceFile('BuyerDamageViewer.tsx', buyerSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const scopeHook = buyerTree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'useNativeBuyerScope');
+assert.ok(scopeHook, 'purchase tests must retain the actual buyer account/workspace guard');
+function loadBuyerScope(auth, workspace) {
+  const exports = {};
+  const workspaceStore = {
+    captureWorkspace: () => ({ ...workspace }),
+    workspaceIsCurrent: snapshot => ['userId', 'id', 'generation'].every(key => snapshot[key] === workspace[key]),
+    workspaceChangedError: () => Error('workspace changed'),
+  };
+  runInNewContext(ts.transpileModule(readFileSync(new URL('../src/lib/nativeWorkspaceScope.ts', import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, { exports, require: name => { assert.equal(name, '../store/workspaceStore'); return workspaceStore; } });
+  const hook = {};
+  runInNewContext(ts.transpileModule(scopeHook.getText(buyerTree), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, { ...React, exports: hook, createNativeWorkspaceScope: exports.createNativeWorkspaceScope,
+    useAuthStore: Object.assign(selector => selector(auth), { getState: () => auth }),
+    useWorkspaceStore: selector => selector(workspace),
+  });
+  return hook.useNativeBuyerScope;
+}
 const engineDisplacement = {};
 runInNewContext(ts.transpileModule(readFileSync(new URL('../src/lib/engineDisplacement.ts', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS },
@@ -24,6 +60,8 @@ async function render(overrides = {}, deliveryAvailable = true) {
   let detail = { ...base, ...overrides };
   const calls = [];
   const navigations = [];
+  const auth = { user: { id: 'buyer-1' }, isLoading: false };
+  const workspace = { userId: 'buyer-1', id: 'personal', generation: 1 };
   const modules = {
     react: React,
     'react-native': {
@@ -45,7 +83,8 @@ async function render(overrides = {}, deliveryAvailable = true) {
     '../../constants/layout': { Layout: {} },
     '../../components/BottomSheet': { BottomSheet: ({ visible, children }) => visible ? children : null },
     '../../components/ImageLightbox': { ImageLightbox: 'Lightbox' },
-    '../../components/damage/BuyerDamageViewer': { BuyerDamageViewer: 'DamageViewer' },
+    '../../components/damage/BuyerDamageViewer': { BuyerDamageViewer: 'DamageViewer', useNativeBuyerScope: loadBuyerScope(auth, workspace) },
+    '../../lib/buyerDamagePresentation': buyerPresentation,
     '../../components/dealer/PurchaseInspectionNotes': { PurchaseInspectionNotes: 'InspectionNotes' },
     '../../components/SaleCancellationSheet': { SaleCancellationSheet: 'CancellationSheet' },
     './ReconciledPurchaseScreen': { ReconciledPurchaseScreen: 'ReconciledPurchase' },
@@ -65,7 +104,12 @@ async function render(overrides = {}, deliveryAvailable = true) {
   runInNewContext(output, { exports, require: n => { assert.ok(n in modules, n); return modules[n]; } });
   let tree;
   await act(async () => { tree = create(React.createElement(exports.DealerPurchaseDetailScreen)); });
-  return { tree, calls, navigations, update: next => { detail = { ...detail, ...next }; } };
+  return { tree, calls, navigations, update: next => { detail = { ...detail, ...next }; },
+    changeOwner: async () => {
+      auth.user = { id: 'buyer-2' }; auth.isLoading = true;
+      await act(async () => tree.update(React.createElement(exports.DealerPurchaseDetailScreen)));
+    },
+  };
 }
 
 for (const status of ['AWAITING_CONFIRMATION', 'REVIEWING_DOCS']) {
@@ -119,6 +163,18 @@ test('already collected purchases still retain access to an existing transport j
   await act(async () => button.props.onPress());
   assert.equal(navigations[0][0], 'CustomerServiceJobDetail');
   assert.equal(navigations[0][1].jobId, 'job-1');
+  await act(async () => tree.unmount());
+});
+test('an account transition hides the previous purchase and rejects its retained collection refresh', async () => {
+  const { tree, calls, changeOwner } = await render();
+  const refresh = tree.root.findByType('CollectVehicle').props.onCollected;
+  const before = calls.length;
+  await changeOwner();
+  assert.equal(tree.root.findAllByType('CollectVehicle').length, 0);
+  assert.match(text(tree), /Checking your account/);
+  assert.doesNotMatch(text(tree), /Test vehicle|No TradeXchange delivery booking is needed/);
+  await act(async () => refresh());
+  assert.equal(calls.length, before, 'the previous purchase cannot refetch private data after the account changed');
   await act(async () => tree.unmount());
 });
 

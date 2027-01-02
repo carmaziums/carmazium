@@ -68,6 +68,7 @@ function client(fetchImpl) {
     './supabase': { getAccessToken: async () => token },
     './authEvents': { emitAuthRedirect() { throw new Error('Unexpected auth redirect'); } },
     './network': { isOnline: () => false },
+    './damageModelContract': load('damageModelContract', {}),
     '../store/workspaceStore': {
       captureWorkspace: () => snapshot,
       workspaceIsCurrent: value => value === snapshot,
@@ -82,7 +83,11 @@ function client(fetchImpl) {
 }
 test('a stale offline flag never blocks a successful API request', async () => {
   let calls = 0;
-  const apiClient = client(async () => { calls++; return new Response('{"status":"ok"}'); });
+  const apiClient = client(async (_url, options) => {
+    calls++;
+    assert.equal(options.headers.has('X-CarMazium-Damage-Schema'), false);
+    return new Response('{"status":"ok"}');
+  });
   assert.deepEqual(await apiClient('/health'), { status: 'ok' });
   assert.equal(calls, 1);
 });
