@@ -9,6 +9,7 @@ import { AdminMarkListingSoldDto } from './dto/admin-mark-listing-sold.dto';
 import { LedgerFilters, DealerArchiveFilters, ledgerWhere, dealerArchiveWhere } from './admin-list-filters';
 import { Injectable, Optional, Logger, NotFoundException, BadRequestException, BadGatewayException, ConflictException } from '@nestjs/common';
 import { isSelfDeletedAccount } from '../users/account-deletion';
+import { assertAccountNotProtected } from '../users/protected-admin';
 import { PrismaService } from '../prisma/prisma.service';
 import { PaymentsService } from '../payments/payments.service';
 import { ListingStatus, Prisma, UserRole } from '@prisma/client';
@@ -274,6 +275,7 @@ export class AdminService {
     }
 
     async updateUserRole(userId: string, role: UserRole) {
+        if (role !== UserRole.ADMIN) await assertAccountNotProtected(this.prisma, userId);
         await assertDealerRoleRetained(this.prisma, userId, role);
         return this.prisma.user.update({
             where: { id: userId },
@@ -282,6 +284,7 @@ export class AdminService {
     }
 
     async banUser(userId: string) {
+        await assertAccountNotProtected(this.prisma, userId);
         const user = await this.prisma.user.findUnique({ where: { id: userId } });
         if (!user) throw new NotFoundException('User not found');
         if (user.role === 'ADMIN') throw new BadRequestException('Cannot ban another admin');
@@ -307,6 +310,7 @@ export class AdminService {
     }
 
     async lockUser(userId: string) {
+        await assertAccountNotProtected(this.prisma, userId);
         const lockUntil = new Date(Date.now() + AUCTION_DURATION_MS);
         return this.prisma.user.update({
             where: { id: userId },

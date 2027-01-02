@@ -1,6 +1,13 @@
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { UsersService } from './users.service';
 
+// Existing erasure fixtures represent ordinary users. Protected-owner refusal
+// is exercised against the real guard in protected-admin.spec.ts.
+jest.mock('./protected-admin', () => ({
+    assertAccountNotProtected: jest.fn().mockResolvedValue(undefined),
+    isProtectedAdmin: jest.fn().mockResolvedValue(false),
+}));
+
 describe('UsersService account deletion', () => {
     function build(options?: {
         liveAuction?: boolean;

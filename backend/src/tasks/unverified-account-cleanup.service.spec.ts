@@ -1,8 +1,14 @@
 import { UnverifiedAccountCleanupService } from './unverified-account-cleanup.service';
 
 describe('Unverified signup cleanup orchestration', () => {
-    function setup() {
-        const prisma: any = { $queryRaw: jest.fn().mockResolvedValueOnce([{ id: 'candidate' }]).mockResolvedValue([{ claimed: true }]), $executeRaw: jest.fn() };
+    function setup(claimed = true) {
+        const prisma: any = { $queryRaw: jest.fn().mockImplementation(async (sql: TemplateStringsArray) => {
+            const query = sql.join('');
+            if (query.includes('expired_signups')) return [{ id: 'candidate' }];
+            if (query.includes('protected_admin_accounts')) return [{ protected: false }];
+            if (query.includes('claim_signup')) return [{ claimed }];
+            throw new Error('Unexpected cleanup query');
+        }), $executeRaw: jest.fn() };
         const config: any = { get: (key: string) => ({ SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_KEY: 'server-only' }[key]) };
         const service = new UnverifiedAccountCleanupService(prisma, config);
         const admin = { getUserById: jest.fn().mockResolvedValue({ data: { user: { id: 'candidate', email_confirmed_at: null } } }), deleteUser: jest.fn().mockResolvedValue({ error: null }) };
@@ -13,7 +19,7 @@ describe('Unverified signup cleanup orchestration', () => {
         const { service, prisma, admin } = setup();
         expect(await service.cleanup()).toEqual({ scanned: 1, deleted: 1, skipped: 0, failed: 0, dryRun: false });
         expect(admin.deleteUser).toHaveBeenCalledWith('candidate', false);
-        expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+        expect(prisma.$queryRaw).toHaveBeenCalledTimes(3);
         expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
     });
     it('dry run never claims or deletes', async () => {
@@ -28,11 +34,10 @@ describe('Unverified signup cleanup orchestration', () => {
         admin.getUserById.mockResolvedValue({ data: { user: { id: 'candidate', ...update } } } as any);
         expect((await service.cleanup()).skipped).toBe(1);
         expect(admin.deleteUser).not.toHaveBeenCalled();
-        expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+        expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
     });
     it('does not delete after a lost claim or a policy change', async () => {
-        const { service, admin, prisma } = setup();
-        prisma.$queryRaw.mockReset().mockResolvedValueOnce([{ id: 'candidate' }]).mockResolvedValue([{ claimed: false }]);
+        const { service, admin } = setup(false);
         expect((await service.cleanup()).skipped).toBe(1);
         expect(admin.deleteUser).not.toHaveBeenCalled();
     });

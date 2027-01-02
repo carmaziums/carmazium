@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { PrismaService } from '../prisma/prisma.service';
+import { isProtectedAdmin } from '../users/protected-admin';
 
 export interface UnverifiedCleanupResult {
     scanned: number;
@@ -55,6 +56,7 @@ export class UnverifiedAccountCleanupService {
             const token = randomUUID();
             let claimed = false;
             try {
+                if (await isProtectedAdmin(this.prisma, candidate.id)) { result.skipped++; continue; }
                 const { data, error } = await this.supabaseAdmin.auth.admin.getUserById(candidate.id);
                 if (error || !data?.user) { result.failed++; continue; }
                 if (data.user.email_confirmed_at || data.user.last_sign_in_at) { result.skipped++; continue; }

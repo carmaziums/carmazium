@@ -252,6 +252,11 @@ export const SettingsScreen: React.FC = () => {
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [preferencesFetchComplete, setPreferencesFetchComplete] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
+  const [isProtectedAdmin, setIsProtectedAdmin] = useState<boolean | undefined>(undefined);
+  const [isAdminProfile, setIsAdminProfile] = useState(false);
+  // Older API releases omit the protection flag. Do not expose deletion for an
+  // administrator until the server explicitly identifies an unprotected account.
+  const deletionRestricted = isProtectedAdmin === true || (isAdminProfile && isProtectedAdmin !== false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   // ── Load full profile (fields not carried on the lightweight auth-store User) ──
@@ -261,6 +266,8 @@ export const SettingsScreen: React.FC = () => {
         const res = await apiClient<{ success: boolean; data: any }>('/users/me');
         if (res?.success && res.data) {
           const p = res.data;
+          setIsProtectedAdmin(typeof p.isProtectedAdmin === 'boolean' ? p.isProtectedAdmin : undefined);
+          setIsAdminProfile(p.role === 'ADMIN');
           setFirstName(p.firstName ?? '');
           setLastName(p.lastName ?? '');
           setProfileImage(p.profileImage ?? '');
@@ -666,10 +673,10 @@ export const SettingsScreen: React.FC = () => {
   // anything other than DELETE (`users.controller.ts:241-243`), so the client
   // check keeps the user from a pointless round trip rather than being the
   // only gate.
-  const canConfirmDelete = deleteConfirmText.trim().toUpperCase() === 'DELETE';
+  const canConfirmDelete = profileLoaded && !deletionRestricted && deleteConfirmText.trim().toUpperCase() === 'DELETE';
 
   const openDeleteAccount = () => {
-    if (deletionInFlight.current) return;
+    if (!profileLoaded || deletionRestricted || deletionInFlight.current) return;
     setDeleteConfirmText('');
     setDeleteError(null);
     setDeleteModalOpen(true);
@@ -760,7 +767,7 @@ export const SettingsScreen: React.FC = () => {
               onPress={() => navigation.navigate('SellerProfile', { sellerId: user.id })}>
               <Text style={styles.publicProfileButtonText}>View Public Profile</Text>
             </TouchableOpacity>}
-            {!!user?.id && <TouchableOpacity accessibilityRole="button"
+            {!!user?.id && profileLoaded && !deletionRestricted && <TouchableOpacity accessibilityRole="button"
               accessibilityLabel="Delete account"
               accessibilityHint="Opens the permanent account deletion confirmation"
               style={styles.publicProfileButton}
@@ -1393,9 +1400,19 @@ export const SettingsScreen: React.FC = () => {
           </>
         )}
 
-        {activeCategory === 'security' && (
+        {activeCategory === 'security' && profileLoaded && (
           <>
-        {/* ── Danger zone ── */}
+        {deletionRestricted ? (
+          <View style={styles.accountSectionCard}>
+            <SectionHeader icon="shield-checkmark-outline" label={isProtectedAdmin === true ? 'PROTECTED OWNER ADMINISTRATOR' : 'ADMINISTRATOR ACCOUNT'} />
+            <Text style={styles.accountSectionText}>
+              {isProtectedAdmin === true
+                ? 'This account keeps owner access to CarMazium. Account deletion and removal of administrator access are disabled. '
+                : 'Self-service account deletion is unavailable for this administrator account. '}
+              You can still update your password and security settings.
+            </Text>
+          </View>
+        ) : (
         <View style={styles.dangerCard}>
           <SectionHeader icon="warning-outline" label="DANGER ZONE" />
           <Text style={styles.dangerCopy}>
@@ -1407,7 +1424,7 @@ export const SettingsScreen: React.FC = () => {
             style={styles.deleteBtn}
             activeOpacity={0.8}
             onPress={openDeleteAccount}
-            disabled={deleting}
+            disabled={deleting || !profileLoaded}
             accessibilityRole="button"
             accessibilityLabel="Delete account"
           >
@@ -1415,6 +1432,7 @@ export const SettingsScreen: React.FC = () => {
             <Text style={styles.deleteBtnText}>DELETE ACCOUNT</Text>
           </TouchableOpacity>
         </View>
+        )}
           </>
         )}
 

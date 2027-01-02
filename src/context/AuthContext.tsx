@@ -7,6 +7,7 @@ import { apiClient } from '@/lib/apiClient'
 import { User } from '@supabase/supabase-js'
 
 interface UserProfile {
+    isProtectedAdmin?: boolean
     id: string
     email: string
     role: string

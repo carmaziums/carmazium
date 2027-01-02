@@ -13,13 +13,18 @@ import { deleteAccount } from "@/lib/userApi"
  */
 export function DeleteAccountSection() {
     const router = useRouter()
-    const { signOut } = useAuth()
+    const { signOut, profile, loading: authLoading } = useAuth()
     const [modalOpen, setModalOpen] = React.useState(false)
     const [confirmText, setConfirmText] = React.useState("")
     const [deleting, setDeleting] = React.useState(false)
     const [error, setError] = React.useState<string | null>(null)
+    // Older API releases omit the flag. Keep administrator deletion unavailable
+    // until a server response explicitly identifies an unprotected account.
+    const deletionRestricted = profile?.isProtectedAdmin === true ||
+        (profile?.role === "ADMIN" && profile.isProtectedAdmin !== false)
 
     const handleDelete = async () => {
+        if (authLoading || !profile || deletionRestricted) return
         setDeleting(true)
         setError(null)
         try {
@@ -30,6 +35,24 @@ export function DeleteAccountSection() {
             setError(e?.message || "Failed to delete account. Please try again.")
             setDeleting(false)
         }
+    }
+
+    if (authLoading || !profile) return null
+
+    if (deletionRestricted) {
+        return (
+            <div role="status" className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-6 md:p-8">
+                <h3 className="font-bold text-[var(--text-primary)]">
+                    {profile.isProtectedAdmin === true ? "Protected owner administrator" : "Administrator account"}
+                </h3>
+                <p className="mt-2 text-sm text-[var(--text-secondary)]">
+                    {profile.isProtectedAdmin === true
+                        ? "This account keeps owner access to CarMazium. Account deletion and removal of administrator access are disabled. "
+                        : "Self-service account deletion is unavailable for this administrator account. "}
+                    You can still update your password and security settings.
+                </p>
+            </div>
+        )
     }
 
     return (
@@ -43,7 +66,7 @@ export function DeleteAccountSection() {
                     personal details removed.
                 </p>
                 <button
-                    onClick={() => setModalOpen(true)}
+                    onClick={() => { if (deletionRestricted) return; setConfirmText(""); setError(null); setModalOpen(true) }}
                     className="px-5 py-2.5 rounded-lg border border-red-500/40 text-red-400 text-sm font-bold hover:bg-red-500/10 transition-colors"
                 >
                     Delete Account

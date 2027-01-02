@@ -1,5 +1,6 @@
 import { assertDealerRoleRetained } from '../dealers/dealer-role-integrity';
 import { DELETED_EMAIL_DOMAIN, SELF_DELETED_PASSWORD_MARKER } from './account-deletion';
+import { assertAccountNotProtected, isProtectedAdmin } from './protected-admin';
 import { normalizeBankDetails } from './bank-details';
 import {
     Injectable,
@@ -146,7 +147,7 @@ export class UsersService {
 
         // Strip password hash from response
         const { passwordHash: _, ...safeUser } = user;
-        return safeUser;
+        return { ...safeUser, isProtectedAdmin: await isProtectedAdmin(this.prisma, userId) };
     }
 
     async updateIntroduction(userId: string, action: unknown, version: unknown = 1) {
@@ -393,6 +394,7 @@ export class UsersService {
     }
 
     private async deleteSupabaseIdentity(userId: string): Promise<void> {
+        await assertAccountNotProtected(this.prisma, userId);
         const admin = this.deletionStorageClient().auth.admin;
         const { error } = await admin.deleteUser(userId);
         if (!error) return;
@@ -431,6 +433,9 @@ export class UsersService {
      *  4. atomically erase application PII and mark the request complete.
      */
     async deleteAccount(userId: string) {
+        // Check before even the completed-request fast path: an owner recovered
+        // under its original ID must never receive a false deletion success.
+        await assertAccountNotProtected(this.prisma, userId);
         let request = await this.prisma.accountDeletionRequest.findUnique({ where: { userId } });
         if (request?.completedAt) return this.deletionResult(request.completedAt);
 
@@ -481,6 +486,7 @@ export class UsersService {
     }
 
     private async eraseCurrentAccountStorage(userId: string): Promise<void> {
+        await assertAccountNotProtected(this.prisma, userId);
         const user = await this.prisma.user.findUnique({ where: { id: userId } });
         if (!user) throw new NotFoundException('Deletion account anchor is missing');
 
@@ -531,6 +537,8 @@ export class UsersService {
 
     /** Internal server entry point. Never exposed as an unauthenticated API. */
     async resumeAccountDeletion(userId: string) {
+        // Recovery jobs have the same protection as the interactive endpoint.
+        await assertAccountNotProtected(this.prisma, userId);
         const claimToken = randomUUID();
         const request = await this.claimDeletionRequest(userId, claimToken);
         if (!request) {
@@ -600,6 +608,7 @@ export class UsersService {
     }
 
     private async eraseAccountDatabase(userId: string, claimToken: string) {
+        await assertAccountNotProtected(this.prisma, userId);
         const dealerProfile = await this.prisma.dealerProfile.findUnique({
             where: { userId }, include: { kyc: true },
         });

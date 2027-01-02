@@ -128,6 +128,15 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
+      - name: Test protected owner database guards in disposable PostgreSQL
+        working-directory: .
+        run: |
+          set -euo pipefail
+          protected_admin_test_dir="$(mktemp -d "$RUNNER_TEMP/protected-admin-db.XXXXXX")"
+          trap 'rm -rf "$protected_admin_test_dir"' EXIT
+          npm install --prefix "$protected_admin_test_dir" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.14
+          CARMAZIUM_PGLITE_MODULE="$protected_admin_test_dir/node_modules/@electric-sql/pglite" \
+            node --test backend/scripts/test-protected-admin-database.cjs
       - name: Prepare disposable PostgreSQL schema only
         run: npx prisma db push --skip-generate
       - name: Test owner, outsider, photo and dealer role with real transactions
