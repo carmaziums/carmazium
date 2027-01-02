@@ -3085,20 +3085,20 @@ const SellCarFlowContent: React.FC<{ navigation?: any; route?: any }> = ({ navig
                 activeOpacity={0.7}
               >
                 <Text style={[s.pillText, (t === 'LEISURE' ? isLeisure : vehicleType === t && !isLeisure) && s.pillTextActive]}>
-                  {t === 'HGV' ? 'HGV / Commercial' : t === 'MOTORCYCLE' ? 'Motorcycle' : t === 'LEISURE' ? 'Caravan / Campervan' : 'Car'}
+                  {t === 'HGV' ? 'HGV / Commercial' : t === 'MOTORCYCLE' ? 'Motorcycle' : t === 'LEISURE' ? 'Caravan / Campervan / Motorhome' : 'Car'}
                 </Text>
               </TouchableOpacity>
             ))}
           </View>
         </SectionBox>
 
-        {isLeisure && <SectionBox title="Caravan / Campervan">
+        {isLeisure && <SectionBox title="Caravan / Campervan / Motorhome">
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {(['CARAVAN', 'CAMPERVAN', 'MOTORHOME'] as const).map(body => <TouchableOpacity key={body}
               accessibilityRole="radio" accessibilityState={{ checked: bodyType === body }}
               style={[s.pill, { flex: 1 }, bodyType === body && s.pillActive]}
               onPress={() => body === 'CARAVAN' ? selectCaravanBodyType() : chooseVehicleShape('CAR', body)}>
-              <Text style={[s.pillText, bodyType === body && s.pillTextActive]}>{body === 'CARAVAN' ? 'Caravan (towable)' : body === 'MOTORHOME' ? 'Motorhome' : 'Campervan (motorised)'}</Text>
+              <Text style={[s.pillText, bodyType === body && s.pillTextActive]}>{body === 'CARAVAN' ? 'Caravan (towable)' : body === 'MOTORHOME' ? 'Motorhome (motorised)' : 'Campervan (van conversion)'}</Text>
             </TouchableOpacity>)}
           </View>
         </SectionBox>}
