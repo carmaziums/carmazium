@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { captureWorkspace, useWorkspaceStore, workspaceChangedError, workspaceIsCurrent } from '../store/workspaceStore';
 import { apiClient } from './apiClient';
 import { getDealerAccess } from './dealerAccessApi';
+import { readDamageDraftProvenance, restoreDamageDraft } from './damageModelContract';
 
 export interface SellWizardDraft {
   vrm: string;
@@ -26,6 +27,8 @@ export interface SellWizardDraft {
   exteriorImages: string[]; interiorImages: string[]; damageImages: string[];
   photoOrder: string[];
   damageRecords: DamageEntry[];
+  damageSchemaVersion: number;
+  damageModelId: string | null;
   auctionStartMode: 'NOW' | 'SCHEDULED'; auctionStartDate: string;
   reservePrice: string; startingBid: string; minIncrement: string;
   buyItNowPrice: string;
@@ -51,6 +54,8 @@ export const EMPTY_SELL_DRAFT = {
   exteriorImages: [] as string[], interiorImages: [] as string[], damageImages: [] as string[],
   photoOrder: [] as string[],
   damageRecords: [] as DamageEntry[],
+  damageSchemaVersion: 1,
+  damageModelId: null as string | null,
   auctionStartMode: 'NOW' as const, auctionStartDate: '',
   reservePrice: '', startingBid: '', minIncrement: '100', buyItNowPrice: '',
   savedListingId: undefined as string | undefined,
@@ -76,6 +81,9 @@ export const useSellWizardStore = create<SellWizardDraft>()(
       name: 'czm-sell-wizard-unbound',
       skipHydration: true,
       storage: createJSONStorage(() => AsyncStorage),
+      merge: (persisted, current) => restoreDamageDraft(current,
+        persisted && typeof persisted === 'object' && !Array.isArray(persisted)
+          ? persisted as Partial<SellWizardDraft> : {}),
       partialize: (state) => ({
         vrm: state.vrm, vehicleType: state.vehicleType,
         make: state.make, model: state.model, year: state.year, mileage: state.mileage,
@@ -98,6 +106,7 @@ export const useSellWizardStore = create<SellWizardDraft>()(
         exteriorImages: state.exteriorImages,
         photoOrder: state.photoOrder,
         damageRecords: state.damageRecords,
+        ...readDamageDraftProvenance(state),
         interiorImages: state.interiorImages, damageImages: state.damageImages,
         auctionStartMode: state.auctionStartMode, auctionStartDate: state.auctionStartDate,
         reservePrice: state.reservePrice, startingBid: state.startingBid,
@@ -190,6 +199,7 @@ export async function recoverPreviousSellerDraftForUser(userId: string,
     else if (empty === null && (value === null || typeof value === 'boolean')) recovered[key] = value;
   }
   if (Number.isInteger(previous.lastStep) && Number(previous.lastStep) >= 1 && Number(previous.lastStep) <= 5) recovered.lastStep = previous.lastStep;
+  Object.assign(recovered, readDamageDraftProvenance(previous));
   if (!['CAR', 'HGV', 'MOTORCYCLE'].includes(String(recovered.vehicleType))) recovered.vehicleType = 'CAR';
   if (!['CLASSIFIED', 'AUCTION', ''].includes(String(recovered.listingType))) recovered.listingType = '';
   if (previous.savedListingId !== undefined && previous.savedListingId !== null) {

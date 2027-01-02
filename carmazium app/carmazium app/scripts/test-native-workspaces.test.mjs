@@ -17,7 +17,7 @@ function compile(path, modules = {}, globals = {}) {
   }).outputText);
   const exports = {};
   runInNewContext(compiled.get(path), {
-    exports, require(name) { assert.ok(name in modules, `Unexpected import ${path}: ${name}`); return modules[name]; },
+    exports, require(name) { if (name === './damageModelContract') return compile('lib/damageModelContract.ts'); assert.ok(name in modules, `Unexpected import ${path}: ${name}`); return modules[name]; },
     setTimeout, clearTimeout, setInterval, clearInterval, console, Date, Headers, AbortController, FormData, Uint8Array,
     TypeError, URL, URLSearchParams, process: { env: {} }, __DEV__: false, ...globals,
   });

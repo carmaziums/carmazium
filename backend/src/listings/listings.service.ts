@@ -1,5 +1,13 @@
 import { relistingAccountNoticePermission, accountPartnerPermission, validListingPartnerReceipt, withdrawnPartnerPermission, PARTNER_PERMISSION_WITHDRAWN } from './account-partner-permission';
 import { capturePurchaseSnapshot } from '../dealers/purchase-listing-record';
+import {
+    assertDamageModelClassificationEdit,
+    freshDamageModelBinding,
+    inheritedDamageModelBinding,
+    omitUnsupportedDamageRecords,
+    type DamageModelIntent,
+    type DamageReadCapability,
+} from '../damage/damage-model-version';
 import { applyHistoryFilters } from './history-search';
 import { modelSearchWhere, makeSearchWhere } from './model-search';
 import { buildFeatureConditions } from './feature-search';
@@ -148,6 +156,7 @@ const mapBodyType = (body?: DtoBodyType): BodyType | null => {
         VAN: 'VAN',
         CARAVAN: 'CARAVAN',
         CAMPERVAN: 'CAMPERVAN',
+        MOTORHOME: 'MOTORHOME',
         HGV_TRACTOR_UNIT: 'HGV_TRACTOR_UNIT',
         HGV_BOX: 'HGV_BOX',
         HGV_CURTAIN_SIDER: 'HGV_CURTAIN_SIDER',
@@ -1936,6 +1945,7 @@ export class ListingsService {
 
             const created = await tx.listing.create({
                 data: {
+                ...freshDamageModelBinding(createListingDto.damageModelIntent, createListingDto.vehicleType, mapBodyType(createListingDto.bodyType)),
                 title: createListingDto.title,
                 price: createListingDto.price,
                 priceMin: createListingDto.priceMin ?? null,
@@ -2536,7 +2546,7 @@ export class ListingsService {
      * OptionalSessionAuthGuard) — used to gate the seller's phone number so
      * anonymous visitors never receive it in the response payload.
      */
-    async findBySlug(slugOrId: string, viewerId?: string): Promise<Listing> {
+    async findBySlug(slugOrId: string, viewerId?: string, damageCapability?: DamageReadCapability): Promise<Listing> {
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(slugOrId);
 
         const listing = await this.prisma.listing.findFirst({
@@ -2710,7 +2720,7 @@ export class ListingsService {
             if (listing.isLegalRegisteredKeeper !== false) delete listingWithCount.notOwnerRelationship;
         }
 
-        return listingWithCount as any;
+        return omitUnsupportedDamageRecords(listingWithCount, damageCapability) as any;
     }
 
     /** Seller, or any member of the seller's dealership. Never throws. */
@@ -2757,6 +2767,8 @@ export class ListingsService {
             listing.sellerId,
             'You do not have permission to update this listing',
         );
+
+        assertDamageModelClassificationEdit(listing, updateListingDto);
 
         // Build update data with proper type mapping
         const updateData: any = {};
@@ -2916,6 +2928,8 @@ export class ListingsService {
                         'Cat A/B vehicle declarations cannot be mirrored into a Retail listing. Withdraw the linked Retail listing first.',
                     );
                 }
+                assertDamageModelClassificationEdit(current, updateListingDto);
+                if (sameVehicle) assertDamageModelClassificationEdit(counterpart!, sharedData);
                 const saved = await tx.listing.update({ where: { id, ...permissionWriteGuard }, data: updateData });
                 if (sameVehicle && (Object.keys(sharedData).length || updateListingDto.partnerDistributionAccepted === false)) {
                     const mirrored: any = { ...sharedData };
@@ -3980,6 +3994,7 @@ export class ListingsService {
             await tx.listing.create({
                 data: {
                     id: newListingId,
+                    ...inheritedDamageModelBinding(source),
                     ...await accountPartnerPermission(tx, sellerId, userId, {}, source, new Date(), true),
                     title: source.title,
                     price: dto.price,
@@ -4161,6 +4176,7 @@ export class ListingsService {
             const auctionListing = await tx.listing.create({
                 data: {
                     id: auctionListingId,
+                    ...inheritedDamageModelBinding(source),
                     ...await accountPartnerPermission(tx, sellerId, userId, {}, source, new Date(), true),
                     title: source.title,
                     price: source.price,
@@ -4841,6 +4857,7 @@ export class ListingsService {
             vrm: string;
             badgeTier?: string;
             title?: string;
+            damageModelIntent?: DamageModelIntent;
         },
     ): Promise<Listing> {
         const sellerId = await this.resolveInventorySellerId(userId, 'MANAGE_INVENTORY');
@@ -4865,6 +4882,7 @@ export class ListingsService {
             CONVERTIBLE: 'CONVERTIBLE', ESTATE: 'ESTATE', CROSSOVER: 'CROSSOVER',
             SPORTS_CAR: 'SPORTS_CAR', MINIVAN: 'MINIVAN', PICKUP_TRUCK: 'PICKUP_TRUCK',
             STATION_WAGON: 'STATION_WAGON', MPV: 'MPV', VAN: 'VAN',
+            CARAVAN: 'CARAVAN', CAMPERVAN: 'CAMPERVAN', MOTORHOME: 'MOTORHOME',
         };
 
         const badgeTier = overrides.badgeTier ?? 'BASIC';
@@ -4893,6 +4911,7 @@ export class ListingsService {
 
             const created = await tx.listing.create({
                 data: {
+                    ...freshDamageModelBinding(overrides.damageModelIntent, 'CAR', scraped.bodyType ? (bodyMap[scraped.bodyType] ?? null) : null),
                     title,
                     price: overrides.price,
                     // Never persist third-party URLs. Imported photos are added only

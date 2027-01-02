@@ -4,6 +4,7 @@ import { isOnline } from './network';
 import { captureWorkspace, useWorkspaceStore, workspaceChangedError, workspaceIsCurrent } from '../store/workspaceStore';
 import { ensureNativeWorkspaceSupport } from './workspaceCompatibility';
 import { decode } from 'base64-arraybuffer';
+import { damageSchemaReadHeaders } from './damageModelContract';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://carmazium-hjoh9w.fly.dev';
 
@@ -151,6 +152,7 @@ export async function apiClient<T>(
   // Call sites cannot manufacture a workplace or retain an old header.
   headers.delete('X-Carmazium-Workspace');
   if (token && !accountRequest && snapshot.header) headers.set('X-Carmazium-Workspace', snapshot.header);
+  for (const [name, value] of Object.entries(damageSchemaReadHeaders(endpoint, options.method))) headers.set(name, value);
 
   const config = {
     ...fetchOptions,

@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { DamageAnalysisService, type DamageDetection } from './damage.service';
 
 describe('Damage issue #521 — transactional owner/staff authorization', () => {
@@ -26,12 +26,14 @@ describe('Damage issue #521 — transactional owner/staff authorization', () => 
     membershipRole?: string; membershipActive?: boolean; dealerId?: string; staffDealerId?: string;
     status?: string; existing?: { id: string; imageUrl: string | null }[];
     images?: string[];
+    damageSchemaVersion?: number | null; damageModelId?: string | null;
   } = {}) => {
     const caller = options.caller ?? owner;
     const sellerId = options.sellerId === undefined ? owner : options.sellerId;
     const listing = {
       findUnique: jest.fn().mockResolvedValue({
         id: 'listing-one', sellerId, status: options.status ?? 'DRAFT', images: options.images ?? [],
+        damageSchemaVersion: options.damageSchemaVersion, damageModelId: options.damageModelId,
       }),
       update: jest.fn().mockResolvedValue({ id: 'listing-one', exteriorGrade: 1 }),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -76,7 +78,120 @@ describe('Damage issue #521 — transactional owner/staff authorization', () => 
     expect(h.tx.damageRecord.deleteMany).not.toHaveBeenCalled();
     expect(h.tx.damageRecord.createMany).not.toHaveBeenCalled();
     expect(h.tx.listing.update).not.toHaveBeenCalled();
+    expect(h.tx.listing.updateMany).not.toHaveBeenCalled();
   };
+
+  const v2Binding = { damageSchemaVersion: 2, damageModelId: 'motorcycle-v1' };
+  const v2Envelope = { schemaVersion: 2, modelId: 'motorcycle-v1' };
+  const v2Defect: DamageDetection = {
+    ...defect,
+    part: 'tank',
+    coords: { ...defect.coords, referenceModelId: 'motorcycle-v1', referenceSchemaVersion: 2 },
+  };
+
+  it.each([undefined, {}, { schemaVersion: 1 }, { schemaVersion: 2 },
+    { schemaVersion: 2, modelId: 'sedan-v1' }, { schemaVersion: '2', modelId: 'motorcycle-v1' }])(
+    'blocks incompatible v2 empty replacement %j before reading/deleting saved evidence', async envelope => {
+      const h = harness(v2Binding);
+      await expect(h.service.saveDamageRecords('listing-one', [], owner, envelope)).rejects.toBeInstanceOf(ConflictException);
+      expect(h.tx.damageRecord.findMany).not.toHaveBeenCalled();
+      assertUnchanged(h);
+    },
+  );
+
+  it('preserves exact v2 IDs, point, photograph and reference model during a compatible save', async () => {
+    const h = harness(v2Binding);
+    await h.service.saveDamageRecords('listing-one', [v2Defect], owner, v2Envelope);
+    expect(h.tx.damageRecord.createMany.mock.calls[0][0].data[0]).toMatchObject({
+      id: defect.id, coords: v2Defect.coords, imageUrl: proof, part: 'tank',
+    });
+    expect(h.tx.listing.update.mock.calls[0][0].where).toMatchObject(v2Binding);
+    expect(h.tx.listing.update.mock.calls[0][0].data).toEqual({ exteriorGrade: 1 });
+  });
+
+  it.each([
+    { ...v2Defect, coords: { ...v2Defect.coords, referenceModelId: undefined } },
+    { ...v2Defect, coords: { ...v2Defect.coords, referenceSchemaVersion: undefined } },
+    { ...v2Defect, coords: { ...v2Defect.coords, referenceModelId: 'sedan-v1' } },
+    { ...v2Defect, coords: { ...v2Defect.coords, referenceSchemaVersion: 99 } },
+  ])('rejects missing/mismatched exact model provenance before mutation', async record => {
+    const h = harness(v2Binding);
+    await expect(h.service.saveDamageRecords('listing-one', [record], owner, v2Envelope)).rejects.toBeInstanceOf(BadRequestException);
+    assertUnchanged(h);
+  });
+
+  it('keeps missing and explicit legacy versions writable without upgrading them', async () => {
+    for (const version of [undefined, null, 1]) {
+      const h = harness({ damageSchemaVersion: version });
+      await h.service.saveDamageRecords('listing-one', [defect], owner);
+      expect(h.tx.damageRecord.createMany.mock.calls[0][0].data[0].coords).toEqual(defect.coords);
+      expect(h.tx.listing.update.mock.calls[0][0].data).toEqual({ exteriorGrade: 1 });
+    }
+  });
+
+  it('cannot smuggle new coordinates into a legacy save with an old envelope', async () => {
+    const h = harness();
+    await expect(h.service.saveDamageRecords('listing-one', [v2Defect], owner)).rejects.toBeInstanceOf(BadRequestException);
+    assertUnchanged(h);
+  });
+
+  it.each([0, 3, 99])('rejects unknown persisted schema %i even when the new client sends an empty set', async version => {
+    const h = harness({ ...v2Binding, damageSchemaVersion: version });
+    await expect(h.service.saveDamageRecords('listing-one', [], owner, v2Envelope)).rejects.toBeInstanceOf(ConflictException);
+    assertUnchanged(h);
+  });
+
+  it('allows explicit manual-only v2 evidence but cannot attach exact points without a reference model', async () => {
+    const h = harness({ damageSchemaVersion: 2, damageModelId: null });
+    await expect(h.service.saveDamageRecords('listing-one', [v2Defect], owner, { schemaVersion: 2, modelId: null }))
+      .rejects.toBeInstanceOf(BadRequestException);
+    assertUnchanged(h);
+    await h.service.saveDamageRecords('listing-one', [{ ...defect, coords: { x: -1, y: -1, view: 'SIDE' } }], owner,
+      { schemaVersion: 2, modelId: null });
+    expect(h.tx.damageRecord.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { damageSchemaVersion: null, damageModelId: null },
+    { damageSchemaVersion: 2, damageModelId: 'sedan-v1' },
+    { damageSchemaVersion: 3, damageModelId: 'motorcycle-v1' },
+  ])('blocks mismatched reciprocal provenance %j before deleting either side, including empty writes', async siblingBinding => {
+    const h = harness(v2Binding);
+    h.tx.listing.findUnique.mockImplementation(async ({ where }: any) => ({
+      id: where.id, sellerId: owner, vrm: 'AB12CDE', status: 'ACTIVE', deletedAt: null, images: [],
+      type: where.id === 'listing-one' ? 'AUCTION' : 'CLASSIFIED',
+      linkedListingId: where.id === 'listing-one' ? 'listing-two' : 'listing-one',
+      ...(where.id === 'listing-one' ? v2Binding : siblingBinding),
+    }));
+    await expect(h.service.saveDamageRecords('listing-one', [], owner, v2Envelope)).rejects.toBeInstanceOf(ConflictException);
+    assertUnchanged(h);
+  });
+
+  it('mirrors a compatible v2 report and only accepts an explicit empty replacement', async () => {
+    const h = harness(v2Binding);
+    h.tx.listing.findUnique.mockImplementation(async ({ where }: any) => ({
+      id: where.id, sellerId: owner, vrm: 'AB12CDE', status: 'ACTIVE', deletedAt: null, images: [],
+      type: where.id === 'listing-one' ? 'AUCTION' : 'CLASSIFIED',
+      linkedListingId: where.id === 'listing-one' ? 'listing-two' : 'listing-one', ...v2Binding,
+    }));
+    await h.service.saveDamageRecords('listing-one', [v2Defect], owner, v2Envelope);
+    const sibling = h.tx.damageRecord.createMany.mock.calls[1][0].data[0];
+    expect(sibling.coords).toEqual(v2Defect.coords);
+    expect(sibling).not.toHaveProperty('id');
+    expect(h.tx.listing.updateMany.mock.calls[0][0].where).toMatchObject(v2Binding);
+    h.tx.damageRecord.deleteMany.mockClear();
+    h.tx.damageRecord.createMany.mockClear();
+    await h.service.saveDamageRecords('listing-one', [], owner, v2Envelope);
+    expect(h.tx.damageRecord.deleteMany).toHaveBeenCalledTimes(2);
+    expect(h.tx.damageRecord.createMany).not.toHaveBeenCalled();
+  });
+
+  it('requires explicit read capability for v2, with stable model metadata even when empty', async () => {
+    const h = harness({ ...v2Binding, status: 'ACTIVE' });
+    await expect(h.service.getDamageRecords('listing-one')).rejects.toBeInstanceOf(ConflictException);
+    expect(h.tx.damageRecord.findMany).not.toHaveBeenCalled();
+    await expect(h.service.getDamageReport('listing-one', undefined, '2')).resolves.toEqual({ ...v2Binding, records: [] });
+  });
 
   it('requires authenticated principal even when the route guard is bypassed in a unit test', async () => {
     const h = harness();

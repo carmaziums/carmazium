@@ -1,6 +1,8 @@
 import {
     Controller,
     Get,
+    Header,
+    Headers,
     Post,
     Body,
     Patch,
@@ -40,6 +42,7 @@ import { OptionalSessionAuthGuard } from '../auth/guards/optional-session-auth.g
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { TradeListingAccessGuard } from '../auctions/trade-access.guard';
 import { ConvertAuctionToRetailDto } from './dto/convert-auction-to-retail.dto';
+import type { DamageModelIntent } from '../damage/damage-model-version';
 
 
 
@@ -84,11 +87,12 @@ export class ListingsController {
         @Body('badgeTier') badgeTier: string,
         @Body('title') title: string,
         @CurrentUser() user: any,
+        @Body('damageModelIntent') damageModelIntent?: DamageModelIntent,
     ) {
         if (!url) throw new BadRequestException('url is required');
         if (!price) throw new BadRequestException('price is required');
         if (!vrm) throw new BadRequestException('vrm is required');
-        const listing = await this.listingsService.importFromUrl(url, user.id, { price: Number(price), vrm, badgeTier, title });
+        const listing = await this.listingsService.importFromUrl(url, user.id, { price: Number(price), vrm, badgeTier, title, damageModelIntent });
         return new StandardResponse(listing);
     }
 
@@ -395,6 +399,7 @@ export class ListingsController {
      * to avoid treating query parameters as slug values
      */
     @Get(':slug')
+    @Header('Vary', 'Origin, X-CarMazium-Damage-Schema')
     @ApiOperation({
         summary: 'Get listing by slug',
         description: 'Retrieves a single listing by its SEO-friendly slug',
@@ -416,8 +421,9 @@ export class ListingsController {
     async findBySlug(
         @Param('slug') slug: string,
         @CurrentUser() user: any,
+        @Headers('x-carmazium-damage-schema') damageCapability?: string,
     ): Promise<StandardResponse<Listing>> {
-        const listing = await this.listingsService.findBySlug(slug, user?.id);
+        const listing = await this.listingsService.findBySlug(slug, user?.id, damageCapability);
         return new StandardResponse(listing);
     }
 

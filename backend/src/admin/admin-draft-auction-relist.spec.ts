@@ -81,6 +81,17 @@ function buildSubject(overrides: Record<string, any> = {}) {
 }
 
 describe('AdminService one-click auction relisting', () => {
+    it.each([null, 1, 2])('keeps schema %j and exact model through administrative draft relisting', async version => {
+        const binding = { damageSchemaVersion: version, damageModelId: version === 2 ? 'suv-v1' : null };
+        const { service, prisma } = buildSubject(binding);
+        const original = { ...completeDraft, ...binding };
+        prisma.listing.update.mockImplementation(async ({ data }: any) => ({ ...original, ...data }));
+        await service.relistDraftAsAuction('listing-1', 'admin-1');
+        const patch = prisma.listing.update.mock.calls[0][0].data;
+        expect(patch).not.toHaveProperty('damageSchemaVersion');
+        expect(patch).not.toHaveProperty('damageModelId');
+        expect(await prisma.listing.update.mock.results[0].value).toMatchObject(binding);
+    });
     it('captures a new customer publication event inside the auction transaction', async () => {
         const { service, prisma } = buildSubject();
         const capture = jest.spyOn(trustpilot, 'queueTrustpilotListingPublication').mockImplementation(async (tx, item) => {

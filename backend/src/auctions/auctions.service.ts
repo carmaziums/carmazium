@@ -2,7 +2,8 @@ import { withAuctionWriteLock } from './auction-write-lock';
 import { auctionManagementPolicy } from './auction-management-policy';
 import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
 import { capturePurchaseSnapshot } from '../dealers/purchase-listing-record';
-import { readAuctionDamageRecords } from './auction-damage-access';
+import { readAuctionDamageRecords, readAuctionDamageReport } from './auction-damage-access';
+import type { DamageReadCapability } from '../damage/damage-model-version';
 import {
     Injectable,
     NotFoundException,
@@ -815,8 +816,12 @@ export class AuctionsService {
         return this.redactHandoverEvidence(this.clearExpiredBin(auction));
     }
 
-    getAuctionDamageRecords(id: string, viewerId?: string) {
-        return readAuctionDamageRecords(this.prisma, id, viewerId);
+    getAuctionDamageRecords(id: string, viewerId?: string, capability?: DamageReadCapability) {
+        return readAuctionDamageRecords(this.prisma, id, viewerId, capability);
+    }
+
+    getAuctionDamageReport(id: string, viewerId?: string, capability?: DamageReadCapability) {
+        return readAuctionDamageReport(this.prisma, id, viewerId, capability);
     }
 
     async archiveFromSellerList(id: string, userId: string, archived: boolean) {

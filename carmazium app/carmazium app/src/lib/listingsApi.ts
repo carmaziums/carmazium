@@ -3,10 +3,11 @@ import type { OfficialVehicleData } from '../data/listings';
 import { apiClient } from './apiClient';
 import { CarListing, type NativeMotTest } from '../data/listings';
 import { formatTransmission } from './transmission';
+import type { DamageModelIntent, DamageModelProvenance } from './damageModelContract';
 
 // ─── Backend Types ────────────────────────────────────────────────────────────
 
-export interface ApiListing {
+export interface ApiListing extends DamageModelProvenance {
   id: string;
   /** UK registration from the canonical listing row; required for edit identity restoration. */
   vrm?: string | null;
@@ -171,6 +172,8 @@ export interface ApiResponse<T> {
 }
 
 export interface CreateListingPayload {
+  damageModelIntent?: DamageModelIntent;
+  vehicleType?: 'CAR' | 'HGV' | 'MOTORCYCLE';
   title: string;
   make: string;
   model: string;
@@ -242,6 +245,7 @@ export function mapCategory(raw?: string | null): CarListing['category'] {
     case 'VAN':         return 'Van';
     case 'CARAVAN':     return 'Caravan';
     case 'CAMPERVAN':   return 'Campervan';
+    case 'MOTORHOME':   return 'Motorhome';
     default:            return raw?.startsWith('HGV_') ? 'HGV' : 'Not specified';
   }
 }
@@ -280,6 +284,9 @@ export function mapApiListingToCarListing(l: ApiListing): CarListing {
     // Raw enums kept alongside the display buckets above — mapCategory and
     // mapCondition are lossy and the detail screen wants the real value.
     bodyTypeRaw:  l.bodyType     ?? null,
+    vehicleType: l.vehicleType ?? null,
+    damageSchemaVersion: l.damageSchemaVersion ?? null,
+    damageModelId: l.damageModelId ?? null,
     fuelTypeRaw: l.fuelType ?? null,
     transmissionRaw: l.transmission ?? null,
     conditionRaw: l.condition    ?? null,
@@ -611,8 +618,8 @@ export async function getMyListings(
 
 export async function createListing(
   data: CreateListingPayload
-): Promise<{ id: string; slug: string }> {
-  const res = await apiClient<ApiResponse<{ id: string; slug: string }>>('/listings', {
+): Promise<{ id: string; slug: string } & DamageModelProvenance> {
+  const res = await apiClient<ApiResponse<{ id: string; slug: string } & DamageModelProvenance>>('/listings', {
     method: 'POST',
     body: JSON.stringify(data),
   });
@@ -666,8 +673,9 @@ export async function importFromUrl(params: {
   price: number;
   vrm: string;
   title?: string;
-}): Promise<{ id: string; slug: string }> {
-  const res = await apiClient<ApiResponse<{ id: string; slug: string }>>('/listings/import-from-url', {
+  damageModelIntent?: DamageModelIntent;
+}): Promise<{ id: string; slug: string } & DamageModelProvenance> {
+  const res = await apiClient<ApiResponse<{ id: string; slug: string } & DamageModelProvenance>>('/listings/import-from-url', {
     method: 'POST',
     body: JSON.stringify(params),
   });

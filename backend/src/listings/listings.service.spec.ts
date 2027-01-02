@@ -9,7 +9,7 @@ jest.mock('stripe', () => {
     return { __esModule: true, default: MockStripe };
 });
 
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { ListingsService } from './listings.service';
@@ -121,6 +121,105 @@ describe('ListingsService', () => {
         }).compile();
 
         service = module.get<ListingsService>(ListingsService);
+    });
+
+    describe('damage model creation, preservation and read capability', () => {
+        const oldEnabled = process.env.DAMAGE_MODEL_V2_ENABLED;
+        const oldActivation = process.env.DAMAGE_MODEL_V2_ACTIVATED_AT;
+        const payload = {
+            title: 'Synthetic fresh motorhome', price: 25000, mileage: 30000, year: 2020,
+            vrm: 'ZZ01SYN', images: [], status: 'DRAFT', bodyType: 'MOTORHOME', vehicleType: 'CAR',
+        };
+        beforeEach(() => {
+            process.env.DAMAGE_MODEL_V2_ENABLED = 'true';
+            process.env.DAMAGE_MODEL_V2_ACTIVATED_AT = '2000-01-01T00:00:00Z';
+            prisma.listing.create.mockImplementation(async ({ data }: any) => ({ id: 'new-draft', ...data }));
+        });
+        afterEach(() => {
+            if (oldEnabled === undefined) delete process.env.DAMAGE_MODEL_V2_ENABLED;
+            else process.env.DAMAGE_MODEL_V2_ENABLED = oldEnabled;
+            if (oldActivation === undefined) delete process.env.DAMAGE_MODEL_V2_ACTIVATED_AT;
+            else process.env.DAMAGE_MODEL_V2_ACTIVATED_AT = oldActivation;
+        });
+
+        it.each(['CLASSIFIED', 'AUCTION'])('assigns an exact model only for fresh compatible %s creation', async listingType => {
+            const result = await service.create({ ...payload, listingType, damageModelIntent: 'V2_FRESH' } as any, 'seller-1');
+            expect(result).toMatchObject({ damageSchemaVersion: 2, damageModelId: 'motorhome-v1', bodyType: 'MOTORHOME', vrm: 'ZZ01SYN', mileage: 30000 });
+            expect(prisma.listing.create.mock.calls[0][0].data).not.toHaveProperty('damageModelIntent');
+        });
+
+        it.each([undefined, 'LEGACY'])('keeps restored or old-client origin %j legacy after activation', async damageModelIntent => {
+            const result = await service.create({ ...payload, damageModelIntent } as any, 'seller-1');
+            expect(result).toMatchObject({ damageSchemaVersion: null, damageModelId: null });
+        });
+
+        it('does not enable v2 when the activation switch is off', async () => {
+            process.env.DAMAGE_MODEL_V2_ENABLED = 'false';
+            const result = await service.create({ ...payload, damageModelIntent: 'V2_FRESH' } as any, 'seller-1');
+            expect(result).toMatchObject({ damageSchemaVersion: null, damageModelId: null });
+        });
+
+        it('reuses a pre-activation draft without upgrading it even when a retry requests fresh v2', async () => {
+            const existing = { ...payload, id: 'old-draft', sellerId: 'seller-1', type: 'CLASSIFIED', linkedListingId: null,
+                damageSchemaVersion: null, damageModelId: null, deletedAt: null };
+            prisma.listing.findMany.mockResolvedValue([existing]);
+            prisma.listing.findUnique.mockResolvedValue(existing);
+            const result = await service.create({ ...payload, damageModelIntent: 'V2_FRESH' } as any, 'seller-1');
+            expect(result).toBe(existing);
+            expect(prisma.listing.create).not.toHaveBeenCalled();
+            expect(prisma.listing.update).not.toHaveBeenCalled();
+        });
+
+        it.each([undefined, 'LEGACY', 'V2_FRESH'] as const)('applies explicit fresh-origin policy to imported creation %j', async damageModelIntent => {
+            scraper.scrape.mockResolvedValue({ title: payload.title, bodyType: 'MOTORHOME', images: [], platform: 'AUTOTRADER', originalUrl: 'https://example.test/advert' });
+            const result = await service.importFromUrl('https://example.test/advert', 'seller-1', { price: 25000, vrm: 'ZZ01SYN', damageModelIntent });
+            expect(result).toMatchObject(damageModelIntent === 'V2_FRESH'
+                ? { damageSchemaVersion: 2, damageModelId: 'motorhome-v1' }
+                : { damageSchemaVersion: null, damageModelId: null });
+            expect(result.bodyType).toBe('MOTORHOME');
+        });
+
+        it('keeps an existing imported legacy draft unchanged on a compatible retry', async () => {
+            scraper.scrape.mockResolvedValue({ title: payload.title, bodyType: 'MOTORHOME', images: [], platform: 'AUTOTRADER', originalUrl: 'https://example.test/advert', year: 2020, mileage: 30000 });
+            const existing = { ...payload, id: 'old-import', sellerId: 'seller-1', type: 'CLASSIFIED', linkedListingId: null,
+                importedFromUrl: 'https://example.test/advert', damageSchemaVersion: null, damageModelId: null };
+            prisma.listing.findMany.mockResolvedValue([existing]);
+            prisma.listing.findUnique.mockResolvedValue(existing);
+            expect(await service.importFromUrl('https://example.test/advert', 'seller-1', { price: 25000, vrm: 'ZZ01SYN', damageModelIntent: 'V2_FRESH' })).toBe(existing);
+            expect(prisma.listing.create).not.toHaveBeenCalled();
+        });
+
+        it('rejects a v2 shape-changing seller edit before any update while permitting ordinary edits', async () => {
+            const existing = { id: 'listing-1', sellerId: 'seller-1', status: 'DRAFT', type: 'CLASSIFIED', bodyType: 'SUV', vehicleType: 'CAR',
+                damageSchemaVersion: 2, damageModelId: 'suv-v1', linkedListingId: null };
+            prisma.listing.findUnique.mockResolvedValue(existing);
+            prisma.listing.update.mockImplementation(async ({ data }: any) => ({ ...existing, ...data }));
+            await expect(service.update('listing-1', 'seller-1', { bodyType: 'MPV' } as any)).rejects.toBeInstanceOf(ConflictException);
+            expect(prisma.listing.update).not.toHaveBeenCalled();
+            const saved = await service.update('listing-1', 'seller-1', { title: 'Revised title', damageSchemaVersion: null, damageModelId: null, damageModelIntent: 'LEGACY' } as any);
+            expect(saved).toMatchObject({ title: 'Revised title', damageSchemaVersion: 2, damageModelId: 'suv-v1' });
+            expect(prisma.listing.update.mock.calls[0][0].data).toEqual({ title: 'Revised title' });
+        });
+
+        it('keeps historical body edits possible without upgrading legacy provenance', async () => {
+            const existing = { id: 'listing-1', sellerId: 'seller-1', status: 'DRAFT', type: 'CLASSIFIED', bodyType: 'SUV', vehicleType: 'CAR',
+                damageSchemaVersion: null, damageModelId: null, linkedListingId: null };
+            prisma.listing.findUnique.mockResolvedValue(existing);
+            prisma.listing.update.mockImplementation(async ({ data }: any) => ({ ...existing, ...data }));
+            const saved = await service.update('listing-1', 'seller-1', { bodyType: 'MPV' } as any);
+            expect(saved).toMatchObject({ bodyType: 'MPV', damageSchemaVersion: null, damageModelId: null });
+        });
+
+        it('omits unsupported embedded evidence without hiding listing/model facts or claiming an empty report', async () => {
+            const row = { id: 'listing-1', type: 'CLASSIFIED', status: 'ACTIVE', seller: null,
+                damageSchemaVersion: 2, damageModelId: 'motorhome-v1', bodyType: 'MOTORHOME', damageRecords: [{ id: 'damage-1' }] };
+            prisma.listing.findFirst = jest.fn().mockResolvedValue(row);
+            prisma.listing.update.mockResolvedValue(row);
+            const oldClient = await service.findBySlug('synthetic-motorhome');
+            expect(oldClient).toMatchObject({ id: 'listing-1', damageSchemaVersion: 2, damageModelId: 'motorhome-v1' });
+            expect(oldClient).not.toHaveProperty('damageRecords');
+            expect(await service.findBySlug('synthetic-motorhome', undefined, '2')).toHaveProperty('damageRecords', [{ id: 'damage-1' }]);
+        });
     });
 
     describe('auction to retail conversion', () => {
@@ -1439,6 +1538,29 @@ describe('ListingsService', () => {
     });
 
     describe('alsoListRetail', () => {
+        it.each([null, 1, 2])('inherits source schema %j and exact damage on a new Retail row', async version => {
+            const coords = { x: 1, y: 2, view: 'SIDE', surfacePoint: { fx: 0.2, fy: 0.4, fz: 0.3 },
+                ...(version === 2 ? { referenceSchemaVersion: 2, referenceModelId: 'suv-v1' } : {}) };
+            const source = { id: 'auction-1', sellerId: 'seller-1', type: 'AUCTION', status: 'ACTIVE', linkedListingId: null,
+                title: 'Synthetic SUV', images: [], videoUrls: [], bodyType: 'SUV', damageSchemaVersion: version,
+                damageModelId: version === 2 ? 'suv-v1' : null,
+                damageRecords: [{ id: 'original-id', part: 'door', type: 'DENT - note', size: 'SMALL', coords, imageUrl: 'https://example.test/proof.jpg' }] };
+            prisma.listing.findUnique.mockResolvedValue(source);
+            prisma.listing.create.mockImplementation(async ({ data }: any) => data);
+            await service.alsoListRetail('auction-1', 'seller-1', { price: 9000, badgeTier: 'BASIC' });
+            const saved = prisma.listing.create.mock.calls[0][0].data;
+            expect(saved).toMatchObject({ damageSchemaVersion: version, damageModelId: source.damageModelId });
+            expect(saved.damageRecords.create[0]).toMatchObject({ coords, imageUrl: source.damageRecords[0].imageUrl });
+            expect(saved.damageRecords.create[0]).not.toHaveProperty('id');
+        });
+
+        it('preserves a bound v2 source even when its copied evidence set is empty', async () => {
+            prisma.listing.findUnique.mockResolvedValue({ id: 'auction-1', sellerId: 'seller-1', type: 'AUCTION', status: 'ACTIVE',
+                title: 'Synthetic estate', linkedListingId: null, images: [], damageRecords: [], damageSchemaVersion: 2, damageModelId: 'estate-v1' });
+            prisma.listing.create.mockImplementation(async ({ data }: any) => data);
+            await service.alsoListRetail('auction-1', 'seller-1', { price: 9000, badgeTier: 'BASIC' });
+            expect(prisma.listing.create.mock.calls[0][0].data).toMatchObject({ damageSchemaVersion: 2, damageModelId: 'estate-v1', damageRecords: { create: [] } });
+        });
         it('creates the Retail row before referencing it from the Auction FK', async () => {
             const source = {
                 id: 'auction-1',
@@ -2272,6 +2394,24 @@ describe('ListingsService', () => {
                     ...data.auction.create,
                 },
             }));
+        });
+
+        it.each([null, 1, 2])('inherits source schema %j and model identity when creating the Auction channel', async version => {
+            const coords = { x: 5, y: 20, view: 'SIDE', surfacePoint: { fx: 0.2, fy: 0.4, fz: 0.3 },
+                ...(version === 2 ? { referenceSchemaVersion: 2, referenceModelId: 'coupe-v1' } : {}) };
+            prisma.listing.findUnique.mockResolvedValue({ ...baseSource, damageSchemaVersion: version, damageModelId: version === 2 ? 'coupe-v1' : null,
+                damageRecords: [{ id: 'original-id', part: 'door', type: 'DENT - note', size: 'SMALL', coords, imageUrl: 'https://example.test/proof.jpg' }] });
+            await service.alsoAuction('listing-1', 'seller-1', { startTime: new Date(Date.now() + 60000).toISOString(), reservePrice: 9000, minIncrement: 100 });
+            const saved = prisma.listing.create.mock.calls[0][0].data;
+            expect(saved).toMatchObject({ damageSchemaVersion: version, damageModelId: version === 2 ? 'coupe-v1' : null });
+            expect(saved.damageRecords.create[0].coords).toEqual(coords);
+            expect(saved.damageRecords.create[0]).not.toHaveProperty('id');
+        });
+
+        it('preserves the source binding when the new Auction has no reported damage', async () => {
+            prisma.listing.findUnique.mockResolvedValue({ ...baseSource, damageSchemaVersion: 2, damageModelId: 'coupe-v1', damageRecords: [] });
+            await service.alsoAuction('listing-1', 'seller-1', { startTime: new Date(Date.now() + 60000).toISOString(), reservePrice: 9000, minIncrement: 100 });
+            expect(prisma.listing.create.mock.calls[0][0].data).toMatchObject({ damageSchemaVersion: 2, damageModelId: 'coupe-v1', damageRecords: { create: [] } });
         });
 
         it('allows a linked auction to be created when the retail source has no HPI report', async () => {

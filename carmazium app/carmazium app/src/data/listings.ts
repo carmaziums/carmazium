@@ -1,3 +1,5 @@
+import type { DamageModelProvenance, DamageVehicleType } from '../lib/damageModelContract';
+
 // Carmazium – Shared listing types & formatting helpers
 //
 // NOTE: This file used to also export hardcoded mock arrays (LISTINGS,
@@ -9,7 +11,7 @@
 
 export type FuelType = 'Petrol' | 'Diesel' | 'Electric' | 'Hybrid' | 'Plug-in Hybrid' | 'Not specified';
 export type Transmission = 'Automatic' | 'Manual' | 'Semi-Automatic' | 'CVT' | 'Not specified';
-export type Category = 'Sports' | 'SUV' | 'Saloon' | 'Convertible' | 'Supercar' | 'Estate' | 'Hatchback' | 'Crossover' | 'MPV' | 'Van' | 'Caravan' | 'Campervan' | 'Pickup' | 'Motorcycle' | 'HGV' | 'Not specified';
+export type Category = 'Sports' | 'SUV' | 'Saloon' | 'Convertible' | 'Supercar' | 'Estate' | 'Hatchback' | 'Crossover' | 'MPV' | 'Van' | 'Caravan' | 'Campervan' | 'Motorhome' | 'Pickup' | 'Motorcycle' | 'HGV' | 'Not specified';
 export type Condition = 'New' | 'Used' | 'Certified Pre-Owned';
 
 export interface OfficialVehicleData {
@@ -45,7 +47,8 @@ export interface NativeMotTest {
   defects?: Array<{ text: string; type: string; dangerous?: boolean }>;
 }
 
-export interface CarListing {
+export interface CarListing extends DamageModelProvenance {
+  vehicleType?: DamageVehicleType | null;
   id: string;
   title?: string;
   make: string;

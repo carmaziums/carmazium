@@ -2,6 +2,7 @@ import { workspaceRequestHeader } from './dashboardWorkspace';
 import { ensureWorkspaceSupport } from './workspaceCompatibility';
 import { getAccessToken, refreshAccessToken, supabase } from './supabase';
 import { fetchWithRetry } from './fetchWithRetry';
+import { damageSchemaReadHeaders } from './damageModelContract';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://carmazium-hjoh9w.fly.dev';
 
@@ -87,6 +88,7 @@ export async function apiClient<T>(
         ...workspaceRequestHeader(token),
         ...(token && { 'Authorization': `Bearer ${token}` }),
         ...options.headers,
+        ...damageSchemaReadHeaders(endpoint, options.method),
     };
 
     const workspace = workspaceRequestHeader(token)['X-Carmazium-Workspace'];

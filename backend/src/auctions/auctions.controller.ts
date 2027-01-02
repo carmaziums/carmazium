@@ -10,6 +10,7 @@ import {
     UseGuards,
     HttpCode,
     Header,
+    Headers,
     HttpStatus,
     BadRequestException,
     UseInterceptors,
@@ -127,10 +128,13 @@ export class AuctionsController {
 
     @Get(':id/damage')
     @Header('Cache-Control', 'private, no-store')
+    @Header('Vary', 'Origin, X-CarMazium-Damage-Schema')
     @UseGuards(SessionAuthGuard)
     @ApiOperation({ summary: 'Get seller-reported damage in the authorised auction context' })
-    async getAuctionDamage(@Param('id') id: string, @CurrentUser() user: any) {
-        return new StandardResponse(await this.auctionsService.getAuctionDamageRecords(id, user?.id));
+    async getAuctionDamage(@Param('id') id: string, @CurrentUser() user: any,
+        @Headers('x-carmazium-damage-schema') capability?: string) {
+        const report = await this.auctionsService.getAuctionDamageReport(id, user?.id, capability);
+        return { ...new StandardResponse(report.records), damageSchemaVersion: report.damageSchemaVersion, damageModelId: report.damageModelId };
     }
 
     @Get(':id')

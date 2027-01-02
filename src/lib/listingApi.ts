@@ -1,11 +1,12 @@
 import { collectHistory } from "./completeHistory";
 import type { VehicleSearchOption } from './vehicleSearchOptions';
 import { captureApprovedAuctionAttribution } from './approvedAuctionAttribution';
+import { buildDamageSavePayload, withoutDamageCreateIntent, type DamageModelIntent, type DamageModelProvenance, type DamageSaveContext } from './damageModelContract';
 /**
  * API Client for Listing Operations
  */
 
-export type BodyTypeValue = 'SEDAN' | 'SUV' | 'HATCHBACK' | 'COUPE' | 'CONVERTIBLE' | 'ESTATE' | 'CROSSOVER' | 'SPORTS_CAR' | 'MINIVAN' | 'PICKUP_TRUCK' | 'STATION_WAGON' | 'MPV' | 'VAN' | 'CARAVAN' | 'CAMPERVAN' | 'HGV_TRACTOR_UNIT' | 'HGV_BOX' | 'HGV_CURTAIN_SIDER' | 'HGV_FLATBED' | 'HGV_TIPPER' | 'HGV_DROPSIDE' | 'HGV_TANKER' | 'HGV_REFRIGERATED' | 'HGV_CAR_TRANSPORTER'
+export type BodyTypeValue = 'SEDAN' | 'SUV' | 'HATCHBACK' | 'COUPE' | 'CONVERTIBLE' | 'ESTATE' | 'CROSSOVER' | 'SPORTS_CAR' | 'MINIVAN' | 'PICKUP_TRUCK' | 'STATION_WAGON' | 'MPV' | 'VAN' | 'CARAVAN' | 'CAMPERVAN' | 'MOTORHOME' | 'HGV_TRACTOR_UNIT' | 'HGV_BOX' | 'HGV_CURTAIN_SIDER' | 'HGV_FLATBED' | 'HGV_TIPPER' | 'HGV_DROPSIDE' | 'HGV_TANKER' | 'HGV_REFRIGERATED' | 'HGV_CAR_TRANSPORTER'
 export type VehicleConditionValue = 'EXCELLENT' | 'GOOD' | 'FAIR' | 'POOR' | 'CAT_S' | 'CAT_N' | 'CAT_C' | 'CAT_D'
 export type WriteOffSearchValue = 'NONE' | 'CAT_S' | 'CAT_N' | 'CAT_A' | 'CAT_B' | 'CAT_C' | 'CAT_D'
 export type EuroStandardValue = 'EURO_4' | 'EURO_5' | 'EURO_6' | 'EURO_6D'
@@ -29,6 +30,8 @@ export interface ListingMotHistoryEntry {
 import type { OfficialVehicleData } from './dvlaApi'
 
 export interface CreateListingRequest {
+    /** Creation provenance only; never send this field on updates. */
+    damageModelIntent?: DamageModelIntent
     title: string
     price: number
     mileage: number | null
@@ -124,6 +127,8 @@ export interface CreateListingResponse {
         title: string
         price: number
         createdAt: string
+        damageSchemaVersion?: number | null
+        damageModelId?: string | null
     }
     timestamp: string
 }
@@ -203,7 +208,7 @@ export async function dvlaLookup(vrm: string): Promise<DvlaLookupResult> {
 /**
  * Listing type returned from API
  */
-export interface Listing {
+export interface Listing extends DamageModelProvenance {
     id: string
     slug: string
     title: string
@@ -574,7 +579,7 @@ export async function deleteListing(listingId: string): Promise<void> {
 export async function updateListing(listingId: string, fields: Partial<Record<string, unknown>>): Promise<Listing> {
     const data = await apiClient<{ data: Listing }>(`/listings/${listingId}`, {
         method: 'PATCH',
-        body: JSON.stringify(withValidMotHistory(fields)),
+        body: JSON.stringify(withoutDamageCreateIntent(withValidMotHistory(fields))),
     })
     return data.data
 }
@@ -1390,10 +1395,10 @@ export async function publishListing(listingId: string): Promise<{ activated: bo
 /**
  * Damage Analysis: Save detected damage records
  */
-export async function saveDamageRecords(listingId: string, detections: any[]): Promise<{ success: boolean }> {
+export async function saveDamageRecords(listingId: string, detections: any[], context?: DamageSaveContext): Promise<{ success: boolean }> {
     return apiClient<{ success: boolean }>(`/damage/${listingId}/save`, {
         method: 'POST',
-        body: JSON.stringify({ detections }),
+        body: JSON.stringify(buildDamageSavePayload(detections, context)),
     })
 }
 
@@ -1568,6 +1573,7 @@ export async function importFromUrl(params: {
     vrm: string
     title?: string
     badgeTier?: string
+    damageModelIntent?: DamageModelIntent
 }): Promise<Listing> {
     const res = await apiClient<{ data: Listing }>('/listings/import-from-url', {
         method: 'POST',

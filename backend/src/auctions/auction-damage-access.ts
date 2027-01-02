@@ -1,11 +1,16 @@
 import { NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertTradeAuctionAccess } from './trade-access';
+import { assertCompatibleDamageRead, inheritedDamageModelBinding, type DamageReadCapability } from '../damage/damage-model-version';
 
 /** Auction-scoped condition reports: the lot may return to DRAFT when it ends.
  * Do not relax the generic listing damage endpoint or disclose withdrawn/deleted stock.
  * These are current seller-reported records, not an immutable auction-time snapshot. */
-export async function readAuctionDamageRecords(prisma: PrismaService, id: string, viewerId?: string) {
+export async function readAuctionDamageRecords(prisma: PrismaService, id: string, viewerId?: string, capability?: DamageReadCapability) {
+    return (await readAuctionDamageReport(prisma, id, viewerId, capability)).records;
+}
+
+export async function readAuctionDamageReport(prisma: PrismaService, id: string, viewerId?: string, capability?: DamageReadCapability) {
     const auction = await prisma.auction.findUnique({
         where: { id },
         select: { status: true, deletedAt: true, startTime: true, listing: { select: {
@@ -29,8 +34,9 @@ export async function readAuctionDamageRecords(prisma: PrismaService, id: string
     const current = await prisma.listing.findFirst({
         where: { id: listing.id, deletedAt: null, sellerId: listing.sellerId, status: listing.status,
             auction: { is: { id, status: auction.status, deletedAt: null, startTime: auction.startTime } } },
-        select: { damageRecords: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } },
+        select: { damageSchemaVersion: true, damageModelId: true, damageRecords: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } },
     });
     if (!current) throw new NotFoundException("Auction damage information unavailable");
-    return current.damageRecords;
+    assertCompatibleDamageRead(current, capability);
+    return { ...inheritedDamageModelBinding(current), records: current.damageRecords };
 }

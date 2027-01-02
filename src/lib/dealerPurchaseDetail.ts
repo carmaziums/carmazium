@@ -1,3 +1,5 @@
+import type { DamageModelProvenance, DamageVehicleType } from './damageModelContract'
+
 /** Read-only dealer purchase detail returned by the buyer-scoped API. */
 export interface DealerPurchaseDetail {
     id: string
@@ -35,7 +37,8 @@ export interface DealerPurchaseDetail {
     inspectionNotesEnabled?: boolean
 }
 
-export interface PurchaseListingRecord {
+export interface PurchaseListingRecord extends DamageModelProvenance {
+    vehicleType?: DamageVehicleType | null
     source: "CURRENT_LISTING" | "PURCHASE_SNAPSHOT"
     /** When the snapshot was saved; null for the current-listing fallback. */
     capturedAt?: string | null

@@ -13,8 +13,15 @@ export interface PublicDamageRecord {
   id?: string | null
   part?: string | null
   type?: string | null
+  size?: string | null
   imageUrl?: string | null
-  coords?: { surfacePoint?: DamagePoint | null; referenceBodyType?: string | null } | null
+  coords?: {
+    surfacePoint?: DamagePoint | null
+    referenceBodyType?: string | null
+    referenceModelId?: string | null
+    referenceSchemaVersion?: number | null
+    x?: number; y?: number; view?: string
+  } | null
 }
 
 export interface BuyerDamagePin {
