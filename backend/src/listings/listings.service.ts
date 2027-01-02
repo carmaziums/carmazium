@@ -93,6 +93,9 @@ import {
     resolveDealerActor,
 } from '../dealers/dealer-access';
 
+/** Response-only origin; clients must resume reused drafts before replacing evidence. */
+export type ListingCreationResult = Listing & { reusedExistingDraft: boolean };
+
 // ─── Enum mappers ─────────────────────────────────────────────────────────────
 
 // Map DTO enums to Prisma enums
@@ -1387,6 +1390,13 @@ export class ListingsService {
             if (this.normalizeVrm(source.vrm) !== normalizedVrm) {
                 throw new BadRequestException('The retail form registration does not match the existing auction vehicle.');
             }
+            // Conversion updates the same row. Validate its effective classification
+            // before cancelling an auction, retiring notifications or archiving bids.
+            // An omitted body type is mapped to null by this full conversion payload.
+            assertDamageModelClassificationEdit(source, {
+                vehicleType: dto.vehicleType ?? source.vehicleType,
+                bodyType: mapBodyType(dto.bodyType),
+            });
             if (source.status === 'SOLD' || source.status === 'OFFER_ACCEPTED') {
                 throw new BadRequestException('This vehicle is already sold or sale pending and cannot be switched to Retail.');
             }
@@ -1801,7 +1811,7 @@ export class ListingsService {
      * Create a new listing
      * Auto-generates slug and saves Supabase image URLs
      */
-    async create(createListingDto: CreateListingDto, userId?: string): Promise<Listing> {
+    async create(createListingDto: CreateListingDto, userId?: string): Promise<ListingCreationResult> {
         const slug = this.generateSlug(createListingDto.title);
         const isTouringCaravan = createListingDto.bodyType === DtoBodyType.CARAVAN;
         if (isTouringCaravan && createListingDto.vrm?.trim()) {
@@ -2060,7 +2070,7 @@ export class ListingsService {
         const listing = createResult.listing;
         this.backfillRetailMotOnView(listing);
         if (!createResult.created) {
-            return listing;
+            return { ...listing, reusedExistingDraft: true };
         }
 
         // Geocode location in background — non-blocking
@@ -2083,7 +2093,7 @@ export class ListingsService {
             this.notifySubmittedForReview({ id: listing.id, title: listing.title, sellerId: sellerId ?? listing.sellerId }).catch(() => { });
         }
 
-        return listing;
+        return { ...listing, reusedExistingDraft: false };
     }
 
     /**
@@ -4859,7 +4869,7 @@ export class ListingsService {
             title?: string;
             damageModelIntent?: DamageModelIntent;
         },
-    ): Promise<Listing> {
+    ): Promise<ListingCreationResult> {
         const sellerId = await this.resolveInventorySellerId(userId, 'MANAGE_INVENTORY');
         const scraped = await this.scraper.scrape(url);
 
@@ -4947,7 +4957,7 @@ export class ListingsService {
 
         const listing = importResult.listing;
         if (!importResult.created) {
-            return listing;
+            return { ...listing, reusedExistingDraft: true };
         }
 
         // External marketplace URLs never become Listing.images. The background
@@ -4975,6 +4985,6 @@ export class ListingsService {
                 ));
         }
 
-        return listing;
+        return { ...listing, reusedExistingDraft: false };
     }
 }

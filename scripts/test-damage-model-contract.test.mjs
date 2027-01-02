@@ -280,6 +280,39 @@ test('web listing API keeps old save callers and strips create intent from PATCH
   assert.deepEqual(JSON.parse(calls.at(-1).options.body), { title: 'Updated' });
 });
 
+for (const [platform, path] of [
+  ['web', 'src/lib/listingApi.ts'],
+  ['native', native + 'lib/listingsApi.ts'],
+]) {
+  test(platform + ': conversion sends no fresh-create intent and preserves the source request', async () => {
+    const calls = [];
+    const result = { listingId: 'existing-auction', slug: 'saved-vehicle', auctionCancelled: true, bidderCount: 0 };
+    const api = load(path, {
+      './apiClient': { apiClient: async (endpoint, options) => {
+        calls.push({ endpoint, options });
+        return { success: true, data: result };
+      } },
+      './approvedAuctionAttribution': {},
+    });
+    for (const damageModelIntent of ['V2_FRESH', 'LEGACY']) {
+      const fields = {
+        title: 'Saved motorcycle', listingType: 'CLASSIFIED', price: 12000,
+        vrm: 'AB12CDE', images: ['https://example.invalid/saved.jpg'],
+        vehicleType: 'MOTORCYCLE', bodyType: null, confirmAuctionCancellation: true,
+        motHistory: [{ completedDate: '2026-01-01', testResult: 'PASSED' }],
+      };
+      const input = Object.freeze({ ...fields, damageModelIntent });
+      const before = JSON.parse(JSON.stringify(input));
+      assert.strictEqual(await api.convertAuctionToRetail('existing-auction', input), result);
+      const { endpoint, options } = calls.at(-1);
+      assert.equal(endpoint, '/listings/existing-auction/convert-to-retail');
+      assert.equal(options.method, 'POST');
+      assert.deepEqual(JSON.parse(options.body), fields);
+      assert.deepEqual(input, before);
+    }
+  });
+}
+
 test('server-rendered listing reads advertise schema support and preserve fetch configuration', async () => {
   const calls = [];
   const api = load('src/lib/serverBackendFetch.ts', {

@@ -415,11 +415,14 @@ test("web Review always gates photos, prices and auction schedule before API or 
 })
 test("web HPI return never unlocks when backend refuses entitlement or checkout vehicle differs", () => {
     const wizard = readFileSync(new URL("../src/components/listing/ListingWizard.tsx", import.meta.url), "utf8")
-    assert.match(wizard, /status\.metadata\?\.listingId !== savedDraftId/)
+    assert.match(wizard, /status\.metadata\?\.listingId !== verifiedListingId/)
     assert.match(wizard, /normalizeVehicleRegistration\(status\.metadata\?\.vrm\) !== binding\?\.vrm/)
     assert.match(wizard, /if \(!result\.applied\)/)
-    const guarded = wizard.slice(wizard.indexOf("return applyHpiFee(sessionId).then(result =>"), wizard.indexOf("sessionStorage.removeItem(draftKeys.hpiCheckout)", wizard.indexOf("return applyHpiFee(sessionId).then(result =>")))
-    assert.ok(guarded.indexOf("if (!result.applied)") < guarded.indexOf("setIsHpiUnlocked(true)"))
+    const start = wizard.indexOf('const result = await journey.run(() => applyHpiFee(sessionId))')
+    assert.ok(start > 0)
+    const guarded = wizard.slice(start, wizard.indexOf('setIsHpiUnlocked(true)', start) + 22)
+    assert.ok(guarded.indexOf('if (!result.applied)') >= 0)
+    assert.ok(guarded.indexOf('if (!result.applied)') < guarded.indexOf('setIsHpiUnlocked(true)'))
 })
 
 
@@ -534,7 +537,7 @@ test("retail, auction, HPI return and shared listing mutations use the MOT compa
     assert.match(wizard, /motHistory: normalizeMotHistorySnapshot\(verifiedDraft\.motHistory\)/)
     assert.match(wizard, /set\("motHistory", normalizeMotHistorySnapshot\(r\.motHistory\)\)/)
     assert.match(wizard, /motHistory: validMotHistory\.length > 0 \? validMotHistory : undefined/)
-    assert.ok((api.match(/JSON\.stringify\(withValidMotHistory\(/g) || []).length >= 4)
+    assert.ok((api.match(/JSON\.stringify\((?:withoutDamageCreateIntent\()?withValidMotHistory\(/g) || []).length >= 4)
 })
 
 test("duplicate vehicle error gives clear, safe Retail to Auction next steps", () => {
@@ -592,8 +595,8 @@ test("active Auction to Retail choice keeps the auction by default and creates l
     assert.match(modal, /Option 1 · Keep both listings/)
     assert.match(modal, /Keep Auction &amp; Also List Retail/)
     assert.match(wizard, /const confirmLinkedRetail = async \(\) =>/)
-    assert.match(wizard, /await alsoListRetail\(candidate\.listingId, price, tier\)/)
-    assert.match(wizard, /await createListingCheckoutSession\(linkedListingId, tier\)/)
+    assert.match(wizard, /await journey\.run\(\(\) => \(alsoListRetail\(candidate\.listingId, price, tier\)\)\)/)
+    assert.match(wizard, /await journey\.run\(\(\) => \(createListingCheckoutSession\(savedLinkedId, tier\)\)\)/)
     assert.match(wizard, /Your linked Retail draft was saved, but payment could not start/)
     assert.match(modal, /onClick=\{confirmLinkedRetail\}/)
 })

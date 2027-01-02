@@ -3,6 +3,11 @@ import * as THREE from "three"
 import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber"
 import { useGLTF, OrbitControls, Environment, Html, useProgress } from "@react-three/drei"
 import { Loader2, Camera } from "lucide-react"
+import { damageSchemaKind } from "@/lib/damageModelContract"
+import { getDamageModelDefinition, type DamagePanelView } from "@/lib/damageModelRegistry"
+
+const ReferenceVehicleViewer = React.lazy(() => import('./ReferenceVehicleViewer').then(module => ({ default: module.ReferenceVehicleViewer })))
+const ReferenceViewerUnavailable = React.lazy(() => import('./ReferenceVehicleViewer').then(module => ({ default: module.ReferenceViewerUnavailable })))
 
 // ─── Model → GLB mapping ──────────────────────────────────────────────────────
 
@@ -101,6 +106,16 @@ export interface SurfaceDamagePin {
   /** true when the seller selected a named panel instead of an exact mesh point */
   approximate?: boolean
   zone?: string
+  referenceSchemaVersion?: number | null
+  referenceModelId?: string | null
+}
+
+export interface VehicleSurfaceTap {
+  zoneId: string
+  point: SurfacePoint
+  view?: DamagePanelView
+  referenceSchemaVersion?: 2
+  referenceModelId?: string
 }
 
 type ModelBounds = { min: [number, number, number]; size: [number, number, number] }
@@ -227,13 +242,15 @@ function CameraGlyph() {
 
 export interface ThreeDVehicleViewerProps {
   bodyType?: string
+  damageSchemaVersion?: number | null
+  damageModelId?: string | null
   /** Deprecated legacy zone selectors, retained for caller compatibility.
    *  No editable zone hotspots are rendered for public viewers. */
   selectedZone?: string | null
   markedZones?: string[]
   onZoneClick?: (zoneId: string) => void
   /** Opt-in seller-only mesh click; does not expose editing to public viewers. */
-  onSurfaceTap?: (tap: { zoneId: string; point: SurfacePoint }) => void
+  onSurfaceTap?: (tap: VehicleSurfaceTap) => void
   damagePins?: SurfaceDamagePin[]
   onDamagePinPress?: (damageId: string) => void
   selectedDamageId?: string | null
@@ -247,7 +264,7 @@ export interface ThreeDVehicleViewerProps {
  * driver of the site's outbound data transfer given this renders on every
  * listing detail page.
  */
-export function ThreeDVehicleViewer({
+function LegacyThreeDVehicleViewer({
   bodyType,
   onSurfaceTap,
   damagePins = [],
@@ -384,4 +401,15 @@ export function ThreeDVehicleViewer({
       )}
     </div>
   )
+}
+
+/** Legacy geometry and mapping remain isolated from the immutable v2 catalogue. */
+export function ThreeDVehicleViewer(props: ThreeDVehicleViewerProps) {
+  if (damageSchemaKind(props.damageSchemaVersion) === 'legacy') return <LegacyThreeDVehicleViewer {...props} />
+  const model = getDamageModelDefinition(props)
+  return <React.Suspense fallback={<div role="status" className="flex h-[400px] items-center justify-center rounded-2xl bg-slate-100 text-sm text-slate-700">Loading vehicle reference…</div>}>
+    {model
+      ? <ReferenceVehicleViewer key={model.id} {...props} model={model} />
+      : <ReferenceViewerUnavailable manualOnly={props.damageSchemaVersion === 2 && props.damageModelId === null} />}
+  </React.Suspense>
 }

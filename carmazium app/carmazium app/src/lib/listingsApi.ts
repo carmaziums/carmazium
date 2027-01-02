@@ -3,7 +3,7 @@ import type { OfficialVehicleData } from '../data/listings';
 import { apiClient } from './apiClient';
 import { CarListing, type NativeMotTest } from '../data/listings';
 import { formatTransmission } from './transmission';
-import type { DamageModelIntent, DamageModelProvenance } from './damageModelContract';
+import { withoutDamageCreateIntent, type DamageModelIntent, type DamageModelProvenance } from './damageModelContract';
 
 // ─── Backend Types ────────────────────────────────────────────────────────────
 
@@ -618,8 +618,8 @@ export async function getMyListings(
 
 export async function createListing(
   data: CreateListingPayload
-): Promise<{ id: string; slug: string } & DamageModelProvenance> {
-  const res = await apiClient<ApiResponse<{ id: string; slug: string } & DamageModelProvenance>>('/listings', {
+): Promise<{ id: string; slug: string; reusedExistingDraft?: boolean } & DamageModelProvenance> {
+  const res = await apiClient<ApiResponse<{ id: string; slug: string; reusedExistingDraft?: boolean } & DamageModelProvenance>>('/listings', {
     method: 'POST',
     body: JSON.stringify(data),
   });
@@ -721,7 +721,7 @@ export async function convertAuctionToRetail(
     `/listings/${listingId}/convert-to-retail`,
     {
       method: 'POST',
-      body: JSON.stringify(input),
+      body: JSON.stringify(withoutDamageCreateIntent(input)),
     },
   );
   return res.data;

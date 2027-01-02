@@ -32,6 +32,20 @@ Run `node scripts/3d/build-model-registry.mjs --copy-native` only after delibera
 
 The dedicated `Vehicle reference models` CI job checks actual geometry, all panel surface probes, budgets, immutable accepted asset hashes, native byte parity, generated output and server/client classification coverage. None of those checks substitutes for actual browser appearance or integrated listing workflows. The progress register records the separate completed visual and application gates.
 
+## Website seller integration checkpoint
+
+The seller wizard now chooses schema 2 only for a fresh draft using the server capability response. Restored unversioned drafts stay legacy. Create responses explicitly identify reused drafts; a fresh form cannot overwrite an existing report merely because its model matches. HPI-created drafts carry the selected vehicle classification and intent from their first save.
+
+The editor preserves original IDs, photographs, coordinate extensions, type strings and source snapshots. Unchanged edit/save operations retain historical whitespace. Deliberate location changes become manual areas instead of retaining a stale exact point. Invalid or unsupported evidence stays visible and read-only; it cannot become a clean report or a replacement empty save.
+
+Browser drafts and checkout bindings are isolated by owner and the effective personal/business workspace. Earlier user-only browser copies remain intact and are not silently assigned to a business. Canonical server restoration checks vehicle identity as well as schema/model. An unidentified caravan needs a listing ID saved in the same snapshot. Account/workspace changes during an awaited operation invalidate that operation's response. Completed submissions clear their draft reference and cannot autosave the finished form again.
+
+An edit's HPI checkout uses a separate tab-local owner/workspace-bound snapshot. The return verifies payment metadata, canonical listing identity, and the report binding before restoring edit mode, unsaved evidence and auction schedule. A new listing's browser draft is not overwritten by the edit. Unloaded reports and unfinished entries block checkout and publication.
+
+Block 5 validation on 2 January 2027: full web TypeScript passed; 25 tests executed the actual Wizard handlers/effects, 67 evidence/identity/workspace/viewer tests passed independently, and 83 existing seller-form regressions passed. Batches overlap. Backend listing-service tests and TypeScript also passed after adding explicit create/reuse response identity and the conversion classification guard. The existing Web Listing CI damage step includes the new focused tests.
+
+The same existing laptop Chrome tab passed 34 actual-component interaction checks: real surface selection, photo-input/compression with clearly labelled local storage fixtures, edit/save/reload/full refresh, complete empty envelopes, all 20 model loads, campervan/motorhome panels, custom interior evidence, unsupported/manual states and 375px layout with 44px view controls. Three additional checks loaded the original saloon, hatchback and SUV assets. Legacy record no-op saving preserved all original evidence. These checks use the loopback-only `scripts/3d/seller-preview*` harness; they do not claim authentication, production photo storage, payment or final real-account uploads.
+
 ## Confirmed older-client paths that must be handled before activation
 
 The initial data foundation protects evidence from incompatible writes. It does not make old applications render new geometry. The completed viewer and server compatibility work must be reviewed together.

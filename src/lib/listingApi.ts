@@ -129,6 +129,8 @@ export interface CreateListingResponse {
         createdAt: string
         damageSchemaVersion?: number | null
         damageModelId?: string | null
+        /** Absent on older servers; true means resume the saved draft before replacing evidence. */
+        reusedExistingDraft?: boolean
     }
     timestamp: string
 }
@@ -1455,7 +1457,7 @@ export async function convertAuctionToRetail(
         data: { listingId: string; slug: string; auctionCancelled: boolean; bidderCount: number }
     }>(`/listings/${listingId}/convert-to-retail`, {
         method: 'POST',
-        body: JSON.stringify(withValidMotHistory(input)),
+        body: JSON.stringify(withoutDamageCreateIntent(withValidMotHistory(input))),
     })
     return data.data
 }
