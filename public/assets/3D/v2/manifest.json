@@ -889,8 +889,8 @@
     {
       "id": "motorcycle-v1",
       "file": "motorcycle-v1.glb",
-      "sha256": "6e2fc81b4450c07be8e4457f298ac79704022021696c491f32ea6bad3d0d059f",
-      "byteSize": 394428,
+      "sha256": "1a4ae6404799593bad49c7e8c5f0b5ea4306cfdb28d441ae25c3b6f3f7ff7ebb",
+      "byteSize": 395844,
       "bounds": {
         "min": [
           -0.5349998474121094,
@@ -903,7 +903,7 @@
           1.1473627090454102
         ]
       },
-      "triangleCount": 13472,
+      "triangleCount": 13516,
       "meshCount": 16,
       "materialCount": 8,
       "panels": [

@@ -252,6 +252,7 @@ def bike():
     elliptical_loft("Silver rear cowl",[(.50,.18,.965,.07),(.77,.19,1,.07),(1.02,.105,.98,.045)],"tail","silver")
     plate("Rear lamp",(0,1.015,.972),.19,.063,.03,"tail","red","Y",.02)
     box("Rear plate bracket",(0,1.045,.80),(.16,.035,.17),"tail","dark",.012,(-.23,0,0))
+    cylinder("Rear plate support",(0,.955,.945),(0,1.062,.876),.018,"tail","dark",12)
     for side in (-1,1):
         x=side*.145
         for a,b in [((x,-.42,1.02),(x,-.34,.45)),((x,-.34,.45),(x,.32,.39)),
