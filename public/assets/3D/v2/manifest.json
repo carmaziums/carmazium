@@ -1,0 +1,2510 @@
+{
+  "schemaVersion": 2,
+  "assetRevision": 1,
+  "coordinateSystem": {
+    "up": "+Y",
+    "front": "+Z",
+    "right": "+X",
+    "units": "metres",
+    "origin": "xz-centred-ground"
+  },
+  "provenance": {
+    "authoring": "Original procedural geometry authored for CarMazium.",
+    "source": "scripts/3d/generate-reference-models.py",
+    "thirdPartyMeshes": false,
+    "textures": false,
+    "license": "LicenseRef-CarMazium-Original-Reference-Models",
+    "licenseNote": "Existing CarMazium repository ownership and licensing apply. No new public licence is granted."
+  },
+  "models": [
+    {
+      "id": "campervan-v1",
+      "file": "campervan-v1.glb",
+      "sha256": "654b56ed4f56224ad0da7013bde827144d1b80a5c18b767624ce4a5e070e35d3",
+      "byteSize": 452972,
+      "bounds": {
+        "min": [
+          -1.3070001602172852,
+          0.0,
+          -2.859499931335449
+        ],
+        "max": [
+          1.3070001602172852,
+          2.7209999561309814,
+          2.859499931335449
+        ]
+      },
+      "triangleCount": 13412,
+      "meshCount": 22,
+      "materialCount": 8,
+      "panels": [
+        {
+          "id": "bonnet",
+          "label": "Bonnet and front upper body",
+          "view": "FRONT",
+          "anchor": [
+            -0.250603586435318,
+            1.2228307723999023,
+            2.7223403453826904
+          ],
+          "normalizedAnchor": {
+            "fx": 0.4041302,
+            "fy": 0.4494049,
+            "fz": 0.9760169
+          },
+          "surfaceNormal": [
+            0.0,
+            0.6124409,
+            0.7905164
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__bonnet"
+          ]
+        },
+        {
+          "id": "front-bumper",
+          "label": "Front bumper and grille",
+          "view": "FRONT",
+          "anchor": [
+            0.1698313057422638,
+            0.5858880877494812,
+            2.8429996967315674
+          ],
+          "normalizedAnchor": {
+            "fx": 0.5649699,
+            "fy": 0.2153209,
+            "fz": 0.9971148
+          },
+          "surfaceNormal": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__front_bumper"
+          ]
+        },
+        {
+          "id": "headlights",
+          "label": "Headlights and front indicators",
+          "view": "FRONT",
+          "anchor": [
+            0.7188106775283813,
+            1.1238107681274414,
+            2.800999402999878
+          ],
+          "normalizedAnchor": {
+            "fx": 0.7749849,
+            "fy": 0.4130139,
+            "fz": 0.9897708
+          },
+          "surfaceNormal": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__headlights"
+          ]
+        },
+        {
+          "id": "left-front-door",
+          "label": "Left cab door",
+          "view": "SIDE",
+          "anchor": [
+            -1.0339999198913574,
+            1.1735562086105347,
+            1.817941427230835
+          ],
+          "normalizedAnchor": {
+            "fx": 0.1044377,
+            "fy": 0.4312959,
+            "fz": 0.8178775
+          },
+          "surfaceNormal": [
+            -1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__left_front_door"
+          ]
+        },
+        {
+          "id": "left-front-wheel",
+          "label": "Left front wheel",
+          "view": "SIDE",
+          "componentRole": "wheel",
+          "axle": "front",
+          "anchor": [
+            -1.0630006790161133,
+            0.3700000047683716,
+            1.750499963760376
+          ],
+          "normalizedAnchor": {
+            "fx": 0.0933433,
+            "fy": 0.1359794,
+            "fz": 0.806085
+          },
+          "surfaceNormal": [
+            -1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__left_front_wheel"
+          ]
+        },
+        {
+          "id": "left-mirror",
+          "label": "Left cab mirror",
+          "view": "SIDE",
+          "anchor": [
+            -1.3070000410079956,
+            1.6491912603378296,
+            1.9729753732681274
+          ],
+          "normalizedAnchor": {
+            "fx": 0.0,
+            "fy": 0.6060975,
+            "fz": 0.8449861
+          },
+          "surfaceNormal": [
+            -1.0,
+            -6e-07,
+            -1.4e-06
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__left_mirror"
+          ]
+        },
+        {
+          "id": "left-rear-wheel",
+          "label": "Left rear wheel",
+          "view": "SIDE",
+          "componentRole": "wheel",
+          "axle": "rear",
+          "anchor": [
+            -1.0629997253417969,
+            0.3700000047683716,
+            -1.7495001554489136
+          ],
+          "normalizedAnchor": {
+            "fx": 0.0933437,
+            "fy": 0.1359794,
+            "fz": 0.1940898
+          },
+          "surfaceNormal": [
+            -1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__left_rear_wheel"
+          ]
+        },
+        {
+          "id": "left-side-panel",
+          "label": "Left conversion body",
+          "view": "SIDE",
+          "anchor": [
+            -1.0199999809265137,
+            1.1989861726760864,
+            -0.5783876180648804
+          ],
+          "normalizedAnchor": {
+            "fx": 0.1097935,
+            "fy": 0.4406417,
+            "fz": 0.3988656
+          },
+          "surfaceNormal": [
+            -1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__left_side_panel"
+          ]
+        },
+        {
+          "id": "left-windows",
+          "label": "Left conversion windows",
+          "view": "SIDE",
+          "anchor": [
+            -1.0560002326965332,
+            1.8317084312438965,
+            -0.6628507971763611
+          ],
+          "normalizedAnchor": {
+            "fx": 0.0960214,
+            "fy": 0.6731747,
+            "fz": 0.3840967
+          },
+          "surfaceNormal": [
+            -1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__left_windows"
+          ]
+        },
+        {
+          "id": "rear-bumper",
+          "label": "Rear bumper",
+          "view": "REAR",
+          "anchor": [
+            -0.3008427917957306,
+            0.5558428168296814,
+            -2.8595006465911865
+          ],
+          "normalizedAnchor": {
+            "fx": 0.384911,
+            "fy": 0.2042789,
+            "fz": 0.0
+          },
+          "surfaceNormal": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__rear_bumper"
+          ]
+        },
+        {
+          "id": "rear-left-door",
+          "label": "Left rear loading door",
+          "view": "REAR",
+          "anchor": [
+            -0.3099648058414459,
+            1.2062981128692627,
+            -2.7750003337860107
+          ],
+          "normalizedAnchor": {
+            "fx": 0.3814213,
+            "fy": 0.443329,
+            "fz": 0.0147752
+          },
+          "surfaceNormal": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__rear_left_door"
+          ]
+        },
+        {
+          "id": "rear-panel",
+          "label": "Rear pillars and lamps",
+          "view": "REAR",
+          "anchor": [
+            0.9379488229751587,
+            1.4055075645446777,
+            -2.793499708175659
+          ],
+          "normalizedAnchor": {
+            "fx": 0.8588174,
+            "fy": 0.5165408,
+            "fz": 0.0115405
+          },
+          "surfaceNormal": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__rear_panel"
+          ]
+        },
+        {
+          "id": "rear-right-door",
+          "label": "Right rear loading door",
+          "view": "REAR",
+          "anchor": [
+            0.6140351891517639,
+            1.2062981128692627,
+            -2.7749998569488525
+          ],
+          "normalizedAnchor": {
+            "fx": 0.7349025,
+            "fy": 0.443329,
+            "fz": 0.0147753
+          },
+          "surfaceNormal": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__rear_right_door"
+          ]
+        },
+        {
+          "id": "right-front-door",
+          "label": "Right cab door",
+          "view": "SIDE",
+          "anchor": [
+            1.0340003967285156,
+            0.8864437937736511,
+            1.817941427230835
+          ],
+          "normalizedAnchor": {
+            "fx": 0.8955625,
+            "fy": 0.3257787,
+            "fz": 0.8178775
+          },
+          "surfaceNormal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__right_front_door"
+          ]
+        },
+        {
+          "id": "right-front-wheel",
+          "label": "Right front wheel",
+          "view": "SIDE",
+          "componentRole": "wheel",
+          "axle": "front",
+          "anchor": [
+            1.0629997253417969,
+            0.3700000047683716,
+            1.7505000829696655
+          ],
+          "normalizedAnchor": {
+            "fx": 0.9066563,
+            "fy": 0.1359794,
+            "fz": 0.806085
+          },
+          "surfaceNormal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__right_front_wheel"
+          ]
+        },
+        {
+          "id": "right-mirror",
+          "label": "Right cab mirror",
+          "view": "SIDE",
+          "anchor": [
+            1.3070005178451538,
+            1.5708088874816895,
+            1.972975492477417
+          ],
+          "normalizedAnchor": {
+            "fx": 1.0,
+            "fy": 0.577291,
+            "fz": 0.8449861
+          },
+          "surfaceNormal": [
+            1.0,
+            5e-07,
+            -1.5e-06
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__right_mirror"
+          ]
+        },
+        {
+          "id": "right-rear-wheel",
+          "label": "Right rear wheel",
+          "view": "SIDE",
+          "componentRole": "wheel",
+          "axle": "rear",
+          "anchor": [
+            1.0630006790161133,
+            0.3700000047683716,
+            -1.749500036239624
+          ],
+          "normalizedAnchor": {
+            "fx": 0.9066567,
+            "fy": 0.1359794,
+            "fz": 0.1940899
+          },
+          "surfaceNormal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__right_rear_wheel"
+          ]
+        },
+        {
+          "id": "right-side-panel",
+          "label": "Right conversion body",
+          "view": "SIDE",
+          "anchor": [
+            1.0172457695007324,
+            1.2286876440048218,
+            -2.024566173553467
+          ],
+          "normalizedAnchor": {
+            "fx": 0.8891529,
+            "fy": 0.4515574,
+            "fz": 0.145993
+          },
+          "surfaceNormal": [
+            0.9995803,
+            -1e-07,
+            -0.028972
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__right_side_panel"
+          ]
+        },
+        {
+          "id": "right-windows",
+          "label": "Right conversion windows",
+          "view": "SIDE",
+          "anchor": [
+            1.0559992790222168,
+            1.8336539268493652,
+            -0.24584609270095825
+          ],
+          "normalizedAnchor": {
+            "fx": 0.9039783,
+            "fy": 0.6738897,
+            "fz": 0.4570124
+          },
+          "surfaceNormal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__right_windows"
+          ]
+        },
+        {
+          "id": "roof",
+          "label": "High roof and rooflight",
+          "view": "TOP",
+          "anchor": [
+            0.09419120103120804,
+            2.7209997177124023,
+            -0.25864219665527344
+          ],
+          "normalizedAnchor": {
+            "fx": 0.5360334,
+            "fy": 0.9999999,
+            "fz": 0.4547749
+          },
+          "surfaceNormal": [
+            0.0,
+            1.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__roof"
+          ]
+        },
+        {
+          "id": "sliding-door",
+          "label": "Sliding habitation door",
+          "view": "SIDE",
+          "anchor": [
+            1.043999195098877,
+            0.9791421294212341,
+            -0.30202460289001465
+          ],
+          "normalizedAnchor": {
+            "fx": 0.8993876,
+            "fy": 0.3598464,
+            "fz": 0.4471893
+          },
+          "surfaceNormal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__sliding_door"
+          ]
+        },
+        {
+          "id": "windscreen",
+          "label": "Windscreen and wipers",
+          "view": "FRONT",
+          "anchor": [
+            -0.24198749661445618,
+            1.7973549365997314,
+            2.0990755558013916
+          ],
+          "normalizedAnchor": {
+            "fx": 0.4074264,
+            "fy": 0.6605494,
+            "fz": 0.8670354
+          },
+          "surfaceNormal": [
+            0.0715601,
+            0.4969062,
+            0.8648488
+          ],
+          "nodeNames": [
+            "CM_campervan_v1__windscreen"
+          ]
+        }
+      ],
+      "rayProbes": [
+        {
+          "id": "bonnet-surface",
+          "panelId": "bonnet",
+          "origin": [
+            -0.2506036,
+            6.0314436,
+            8.9291229
+          ],
+          "direction": [
+            -0.0,
+            -0.6124409,
+            -0.7905164
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "front-bumper-surface",
+          "panelId": "front-bumper",
+          "origin": [
+            0.1698313,
+            0.5858881,
+            10.6945543
+          ],
+          "direction": [
+            -0.0,
+            -0.0,
+            -1.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "headlights-surface",
+          "panelId": "headlights",
+          "origin": [
+            0.7188107,
+            1.1238108,
+            10.6525545
+          ],
+          "direction": [
+            -0.0,
+            -0.0,
+            -1.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "left-front-door-surface",
+          "panelId": "left-front-door",
+          "origin": [
+            -8.8855543,
+            1.1735562,
+            1.8179414
+          ],
+          "direction": [
+            1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "left-front-wheel-surface",
+          "panelId": "left-front-wheel",
+          "origin": [
+            -8.9145546,
+            0.37,
+            1.7505
+          ],
+          "direction": [
+            1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "left-mirror-surface",
+          "panelId": "left-mirror",
+          "origin": [
+            -9.1465549,
+            1.6491864,
+            1.9729648
+          ],
+          "direction": [
+            1.0,
+            6e-07,
+            1.4e-06
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "left-rear-wheel-surface",
+          "panelId": "left-rear-wheel",
+          "origin": [
+            -8.9145546,
+            0.37,
+            -1.7495002
+          ],
+          "direction": [
+            1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "left-side-panel-surface",
+          "panelId": "left-side-panel",
+          "origin": [
+            -8.8715544,
+            1.1989862,
+            -0.5783876
+          ],
+          "direction": [
+            1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "left-windows-surface",
+          "panelId": "left-windows",
+          "origin": [
+            -8.9075546,
+            1.8317084,
+            -0.6628508
+          ],
+          "direction": [
+            1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "rear-bumper-surface",
+          "panelId": "rear-bumper",
+          "origin": [
+            -0.3008428,
+            0.5558428,
+            -10.7110538
+          ],
+          "direction": [
+            -0.0,
+            -0.0,
+            1.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "rear-left-door-surface",
+          "panelId": "rear-left-door",
+          "origin": [
+            -0.3099648,
+            1.2062981,
+            -10.6265545
+          ],
+          "direction": [
+            -0.0,
+            -0.0,
+            1.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "rear-panel-surface",
+          "panelId": "rear-panel",
+          "origin": [
+            0.9379488,
+            1.4055076,
+            -10.6450548
+          ],
+          "direction": [
+            -0.0,
+            -0.0,
+            1.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "rear-right-door-surface",
+          "panelId": "rear-right-door",
+          "origin": [
+            0.6140352,
+            1.2062981,
+            -10.6265545
+          ],
+          "direction": [
+            -0.0,
+            -0.0,
+            1.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "right-front-door-surface",
+          "panelId": "right-front-door",
+          "origin": [
+            8.8855543,
+            0.8864438,
+            1.8179414
+          ],
+          "direction": [
+            -1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "right-front-wheel-surface",
+          "panelId": "right-front-wheel",
+          "origin": [
+            8.9145546,
+            0.37,
+            1.7505001
+          ],
+          "direction": [
+            -1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "right-mirror-surface",
+          "panelId": "right-mirror",
+          "origin": [
+            9.1465549,
+            1.5708126,
+            1.9729636
+          ],
+          "direction": [
+            -1.0,
+            -5e-07,
+            1.5e-06
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "right-rear-wheel-surface",
+          "panelId": "right-rear-wheel",
+          "origin": [
+            8.9145546,
+            0.37,
+            -1.7495
+          ],
+          "direction": [
+            -1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "right-side-panel-surface",
+          "panelId": "right-side-panel",
+          "origin": [
+            8.8655033,
+            1.2286868,
+            -2.2520411
+          ],
+          "direction": [
+            -0.9995803,
+            1e-07,
+            0.028972
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "right-windows-surface",
+          "panelId": "right-windows",
+          "origin": [
+            8.9075546,
+            1.8336539,
+            -0.2458461
+          ],
+          "direction": [
+            -1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "roof-surface",
+          "panelId": "roof",
+          "origin": [
+            0.0941912,
+            10.5725546,
+            -0.2586422
+          ],
+          "direction": [
+            -0.0,
+            -1.0,
+            0.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "sliding-door-surface",
+          "panelId": "sliding-door",
+          "origin": [
+            8.8955545,
+            0.9791421,
+            -0.3020246
+          ],
+          "direction": [
+            -1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 7.9515544
+        },
+        {
+          "id": "windscreen-surface",
+          "panelId": "windscreen",
+          "origin": [
+            0.3198704,
+            5.6988406,
+            8.8894825
+          ],
+          "direction": [
+            -0.0715601,
+            -0.4969062,
+            -0.8648488
+          ],
+          "maxDistance": 7.9515544
+        }
+      ]
+    },
+    {
+      "id": "motorcycle-v1",
+      "file": "motorcycle-v1.glb",
+      "sha256": "6e2fc81b4450c07be8e4457f298ac79704022021696c491f32ea6bad3d0d059f",
+      "byteSize": 394428,
+      "bounds": {
+        "min": [
+          -0.5349998474121094,
+          0.0,
+          -1.1473627090454102
+        ],
+        "max": [
+          0.5349999070167542,
+          1.4930000305175781,
+          1.1473627090454102
+        ]
+      },
+      "triangleCount": 13472,
+      "meshCount": 16,
+      "materialCount": 8,
+      "panels": [
+        {
+          "id": "engine",
+          "label": "Engine and casings",
+          "view": "SIDE",
+          "anchor": [
+            -0.24499990046024323,
+            0.5930721759796143,
+            0.013418000191450119
+          ],
+          "normalizedAnchor": {
+            "fx": 0.2710281,
+            "fy": 0.3972352,
+            "fz": 0.5058473
+          },
+          "surfaceNormal": [
+            -1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__engine"
+          ]
+        },
+        {
+          "id": "exhaust",
+          "label": "Exhaust and silencer",
+          "view": "SIDE",
+          "anchor": [
+            0.3364548981189728,
+            0.45154380798339844,
+            -0.3988772928714752
+          ],
+          "normalizedAnchor": {
+            "fx": 0.8144439,
+            "fy": 0.3024406,
+            "fz": 0.3261765
+          },
+          "surfaceNormal": [
+            0.9914449,
+            0.1284207,
+            0.0233491
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__exhaust"
+          ]
+        },
+        {
+          "id": "frame",
+          "label": "Main frame",
+          "view": "SIDE",
+          "anchor": [
+            -0.16983869671821594,
+            0.9756739139556885,
+            -0.2540600895881653
+          ],
+          "normalizedAnchor": {
+            "fx": 0.3412722,
+            "fy": 0.6534989,
+            "fz": 0.3892852
+          },
+          "surfaceNormal": [
+            -0.965926,
+            -0.258389,
+            0.0149071
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__frame"
+          ]
+        },
+        {
+          "id": "front-fender",
+          "label": "Front mudguard",
+          "view": "TOP",
+          "anchor": [
+            0.029999999329447746,
+            0.7061920166015625,
+            0.7846059799194336
+          ],
+          "normalizedAnchor": {
+            "fx": 0.5280374,
+            "fy": 0.473002,
+            "fz": 0.8419172
+          },
+          "surfaceNormal": [
+            0.0,
+            0.9984325,
+            -0.0559705
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__front_fender"
+          ]
+        },
+        {
+          "id": "front-forks",
+          "label": "Front forks",
+          "view": "FRONT",
+          "anchor": [
+            -0.18107180297374725,
+            0.6500095725059509,
+            0.6881240010261536
+          ],
+          "normalizedAnchor": {
+            "fx": 0.3307739,
+            "fy": 0.4353714,
+            "fz": 0.799872
+          },
+          "surfaceNormal": [
+            -0.9807853,
+            0.0672705,
+            0.1831255
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__front_forks"
+          ]
+        },
+        {
+          "id": "front-wheel",
+          "label": "Front wheel and brake",
+          "view": "SIDE",
+          "componentRole": "wheel",
+          "axle": "front",
+          "anchor": [
+            0.06399939954280853,
+            0.3199999928474426,
+            0.7990238070487976
+          ],
+          "normalizedAnchor": {
+            "fx": 0.5598125,
+            "fy": 0.2143335,
+            "fz": 0.8482002
+          },
+          "surfaceNormal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__front_wheel"
+          ]
+        },
+        {
+          "id": "handlebars",
+          "label": "Handlebars and controls",
+          "view": "TOP",
+          "anchor": [
+            0.3404847979545593,
+            1.2703640460968018,
+            0.4821754992008209
+          ],
+          "normalizedAnchor": {
+            "fx": 0.8182101,
+            "fy": 0.8508801,
+            "fz": 0.7101234
+          },
+          "surfaceNormal": [
+            0.0017017,
+            0.9793836,
+            0.2020022
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__handlebars"
+          ]
+        },
+        {
+          "id": "headlamp",
+          "label": "Headlamp and indicators",
+          "view": "FRONT",
+          "anchor": [
+            0.021666700020432472,
+            1.0757416486740112,
+            0.7510238885879517
+          ],
+          "normalizedAnchor": {
+            "fx": 0.5202492,
+            "fy": 0.7205235,
+            "fz": 0.8272827
+          },
+          "surfaceNormal": [
+            0.0,
+            -1e-07,
+            1.0
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__headlamp"
+          ]
+        },
+        {
+          "id": "left-mirror",
+          "label": "Left mirror",
+          "view": "FRONT",
+          "anchor": [
+            -0.4390586018562317,
+            1.4245647192001343,
+            0.5081154704093933
+          ],
+          "normalizedAnchor": {
+            "fx": 0.0896647,
+            "fy": 0.9541626,
+            "fz": 0.7214276
+          },
+          "surfaceNormal": [
+            -0.0499167,
+            -0.0831937,
+            0.9952825
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__left_mirror"
+          ]
+        },
+        {
+          "id": "rear-fender",
+          "label": "Rear mudguard",
+          "view": "REAR",
+          "anchor": [
+            0.03333330154418945,
+            0.6818125247955322,
+            -0.9211038947105408
+          ],
+          "normalizedAnchor": {
+            "fx": 0.5311526,
+            "fy": 0.4566728,
+            "fz": 0.0985995
+          },
+          "surfaceNormal": [
+            0.0,
+            0.9084435,
+            -0.4180079
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__rear_fender"
+          ]
+        },
+        {
+          "id": "rear-wheel",
+          "label": "Rear wheel and brake",
+          "view": "SIDE",
+          "componentRole": "wheel",
+          "axle": "rear",
+          "anchor": [
+            0.0799999013543129,
+            0.3199999928474426,
+            -0.7609761953353882
+          ],
+          "normalizedAnchor": {
+            "fx": 0.5747663,
+            "fy": 0.2143335,
+            "fz": 0.1683803
+          },
+          "surfaceNormal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__rear_wheel"
+          ]
+        },
+        {
+          "id": "right-mirror",
+          "label": "Right mirror",
+          "view": "FRONT",
+          "anchor": [
+            0.4390586018562317,
+            1.4354350566864014,
+            0.5081151127815247
+          ],
+          "normalizedAnchor": {
+            "fx": 0.9103352,
+            "fy": 0.9614434,
+            "fz": 0.7214274
+          },
+          "surfaceNormal": [
+            0.0499166,
+            0.0831939,
+            0.9952825
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__right_mirror"
+          ]
+        },
+        {
+          "id": "seat",
+          "label": "Seat and pillion",
+          "view": "TOP",
+          "anchor": [
+            -0.016391899436712265,
+            1.0930767059326172,
+            -0.48764270544052124
+          ],
+          "normalizedAnchor": {
+            "fx": 0.4846804,
+            "fy": 0.7321344,
+            "fz": 0.2874941
+          },
+          "surfaceNormal": [
+            -0.0349331,
+            0.9695504,
+            0.2423874
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__seat"
+          ]
+        },
+        {
+          "id": "swingarm",
+          "label": "Rear swingarm",
+          "view": "SIDE",
+          "anchor": [
+            -0.16439160704612732,
+            0.3407295048236847,
+            -0.5767791867256165
+          ],
+          "normalizedAnchor": {
+            "fx": 0.3463629,
+            "fy": 0.228218,
+            "fz": 0.24865
+          },
+          "surfaceNormal": [
+            -0.9659259,
+            -0.2561236,
+            0.0372543
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__swingarm"
+          ]
+        },
+        {
+          "id": "tail",
+          "label": "Tail bodywork and rear light",
+          "view": "REAR",
+          "anchor": [
+            0.0,
+            0.9800000190734863,
+            -1.0109760761260986
+          ],
+          "normalizedAnchor": {
+            "fx": 0.5,
+            "fy": 0.6563965,
+            "fz": 0.0594348
+          },
+          "surfaceNormal": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__tail"
+          ]
+        },
+        {
+          "id": "tank",
+          "label": "Fuel tank",
+          "view": "TOP",
+          "anchor": [
+            -0.2412717044353485,
+            1.0888428688049316,
+            0.24235719442367554
+          ],
+          "normalizedAnchor": {
+            "fx": 0.2745123,
+            "fy": 0.7292986,
+            "fz": 0.6056149
+          },
+          "surfaceNormal": [
+            -0.9521396,
+            0.1898175,
+            0.239582
+          ],
+          "nodeNames": [
+            "CM_motorcycle_v1__tank"
+          ]
+        }
+      ],
+      "rayProbes": [
+        {
+          "id": "engine-surface",
+          "panelId": "engine",
+          "origin": [
+            -4.184339,
+            0.5930722,
+            0.013418
+          ],
+          "direction": [
+            1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 4.0393389
+        },
+        {
+          "id": "exhaust-surface",
+          "panelId": "exhaust",
+          "origin": [
+            4.2420931,
+            0.9574364,
+            -0.3068973
+          ],
+          "direction": [
+            -0.9914449,
+            -0.1284207,
+            -0.0233491
+          ],
+          "maxDistance": 4.0393389
+        },
+        {
+          "id": "frame-surface",
+          "panelId": "frame",
+          "origin": [
+            -3.9749486,
+            -0.0422081,
+            -0.1953361
+          ],
+          "direction": [
+            0.965926,
+            0.258389,
+            -0.0149071
+          ],
+          "maxDistance": 4.0393389
+        },
+        {
+          "id": "front-fender-surface",
+          "panelId": "front-fender",
+          "origin": [
+            0.03,
+            4.6393557,
+            0.5641192
+          ],
+          "direction": [
+            -0.0,
+            -0.9984325,
+            0.0559705
+          ],
+          "maxDistance": 4.0393389
+        },
+        {
+          "id": "front-forks-surface",
+          "panelId": "front-forks",
+          "origin": [
+            -4.0447173,
+            0.915011,
+            1.4095173
+          ],
+          "direction": [
+            0.9807853,
+            -0.0672705,
+            -0.1831255
+          ],
+          "maxDistance": 4.0393389
+        },
+        {
+          "id": "front-wheel-surface",
+          "panelId": "front-wheel",
+          "origin": [
+            4.0033388,
+            0.32,
+            0.7990238
+          ],
+          "direction": [
+            -1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 4.0393389
+        },
+        {
+          "id": "handlebars-surface",
+          "panelId": "handlebars",
+          "origin": [
+            0.3471883,
+            5.1284876,
+            1.2779306
+          ],
+          "direction": [
+            -0.0017017,
+            -0.9793836,
+            -0.2020022
+          ],
+          "maxDistance": 4.0393389
+        },
+        {
+          "id": "headlamp-surface",
+          "panelId": "headlamp",
+          "origin": [
+            0.0216667,
+            1.0757411,
+            4.6683626
+          ],
+          "direction": [
+            -0.0,
+            1e-07,
+            -1.0
+          ],
+          "maxDistance": 4.0393389
+        },
+        {
+          "id": "left-mirror-surface",
+          "panelId": "left-mirror",
+          "origin": [
+            -0.6356973,
+            1.0968363,
+            4.4288702
+          ],
+          "direction": [
+            0.0499167,
+            0.0831937,
+            -0.9952825
+          ],
+          "maxDistance": 4.0393389
+        },
+        {
+          "id": "rear-fender-surface",
+          "panelId": "rear-fender",
+          "origin": [
+            0.0333333,
+            4.2604795,
+            -2.5677786
+          ],
+          "direction": [
+            -0.0,
+            -0.9084435,
+            0.4180079
+          ],
+          "maxDistance": 4.0393389
+        },
+        {
+          "id": "rear-wheel-surface",
+          "panelId": "rear-wheel",
+          "origin": [
+            4.0193391,
+            0.32,
+            -0.7609762
+          ],
+          "direction": [
+            -1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 4.0393389
+        },
+        {
+          "id": "right-mirror-surface",
+          "panelId": "right-mirror",
+          "origin": [
+            0.6356972,
+            1.763164,
+            4.4288702
+          ],
+          "direction": [
+            -0.0499166,
+            -0.0831939,
+            -0.9952825
+          ],
+          "maxDistance": 4.0393389
+        },
+        {
+          "id": "seat-surface",
+          "panelId": "seat",
+          "origin": [
+            -0.1540052,
+            4.9124637,
+            0.4672033
+          ],
+          "direction": [
+            0.0349331,
+            -0.9695504,
+            -0.2423874
+          ],
+          "maxDistance": 4.0393389
+        },
+        {
+          "id": "swingarm-surface",
+          "panelId": "swingarm",
+          "origin": [
+            -3.9695017,
+            -0.6682283,
+            -0.4300218
+          ],
+          "direction": [
+            0.9659259,
+            0.2561236,
+            -0.0372543
+          ],
+          "maxDistance": 4.0393389
+        },
+        {
+          "id": "tail-surface",
+          "panelId": "tail",
+          "origin": [
+            0.0,
+            0.98,
+            -4.9403152
+          ],
+          "direction": [
+            -0.0,
+            -0.0,
+            1.0
+          ],
+          "maxDistance": 4.0393389
+        },
+        {
+          "id": "tank-surface",
+          "panelId": "tank",
+          "origin": [
+            -3.9920721,
+            1.8365982,
+            1.186152
+          ],
+          "direction": [
+            0.9521396,
+            -0.1898175,
+            -0.239582
+          ],
+          "maxDistance": 4.0393389
+        }
+      ]
+    },
+    {
+      "id": "motorhome-v1",
+      "file": "motorhome-v1.glb",
+      "sha256": "ecf6b91338e482b003801504a24ef2efd63baa7c8169a52861ef41fdac2b971b",
+      "byteSize": 470080,
+      "bounds": {
+        "min": [
+          -1.3460001945495605,
+          0.0,
+          -3.319499969482422
+        ],
+        "max": [
+          1.3459999561309814,
+          3.192500114440918,
+          3.31950044631958
+        ]
+      },
+      "triangleCount": 13628,
+      "meshCount": 25,
+      "materialCount": 9,
+      "panels": [
+        {
+          "id": "awning",
+          "label": "Retracted awning housing",
+          "view": "SIDE",
+          "anchor": [
+            1.172999620437622,
+            2.926389694213867,
+            0.03806979954242706
+          ],
+          "normalizedAnchor": {
+            "fx": 0.9357354,
+            "fy": 0.9166451,
+            "fz": 0.5057342
+          },
+          "surfaceNormal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__awning"
+          ]
+        },
+        {
+          "id": "bonnet",
+          "label": "Bonnet and front upper body",
+          "view": "FRONT",
+          "anchor": [
+            -0.313372403383255,
+            1.188675880432129,
+            3.1924948692321777
+          ],
+          "normalizedAnchor": {
+            "fx": 0.3835913,
+            "fy": 0.3723339,
+            "fz": 0.9808698
+          },
+          "surfaceNormal": [
+            0.0,
+            0.5396753,
+            0.8418733
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__bonnet"
+          ]
+        },
+        {
+          "id": "cab-body",
+          "label": "Cab body",
+          "view": "FRONT",
+          "anchor": [
+            0.7769563794136047,
+            1.7056493759155273,
+            2.5249414443969727
+          ],
+          "normalizedAnchor": {
+            "fx": 0.7886168,
+            "fy": 0.5342676,
+            "fz": 0.8803195
+          },
+          "surfaceNormal": [
+            0.1277369,
+            0.6661483,
+            0.7347991
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__cab_body"
+          ]
+        },
+        {
+          "id": "front-bumper",
+          "label": "Front bumper and grille",
+          "view": "FRONT",
+          "anchor": [
+            0.09894800186157227,
+            0.595888078212738,
+            3.3030004501342773
+          ],
+          "normalizedAnchor": {
+            "fx": 0.5367564,
+            "fy": 0.1866525,
+            "fz": 0.9975147
+          },
+          "surfaceNormal": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__front_bumper"
+          ]
+        },
+        {
+          "id": "habitation-door",
+          "label": "Habitation door and step",
+          "view": "SIDE",
+          "anchor": [
+            1.1440012454986572,
+            1.2738561630249023,
+            0.3460228145122528
+          ],
+          "normalizedAnchor": {
+            "fx": 0.9249633,
+            "fy": 0.3990152,
+            "fz": 0.5521197
+          },
+          "surfaceNormal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__habitation_door"
+          ]
+        },
+        {
+          "id": "habitation-roof",
+          "label": "Habitation roof and rooflights",
+          "view": "TOP",
+          "anchor": [
+            0.04875610023736954,
+            3.170999526977539,
+            -0.7169628143310547
+          ],
+          "normalizedAnchor": {
+            "fx": 0.5181115,
+            "fy": 0.9932653,
+            "fz": 0.3920074
+          },
+          "surfaceNormal": [
+            0.0,
+            1.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__habitation_roof"
+          ]
+        },
+        {
+          "id": "headlights",
+          "label": "Headlights and front indicators",
+          "view": "FRONT",
+          "anchor": [
+            0.6428107023239136,
+            1.0988106727600098,
+            3.2609996795654297
+          ],
+          "normalizedAnchor": {
+            "fx": 0.7387856,
+            "fy": 0.344185,
+            "fz": 0.9911883
+          },
+          "surfaceNormal": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__headlights"
+          ]
+        },
+        {
+          "id": "left-cab-door",
+          "label": "Left cab door",
+          "view": "SIDE",
+          "anchor": [
+            -1.078500509262085,
+            1.159637451171875,
+            2.1375045776367188
+          ],
+          "normalizedAnchor": {
+            "fx": 0.0993684,
+            "fy": 0.363238,
+            "fz": 0.8219618
+          },
+          "surfaceNormal": [
+            -1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__left_cab_door"
+          ]
+        },
+        {
+          "id": "left-front-wheel",
+          "label": "Left front wheel",
+          "view": "SIDE",
+          "componentRole": "wheel",
+          "axle": "front",
+          "anchor": [
+            -1.124999761581421,
+            0.38999998569488525,
+            2.4105000495910645
+          ],
+          "normalizedAnchor": {
+            "fx": 0.0820953,
+            "fy": 0.1221613,
+            "fz": 0.8630817
+          },
+          "surfaceNormal": [
+            -1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__left_front_wheel"
+          ]
+        },
+        {
+          "id": "left-habitation-panel",
+          "label": "Left habitation body",
+          "view": "SIDE",
+          "anchor": [
+            -1.244999647140503,
+            1.5355751514434814,
+            -0.16012990474700928
+          ],
+          "normalizedAnchor": {
+            "fx": 0.0375188,
+            "fy": 0.4809945,
+            "fz": 0.4758804
+          },
+          "surfaceNormal": [
+            -1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__left_habitation_panel"
+          ]
+        },
+        {
+          "id": "left-habitation-windows",
+          "label": "Left habitation windows",
+          "view": "SIDE",
+          "anchor": [
+            -1.261000394821167,
+            2.041461706161499,
+            -0.3074702024459839
+          ],
+          "normalizedAnchor": {
+            "fx": 0.031575,
+            "fy": 0.6394555,
+            "fz": 0.4536872
+          },
+          "surfaceNormal": [
+            -1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__left_habitation_windows"
+          ]
+        },
+        {
+          "id": "left-mirror",
+          "label": "Left cab mirror",
+          "view": "SIDE",
+          "anchor": [
+            -1.3460010290145874,
+            1.6591914892196655,
+            2.462975263595581
+          ],
+          "normalizedAnchor": {
+            "fx": 0.0,
+            "fy": 0.5197154,
+            "fz": 0.8709858
+          },
+          "surfaceNormal": [
+            -1.0,
+            9e-07,
+            9e-07
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__left_mirror"
+          ]
+        },
+        {
+          "id": "left-rear-wheel",
+          "label": "Left rear wheel",
+          "view": "SIDE",
+          "componentRole": "wheel",
+          "axle": "rear",
+          "anchor": [
+            -1.2650001049041748,
+            0.4000000059604645,
+            -2.009500026702881
+          ],
+          "normalizedAnchor": {
+            "fx": 0.0300892,
+            "fy": 0.1252937,
+            "fz": 0.1973189
+          },
+          "surfaceNormal": [
+            -1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__left_rear_wheel"
+          ]
+        },
+        {
+          "id": "overcab",
+          "label": "Overcab sleeping section",
+          "view": "FRONT",
+          "anchor": [
+            -0.3313784897327423,
+            2.917428970336914,
+            2.316847324371338
+          ],
+          "normalizedAnchor": {
+            "fx": 0.3769025,
+            "fy": 0.9138383,
+            "fz": 0.8489753
+          },
+          "surfaceNormal": [
+            0.0,
+            0.5199471,
+            0.8541986
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__overcab"
+          ]
+        },
+        {
+          "id": "rear-bumper",
+          "label": "Rear bumper",
+          "view": "REAR",
+          "anchor": [
+            -0.3880388140678406,
+            0.6790387034416199,
+            -3.319499969482422
+          ],
+          "normalizedAnchor": {
+            "fx": 0.3558549,
+            "fy": 0.2126981,
+            "fz": 0.0
+          },
+          "surfaceNormal": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__rear_bumper"
+          ]
+        },
+        {
+          "id": "rear-panel",
+          "label": "Rear habitation body and lamps",
+          "view": "REAR",
+          "anchor": [
+            0.24977509677410126,
+            1.394481897354126,
+            -3.1995010375976562
+          ],
+          "normalizedAnchor": {
+            "fx": 0.5927843,
+            "fy": 0.4367993,
+            "fz": 0.0180748
+          },
+          "surfaceNormal": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__rear_panel"
+          ]
+        },
+        {
+          "id": "rear-window",
+          "label": "Rear habitation window",
+          "view": "REAR",
+          "anchor": [
+            -0.2522740960121155,
+            2.2716073989868164,
+            -3.250499725341797
+          ],
+          "normalizedAnchor": {
+            "fx": 0.4062875,
+            "fy": 0.711545,
+            "fz": 0.0103932
+          },
+          "surfaceNormal": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__rear_window"
+          ]
+        },
+        {
+          "id": "right-cab-door",
+          "label": "Right cab door",
+          "view": "SIDE",
+          "anchor": [
+            0.9404985904693604,
+            0.8803625106811523,
+            2.1375045776367188
+          ],
+          "normalizedAnchor": {
+            "fx": 0.849368,
+            "fy": 0.2757596,
+            "fz": 0.8219618
+          },
+          "surfaceNormal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__right_cab_door"
+          ]
+        },
+        {
+          "id": "right-front-wheel",
+          "label": "Right front wheel",
+          "view": "SIDE",
+          "componentRole": "wheel",
+          "axle": "front",
+          "anchor": [
+            0.9869998097419739,
+            0.38999998569488525,
+            2.4105000495910645
+          ],
+          "normalizedAnchor": {
+            "fx": 0.8666419,
+            "fy": 0.1221613,
+            "fz": 0.8630817
+          },
+          "surfaceNormal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__right_front_wheel"
+          ]
+        },
+        {
+          "id": "right-habitation-panel",
+          "label": "Right habitation body",
+          "view": "SIDE",
+          "anchor": [
+            1.1069996356964111,
+            1.5567258596420288,
+            -1.5986075401306152
+          ],
+          "normalizedAnchor": {
+            "fx": 0.9112183,
+            "fy": 0.4876197,
+            "fz": 0.2592096
+          },
+          "surfaceNormal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__right_habitation_panel"
+          ]
+        },
+        {
+          "id": "right-habitation-windows",
+          "label": "Right habitation windows",
+          "view": "SIDE",
+          "anchor": [
+            1.1230003833770752,
+            2.041461706161499,
+            -1.3215301036834717
+          ],
+          "normalizedAnchor": {
+            "fx": 0.9171621,
+            "fy": 0.6394555,
+            "fz": 0.3009444
+          },
+          "surfaceNormal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__right_habitation_windows"
+          ]
+        },
+        {
+          "id": "right-mirror",
+          "label": "Right cab mirror",
+          "view": "SIDE",
+          "anchor": [
+            1.2080000638961792,
+            1.5808088779449463,
+            2.462975263595581
+          ],
+          "normalizedAnchor": {
+            "fx": 0.948737,
+            "fy": 0.4951633,
+            "fz": 0.8709858
+          },
+          "surfaceNormal": [
+            1.0,
+            -5e-07,
+            9e-07
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__right_mirror"
+          ]
+        },
+        {
+          "id": "right-rear-wheel",
+          "label": "Right rear wheel",
+          "view": "SIDE",
+          "componentRole": "wheel",
+          "axle": "rear",
+          "anchor": [
+            1.127000093460083,
+            0.4000000059604645,
+            -2.00950026512146
+          ],
+          "normalizedAnchor": {
+            "fx": 0.9186479,
+            "fy": 0.1252937,
+            "fz": 0.1973188
+          },
+          "surfaceNormal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__right_rear_wheel"
+          ]
+        },
+        {
+          "id": "service-hatches",
+          "label": "Storage and service hatches",
+          "view": "SIDE",
+          "anchor": [
+            1.137000322341919,
+            0.9186418056488037,
+            -2.1462602615356445
+          ],
+          "normalizedAnchor": {
+            "fx": 0.9223627,
+            "fy": 0.28775,
+            "fz": 0.1767193
+          },
+          "surfaceNormal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__service_hatches"
+          ]
+        },
+        {
+          "id": "windscreen",
+          "label": "Cab glazing and wipers",
+          "view": "FRONT",
+          "anchor": [
+            -0.3070547878742218,
+            1.7242274284362793,
+            2.6221909523010254
+          ],
+          "normalizedAnchor": {
+            "fx": 0.3859381,
+            "fy": 0.5400869,
+            "fz": 0.8949677
+          },
+          "surfaceNormal": [
+            0.1392913,
+            0.5223631,
+            0.8412697
+          ],
+          "nodeNames": [
+            "CM_motorhome_v1__windscreen"
+          ]
+        }
+      ],
+      "rayProbes": [
+        {
+          "id": "awning-surface",
+          "panelId": "awning",
+          "origin": [
+            10.0161657,
+            2.9263897,
+            0.0380698
+          ],
+          "direction": [
+            -1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "bonnet-surface",
+          "panelId": "bonnet",
+          "origin": [
+            -0.3133724,
+            5.9611135,
+            10.6373186
+          ],
+          "direction": [
+            -0.0,
+            -0.5396753,
+            -0.8418733
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "cab-body-surface",
+          "panelId": "cab-body",
+          "origin": [
+            1.9065552,
+            7.596509,
+            9.022892
+          ],
+          "direction": [
+            -0.1277369,
+            -0.6661483,
+            -0.7347991
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "front-bumper-surface",
+          "panelId": "front-bumper",
+          "origin": [
+            0.098948,
+            0.5958881,
+            12.1461658
+          ],
+          "direction": [
+            -0.0,
+            -0.0,
+            -1.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "habitation-door-surface",
+          "panelId": "habitation-door",
+          "origin": [
+            9.9871655,
+            1.2738562,
+            0.3460228
+          ],
+          "direction": [
+            -1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "habitation-roof-surface",
+          "panelId": "habitation-roof",
+          "origin": [
+            0.0487561,
+            12.0141659,
+            -0.7169628
+          ],
+          "direction": [
+            -0.0,
+            -1.0,
+            0.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "headlights-surface",
+          "panelId": "headlights",
+          "origin": [
+            0.6428107,
+            1.0988107,
+            12.104166
+          ],
+          "direction": [
+            -0.0,
+            -0.0,
+            -1.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "left-cab-door-surface",
+          "panelId": "left-cab-door",
+          "origin": [
+            -9.9216652,
+            1.1596375,
+            2.1375046
+          ],
+          "direction": [
+            1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "left-front-wheel-surface",
+          "panelId": "left-front-wheel",
+          "origin": [
+            -9.9681654,
+            0.39,
+            2.4105003
+          ],
+          "direction": [
+            1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "left-habitation-panel-surface",
+          "panelId": "left-habitation-panel",
+          "origin": [
+            -10.0881653,
+            1.5355752,
+            -0.1601299
+          ],
+          "direction": [
+            1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "left-habitation-windows-surface",
+          "panelId": "left-habitation-windows",
+          "origin": [
+            -10.1041651,
+            2.0414617,
+            -0.3074702
+          ],
+          "direction": [
+            1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "left-mirror-surface",
+          "panelId": "left-mirror",
+          "origin": [
+            -10.177166,
+            1.6591992,
+            2.4629829
+          ],
+          "direction": [
+            1.0,
+            -9e-07,
+            -9e-07
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "left-rear-wheel-surface",
+          "panelId": "left-rear-wheel",
+          "origin": [
+            -10.1081657,
+            0.4,
+            -2.0095
+          ],
+          "direction": [
+            1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "overcab-surface",
+          "panelId": "overcab",
+          "origin": [
+            -0.3313785,
+            7.5154066,
+            9.8706665
+          ],
+          "direction": [
+            -0.0,
+            -0.5199471,
+            -0.8541986
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "rear-bumper-surface",
+          "panelId": "rear-bumper",
+          "origin": [
+            -0.3880388,
+            0.6790387,
+            -12.1626654
+          ],
+          "direction": [
+            -0.0,
+            -0.0,
+            1.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "rear-panel-surface",
+          "panelId": "rear-panel",
+          "origin": [
+            0.2497751,
+            1.3944819,
+            -12.0426655
+          ],
+          "direction": [
+            -0.0,
+            -0.0,
+            1.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "rear-window-surface",
+          "panelId": "rear-window",
+          "origin": [
+            -0.2522741,
+            2.2716074,
+            -12.0936661
+          ],
+          "direction": [
+            -0.0,
+            -0.0,
+            1.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "right-cab-door-surface",
+          "panelId": "right-cab-door",
+          "origin": [
+            9.7836657,
+            0.8803625,
+            2.1375046
+          ],
+          "direction": [
+            -1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "right-front-wheel-surface",
+          "panelId": "right-front-wheel",
+          "origin": [
+            9.8301659,
+            0.39,
+            2.4105003
+          ],
+          "direction": [
+            -1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "right-habitation-panel-surface",
+          "panelId": "right-habitation-panel",
+          "origin": [
+            9.9501657,
+            1.5567259,
+            -1.5986075
+          ],
+          "direction": [
+            -1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "right-habitation-windows-surface",
+          "panelId": "right-habitation-windows",
+          "origin": [
+            9.9661655,
+            2.0414617,
+            -1.3215301
+          ],
+          "direction": [
+            -1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "right-mirror-surface",
+          "panelId": "right-mirror",
+          "origin": [
+            10.0391655,
+            1.5808041,
+            2.4629836
+          ],
+          "direction": [
+            -1.0,
+            5e-07,
+            -9e-07
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "right-rear-wheel-surface",
+          "panelId": "right-rear-wheel",
+          "origin": [
+            9.9701653,
+            0.4,
+            -2.0095003
+          ],
+          "direction": [
+            -1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "service-hatches-surface",
+          "panelId": "service-hatches",
+          "origin": [
+            9.9801655,
+            0.9186418,
+            -2.14626
+          ],
+          "direction": [
+            -1.0,
+            -0.0,
+            0.0
+          ],
+          "maxDistance": 8.9431658
+        },
+        {
+          "id": "windscreen-surface",
+          "panelId": "windscreen",
+          "origin": [
+            0.9247215,
+            6.3435712,
+            10.0616779
+          ],
+          "direction": [
+            -0.1392913,
+            -0.5223631,
+            -0.8412697
+          ],
+          "maxDistance": 8.9431658
+        }
+      ]
+    }
+  ]
+}

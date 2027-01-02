@@ -1,0 +1,65 @@
+# Original vehicle reference models — rollout evidence and constraints
+
+Owner decision, 2 January 2027: expanded shapes apply to genuinely fresh listings after activation. Existing listings, pre-activation drafts and inherited damage keep their legacy geometry and interpretation. The accepted progress register is `CarMazium_3D_Vehicle_Shapes_Assessment_2027-01-02.md` in the owner's Library.
+
+## Data foundation
+
+The additive migration has no backfill or new-version default. New fields are nullable. Null/missing/1 is legacy, 2 is the expanded schema, and other values are unsupported. Asset revision suffixes such as `motorcycle-v1` do not determine the schema version. The server assigns immutable model identity; client create intent cannot rewrite an existing listing. See `backend/docs/damage-model-versioning.md` for the API contract.
+
+Foundation evidence at commit `dd57fd6736d8843fcd075cb9f515eba4632c590c`:
+
+- Focused independent backend run: 7 suites, 231 tests passed.
+- Combined client data and legacy-viewer regressions: 129 tests passed.
+- Web, native and backend TypeScript checks passed.
+- Actual PostgreSQL 17.12 rehearsal preserved two synthetic legacy listings and one damage record, including all pre-existing IDs, coordinates and photographs, across the real migration. All three guarded damage database integration tests passed.
+- Independent review found and verified the correction of malformed numeric schema values becoming null through JSON storage. They now persist as unsupported sentinel 0.
+
+These batches overlap. They are not a cumulative count of unique tests. They do not establish final viewer, deployment or upload-test completion.
+
+## Original assets and inspection
+
+Source and validation live in `scripts/3d/`. New assets live in `public/assets/3D/v2/`; native packaged copies use `carmazium app/carmazium app/src/assets/3d/v2/`. Legacy assets are retained unchanged.
+
+Conventions are glTF +Y up, +Z front, +X right, metres, centered X/Z and bottom Y=0. Stable node extras identify semantic damage areas. Multi-material meshes may be children of the tagged node, so raycast selection must walk ancestors to find `damageZoneId`.
+
+The geometry verifier reads the actual GLB container and geometry, checks dimensions/orientation/budgets, validates panel anchors with surface raycasts, and checks native byte parity when packaging is required. It cannot establish appearance by itself. Actual-asset rendered views and browser interaction are separate visual evidence.
+
+`node scripts/3d/serve-preview.cjs` serves a loopback-only model review page. It has no database, authentication or application routes. `CARMAZIUM_QA_THREE_DIR` can point at an existing pinned Three.js installation on the review laptop. Review through the already running authorised browser; do not launch another browser or replacement context for this task.
+
+## Confirmed older-client paths that must be handled before activation
+
+The initial data foundation protects evidence from incompatible writes. It does not make old applications render new geometry. The completed viewer and server compatibility work must be reviewed together.
+
+### Preloaded retail cards
+
+The inspected native `VehicleDetailScreen` renders `route.params.listing` even when its subsequent facts fetch fails. Home, search, comparison, body-style guide, seller profile and seller dashboard screens can navigate with an already loaded card. Rejecting only `/damage/:id` or the listing-detail response does not prevent this old client from drawing its generic model.
+
+Card sources requiring compatibility treatment include `/listings`, `/listings/featured`, `/listings/my`, `/sellers/:userId/listings`, `/auctions/active`, `/auctions/scheduled` and watchlist endpoints. Filter incompatible discovery rows before pagination and totals. Preserve null/1 legacy behavior. Enable these guards before any v2 listing can be returned and retained in old navigation, comparison or watchlist state.
+
+### Authoritative detail and create/copy responses
+
+Guard incompatible full listing and auction detail reads after normal access checks. Auction initial loading waits for authoritative detail; retail deep links and offer/history vehicle navigation also fetch detail. An old application's generic error text may not display the server's update instruction.
+
+Creation/import may reuse an existing draft. Conversion lookup, also-retail, also-auction and conversion responses must not expose an inherited v2 row as legacy to an incompatible caller. Preserve the source binding and evidence.
+
+### Purchase evidence and ongoing obligations
+
+Native `DealerPurchaseDetailScreen` can open its viewer directly from `listingRecord.damage` returned by `/dealers/purchases/:id`. It does not require a separate damage read. For an incompatible reader, withhold the entire optional `listingRecord`, retaining financial and handover fields, or return an appropriate full-response compatibility error. Removing only `damage` can crash that old screen; replacing it with an empty array falsely describes an undamaged listing.
+
+Preserve access to bids, offers, auction wins, delivery, communication, receipts and accounting obligations. Discovery filtering must not silently remove these records. Their vehicle navigation should use the guarded authoritative route, and their compatible readers should retain full evidence.
+
+### Notifications and caching
+
+The inspected auction websocket events carry auction IDs, prices and status, not complete vehicle cards. Generic notification `screen`/`params` routing can accept a preloaded retail listing, however. Do not inject an incompatible complete v2 card through that bypass.
+
+Every capability-dependent response must merge the capability header into `Vary` without dropping existing values such as `Origin`. Authenticated snapshots and histories require private/no-store handling. Current reader header propagation must cover every route family whose nested vehicle response is gated.
+
+## Activation and delivery
+
+Both `DAMAGE_MODEL_V2_ENABLED=true` and a valid non-future UTC `DAMAGE_MODEL_V2_ACTIVATED_AT` are required. Deployment alone must not activate the feature. Disabling fresh creation later must not downgrade rows already using schema 2.
+
+Do not distribute the intermediate data-foundation build as a complete capable reader: it already advertises schema 2 but its screen integration is unfinished. Activation follows integrated website/native viewers, old-client path checks, assets and applicable release evidence.
+
+The existing optional Play Store update prompt is not a mandatory minimum-version gate. Android OTA is disabled by the project's Play Store update policy. iOS runtime/update behavior does not establish that every installed binary has received this feature. Use the existing reviewed candidate and release workflows; do not repurpose a historical change-specific approval.
+
+Final owner-requested evidence consists of actual auction and retail upload interactions in the same existing browser, with the designated test account and a suitable authorised test vehicle. Credentials never belong in source, reports, scheduled prompts or evidence files. A draft-only test or unavailable signed-device test must be identified accurately, rather than counted as an unperformed publication or delivery.
