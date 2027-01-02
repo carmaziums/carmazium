@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Original neutral CarMazium reference geometry; Blender 4.3+.
 
-Run: blender --background --factory-startup --python scripts/3d/generate-reference-models.py -- --models motorcycle-v1 --evidence /absolute/scratch/evidence
+Run: blender --background --factory-startup --python-exit-code 1 --python scripts/3d/generate-reference-models.py -- --models motorcycle-v1 --evidence /absolute/scratch/evidence
 No third-party mesh, photograph or texture is used. Existing project licensing applies.
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import math
 import struct
@@ -608,7 +609,7 @@ def export_model(model_id,out):
     print("EXPORTED "+json.dumps({k:result[k] for k in ("id","byteSize","triangleCount","meshCount","sha256")}),flush=True)
     return result
 
-def render_asset(path,evidence):
+def render_asset(path,evidence,views=None):
     """Render actual exported GLB after importing it into a fresh scene."""
     bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
     bpy.ops.import_scene.gltf(filepath=str(path)); bpy.context.view_layer.update()
@@ -636,6 +637,7 @@ def render_asset(path,evidence):
     corners=[Vector((x,y,z)) for x in (low.x,high.x) for y in (low.y,high.y) for z in (low.z,high.z)]
     evidence.mkdir(parents=True,exist_ok=True)
     for view,direction in [("front-three-quarter",Vector((1.1,-1.6,.70))),("side",Vector((1,0,.08))),("rear-three-quarter",Vector((-1.1,1.6,.65)))]:
+        if views is not None and view not in views: continue
         camera.location=center+direction.normalized()*max(span)*3
         camera.rotation_euler=(center-camera.location).to_track_quat("-Z","Y").to_euler(); bpy.context.view_layer.update()
         projected=[camera.matrix_world.inverted()@v for v in corners]
@@ -650,6 +652,7 @@ def main():
     parser.add_argument("--models",nargs="+",choices=BUILDERS,default=list(BUILDERS))
     parser.add_argument("--out",type=Path,default=REPO/"public/assets/3D/v2")
     parser.add_argument("--evidence",type=Path); parser.add_argument("--render-only",action="store_true")
+    parser.add_argument("--views",nargs="+",choices=("front-three-quarter","side","rear-three-quarter"))
     args=parser.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
     if not args.render_only:
         models=[export_model(model_id,args.out) for model_id in args.models]
@@ -659,6 +662,22 @@ def main():
                   "provenance":PROVENANCE,"models":[by_id[key] for key in sorted(by_id)]}
         path.write_text(json.dumps(manifest,indent=2)+"\n"); print("MANIFEST "+str(path),flush=True)
     if args.evidence:
-        for model_id in args.models: render_asset(args.out/(model_id+".glb"),args.evidence)
+        for model_id in args.models: render_asset(args.out/(model_id+".glb"),args.evidence,args.views)
 
-if __name__=="__main__": main()
+def register_plugins():
+    """Keep independently authored families separate while sharing one API."""
+    for filename in ("reference_cars.py","reference_commercial.py"):
+        path=Path(__file__).resolve().with_name(filename)
+        if not path.exists(): continue
+        spec=importlib.util.spec_from_file_location(path.stem,path)
+        module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+        additions=module.get_builders(globals())
+        duplicates=set(additions).intersection(BUILDERS)
+        if duplicates: raise RuntimeError("Duplicate model IDs: "+", ".join(sorted(duplicates)))
+        if not all(callable(builder) for builder in additions.values()):
+            raise TypeError("Every model builder must be callable")
+        BUILDERS.update(additions)
+
+if __name__=="__main__":
+    register_plugins()
+    main()

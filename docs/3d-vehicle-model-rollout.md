@@ -26,6 +26,12 @@ The geometry verifier reads the actual GLB container and geometry, checks dimens
 
 `node scripts/3d/serve-preview.cjs` serves a loopback-only model review page. It has no database, authentication or application routes. `CARMAZIUM_QA_THREE_DIR` can point at an existing pinned Three.js installation on the review laptop. Review through the already running authorised browser; do not launch another browser or replacement context for this task.
 
+The complete original catalogue contains 20 model families and 530 physical damage areas. The shared presentation registry is generated from the actual asset manifest, and the native GLB copies are byte-identical to the web files. Model-specific manual areas cover unmodelled interiors without inventing precise surface coordinates. A touring caravan has a living area and no cab; the convertible's visible open cabin is distinct from its exterior underbody.
+
+Run `node scripts/3d/build-model-registry.mjs --copy-native` only after deliberate source/asset changes. The matching `--check --copy-native` mode verifies generated files and packaged bytes without rewriting them. Default generation and validation require the full 20-model catalogue; `--allow-partial` and `--models` are authoring-only options and do not establish complete catalogue acceptance.
+
+The dedicated `Vehicle reference models` CI job checks actual geometry, all panel surface probes, budgets, immutable accepted asset hashes, native byte parity, generated output and server/client classification coverage. None of those checks substitutes for actual browser appearance or integrated listing workflows. The progress register records the separate completed visual and application gates.
+
 ## Confirmed older-client paths that must be handled before activation
 
 The initial data foundation protects evidence from incompatible writes. It does not make old applications render new geometry. The completed viewer and server compatibility work must be reviewed together.

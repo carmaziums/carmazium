@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decodeGlb, validateAssetBuffer, validateManifest, EXPECTED_MODEL_IDS } from './validate-models.mjs';
+import { decodeGlb, validateAssetBuffer, validateManifest, EXPECTED_MODEL_IDS, APPROVED_MODEL_HASHES } from './validate-models.mjs';
 
 const manifestPath = resolve(dirname(fileURLToPath(import.meta.url)), '../../public/assets/3D/v2/manifest.json');
+const CORE_MODEL_IDS = ['motorcycle-v1', 'campervan-v1', 'motorhome-v1'];
 let manifest, originals;
 before(async () => {
   manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
@@ -43,15 +44,71 @@ function writeAttribute(document, binary, attribute, values) {
   values.forEach((value, axis) => binary.writeFloatLE(value, offset + axis * 4));
 }
 
-test('all three original GLBs pass actual geometry and distinct first-hit surface raycasts', async () => {
+test('the complete 20-model catalogue passes actual geometry and every panel first-hit surface raycast', async () => {
   const report = await validateManifest(manifestPath);
   assert.equal(report.success, true, JSON.stringify(report.models.map(model => ({ id: model.id, errors: model.errors })), null, 2));
+  assert.equal(report.catalogueComplete, true);
+  assert.equal(report.selection, 'complete-catalogue');
+  assert.equal(EXPECTED_MODEL_IDS.length, 20);
+  assert.deepEqual(Object.keys(APPROVED_MODEL_HASHES).sort(), [...EXPECTED_MODEL_IDS].sort());
+  assert.deepEqual(new Set(report.models.map(model => model.id)), new Set(EXPECTED_MODEL_IDS));
   for (const id of EXPECTED_MODEL_IDS) {
     const model = report.models.find(model => model.id === id);
     assert.ok(model.triangleCount >= 800);
-    assert.ok(model.rayHits.length >= 3);
+    assert.ok(model.rayHits.length >= model.panelCount);
+    assert.equal(new Set(model.rayHits.map(hit => hit.expectedPanel)).size, model.panelCount);
     assert.ok(model.rayHits.every(hit => hit.hitPanel === hit.expectedPanel && Number.isFinite(hit.distance)));
     assert.ok(model.rayHits.every(hit => hit.point.length === 3 && hit.point.every(Number.isFinite)));
+    const expectedWheels = id === 'motorcycle-v1' || id === 'caravan-v1' ? 2
+      : id === 'hgv-transporter-v1' ? 8 : id.startsWith('hgv-') ? 6 : 4;
+    assert.equal(model.wheelCount, expectedWheels, `${id}: real road-wheel count.`);
+  }
+});
+
+test('focused authoring validation checks only its explicit models and does not claim a complete catalogue', async () => {
+  const selected = CORE_MODEL_IDS;
+  const report = await validateManifest(manifestPath, { modelIds: selected });
+  assert.equal(report.success, true, JSON.stringify(report.models.map(model => model.errors)));
+  assert.equal(report.catalogueComplete, false);
+  assert.equal(report.selection, 'focused-subset');
+  assert.deepEqual(new Set(report.models.map(model => model.id)), new Set(selected));
+  for (const modelIds of [[], ['unknown-v1'], ['motorcycle-v1', 'motorcycle-v1']]) {
+    await assert.rejects(validateManifest(manifestPath, { modelIds }), /nonempty, unique subset/);
+  }
+});
+
+test('default and explicit full selection reject a partial catalogue before reading asset files', async () => {
+  const directory = await mkdtemp(resolve(tmpdir(), 'cm-model-incomplete-'));
+  try {
+    const path = resolve(directory, 'manifest.json');
+    await writeFile(path, JSON.stringify({ ...manifest,
+      models: manifest.models.filter(model => CORE_MODEL_IDS.includes(model.id)) }));
+    await assert.rejects(validateManifest(path), /Required model sedan-v1 is missing/);
+    await assert.rejects(validateManifest(path, { modelIds: [...EXPECTED_MODEL_IDS] }), /Required model sedan-v1 is missing/);
+    await writeFile(path, JSON.stringify({ ...manifest, models: [{ ...manifest.models[0], id: 'unknown-v1' }] }));
+    await assert.rejects(validateManifest(path, { modelIds: ['motorcycle-v1'] }), /outside the agreed catalogue/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('all twenty approved exports retain their exact accepted bytes', () => {
+  assert.equal(Object.keys(APPROVED_MODEL_HASHES).length, 20);
+  for (const [id, expected] of Object.entries(APPROVED_MODEL_HASHES)) {
+    const { bytes, model } = originals.get(id);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), expected, `${id}: accepted GLB changed.`);
+    assert.equal(model.sha256, expected, `${id}: manifest baseline changed.`);
+  }
+});
+
+test('changed core, car and HGV assets cannot be approved merely by updating their manifest hashes', async () => {
+  for (const id of ['motorcycle-v1', 'sedan-v1', 'hgv-tractor-v1']) {
+    const { bytes, model } = originals.get(id);
+    const changed = rewriteGlb(bytes, document => { document.asset.generator += ' regression fixture'; });
+    const metadata = { ...structuredClone(model), byteSize: changed.length,
+      sha256: createHash('sha256').update(changed).digest('hex') };
+    const report = await validateAssetBuffer(changed, metadata);
+    assert.notEqual(report.sha256, APPROVED_MODEL_HASHES[id], `${id}: fixture must change actual asset bytes.`);
+    assert.ok(report.errors.some(error => /Approved reference asset has changed/.test(error)), id);
+    assert.ok(report.errors.every(error => !/Declared file size\/hash differs/.test(error)), id);
   }
 });
 
@@ -143,6 +200,59 @@ test('a ray pointing away from the actual vehicle cannot pass metadata checks', 
   assert.ok(report.errors.some(error => /first ray hit nothing/.test(error)), report.errors.join('\n'));
 });
 
+test('every selectable physical panel requires its own successful outside-in probe', async () => {
+  const { bytes, model } = originals.get('motorcycle-v1');
+  const metadata = structuredClone(model);
+  const omitted = metadata.rayProbes.pop();
+  assert.ok(metadata.rayProbes.length >= 3, 'The old three-probe minimum still holds.');
+  const report = await validateAssetBuffer(bytes, metadata);
+  assert.ok(report.errors.some(error => error === `${omitted.panelId}: no outside-surface ray probe covers this panel.`));
+  metadata.rayProbes[0].id = metadata.rayProbes[1].id;
+  const duplicate = await validateAssetBuffer(bytes, metadata);
+  assert.ok(duplicate.errors.some(error => /probe IDs must be present and unique/.test(error)));
+});
+
+test('panel orientation metadata rejects a non-unit surface normal', async () => {
+  const { bytes, model } = originals.get('campervan-v1');
+  const metadata = structuredClone(model);
+  metadata.panels[0].surfaceNormal = [0, 0, 0];
+  const report = await validateAssetBuffer(bytes, metadata);
+  assert.ok(report.errors.some(error => /surface normal must be finite and normalized/.test(error)));
+});
+
+test('the real caravan has two rear road wheels and needs actual forward drawbar geometry', async () => {
+  const { bytes, model } = originals.get('caravan-v1');
+  const original = await validateAssetBuffer(bytes, model);
+  assert.deepEqual(original.errors, []);
+  assert.deepEqual(original.axleWheelCount, { front: 0, rear: 2 });
+  const withoutDrawbar = rewriteGlb(bytes, document => {
+    const drawbars = document.nodes.filter(node => node.extras?.damageZoneId === 'drawbar' && node.mesh !== undefined);
+    assert.ok(drawbars.length > 0, 'The actual caravan contains physical drawbar meshes.');
+    for (const node of drawbars) delete node.mesh;
+  });
+  const report = await validateAssetBuffer(withoutDrawbar, model);
+  assert.ok(report.errors.some(error => /caravan drawbar must be physically ahead/.test(error)));
+});
+
+test('the real HGV transporter needs all eight road wheels and the correct front axle identity', async () => {
+  const { bytes, model } = originals.get('hgv-transporter-v1');
+  const original = await validateAssetBuffer(bytes, model);
+  assert.deepEqual(original.errors, []);
+  assert.deepEqual(original.axleWheelCount, { front: 2, rear: 6 });
+  const omittedWheel = await validateAssetBuffer(rewriteGlb(bytes, document => {
+    const wheel = document.nodes.find(node => node.extras?.componentRole === 'wheel');
+    assert.ok(wheel);
+    wheel.extras.componentRole = 'auxiliary-wheel';
+  }), model);
+  assert.ok(omittedWheel.errors.some(error => /expected 8.*found 7/.test(error)));
+  const wrongAxle = await validateAssetBuffer(rewriteGlb(bytes, document => {
+    const wheel = document.nodes.find(node => node.extras?.componentRole === 'wheel' && node.extras.axle === 'front');
+    assert.ok(wheel);
+    wheel.extras.axle = 'rear';
+  }), model);
+  assert.ok(wrongAxle.errors.some(error => /axle layout must contain 2 front and 6 rear/.test(error)));
+});
+
 test('retaining a single source primitive cannot masquerade as a complete vehicle', async () => {
   const { bytes, model } = originals.get('campervan-v1');
   const report = await validateAssetBuffer(rewriteGlb(bytes, document => {
@@ -164,7 +274,7 @@ test('duplicate geometry is detected even under a different model ID', async () 
   const directory = await mkdtemp(resolve(tmpdir(), 'cm-model-duplicates-'));
   try {
     const { bytes, model } = originals.get('motorcycle-v1');
-    const duplicate = { ...structuredClone(model), id: 'duplicate-v1', file: 'duplicate-v1.glb' };
+    const duplicate = { ...structuredClone(model), id: 'hatchback-v1', file: 'hatchback-v1.glb' };
     const duplicateBytes = rewriteGlb(bytes, document => {
       for (const node of document.nodes) if (node.extras?.modelId) node.extras.modelId = duplicate.id;
     });
@@ -175,7 +285,7 @@ test('duplicate geometry is detected even under a different model ID', async () 
     await writeFile(resolve(directory, duplicate.file), duplicateBytes);
     const path = resolve(directory, 'manifest.json');
     await writeFile(path, JSON.stringify({ ...manifest, models: [model, duplicate] }));
-    const report = await validateManifest(path, { expectedModelIds: [], nativeDir: resolve(directory, 'absent') });
+    const report = await validateManifest(path, { modelIds: [model.id, duplicate.id], nativeDir: resolve(directory, 'absent') });
     assert.equal(report.success, false);
     assert.ok(report.models[1].errors.some(error => /Duplicate normalizedGeometrySha256/.test(error)));
     assert.ok(report.models[1].errors.every(error => !/Duplicate sha256/.test(error)));
