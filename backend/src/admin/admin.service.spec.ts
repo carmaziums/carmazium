@@ -77,6 +77,8 @@ describe('AdminService listing approval readiness', () => {
             damageSchemaVersion: version, damageModelId: null };
         const { service, prisma } = makeService(listing);
         prisma.listing.update.mockImplementation(async ({ data }: any) => ({ ...listing, ...data }));
+        await expect(service.updateListing('listing-1', { bodyType: 'SEDAN' } as any)).rejects.toBeInstanceOf(ConflictException);
+        expect(prisma.listing.update).not.toHaveBeenCalled();
         const saved = await service.updateListing('listing-1', { bodyType: 'MPV', damageSchemaVersion: 2, damageModelId: 'mpv-v1' } as any);
         expect(saved).toMatchObject({ bodyType: 'MPV', damageSchemaVersion: version, damageModelId: null });
         expect(prisma.listing.update.mock.calls[0][0].data).toEqual({ bodyType: 'MPV' });

@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import {
-  DAMAGE_MODEL_CATALOGUE, assertDamageModelClassificationEdit, damageModelV2Active,
+  DAMAGE_MODEL_CATALOGUE, assertSameDamageModelBinding, assertDamageModelClassificationEdit, damageModelV2Active,
   freshDamageModelBinding, getDamageModelCapabilities, inheritedDamageModelBinding,
   omitUnsupportedDamageRecords, resolveDamageModelId,
   supportsDamageRead, compatibleListingAcknowledgement, damageCompatibleListingWhere,
@@ -59,6 +59,21 @@ describe('server-owned damage model version boundary', () => {
     expect(inheritedDamageModelBinding({})).toEqual({ damageSchemaVersion: null, damageModelId: null });
     expect(inheritedDamageModelBinding({ damageSchemaVersion: 1 })).toEqual({ damageSchemaVersion: 1, damageModelId: null });
     expect(inheritedDamageModelBinding({ damageSchemaVersion: 3, damageModelId: 'future-v1' })).toEqual({ damageSchemaVersion: 3, damageModelId: 'future-v1' });
+  });
+
+  it.each([null, 1])('keeps the original reference for persisted legacy schema %j', version => {
+    const row = (bodyType: string | null) => ({ damageSchemaVersion: version, bodyType });
+    for (const [from, to] of [['SUV', 'SEDAN'], ['VAN', 'ESTATE'], ['HATCHBACK', 'SUV'],
+      ['SEDAN', 'CARAVAN'], ['CAMPERVAN', 'COUPE'], [null, 'HATCHBACK'], ['SUV', null]]) {
+      expect(() => assertDamageModelClassificationEdit(row(from), { bodyType: to })).toThrow(ConflictException);
+      expect(() => assertSameDamageModelBinding(row(from), row(to))).toThrow(ConflictException);
+    }
+    expect(() => assertDamageModelClassificationEdit(row('SEDAN'), { bodyType: null })).toThrow(ConflictException);
+    for (const [from, to] of [['ESTATE', 'STATION_WAGON'], ['MPV', 'SUV'], ['COUPE', 'SEDAN']]) {
+      expect(() => assertDamageModelClassificationEdit(row(from), { bodyType: to })).not.toThrow();
+      expect(() => assertSameDamageModelBinding(row(from), row(to))).not.toThrow();
+    }
+    expect(() => assertDamageModelClassificationEdit(row('SUV'), {})).not.toThrow();
   });
 
   it('permits legacy classification edits and v2 aliases, but never changes exact geometry', () => {

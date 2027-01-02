@@ -146,6 +146,7 @@ describe('MaziuM source-verified public platform knowledge', () => {
         const answer = platformKnowledgeFor('Will a new reference model change saved surface points?', 2);
         expect(answer).toContain('[seller-reported-damage]');
         expect(answer).toContain('Legacy exact points keep their reference-model body type');
+        expect(answer).toContain('A body correction must stay within the same legacy model family');
         expect(answer).toContain('if the displayed legacy body family changes');
         expect(answer).toContain('the original coordinates and photo remain saved');
         expect(answer).toContain('Schema-2 exact points are bound to the saved model ID and revision');
