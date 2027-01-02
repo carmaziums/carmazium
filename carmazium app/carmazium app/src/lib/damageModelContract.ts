@@ -147,10 +147,23 @@ export function buildDamageSavePayload<T>(detections: readonly T[], context?: Da
   return { detections, schemaVersion: 2 as const, modelId: context!.modelId }
 }
 
-/** Advertises read support only; it never activates a new listing or changes a write. */
+/** Advertises response-reading support; activation still needs separate fresh-origin intent. */
 export function damageSchemaReadHeaders(endpoint: string, method = 'GET'): Record<string, string> {
-  if (!['GET', 'HEAD'].includes(method.toUpperCase())) return {}
+  const verb = method.toUpperCase()
   const path = endpoint.split('?')[0]
+  // Only these mutations return an advert or create/reuse a bound listing that
+  // the caller must be able to inspect. Damage saves keep their own envelope.
+  if (verb === 'POST') {
+    const listingResponse = path === '/listings' || path === '/listings/import-from-url'
+      || /^\/listings\/[^/]+\/(convert-to-retail|also-list-retail|also-auction|complete-purchase)$/.test(path)
+      || /^\/watchlist\/[^/]+$/.test(path)
+    return listingResponse ? { 'X-CarMazium-Damage-Schema': '2' } : {}
+  }
+  if (verb === 'PATCH') {
+    return /^\/listings\/[^/]+(?:\/(?:status|sold))?$/.test(path)
+      ? { 'X-CarMazium-Damage-Schema': '2' } : {}
+  }
+  if (!['GET', 'HEAD'].includes(verb)) return {}
   const relevant = /^\/(listings|auctions|damage|watchlist)(\/|$)/.test(path)
     || /^\/dealers\/(purchases|inventory)(\/|$)/.test(path)
     || /^\/sellers\/[^/]+\/listings(\/|$)/.test(path)

@@ -155,14 +155,26 @@ for (const prefix of ['src/', native]) {
     }
   });
 
-  test(platform + ': capability headers cover relevant reads without changing mutations or unrelated reads', () => {
+  test(platform + ': capability headers cover reads and only bound-listing mutation responses', () => {
     for (const endpoint of ['/listings', '/listings/id?full=1', '/auctions/id/damage', '/damage/capabilities',
       '/watchlist', '/dealers/purchases/id', '/sellers/owner/listings']) {
       assert.deepEqual(contract.damageSchemaReadHeaders(endpoint), { 'X-CarMazium-Damage-Schema': '2' });
       assert.deepEqual(contract.damageSchemaReadHeaders(endpoint, 'HEAD'), { 'X-CarMazium-Damage-Schema': '2' });
-      assert.deepEqual(contract.damageSchemaReadHeaders(endpoint, 'PATCH'), {});
     }
     assert.deepEqual(contract.damageSchemaReadHeaders('/users/me'), {});
+    for (const endpoint of ['/listings', '/listings/import-from-url', '/listings/id/convert-to-retail',
+      '/listings/id/also-list-retail', '/listings/id/also-auction', '/listings/id/complete-purchase', '/watchlist/id']) {
+      assert.deepEqual(contract.damageSchemaReadHeaders(endpoint, 'POST'), { 'X-CarMazium-Damage-Schema': '2' });
+    }
+    for (const endpoint of ['/listings/id', '/listings/id/status', '/listings/id/sold?confirm=1']) {
+      assert.deepEqual(contract.damageSchemaReadHeaders(endpoint, 'patch'), { 'X-CarMazium-Damage-Schema': '2' });
+    }
+    for (const [endpoint, method] of [['/damage/id/save', 'POST'], ['/payments/listing-checkout', 'POST'],
+      ['/auctions/id/accept-bid', 'POST'], ['/auctions', 'POST'], ['/listings/preview-import', 'POST'],
+      ['/listings/id/publish', 'POST'], ['/listings/id', 'DELETE'], ['/watchlist/id', 'DELETE'],
+      ['/dealers/purchases/id/inspection-notes', 'POST'], ['/users/me', 'PATCH'], ['/listings', 'PATCH']]) {
+      assert.deepEqual(contract.damageSchemaReadHeaders(endpoint, method), {});
+    }
   });
 
   test(platform + ': damage API wrappers retain metadata and write the agreed envelopes', async () => {
@@ -328,7 +340,7 @@ test('server-rendered listing reads advertise schema support and preserve fetch 
   assert.equal(calls.at(-1).options.next.revalidate, 60);
   assert.deepEqual(options.headers, { 'X-Existing': 'retained' });
   await api.serverBackendFetch('/listings/vehicle-a', { method: 'PATCH' });
-  assert.equal(calls.at(-1).options.headers, undefined);
+  assert.equal(calls.at(-1).options.headers.get('X-CarMazium-Damage-Schema'), '2');
   await api.serverBackendFetch('/blog', { next: { revalidate: 300 } });
   assert.equal(calls.at(-1).options.headers, undefined);
   assert.deepEqual(calls.at(-1).options.next.tags, ['public-blog']);

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 
 /** Stable IDs identify immutable original geometry, including its asset revision. */
 export const DAMAGE_MODEL_CATALOGUE = [
@@ -90,8 +91,23 @@ export function inheritedDamageModelBinding(source: DamageModelBinding) {
 }
 
 function knownBinding(listing: DamageModelBinding): boolean {
-  return listing.damageModelId == null
+  return listing.damageModelId === null
     || DAMAGE_MODEL_CATALOGUE.some(model => model.id === listing.damageModelId);
+}
+
+/** Apply inside the database query, before ordering, pagination and counts. */
+export function damageCompatibleListingWhere(capability?: DamageReadCapability): Prisma.ListingWhereInput {
+  const legacy: Prisma.ListingWhereInput[] = [
+    { damageSchemaVersion: null },
+    { damageSchemaVersion: 1 },
+  ];
+  if (capability === 2 || capability === '2') {
+    legacy.push({
+      damageSchemaVersion: 2,
+      OR: [{ damageModelId: null }, { damageModelId: { in: DAMAGE_MODEL_CATALOGUE.map(model => model.id) } }],
+    });
+  }
+  return { OR: legacy };
 }
 
 export function supportsDamageRead(listing: DamageModelBinding, capability?: DamageReadCapability): boolean {
@@ -106,6 +122,23 @@ export function assertCompatibleDamageRead(listing: DamageModelBinding, capabili
       message: 'Update CarMazium to view this vehicle’s damage reference model. Its saved evidence is unchanged.',
     });
   }
+}
+
+/** Complete existing sale/status obligations without returning a condition-bearing advert. */
+export function compatibleListingAcknowledgement<T extends DamageModelBinding & {
+  id: string; title?: string; slug?: string; type?: string; status?: string;
+}>(listing: T, capability?: DamageReadCapability) {
+  if (supportsDamageRead(listing, capability)) return listing;
+  return {
+    id: listing.id,
+    title: listing.title,
+    slug: listing.slug,
+    type: listing.type,
+    status: listing.status,
+    damageSchemaVersion: listing.damageSchemaVersion,
+    damageModelId: listing.damageModelId,
+    damageClientUpgradeRequired: true,
+  };
 }
 
 /** An unavailable condition report must be omitted, never represented as damage-free. */

@@ -24,6 +24,7 @@ import {
     type ListingRecordData,
 } from './purchase-listing-record';
 import type { CreateInspectionNoteDto } from './dto/create-inspection-note.dto';
+import { supportsDamageRead, type DamageReadCapability } from '../damage/damage-model-version';
 
 /** Permission needed to add (not read) inspection notes. Owner to confirm. */
 const INSPECTION_NOTE_WRITE_PERMISSION = 'MANAGE_INVENTORY' as const;
@@ -2132,7 +2133,7 @@ export class DealersService {
      * Never expose seller contact data here: /:id/seller enforces the channel,
      * historical-auction and buyer-fee rules independently.
      */
-    async getDealerPurchaseDetail(userId: string, saleId: string) {
+    async getDealerPurchaseDetail(userId: string, saleId: string, capability?: DamageReadCapability) {
         const actor = await resolveDealerActor(this.prisma, userId);
         assertDealerPermission(actor, 'VIEW_PURCHASES');
         const buyerId = actor.ownerUserId;
@@ -2211,6 +2212,27 @@ export class DealersService {
             select: { id: true, status: true, createdAt: true, requestedFor: true },
         });
 
+        // The chosen record owns its binding. Never replace an incompatible or
+        // malformed immutable snapshot with the current listing's evidence.
+        const listingRecord = snapshot ? (
+            snapshot.data && typeof snapshot.data === 'object' && !Array.isArray(snapshot.data)
+                ? {
+                    ...(snapshot.data as unknown as ListingRecordData),
+                    source: 'PURCHASE_SNAPSHOT' as const,
+                    capturedAt: snapshot.capturedAt.toISOString(),
+                    capturedAfterSale: snapshot.capturedAt.getTime() - sale.createdAt.getTime() > SNAPSHOT_DELAY_NOTICE_MS,
+                    lastUpdatedAt: snapshot.capturedAt.toISOString(),
+                    removedFromSaleAt: listing.deletedAt?.toISOString() ?? null,
+                } : undefined
+        ) : {
+            ...buildListingRecordData(listing),
+            source: 'CURRENT_LISTING' as const,
+            capturedAt: null,
+            capturedAfterSale: false,
+            lastUpdatedAt: listing.updatedAt?.toISOString() ?? null,
+            removedFromSaleAt: listing.deletedAt?.toISOString() ?? null,
+        };
+
         return {
             id: sale.id,
             listingId: sale.listingId,
@@ -2257,26 +2279,7 @@ export class DealersService {
             // Seller-supplied advert: the purchase-time snapshot when one
             // exists, otherwise the current listing, always labelled with
             // which one it is. Never presented as original when it is not.
-            listingRecord: snapshot ? {
-                // Written by buildListingRecordData at capture, so same shape.
-                ...(snapshot.data as unknown as ListingRecordData),
-                source: 'PURCHASE_SNAPSHOT' as const,
-                capturedAt: snapshot.capturedAt.toISOString(),
-                // Saved by a retry or the sweep rather than at the sale itself;
-                // the UI then shows the exact capture time and a warning.
-                capturedAfterSale: snapshot.capturedAt.getTime() - sale.createdAt.getTime() > SNAPSHOT_DELAY_NOTICE_MS,
-                lastUpdatedAt: snapshot.capturedAt.toISOString(),
-                // Whether the live advert has been removed since; the
-                // snapshot itself is unaffected.
-                removedFromSaleAt: listing.deletedAt?.toISOString() ?? null,
-            } : {
-                ...buildListingRecordData(listing),
-                source: 'CURRENT_LISTING' as const,
-                capturedAt: null,
-                capturedAfterSale: false,
-                lastUpdatedAt: listing.updatedAt?.toISOString() ?? null,
-                removedFromSaleAt: listing.deletedAt?.toISOString() ?? null,
-            },
+            ...(listingRecord && supportsDamageRead(listingRecord, capability) ? { listingRecord } : {}),
             inspectionNotesEnabled: purchaseSnapshotsEnabled(),
             delivery: delivery ? {
                 jobId: delivery.id, status: delivery.status,

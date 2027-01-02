@@ -13,7 +13,6 @@ export class DamageAnalysisController {
   constructor(private readonly damageService: DamageAnalysisService) {}
 
   @Get('capabilities')
-  @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Read server-activated damage schema and immutable original model catalogue' })
   capabilities() {
     return { success: true, data: getDamageModelCapabilities() };
@@ -53,7 +52,6 @@ export class DamageAnalysisController {
 
   @Get(':listingId')
   @Header('Cache-Control', 'private, no-store')
-  @Header('Vary', 'Origin, X-CarMazium-Damage-Schema')
   @UseGuards(OptionalSessionAuthGuard)
   @ApiOperation({ summary: 'Get damage records; private drafts require listing owner or dealer permission' })
   async get(

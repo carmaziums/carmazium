@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateSellerReviewDto } from './dto/create-seller-review.dto';
 import { canRevealListingContact } from '../core/listing-contact-visibility';
 import { computeReliabilityScore, loadResponseStats } from './seller-reputation';
+import { damageCompatibleListingWhere, type DamageReadCapability } from '../damage/damage-model-version';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -285,17 +286,14 @@ export class SellersService {
     /**
      * Returns paginated active listings for a verified public seller.
      */
-    async getSellerListings(userId: string, page = 1, limit = 12) {
+    async getSellerListings(userId: string, page = 1, limit = 12, capability?: DamageReadCapability) {
         await this.ensureVerifiedPublicUser(userId);
         const skip = (page - 1) * limit;
+        const where = { sellerId: userId, status: 'ACTIVE' as const, deletedAt: null, AND: [damageCompatibleListingWhere(capability)] };
 
         const [data, total] = await this.prisma.$transaction([
             this.prisma.listing.findMany({
-                where: {
-                    sellerId: userId,
-                    status: 'ACTIVE',
-                    deletedAt: null,
-                },
+                where,
                 select: {
                     id: true,
                     title: true,
@@ -308,6 +306,9 @@ export class SellersService {
                     mileage: true,
                     fuelType: true,
                     bodyType: true,
+                    vehicleType: true,
+                    damageSchemaVersion: true,
+                    damageModelId: true,
                     location: true,
                     viewCount: true,
                     createdAt: true,
@@ -317,11 +318,7 @@ export class SellersService {
                 take: limit,
             }),
             this.prisma.listing.count({
-                where: {
-                    sellerId: userId,
-                    status: 'ACTIVE',
-                    deletedAt: null,
-                },
+                where,
             }),
         ]);
 

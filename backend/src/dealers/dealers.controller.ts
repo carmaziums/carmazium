@@ -4,6 +4,7 @@ import {
     UseInterceptors,
     BadRequestException,
     Get,
+    Headers,
     Post,
     Patch,
     Delete,
@@ -278,8 +279,9 @@ export class DealersController {
     async getDealerPurchaseDetail(
         @CurrentUser() user: any,
         @Param('id') id: string,
+        @Headers('x-carmazium-damage-schema') capability?: string,
     ): Promise<StandardResponse<any>> {
-        return new StandardResponse(await this.dealersService.getDealerPurchaseDetail(user.id, id));
+        return new StandardResponse(await this.dealersService.getDealerPurchaseDetail(user.id, id, capability));
     }
 
     @Get('purchases/:id/inspection-notes')

@@ -49,7 +49,9 @@ import { io } from 'socket.io-client';
 import { getAccessToken } from '../../lib/supabase';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { haptics } from '../../lib/haptics';
-import { BuyerDamageViewer } from '../../components/damage/BuyerDamageViewer';
+import { BuyerDamageViewer, useNativeBuyerReport, useNativeBuyerScope } from '../../components/damage/BuyerDamageViewer';
+import { getAuctionDamageReport } from '../../lib/damageApi';
+import { damageSchemaKind } from '../../lib/damageModelContract';
 import { BuyerVehicleFacts } from '../../components/BuyerVehicleFacts';
 import { formatEngineDisplacement } from '../../lib/engineDisplacement';
 import { GradeChip } from '../../components/GradeChip';
@@ -217,7 +219,14 @@ const AUCTION_NATIVE_ALERT = Alert;
 const AUCTION_WORKSPACE_OPERATIONS = { apiClient, getAuction, getDealerAccess, placeBid, declineProvisionalOffer,
   triggerBuyItNow, confirmBuyItNow, declineBuyItNow, createChatRoom, createInspectionFromAuction };
 
-export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
+export const AuctionDetailScreen: React.FC<Props> = props => {
+  const requestedAuction = (props.route.params.listing as { auctionId?: string }).auctionId ?? '';
+  const scope = useNativeBuyerScope('auction:' + requestedAuction);
+  if (scope.pending) return <AuctionDetailSkeleton />;
+  return <AuctionDetailContent key={scope.identityKey} {...props} identityKey={scope.identityKey} isCurrent={scope.isCurrent} />;
+};
+
+const AuctionDetailContent: React.FC<Props & { identityKey: string; isCurrent: () => boolean }> = ({ route, navigation, identityKey, isCurrent }) => {
   const workspaceScope = useRef(createNativeWorkspaceScope()).current;
   const Alert = useMemo(() => bindNativeWorkspaceAlert(workspaceScope, AUCTION_NATIVE_ALERT), [workspaceScope]);
   const { apiClient, getAuction, getDealerAccess, placeBid, declineProvisionalOffer,
@@ -302,15 +311,6 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   // ── Auction lifecycle ──
   const [endedPayload, setEndedPayload] = useState<AuctionEndPayload | null>(null);
 
-  // Damage records — fetched from /damage/:listingId once the auction loads.
-  // Auctions show damage on the buyer side for parity with the web
-  // /auctions/live/[id] page, which renders the real ThreeDVehicleViewer with
-  // clickable zones tied to DamageRecord.part strings. Mobile now shares the
-  // same read-only BuyerDamageViewer as VehicleDetailScreen (mobile-production-
-  // readiness-plan.md F8 — this used to be the flatter 2D DamageMapViewer).
-  const [damageRecords, setDamageRecords] = useState<any[]>([]);
-  const [damageLoading, setDamageLoading] = useState(true);
-  const [damageError, setDamageError] = useState(false);
   const [endTime, setEndTime] = useState<Date | null>(listingObj.endsAt ? new Date(listingObj.endsAt) : null);
   const [startTime, setStartTime] = useState<Date | null>(null);
   const [watchers, setWatchers] = useState<number>(listingObj.viewers ?? 0);
@@ -350,6 +350,13 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const socketRef = useRef<any>(null);
   const auctionId: string | null = listingObj.auctionId ?? null;
+  const { presentation: damagePresentation, retry: fetchDamageRecords } = useNativeBuyerReport({
+    entityId: auctionId ?? '', identityKey,
+    snapshot: auction?.id === auctionId ? auction.listing : undefined,
+    enabled: Boolean(auctionId && auction?.id === auctionId), refreshKey: auction?.status,
+    loadReport: getAuctionDamageReport, isCurrent,
+  });
+
 
   // ─── Countdown pulse effect ───────────────────────────────────────────────
 
@@ -379,8 +386,12 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
 
   // ─── Load auction ─────────────────────────────────────────────────────────
 
+  const auctionLoadRequest = useRef(0);
   const loadAuction = useCallback((opts?: { silent?: boolean }) => {
-    if (!auctionId) { setLoading(false); return Promise.resolve(); }
+    if (!isCurrent()) return Promise.resolve();
+    const request = ++auctionLoadRequest.current;
+    const active = () => request === auctionLoadRequest.current && isCurrent();
+    if (!auctionId) { setLoadError('This auction is unavailable. Reopen it from the auction list.'); setLoading(false); return Promise.resolve(); }
     setLoadError(null);
     // A silent load is a resync behind a live screen (socket reconnect, AUC-017).
     // Showing the full-screen loader there would blank out the auction the user
@@ -388,6 +399,8 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
     if (!opts?.silent) setLoading(true);
     return getAuction(auctionId)
       .then(data => {
+        if (!active()) return;
+        if (data.id !== auctionId || !data.listing) throw new Error('The auction details do not match the requested auction.');
         setAuction(data);
         const et = new Date(data.endTime);
         const st = new Date(data.startTime);
@@ -427,11 +440,11 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
         setBinPendingBuyerId(data.buyItNowPendingBuyerId ?? null);
         setBinResponseDeadline(data.buyItNowResponseDeadline ?? null);
       })
-      .catch(() => { if (!opts?.silent) setLoadError('Failed to load auction. Please try again.'); })
-      .finally(() => { if (!opts?.silent) setLoading(false); });
-  }, [auctionId, businessUserId]);
+      .catch(error => { if (active() && !opts?.silent) setLoadError(error instanceof Error ? error.message : 'Failed to load auction. Please try again.'); })
+      .finally(() => { if (active() && !opts?.silent) setLoading(false); });
+  }, [auctionId, businessUserId, isCurrent, getAuction]);
 
-  useEffect(() => { loadAuction(); }, [loadAuction]);
+  useEffect(() => { void loadAuction(); return () => { auctionLoadRequest.current++; }; }, [loadAuction]);
 
   // Held in a ref so the socket effect can resync on reconnect without taking
   // `loadAuction` as a dependency. `loadAuction` is keyed on the whole
@@ -441,25 +454,6 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   // changed. Putting the callback in its deps would reintroduce exactly that.
   const loadAuctionRef = useRef(loadAuction);
   useEffect(() => { loadAuctionRef.current = loadAuction; }, [loadAuction]);
-
-  // ─── Damage records fetch ────────────────────────────────────────────────
-  // Runs once the linked listingId is known (from route or loaded auction).
-  // Extracted to a stable callback so the buyer damage viewer's retry button
-  // can re-run the exact same fetch — a failed fetch used to be swallowed
-  // silently and render identically to "no damage recorded," indistinguishable
-  // from the 3D model failing to load (mobile-production-readiness-plan.md F41).
-  const damageRequest = useRef(0);
-  const fetchDamageRecords = useCallback(() => {
-    const request = ++damageRequest.current;
-    setDamageLoading(true); setDamageError(false); setDamageRecords([]);
-    if (!auctionId) { setDamageError(true); setDamageLoading(false); return; }
-    apiClient<{ success: boolean; data: any[] }>(`/auctions/${auctionId}/damage`)
-      .then(res => { if (request !== damageRequest.current) return; if (!res?.success || !Array.isArray(res.data)) throw Error("Invalid damage response"); setDamageRecords(res.data); })
-      .catch(() => { if(request === damageRequest.current) setDamageError(true); })
-      .finally(() => { if(request === damageRequest.current) setDamageLoading(false); });
-  }, [auctionId, auction?.status]);
-
-  useEffect(() => { fetchDamageRecords(); return () => { damageRequest.current++; }; }, [fetchDamageRecords]);
 
   // ─── Socket ───────────────────────────────────────────────────────────────
 
@@ -1115,12 +1109,12 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
     return <AuctionDetailSkeleton />;
   }
 
-  if (loadError) {
+  if (loadError || !auction || auction.id !== auctionId) {
     return (
       <View style={[s.container, { alignItems: 'center', justifyContent: 'center', gap: 12 }]}>
         <StatusBar barStyle={themeStatusBarStyle} translucent backgroundColor="transparent" />
         <Ionicons name="hammer-outline" size={40} color={Colors.textMuted} />
-        <Text style={s.muted}>{loadError}</Text>
+        <Text style={s.muted}>{loadError ?? 'Auction details are unavailable. Please reopen this auction.'}</Text>
         <TouchableOpacity style={s.retryBtn} onPress={() => loadAuction()} activeOpacity={0.8}>
           <Text style={s.retryBtnText}>Try Again</Text>
         </TouchableOpacity>
@@ -2173,9 +2167,12 @@ export const AuctionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                   <Ionicons name="warning-outline" size={13} color={Colors.warning} />
                   <Text style={[s.cardSectionTitle, { marginBottom: 0 }]}>Condition & Damage</Text>
                 </View>
-                <GradeChip grade={(auction?.listing as any)?.exteriorGrade} variant="pill" />
+                {damagePresentation.canGrade && <View>
+                  {damagePresentation.viewerProvenance.damageSchemaVersion === 2 && <Text style={s.muted}>Reported damage grade</Text>}
+                  <GradeChip grade={damagePresentation.grade} variant="pill" />
+                </View>}
               </View>
-              {!['CARAVAN', 'CAMPERVAN'].includes(auction?.listing?.bodyType || '') && <BuyerDamageViewer records={damageRecords} isLoading={damageLoading} bodyTypeLabel={auction?.listing?.bodyType ?? listing.bodyTypeRaw ?? listing.category} hasError={damageError} onRetry={fetchDamageRecords} />}
+              {(damageSchemaKind(auction.listing.damageSchemaVersion) !== 'legacy' || !['CARAVAN', 'CAMPERVAN'].includes(auction.listing.bodyType || '')) && <BuyerDamageViewer presentation={damagePresentation} identityKey={identityKey} onRetry={fetchDamageRecords} />}
               {(auction?.listing as any)?.mechanicalIssues ? (
                 <View style={{ marginTop: 12, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(245,158,11,0.28)', backgroundColor: 'rgba(245,158,11,0.07)' }}>
                   <Text style={[s.specKey, { color: Colors.warning, marginBottom: 5 }]}>KNOWN MECHANICAL PROBLEMS</Text>

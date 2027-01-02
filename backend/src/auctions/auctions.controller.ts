@@ -39,6 +39,7 @@ import { UserRole } from '@prisma/client';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { StandardResponse } from '../listings/dto/response.dto';
 import { TradeAuctionAccessGuard } from './trade-access.guard';
+import { assertCompatibleDamageRead } from '../damage/damage-model-version';
 
 @ApiTags('Auctions')
 @Controller('auctions')
@@ -71,8 +72,8 @@ export class AuctionsController {
     @ApiOperation({ summary: 'Get all live (ACTIVE) auctions — dealers only' })
     @ApiResponse({ status: 200, description: 'List of active auctions' })
     @ApiResponse({ status: 403, description: 'Trade Exchange is restricted to dealer accounts' })
-    async findAllActive() {
-        const auctions = await this.auctionsService.findAllActive();
+    async findAllActive(@Headers('x-carmazium-damage-schema') capability?: string) {
+        const auctions = await this.auctionsService.findAllActive(capability);
         return new StandardResponse(auctions);
     }
 
@@ -85,8 +86,9 @@ export class AuctionsController {
     async findAllScheduled(
         @Query('page') page = '1',
         @Query('limit') limit = '20',
+        @Headers('x-carmazium-damage-schema') capability?: string,
     ) {
-        const result = await this.auctionsService.findAllScheduled(+page, +limit);
+        const result = await this.auctionsService.findAllScheduled(+page, +limit, capability);
         return new StandardResponse(result);
     }
 
@@ -128,7 +130,6 @@ export class AuctionsController {
 
     @Get(':id/damage')
     @Header('Cache-Control', 'private, no-store')
-    @Header('Vary', 'Origin, X-CarMazium-Damage-Schema')
     @UseGuards(SessionAuthGuard)
     @ApiOperation({ summary: 'Get seller-reported damage in the authorised auction context' })
     async getAuctionDamage(@Param('id') id: string, @CurrentUser() user: any,
@@ -142,8 +143,12 @@ export class AuctionsController {
     @ApiOperation({ summary: 'Get full Trade Exchange auction details by ID' })
     @ApiResponse({ status: 200, description: 'Auction details with bids and listing' })
     @ApiResponse({ status: 404, description: 'Auction not found' })
-    async findOne(@Param('id') id: string, @CurrentUser() user: any) {
+    async findOne(@Param('id') id: string, @CurrentUser() user: any,
+        @Headers('x-carmazium-damage-schema') capability?: string) {
         const auction = await this.auctionsService.findOne(id, user?.id);
+        // Existing optional auth + trade guards run before this HTTP boundary.
+        // Internal lifecycle calls to findOne do not acquire a client gate.
+        assertCompatibleDamageRead(auction.listing, capability);
         return new StandardResponse(auction);
     }
 

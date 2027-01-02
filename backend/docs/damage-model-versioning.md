@@ -62,7 +62,13 @@ Compatible condition readers send `X-CarMazium-Damage-Schema: 2`.
 
 Dedicated `GET /damage/:listingId` and `GET /auctions/:id/damage` reject unsupported v2/unknown formats with HTTP 409 and `code: DAMAGE_CLIENT_UPGRADE_REQUIRED`. Legacy access rules and response data remain unchanged. Successful responses retain `data` as a record array and add top-level `damageSchemaVersion` and `damageModelId`, even for zero records.
 
-`GET /listings/:slug` continues to return listing and model facts to older clients, but omits unsupported embedded `damageRecords`. It must not substitute an empty array, which would imply a successfully loaded damage-free report. Schema-compatible reads retain the evidence. The response varies by the capability header.
+Full listing and auction details reject incompatible readers with HTTP 409 after existing authorization and before view-count or backfill writes. The guard applies to the complete condition-bearing response; deleting only `damageRecords` would let an older app invent an empty report from its preloaded card.
+
+Discovery queries apply the shared compatibility predicate in PostgreSQL before page limits, counts, featured limits and facets. This includes public, own and seller listings, active/scheduled auctions, watchlist and shortlist. Legacy null/1 rows remain available. A schema-2 manual-only row is readable by a schema-2 client; unknown schemas and model IDs remain unsupported.
+
+Create/reuse, import, conversion and linked-copy responses check the caller capability before their writes. A support header alone never grants fresh creation. Purchase endpoints withhold an incompatible optional `listingRecord` in full, using its own saved snapshot binding, while retaining payment, fees and handover details. Obligation collections are not silently filtered; incompatible sale/status action responses use a summary acknowledgement rather than a full advert.
+
+Capability-dependent routes merge `X-CarMazium-Damage-Schema` into `Vary`, preserving `Origin`. Authenticated and mutation responses are `private, no-store`.
 
 New purchase evidence snapshots include the persisted schema, model and vehicle type; existing historical snapshot JSON is not modified.
 

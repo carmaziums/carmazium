@@ -43,8 +43,11 @@ test('public 3D only shows saved seller damage and projects late arriving record
   assert.match(viewer, /webViewRef\.current\.injectJavaScript\(/);
   assert.match(viewer, /\[viewerHtml, projectedZoneKey, editable\]/);
   for (const model of ['sedan', 'hatchback', 'suv']) assert.ok(viewer.includes(model + '.glb'));
-  assert.match(buyer, /buildBuyerDamagePins\(hasError \|\| isLoading \? \[\] : records, bodyTypeLabel\)/);
-  assert.match(buyer, /pins=\{pins\}/);
+  assert.match(buyer, /presentation.canRenderModel/);
+  assert.match(buyer, /pins=\{presentation.pins\}/);
+  assert.match(buyer, /damageSchemaVersion=\{presentation.viewerProvenance.damageSchemaVersion\}/);
+  assert.match(buyer, /damageModelId=\{presentation.viewerProvenance.damageModelId\}/);
+  assert.match(buyer, /presentation.canSayNoDamage/);
   assert.doesNotMatch(buyer, /onSurfaceTap=/);
   assert.match(html, /if\(!_editable/);
   assert.match(buyer, /not an independent inspection/);
@@ -56,10 +59,12 @@ test('both retail and auction buyer pages expose complete saved government MOT f
   const facts = source('components/BuyerVehicleFacts.tsx');
   const listings = source('lib/listingsApi.ts');
   assert.match(retail, /getRawListingById\(listing\.id\)/);
-  assert.match(retail, /setVehicleFactsState\(record \? 'loaded' : 'failed'\)/);
+  assert.match(retail, /record\?\.id === listing.id \? record : null/);
+  assert.match(retail, /setVehicleFactsState\(verified \? 'loaded' : 'failed'\)/);
   assert.match(retail, /Retry full vehicle details/);
-  assert.match(retail, /setVehicleFactsAttempt\(previous => previous \+ 1\)/);
-  assert.match(retail, /<BuyerVehicleFacts record=\{fullVehicleFacts \?\? listing\}/);
+  assert.match(retail, /setVehicleFactsAttempt\(value => value \+ 1\)/);
+  assert.match(retail, /vehicleFactsState !== 'loaded' \|\| fullVehicleFacts\?\.id !== listing.id/);
+  assert.match(retail, /<BuyerVehicleFacts record=\{fullVehicleFacts\}/);
   assert.match(auction, /<BuyerVehicleFacts record=\{auction\?\.listing \?\? listing\}/);
   for (const field of ['motHistory', 'firstUsedDate', 'dateOfLastV5CIssued', 'markedForExport', 'numberOfKeys', 'driveType']) {
     assert.ok(listings.includes(field), 'API mapping missing ' + field);

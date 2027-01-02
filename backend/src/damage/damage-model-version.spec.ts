@@ -3,6 +3,7 @@ import {
   DAMAGE_MODEL_CATALOGUE, assertDamageModelClassificationEdit, damageModelV2Active,
   freshDamageModelBinding, getDamageModelCapabilities, inheritedDamageModelBinding,
   omitUnsupportedDamageRecords, resolveDamageModelId,
+  supportsDamageRead, compatibleListingAcknowledgement, damageCompatibleListingWhere,
 } from './damage-model-version';
 
 describe('server-owned damage model version boundary', () => {
@@ -76,5 +77,33 @@ describe('server-owned damage model version boundary', () => {
     expect(listing.damageRecords).toEqual([{ id: 'proof' }]);
     expect(omitUnsupportedDamageRecords(listing, '2')).toBe(listing);
     expect(omitUnsupportedDamageRecords({ ...listing, damageSchemaVersion: 99 }, '2')).not.toHaveProperty('damageRecords');
+  });
+
+  it.each([undefined, '1', '3', '2, 2'])('does not infer support from an absent/unknown capability %j', capability => {
+    expect(supportsDamageRead({}, capability)).toBe(true);
+    expect(supportsDamageRead({ damageSchemaVersion: 1 }, capability)).toBe(true);
+    expect(supportsDamageRead({ damageSchemaVersion: 2, damageModelId: 'motorcycle-v1' }, capability)).toBe(false);
+    expect(supportsDamageRead({ damageSchemaVersion: 2, damageModelId: null }, capability)).toBe(false);
+    expect(damageCompatibleListingWhere(capability)).toEqual({ OR: [{ damageSchemaVersion: null }, { damageSchemaVersion: 1 }] });
+  });
+
+  it('supports explicit manual null but rejects missing, malformed and future identities even with capability 2', () => {
+    expect(supportsDamageRead({ damageSchemaVersion: 2, damageModelId: null }, '2')).toBe(true);
+    for (const damageModelId of [undefined, '', 'future-v1', 2, {}, []]) {
+      expect(supportsDamageRead({ damageSchemaVersion: 2, damageModelId } as any, '2')).toBe(false);
+    }
+    for (const damageSchemaVersion of [0, 3, 99, '2', Number.NaN]) {
+      expect(supportsDamageRead({ damageSchemaVersion, damageModelId: 'motorcycle-v1' } as any, '2')).toBe(false);
+    }
+  });
+
+  it('acknowledges obligation completion without returning an incompatible condition-bearing advert', () => {
+    const saved = { id: 'sold', title: 'Original motorcycle', slug: 'bike', type: 'CLASSIFIED', status: 'SOLD',
+      damageSchemaVersion: 2, damageModelId: 'motorcycle-v1', bodyType: null, exteriorGrade: 1,
+      damageRecords: [{ id: 'proof', coords: { referenceModelId: 'motorcycle-v1' } }] };
+    expect(compatibleListingAcknowledgement(saved, '2')).toBe(saved);
+    expect(compatibleListingAcknowledgement(saved)).toEqual({ id: 'sold', title: saved.title, slug: 'bike',
+      type: 'CLASSIFIED', status: 'SOLD', damageSchemaVersion: 2, damageModelId: 'motorcycle-v1', damageClientUpgradeRequired: true });
+    expect(saved.damageRecords).toHaveLength(1);
   });
 });

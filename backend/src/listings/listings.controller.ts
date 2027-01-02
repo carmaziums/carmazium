@@ -1,7 +1,6 @@
 import {
     Controller,
     Get,
-    Header,
     Headers,
     Post,
     Body,
@@ -42,7 +41,7 @@ import { OptionalSessionAuthGuard } from '../auth/guards/optional-session-auth.g
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { TradeListingAccessGuard } from '../auctions/trade-access.guard';
 import { ConvertAuctionToRetailDto } from './dto/convert-auction-to-retail.dto';
-import type { DamageModelIntent } from '../damage/damage-model-version';
+import { compatibleListingAcknowledgement, type DamageModelIntent } from '../damage/damage-model-version';
 
 
 
@@ -88,11 +87,12 @@ export class ListingsController {
         @Body('title') title: string,
         @CurrentUser() user: any,
         @Body('damageModelIntent') damageModelIntent?: DamageModelIntent,
+        @Headers('x-carmazium-damage-schema') capability?: string,
     ) {
         if (!url) throw new BadRequestException('url is required');
         if (!price) throw new BadRequestException('price is required');
         if (!vrm) throw new BadRequestException('vrm is required');
-        const listing = await this.listingsService.importFromUrl(url, user.id, { price: Number(price), vrm, badgeTier, title, damageModelIntent });
+        const listing = await this.listingsService.importFromUrl(url, user.id, { price: Number(price), vrm, badgeTier, title, damageModelIntent }, capability);
         return new StandardResponse(listing);
     }
 
@@ -168,8 +168,9 @@ export class ListingsController {
     async create(
         @Body() createListingDto: CreateListingDto,
         @CurrentUser() user: any,
+        @Headers('x-carmazium-damage-schema') capability?: string,
     ): Promise<StandardResponse<Listing>> {
-        const listing = await this.listingsService.create(createListingDto, user.id);
+        const listing = await this.listingsService.create(createListingDto, user.id, capability);
         return new StandardResponse(listing);
     }
 
@@ -196,13 +197,14 @@ export class ListingsController {
     })
     async findAll(
         @Query() filterDto: ListingFilterDto,
+        @Headers('x-carmazium-damage-schema') capability?: string,
     ): Promise<PaginatedResponse<Listing>> {
         // Auction stock is trade-only. The public retail endpoint must never
         // become an alternate Trade Exchange feed via ?listingType=AUCTION.
         if (filterDto.listingType === 'AUCTION') {
             throw new ForbiddenException('Auction stock is available only through the Trade Exchange.');
         }
-        const { data, total } = await this.listingsService.findAll(filterDto);
+        const { data, total } = await this.listingsService.findAll(filterDto, capability);
         const page = filterDto.page || 1;
         const limit = filterDto.limit || 20;
 
@@ -215,14 +217,14 @@ export class ListingsController {
      */
     @Get('facets/search-options')
     @ApiOperation({ summary: 'Make, model and trim options from active public retail stock' })
-    async getSearchOptions(@Query() filters: ListingFilterDto) {
-        return new StandardResponse(await this.listingsService.getSearchOptions(filters.vehicleType));
+    async getSearchOptions(@Query() filters: ListingFilterDto, @Headers('x-carmazium-damage-schema') capability?: string) {
+        return new StandardResponse(await this.listingsService.getSearchOptions(filters.vehicleType, capability));
     }
 
     @Get('facets/makes')
     @ApiOperation({ summary: 'Live retail listing counts per make' })
-    async getMakeCounts(): Promise<StandardResponse<{ make: string; count: number }[]>> {
-        return new StandardResponse(await this.listingsService.getMakeCounts());
+    async getMakeCounts(@Headers('x-carmazium-damage-schema') capability?: string): Promise<StandardResponse<{ make: string; count: number }[]>> {
+        return new StandardResponse(await this.listingsService.getMakeCounts(capability));
     }
 
     /**
@@ -235,8 +237,8 @@ export class ListingsController {
         description: 'Returns currently active featured listings, ordered by expiry date.',
     })
     @ApiResponse({ status: 200, description: 'Array of featured listings' })
-    async getFeatured(): Promise<StandardResponse<Listing[]>> {
-        const listings = await this.listingsService.getFeaturedListings(8);
+    async getFeatured(@Headers('x-carmazium-damage-schema') capability?: string): Promise<StandardResponse<Listing[]>> {
+        const listings = await this.listingsService.getFeaturedListings(8, capability);
         return new StandardResponse(listings);
     }
 
@@ -262,8 +264,9 @@ export class ListingsController {
     async findMyListings(
         @CurrentUser() user: any,
         @Query() filterDto: ListingFilterDto,
+        @Headers('x-carmazium-damage-schema') capability?: string,
     ): Promise<PaginatedResponse<Listing>> {
-        const { data, total } = await this.listingsService.findMyListings(user.id, filterDto);
+        const { data, total } = await this.listingsService.findMyListings(user.id, filterDto, capability);
         const page = filterDto.page || 1;
         const limit = filterDto.limit || 20;
         return new PaginatedResponse(data, total, page, limit);
@@ -385,10 +388,11 @@ export class ListingsController {
     async retailConversionCandidate(
         @Query('vrm') vrm: string,
         @CurrentUser() user: any,
+        @Headers('x-carmazium-damage-schema') capability?: string,
     ): Promise<StandardResponse<any>> {
         if (!vrm) throw new BadRequestException('vrm is required');
         return new StandardResponse(
-            await this.listingsService.getRetailConversionCandidate(user.id, vrm),
+            await this.listingsService.getRetailConversionCandidate(user.id, vrm, capability),
         );
     }
 
@@ -399,7 +403,6 @@ export class ListingsController {
      * to avoid treating query parameters as slug values
      */
     @Get(':slug')
-    @Header('Vary', 'Origin, X-CarMazium-Damage-Schema')
     @ApiOperation({
         summary: 'Get listing by slug',
         description: 'Retrieves a single listing by its SEO-friendly slug',
@@ -459,8 +462,9 @@ export class ListingsController {
         @Param('id') id: string,
         @Body() updateListingDto: UpdateListingDto,
         @CurrentUser() user: any,
+        @Headers('x-carmazium-damage-schema') capability?: string,
     ): Promise<StandardResponse<Listing>> {
-        const listing = await this.listingsService.update(id, user.id, updateListingDto);
+        const listing = await this.listingsService.update(id, user.id, updateListingDto, capability);
         return new StandardResponse(listing);
     }
 
@@ -476,9 +480,10 @@ export class ListingsController {
         @Param('id') id: string,
         @Body() dto: ConvertAuctionToRetailDto,
         @CurrentUser() user: any,
+        @Headers('x-carmazium-damage-schema') capability?: string,
     ): Promise<StandardResponse<any>> {
         return new StandardResponse(
-            await this.listingsService.convertAuctionToRetail(id, user.id, dto),
+            await this.listingsService.convertAuctionToRetail(id, user.id, dto, capability),
         );
     }
 
@@ -495,9 +500,10 @@ export class ListingsController {
         @Body('price') price: number,
         @Body('badgeTier') badgeTier: 'BASIC' | 'STANDARD' | 'PREMIUM',
         @CurrentUser() user: any,
+        @Headers('x-carmazium-damage-schema') capability?: string,
     ) {
         if (!price || !badgeTier) throw new BadRequestException('price and badgeTier are required');
-        const result = await this.listingsService.alsoListRetail(id, user.id, { price, badgeTier });
+        const result = await this.listingsService.alsoListRetail(id, user.id, { price, badgeTier }, capability);
         return new StandardResponse(result);
     }
 
@@ -513,8 +519,9 @@ export class ListingsController {
         @Param('id') id: string,
         @Body() dto: AlsoAuctionDto,
         @CurrentUser() user: any,
+        @Headers('x-carmazium-damage-schema') capability?: string,
     ) {
-        const result = await this.listingsService.alsoAuction(id, user.id, dto);
+        const result = await this.listingsService.alsoAuction(id, user.id, dto, capability);
         return new StandardResponse(result);
     }
 
@@ -555,9 +562,10 @@ export class ListingsController {
         @Param('id') id: string,
         @Body() updateStatusDto: UpdateStatusDto,
         @CurrentUser() user: any,
-    ): Promise<StandardResponse<Listing>> {
+        @Headers('x-carmazium-damage-schema') capability?: string,
+    ): Promise<StandardResponse<any>> {
         const listing = await this.listingsService.updateStatus(id, user.id, updateStatusDto.status, updateStatusDto.buyerPostcode);
-        return new StandardResponse(listing);
+        return new StandardResponse(compatibleListingAcknowledgement(listing, capability));
     }
 
     /**
@@ -578,9 +586,10 @@ export class ListingsController {
         @Param('id') id: string,
         @Body() recordSaleDto: RecordSaleDto,
         @CurrentUser() user: any,
-    ): Promise<StandardResponse<Listing>> {
+        @Headers('x-carmazium-damage-schema') capability?: string,
+    ): Promise<StandardResponse<any>> {
         const listing = await this.listingsService.recordSale(id, user.id, recordSaleDto);
-        return new StandardResponse(listing);
+        return new StandardResponse(compatibleListingAcknowledgement(listing, capability));
     }
 
     /**
@@ -599,8 +608,10 @@ export class ListingsController {
     async completePurchase(
         @Param('id') id: string,
         @CurrentUser() user: any,
-    ): Promise<StandardResponse<Listing>> {
-        return new StandardResponse(await this.listingsService.completeRetailSaleAsBuyer(id, user.id));
+        @Headers('x-carmazium-damage-schema') capability?: string,
+    ): Promise<StandardResponse<any>> {
+        const listing = await this.listingsService.completeRetailSaleAsBuyer(id, user.id);
+        return new StandardResponse(compatibleListingAcknowledgement(listing, capability));
     }
 
 

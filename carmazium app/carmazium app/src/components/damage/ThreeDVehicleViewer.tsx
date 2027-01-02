@@ -9,6 +9,10 @@ import { Colors } from '../../constants/colors';
 import { FontFamily, FontSize } from '../../constants/typography';
 import type { BuyerDamagePin, DamagePoint } from '../../lib/damageMarkers';
 import { selectDamageModel, type DamageModel } from '../../lib/damageModel';
+import { damageSchemaKind } from '../../lib/damageModelContract';
+import { getDamageModelDefinition } from '../../lib/damageModelRegistry';
+import type { NativeReferenceSurfaceTap } from '../../lib/nativeDamageViewerBridge';
+import { ReferenceVehicleViewer, ReferenceViewerUnavailable } from './ReferenceVehicleViewer';
 
 // ── Assets resolved once at module level so require() runs at build time ──────
 const HTML_MODULE = require('../../assets/3d/viewer.html');
@@ -85,14 +89,24 @@ function loadGlbBase64(model: DamageModel): Promise<string> {
 
 export interface ThreeDVehicleViewerProps {
   pins: BuyerDamagePin[];
+  damageSchemaVersion?: number | null;
+  damageModelId?: string | null;
   selectedDamageId?: string | null;
+  /** Legacy point callback. Schema 2 never invokes this callback. */
   onSurfaceTap?: (point: DamagePoint) => void;
+  /** Semantic hit from the immutable schema-2 model and panel catalogue. */
+  onReferenceSurfaceTap?: (tap: NativeReferenceSurfaceTap) => void;
   onDamagePinPress?: (id: string) => void;
   height?: number;
   bodyTypeLabel?: string;
 }
 
 export function ThreeDVehicleViewer(props: ThreeDVehicleViewerProps) {
+  if (damageSchemaKind(props.damageSchemaVersion) !== 'legacy') {
+    const reference = getDamageModelDefinition(props);
+    return reference ? <ReferenceVehicleViewer key={reference.id} {...props} model={reference} />
+      : <ReferenceViewerUnavailable height={props.height} manualOnly={props.damageSchemaVersion === 2 && props.damageModelId === null} />;
+  }
   const model = selectDamageModel(props.bodyTypeLabel);
   return <ThreeDVehicleViewerInstance key={model} {...props} model={model} />;
 }

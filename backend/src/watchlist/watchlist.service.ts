@@ -1,5 +1,6 @@
 import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertCompatibleDamageRead, damageCompatibleListingWhere, type DamageReadCapability } from '../damage/damage-model-version';
 
 @Injectable()
 export class WatchlistService {
@@ -8,7 +9,7 @@ export class WatchlistService {
     /**
      * Add a listing to user's watchlist
      */
-    async add(userId: string, listingId: string) {
+    async add(userId: string, listingId: string, capability?: DamageReadCapability) {
         // Check if listing exists
         const listing = await this.prisma.listing.findUnique({
             where: { id: listingId },
@@ -17,6 +18,7 @@ export class WatchlistService {
         if (!listing || listing.deletedAt) {
             throw new NotFoundException('Listing not found');
         }
+        assertCompatibleDamageRead(listing, capability);
 
         // Check if already in watchlist
         const existing = await this.prisma.watchlistItem.findUnique({
@@ -59,11 +61,14 @@ export class WatchlistService {
     /**
      * Get user's watchlist
      */
-    async findAll(userId: string, page = 1, limit = 20, retailOnly = false) {
+    async findAll(userId: string, page = 1, limit = 20, retailOnly = false, capability?: DamageReadCapability) {
         const skip = (page - 1) * limit;
         // Apply the retail filter before pagination/counting, so a mixed
         // watchlist never produces an incorrectly empty Saved Retail page.
-        const where = retailOnly ? { userId, listing: { type: 'CLASSIFIED' as const } } : { userId };
+        const where = { userId, listing: {
+            ...(retailOnly ? { type: 'CLASSIFIED' as const } : {}),
+            AND: [damageCompatibleListingWhere(capability)],
+        } };
 
         const [items, total] = await Promise.all([
             this.prisma.watchlistItem.findMany({
@@ -85,6 +90,10 @@ export class WatchlistService {
                             mileage: true,
                             fuelType: true,
                             transmission: true,
+                            bodyType: true,
+                            vehicleType: true,
+                            damageSchemaVersion: true,
+                            damageModelId: true,
                             location: true,
                             viewCount: true,
                         },
@@ -105,7 +114,7 @@ export class WatchlistService {
      * but does not expose trade auction data from the general watchlist route.
      * Include cancelled/ended items in All so they can be removed deliberately.
      */
-    async findAuctionShortlist(userId: string, page = 1, limit = 12, liveOnly = true) {
+    async findAuctionShortlist(userId: string, page = 1, limit = 12, liveOnly = true, capability?: DamageReadCapability) {
         const validPage = Number.isSafeInteger(page) && page > 0 ? page : 1;
         const validLimit = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 50) : 12;
         const now = new Date();
@@ -113,6 +122,7 @@ export class WatchlistService {
             userId,
             listing: {
                 deletedAt: null,
+                AND: [damageCompatibleListingWhere(capability)],
                 ...(liveOnly ? { status: 'ACTIVE' as const } : {}),
                 auction: {
                     is: {
@@ -134,6 +144,7 @@ export class WatchlistService {
                         select: {
                             id: true, title: true, images: true, make: true, model: true,
                             year: true, mileage: true, status: true,
+                            bodyType: true, vehicleType: true, damageSchemaVersion: true, damageModelId: true,
                             auction: {
                                 select: {
                                     id: true, status: true, startTime: true,
@@ -174,7 +185,7 @@ export class WatchlistService {
     /**
      * Get watchlist count for user
      */
-    async getCount(userId: string): Promise<number> {
-        return this.prisma.watchlistItem.count({ where: { userId } });
+    async getCount(userId: string, capability?: DamageReadCapability): Promise<number> {
+        return this.prisma.watchlistItem.count({ where: { userId, listing: { AND: [damageCompatibleListingWhere(capability)] } } });
     }
 }

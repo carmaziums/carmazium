@@ -50,7 +50,9 @@ import {
 } from '../../lib/hpiApi';
 import { createChatRoom } from '../../lib/chatApi';
 import { useChat } from '../../context/ChatContext';
-import { BuyerDamageViewer } from '../../components/damage/BuyerDamageViewer';
+import { BuyerDamageViewer, useNativeBuyerReport, useNativeBuyerScope } from '../../components/damage/BuyerDamageViewer';
+import { getDamageReport } from '../../lib/damageApi';
+import { damageSchemaKind } from '../../lib/damageModelContract';
 import { GradeChip } from '../../components/GradeChip';
 import { getServiceSettings } from '../../lib/servicesApi';
 import { useAuthStore } from '../../store/authStore';
@@ -167,7 +169,13 @@ const SPEC_GROUPS: { title: string; rows: (l: CarListing) => SpecRow[] }[] = [
   },
 ];
 
-export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
+export const VehicleDetailScreen: React.FC<Props> = props => {
+  const scope = useNativeBuyerScope('listing:' + props.route.params.listing.id);
+  if (scope.pending) return <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}><ActivityIndicator color={Colors.accent} /><Text>Checking your account…</Text></View>;
+  return <VehicleDetailContent key={scope.identityKey} {...props} identityKey={scope.identityKey} isCurrent={scope.isCurrent} />;
+};
+
+const VehicleDetailContent: React.FC<Props & { identityKey: string; isCurrent: () => boolean }> = ({ route, navigation, identityKey, isCurrent }) => {
   // Paused while a finger is on the 3D damage viewer (lib/scrollLock.ts).
   const scrollLocked = useScrollLocked();
   const { listing } = route.params;
@@ -189,14 +197,15 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
     // throw, so a catch-only handler used to disguise missing MOT/DVLA facts
     // as if the seller had never supplied them.
     getRawListingById(listing.id).then(record => {
-      if (cancelled) return;
-      setFullVehicleFacts(record);
-      setVehicleFactsState(record ? 'loaded' : 'failed');
+      if (cancelled || !isCurrent()) return;
+      const verified = record?.id === listing.id ? record : null;
+      setFullVehicleFacts(verified);
+      setVehicleFactsState(verified ? 'loaded' : 'failed');
     }).catch(() => {
-      if (!cancelled) setVehicleFactsState('failed');
+      if (!cancelled && isCurrent()) setVehicleFactsState('failed');
     });
     return () => { cancelled = true; };
-  }, [listing.id, vehicleFactsAttempt]);
+  }, [listing.id, vehicleFactsAttempt, isCurrent]);
 
   const isCaravan = listing.bodyTypeRaw === 'CARAVAN' || (fullVehicleFacts as any)?.bodyType === 'CARAVAN';
 
@@ -270,10 +279,11 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   // never actually run HpiService.fetchAndSaveReport.
   const [hpiCheckoutUrl, setHpiCheckoutUrl] = useState<string | null>(null);
 
-  // Damage records
-  const [damageRecords, setDamageRecords] = useState<any[]>([]);
-  const [damageLoading, setDamageLoading] = useState(true);
-  const [damageError, setDamageError] = useState(false);
+  const { presentation: damagePresentation, retry: fetchDamageRecords } = useNativeBuyerReport({
+    entityId: listing.id, identityKey, snapshot: fullVehicleFacts,
+    enabled: vehicleFactsState === 'loaded' && fullVehicleFacts?.id === listing.id,
+    loadReport: getDamageReport, isCurrent,
+  });
 
   // Seller contact phone — server-side rule also exposes ACTIVE PREMIUM retail
   // contact publicly, using this listing id as the entitlement context.
@@ -513,24 +523,6 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
     ]);
   };
 
-  // Extracted so the buyer damage viewer's retry button can re-run the exact
-  // same fetch (mobile-production-readiness-plan.md F41) — a failed fetch
-  // used to be swallowed silently and render identically to "no damage
-  // recorded," indistinguishable from the 3D model failing to load.
-  const fetchDamageRecords = useCallback(() => {
-    if (!listing.id) return;
-    setDamageLoading(true);
-    setDamageError(false);
-    apiClient<{ success: boolean; data: any[] }>(`/damage/${listing.id}`)
-      .then(res => { if (res.success) setDamageRecords(res.data || []); })
-      .catch(() => setDamageError(true))
-      .finally(() => setDamageLoading(false));
-  }, [listing.id]);
-
-  useEffect(() => {
-    fetchDamageRecords();
-  }, [fetchDamageRecords]);
-
   // Fetch the seller's gated contact phone (web parity: BlurredPhone / SellerContactPhone)
   useEffect(() => {
     if (!listing.seller?.id) return;
@@ -538,7 +530,7 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
       `/sellers/${listing.seller.id}/phone?listingId=${encodeURIComponent(listing.id)}`
     )
       .then(res => {
-        if (res.success && res.data) {
+        if (isCurrent() && res.success && res.data) {
           setSellerPhone(res.data.phone);
           setSellerPhoneAvailable(res.data.phoneAvailable);
         }
@@ -785,6 +777,24 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
       </View>
     );
   };
+
+  if (vehicleFactsState !== 'loaded' || fullVehicleFacts?.id !== listing.id) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 24, gap: 16 }]}>
+        {vehicleFactsState === 'loading' ? <ActivityIndicator color={Colors.accent} /> : <Ionicons name="alert-circle-outline" size={32} color={Colors.warning} />}
+        <Text style={{ color: Colors.textPrimary, textAlign: 'center' }}>{vehicleFactsState === 'loading'
+          ? 'Loading complete vehicle information…'
+          : 'Complete vehicle details are unavailable. Try again, or update the app and reopen this listing.'}</Text>
+        {vehicleFactsState === 'failed' && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry full vehicle details"
+          style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 20 }} onPress={() => setVehicleFactsAttempt(value => value + 1)}>
+          <Text style={{ color: Colors.accent }}>Try again</Text>
+        </TouchableOpacity>}
+        <TouchableOpacity accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => navigation.goBack()}>
+          <Text style={{ color: Colors.textSecondary }}>Back to vehicles</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -1205,27 +1215,8 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
             );
           })}
 
-          {/* The search card is incomplete by design. A failed full fetch
-              must not quietly masquerade as "no MOT data exists". */}
-          {vehicleFactsState === 'loading' && (
-            <Text style={{ color: Colors.textSecondary, marginVertical: 10, fontSize: FontSize.sm - 1 }}>
-              Loading saved vehicle specifications and MOT history…
-            </Text>
-          )}
-          {vehicleFactsState === 'failed' && (
-            <View style={{ marginVertical: 12, padding: 13, borderWidth: 1, borderColor: Colors.warning, borderRadius: 11, gap: 9 }}>
-              <Text style={{ color: Colors.textPrimary, fontSize: FontSize.sm - 1 }}>
-                Could not retrieve the complete vehicle information. The basic listing is shown below; MOT and DVLA records may be missing.
-              </Text>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry loading full vehicle information"
-                style={{ paddingVertical: 10, alignItems: 'center', borderRadius: 8, backgroundColor: Colors.bgElevated }}
-                onPress={() => setVehicleFactsAttempt(previous => previous + 1)}>
-                <Text style={{ fontSize: FontSize.sm, color: Colors.infoBlue, fontFamily: FontFamily.bold }}>Retry full vehicle details</Text>
-              </TouchableOpacity>
-            </View>
-          )}
           {/* Same comprehensive DVLA/MOT panel as the auction detail page. */}
-          <BuyerVehicleFacts record={fullVehicleFacts ?? listing} />
+          <BuyerVehicleFacts record={fullVehicleFacts} />
 
           {/* Section: Vehicle History — real DVLA/seller-declared fields only.
               Paid HPI report below (:314-360, 1399-1406) is the actual verified check;
@@ -1381,9 +1372,12 @@ export const VehicleDetailScreen: React.FC<Props> = ({ route, navigation }) => {
           <View style={styles.sectionContainer}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
               <Text style={[styles.sectionHeaderTitle, { marginBottom: 0, flexShrink: 1 }]}>CONDITION & DAMAGE</Text>
-              <GradeChip grade={listing.exteriorGrade} variant="pill" />
+              {damagePresentation.canGrade && <View>
+                {damagePresentation.viewerProvenance.damageSchemaVersion === 2 && <Text style={{ color: Colors.textMuted, fontSize: FontSize.xs }}>Reported damage grade</Text>}
+                <GradeChip grade={damagePresentation.grade} variant="pill" />
+              </View>}
             </View>
-            {!isCaravan && listing.bodyTypeRaw !== 'CAMPERVAN' && <BuyerDamageViewer records={damageRecords} isLoading={damageLoading} bodyTypeLabel={listing.bodyTypeRaw ?? listing.category} hasError={damageError} onRetry={fetchDamageRecords} />}
+            {(damageSchemaKind(fullVehicleFacts.damageSchemaVersion) !== 'legacy' || !['CARAVAN', 'CAMPERVAN'].includes(fullVehicleFacts.bodyType ?? listing.bodyTypeRaw ?? '')) && <BuyerDamageViewer presentation={damagePresentation} identityKey={identityKey} onRetry={fetchDamageRecords} />}
             {listing.mechanicalIssues ? (
               <View style={{ marginTop: 14, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(245,158,11,0.28)', backgroundColor: 'rgba(245,158,11,0.07)' }}>
                 <Text style={{ color: Colors.warning, fontFamily: FontFamily.bold, fontSize: FontSize.xs, marginBottom: 6 }}>KNOWN MECHANICAL PROBLEMS</Text>

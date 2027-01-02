@@ -200,7 +200,9 @@ test("native app uses the same stage tabs while keeping the auction-win and docu
     const detail = read(APP + "screens/main/DealerPurchaseDetailScreen.tsx")
     assert.match(detail, /ImageLightbox/)
     assert.match(detail, /listingRecord/)
-    assert.match(detail, /<BuyerDamageViewer records=\{r.damage\}/)
+    assert.match(detail, /presentBuyerDamage\(\{ source: 'purchase', snapshot: detail\?\.listingRecord \}\)/)
+    assert.match(detail, /<BuyerDamageViewer presentation=\{damagePresentation\}/)
+    assert.doesNotMatch(detail, /getDamageReport|getAuctionDamageReport|getRawListingById/)
 })
 test("purchase views load every page, not only the first 100", async () => {
     const result = await dest.loadAllPages(async page => ({ data: [page], pagination: { totalPages: 3 } }))
