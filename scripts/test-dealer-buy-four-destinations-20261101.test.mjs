@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { runInNewContext } from 'node:vm'
+import ts from 'typescript'
 
 const read = path => fs.readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const dealerMenu = read('src/config/dealerRouteConfig.ts')
@@ -94,7 +96,8 @@ test('Saved Retail pages are filtered by the API before pagination, not hidden a
   const controller=read('backend/src/watchlist/watchlist.controller.ts')
   const api=read('src/lib/listingApi.ts')
   const saved=read('src/app/dashboard/dealer/wishlist/page.tsx')
-  assert.match(service,/retailOnly \? \{ userId, listing: \{ type: 'CLASSIFIED' as const \} \} : \{ userId \}/)
+  assert.match(service,/\.\.\.\(retailOnly \? \{ type: 'CLASSIFIED' as const \} : \{\}\)/)
+  assert.match(service,/AND: \[damageCompatibleListingWhere\(capability\)\]/)
   assert.match(service,/findMany\(\{\s*where,/)
   assert.match(service,/count\(\{ where \}\)/)
   assert.match(controller,/type === 'retail'/)
@@ -103,3 +106,57 @@ test('Saved Retail pages are filtered by the API before pagination, not hidden a
   assert.match(saved,/No longer available/)
   assert.match(saved,/onClick=\{\(\) => void handleRemove\(item\.listingId\)\}/)
 })
+
+// Execute the actual query-building method and compatibility policy. A mock
+// database returns an already paginated result so filtering it again is caught.
+const policyModule = { exports: {} }
+runInNewContext(ts.transpileModule(read('backend/src/damage/damage-model-version.ts'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, {
+  module: policyModule, exports: policyModule.exports,
+  require: name => {
+    assert.equal(name, '@nestjs/common')
+    return { BadRequestException: Error, ConflictException: Error }
+  },
+})
+const watchlistTree = ts.createSourceFile('watchlist.service.ts', read('backend/src/watchlist/watchlist.service.ts'), ts.ScriptTarget.Latest, true)
+const watchlistClass = watchlistTree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'WatchlistService')
+const findAllMethod = watchlistClass.members.find(node => ts.isMethodDeclaration(node) && node.name.getText(watchlistTree) === 'findAll')
+assert.ok(findAllMethod)
+const findAll = runInNewContext(ts.transpileModule(
+  'const method = ({' + findAllMethod.getText(watchlistTree) + '}).findAll',
+  { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
+).outputText + '\nmethod', policyModule.exports)
+
+for (const retailOnly of [false, true]) for (const capability of [undefined, '2']) {
+  test('watchlist query preserves account, channel and capability before paging/counting: ' + JSON.stringify({ retailOnly, capability }), async () => {
+    const calls = []
+    const rows = [
+      { id: 'first-database-row', listing: { type: 'CLASSIFIED', damageSchemaVersion: null } },
+      { id: 'second-database-row', listing: { type: 'AUCTION', damageSchemaVersion: 2, damageModelId: 'motorcycle-v1' } },
+    ]
+    const prisma = { watchlistItem: {
+      findMany: async query => { calls.push(['rows', query]); return rows },
+      count: async query => { calls.push(['count', query]); return 37 },
+    } }
+    const result = await findAll.call({ prisma }, 'buyer-account', 3, 12, retailOnly, capability)
+    assert.equal(calls.length, 2)
+    const query = calls.find(([kind]) => kind === 'rows')[1]
+    const count = calls.find(([kind]) => kind === 'count')[1]
+    assert.equal(query.where.userId, 'buyer-account')
+    assert.equal(query.where.listing.type, retailOnly ? 'CLASSIFIED' : undefined)
+    const expectedOr = [{ damageSchemaVersion: null }, { damageSchemaVersion: 1 }]
+    if (capability === '2') expectedOr.push({
+      damageSchemaVersion: 2,
+      OR: [{ damageModelId: null }, { damageModelId: { in: Array.from(policyModule.exports.DAMAGE_MODEL_CATALOGUE, model => model.id) } }],
+    })
+    assert.deepEqual(JSON.parse(JSON.stringify(query.where.listing.AND)), [{ OR: expectedOr }])
+    assert.equal(count.where, query.where, 'rows and count must use the same complete database predicate')
+    assert.equal(query.skip, 24)
+    assert.equal(query.take, 12)
+    assert.equal(query.include.listing.select.damageSchemaVersion, true)
+    assert.equal(query.include.listing.select.damageModelId, true)
+    assert.equal(result.data, rows, 'do not hide or reconstruct rows after database pagination')
+    assert.equal(result.total, 37, 'keep the matching database total')
+  })
+}

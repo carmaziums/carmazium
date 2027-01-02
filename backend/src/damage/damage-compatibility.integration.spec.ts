@@ -74,7 +74,19 @@ integration('damage client compatibility query boundaries in disposable PostgreS
     }
     listings = new ListingsService(prisma, {} as any, { get: () => undefined } as any, {} as any, {} as any, {} as any);
     sellers = new SellersService(prisma);
-    auctions = new AuctionsService(prisma, {} as any, {} as any, {} as any, {} as any,
+    // Other integration suites retain valid scheduled auctions in this shared
+    // disposable database. Scope this suite's reads to every fixture binding,
+    // including unsupported ones, before real SQL filtering/pagination/count.
+    // Keep the service's predicate, orderBy, skip and take unchanged.
+    const fixtureAuctions = prisma.$extends({ query: { auction: {
+      findMany: ({ args, query }) => query({ ...args, where: {
+        AND: [args.where ?? {}, { listingId: { in: allListings } }],
+      } }),
+      count: ({ args, query }) => query({ ...args, where: {
+        AND: [args.where ?? {}, { listingId: { in: allListings } }],
+      } }),
+    } } });
+    auctions = new AuctionsService(fixtureAuctions as unknown as PrismaService, {} as any, {} as any, {} as any, {} as any,
       { hydrateMany: async rows => rows } as any, {} as any);
     watchlist = new WatchlistService(prisma);
   }, 30000);
