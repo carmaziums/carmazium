@@ -25,7 +25,9 @@ describe('Dealer auction shortlist', () => {
         expect(query.include.listing.select).toMatchObject({ fuelType: true, transmission: true, location: true });
         expect(query.include.listing.select).not.toHaveProperty('seller');
         expect(query.include.listing.select).not.toHaveProperty('auction');
-        expect(query.where).toEqual({ userId: 'buyer', listing: { type: 'CLASSIFIED' } });
+        expect(query.where).toEqual({ userId: 'buyer', listing: { type: 'CLASSIFIED',
+            AND: [{ OR: [{ damageSchemaVersion: null }, { damageSchemaVersion: 1 }] }],
+        } });
     });
 
     it('requires verified trade access rather than a basic logged-in account', () => {

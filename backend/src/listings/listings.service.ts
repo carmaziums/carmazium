@@ -1,5 +1,15 @@
 import { relistingAccountNoticePermission, accountPartnerPermission, validListingPartnerReceipt, withdrawnPartnerPermission, PARTNER_PERMISSION_WITHDRAWN } from './account-partner-permission';
 import { capturePurchaseSnapshot } from '../dealers/purchase-listing-record';
+import {
+    assertCompatibleDamageRead,
+    assertDamageModelClassificationEdit,
+    damageCompatibleListingWhere,
+    freshDamageModelBinding,
+    inheritedDamageModelBinding,
+    omitUnsupportedDamageRecords,
+    resolveDamageModelId,
+    type DamageReadCapability,
+} from '../damage/damage-model-version';
 import { applyHistoryFilters } from './history-search';
 import { modelSearchWhere, makeSearchWhere } from './model-search';
 import { buildFeatureConditions } from './feature-search';
@@ -26,6 +36,7 @@ import {
     BodyType as DtoBodyType,
 } from './dto/create-listing.dto';
 import { UpdateListingDto } from './dto/update-listing.dto';
+import { ImportListingDto } from './dto/import-listing.dto';
 import { VehicleValuationDto } from './dto/vehicle-valuation.dto';
 import { ListingFilterDto } from './dto/listing-filter.dto';
 import { AlsoAuctionDto } from './dto/also-auction.dto';
@@ -84,6 +95,9 @@ import {
     DealerPermission,
     resolveDealerActor,
 } from '../dealers/dealer-access';
+
+/** Response-only origin; clients must resume reused drafts before replacing evidence. */
+export type ListingCreationResult = Listing & { reusedExistingDraft: boolean };
 
 // ─── Enum mappers ─────────────────────────────────────────────────────────────
 
@@ -148,6 +162,7 @@ const mapBodyType = (body?: DtoBodyType): BodyType | null => {
         VAN: 'VAN',
         CARAVAN: 'CARAVAN',
         CAMPERVAN: 'CAMPERVAN',
+        MOTORHOME: 'MOTORHOME',
         HGV_TRACTOR_UNIT: 'HGV_TRACTOR_UNIT',
         HGV_BOX: 'HGV_BOX',
         HGV_CURTAIN_SIDER: 'HGV_CURTAIN_SIDER',
@@ -1129,6 +1144,8 @@ export class ListingsService {
         linkedListingId: string | null;
         importedFromUrl: string | null;
         writeOffCategory: any;
+        damageSchemaVersion: number | null;
+        damageModelId: string | null;
     }>> {
         const candidates = await db.listing.findMany({
             where: {
@@ -1149,6 +1166,8 @@ export class ListingsService {
                 linkedListingId: true,
                 importedFromUrl: true,
                 writeOffCategory: true,
+                damageSchemaVersion: true,
+                damageModelId: true,
             },
             orderBy: { updatedAt: 'desc' },
         });
@@ -1228,7 +1247,7 @@ export class ListingsService {
      * This is intentionally read-only. The frontend uses it to show the seller
      * an explicit cancellation warning before any auction state is changed.
      */
-    async getRetailConversionCandidate(userId: string, vrm: string) {
+    async getRetailConversionCandidate(userId: string, vrm: string, capability?: DamageReadCapability) {
         const sellerId = await this.resolveInventorySellerId(userId, 'MANAGE_INVENTORY');
         const normalizedVrm = this.normalizeVrm(vrm);
         if (!normalizedVrm) return { candidate: null };
@@ -1254,6 +1273,7 @@ export class ListingsService {
             // CLASSIFIED listing with no Auction row is not an auction-history
             // candidate and stays on the normal duplicate/edit flow.
             if ((!auction || auction.deletedAt) && listing.type !== 'AUCTION') continue;
+            assertCompatibleDamageRead(listing, capability);
             const liveAuction = auction && !auction.deletedAt ? auction : null;
 
             let existingRetail: { id: string; slug: string; status: ListingStatus } | null = null;
@@ -1333,6 +1353,7 @@ export class ListingsService {
         listingId: string,
         userId: string,
         dto: ConvertAuctionToRetailDto,
+        capability?: DamageReadCapability,
     ) {
         const sellerId = await this.resolveInventorySellerId(userId, 'MANAGE_INVENTORY');
         if (dto.confirmAuctionCancellation !== true) {
@@ -1375,9 +1396,17 @@ export class ListingsService {
             });
             if (!source || source.deletedAt) throw new NotFoundException('Auction listing not found');
             if (source.sellerId !== sellerId) throw new ForbiddenException('You do not own this listing');
+            assertCompatibleDamageRead(source, capability);
             if (this.normalizeVrm(source.vrm) !== normalizedVrm) {
                 throw new BadRequestException('The retail form registration does not match the existing auction vehicle.');
             }
+            // Conversion updates the same row. Validate its effective classification
+            // before cancelling an auction, retiring notifications or archiving bids.
+            // An omitted body type is mapped to null by this full conversion payload.
+            assertDamageModelClassificationEdit(source, {
+                vehicleType: dto.vehicleType ?? source.vehicleType,
+                bodyType: mapBodyType(dto.bodyType),
+            });
             if (source.status === 'SOLD' || source.status === 'OFFER_ACCEPTED') {
                 throw new BadRequestException('This vehicle is already sold or sale pending and cannot be switched to Retail.');
             }
@@ -1792,7 +1821,7 @@ export class ListingsService {
      * Create a new listing
      * Auto-generates slug and saves Supabase image URLs
      */
-    async create(createListingDto: CreateListingDto, userId?: string): Promise<Listing> {
+    async create(createListingDto: CreateListingDto, userId?: string, capability?: DamageReadCapability): Promise<ListingCreationResult> {
         const slug = this.generateSlug(createListingDto.title);
         const isTouringCaravan = createListingDto.bodyType === DtoBodyType.CARAVAN;
         if (isTouringCaravan && createListingDto.vrm?.trim()) {
@@ -1930,12 +1959,16 @@ export class ListingsService {
                     },
                 );
                 if (existing) {
+                    assertCompatibleDamageRead(existing, capability);
                     return { listing: existing, created: false };
                 }
             }
 
+            const binding = freshDamageModelBinding(createListingDto.damageModelIntent, createListingDto.vehicleType, mapBodyType(createListingDto.bodyType));
+            assertCompatibleDamageRead(binding, capability);
             const created = await tx.listing.create({
                 data: {
+                ...binding,
                 title: createListingDto.title,
                 price: createListingDto.price,
                 priceMin: createListingDto.priceMin ?? null,
@@ -2050,7 +2083,7 @@ export class ListingsService {
         const listing = createResult.listing;
         this.backfillRetailMotOnView(listing);
         if (!createResult.created) {
-            return listing;
+            return { ...listing, reusedExistingDraft: true };
         }
 
         // Geocode location in background — non-blocking
@@ -2073,7 +2106,7 @@ export class ListingsService {
             this.notifySubmittedForReview({ id: listing.id, title: listing.title, sellerId: sellerId ?? listing.sellerId }).catch(() => { });
         }
 
-        return listing;
+        return { ...listing, reusedExistingDraft: false };
     }
 
     /**
@@ -2085,19 +2118,19 @@ export class ListingsService {
      * Same base visibility as the public catalogue (ACTIVE, not deleted,
      * CLASSIFIED only). Aggregate counts only — no listing data is exposed.
      */
-    async getSearchOptions(vehicleType?: string) {
+    async getSearchOptions(vehicleType?: string, capability?: DamageReadCapability) {
         return this.prisma.listing.findMany({
-            where: { deletedAt: null, status: 'ACTIVE', type: 'CLASSIFIED', ...(vehicleType ? { vehicleType: vehicleType as any } : {}) },
+            where: { deletedAt: null, status: 'ACTIVE', type: 'CLASSIFIED', AND: [damageCompatibleListingWhere(capability)], ...(vehicleType ? { vehicleType: vehicleType as any } : {}) },
             distinct: ['make', 'model', 'variant', 'vehicleType'],
             select: { make: true, model: true, variant: true, vehicleType: true },
             orderBy: [{ make: 'asc' }, { model: 'asc' }],
         });
     }
 
-    async getMakeCounts(): Promise<{ make: string; count: number }[]> {
+    async getMakeCounts(capability?: DamageReadCapability): Promise<{ make: string; count: number }[]> {
         const rows = await this.prisma.listing.groupBy({
             by: ['make'],
-            where: { deletedAt: null, status: 'ACTIVE', type: 'CLASSIFIED', make: { not: null } },
+            where: { deletedAt: null, status: 'ACTIVE', type: 'CLASSIFIED', make: { not: null }, AND: [damageCompatibleListingWhere(capability)] },
             _count: { _all: true },
         });
         return rows
@@ -2106,7 +2139,7 @@ export class ListingsService {
             .sort((a, b) => a.make.localeCompare(b.make, 'en-GB'));
     }
 
-    async findAll(filterDto: ListingFilterDto): Promise<{ data: Listing[]; total: number }> {
+    async findAll(filterDto: ListingFilterDto, capability?: DamageReadCapability): Promise<{ data: Listing[]; total: number }> {
         const {
             minPrice, maxPrice,
             make, makes, model, variant,
@@ -2129,7 +2162,7 @@ export class ListingsService {
         // Never broaden this with client-supplied status/includeSold flags:
         // completed and accepted offers stay available in owner dashboards,
         // deal history and direct detail links, but not buyer search.
-        const where: any = { deletedAt: null, status: 'ACTIVE' };
+        const where: any = { deletedAt: null, status: 'ACTIVE', AND: [damageCompatibleListingWhere(capability)] };
 
         // ─── Price range ────────────────────────────────────────────────────
         if (minPrice !== undefined || maxPrice !== undefined) {
@@ -2419,7 +2452,7 @@ export class ListingsService {
      * Get currently featured listings (isFeatured = true, not expired)
      * Used for homepage carousel and "Featured" sections
      */
-    async getFeaturedListings(limit = 8): Promise<Listing[]> {
+    async getFeaturedListings(limit = 8, capability?: DamageReadCapability): Promise<Listing[]> {
         const listings = await this.prisma.listing.findMany({
             where: {
                 deletedAt: null,
@@ -2427,6 +2460,7 @@ export class ListingsService {
                 type: 'CLASSIFIED', // Auction listings never appear in featured retail sections
                 isFeatured: true,
                 featuredUntil: { gt: new Date() },
+                AND: [damageCompatibleListingWhere(capability)],
             },
             orderBy: { featuredUntil: 'desc' },
             take: limit,
@@ -2536,7 +2570,7 @@ export class ListingsService {
      * OptionalSessionAuthGuard) — used to gate the seller's phone number so
      * anonymous visitors never receive it in the response payload.
      */
-    async findBySlug(slugOrId: string, viewerId?: string): Promise<Listing> {
+    async findBySlug(slugOrId: string, viewerId?: string, damageCapability?: DamageReadCapability): Promise<Listing> {
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(slugOrId);
 
         const listing = await this.prisma.listing.findFirst({
@@ -2635,6 +2669,10 @@ export class ListingsService {
             throw new NotFoundException(`Listing with slug/id "${slugOrId}" not found`);
         }
 
+        // The HTTP route's existing auth/trade guards run first. Do not expose
+        // an advert older renderers can preload, or write view/backfill data.
+        assertCompatibleDamageRead(listing, damageCapability);
+
         // Non-blocking official-record repair for older retail inventory.
         this.backfillRetailMotOnView(listing);
 
@@ -2710,7 +2748,7 @@ export class ListingsService {
             if (listing.isLegalRegisteredKeeper !== false) delete listingWithCount.notOwnerRelationship;
         }
 
-        return listingWithCount as any;
+        return omitUnsupportedDamageRecords(listingWithCount, damageCapability) as any;
     }
 
     /** Seller, or any member of the seller's dealership. Never throws. */
@@ -2748,6 +2786,7 @@ export class ListingsService {
         id: string,
         userId: string,
         updateListingDto: UpdateListingDto,
+        capability?: DamageReadCapability,
     ): Promise<Listing> {
         // First, fetch the listing to verify ownership
         const listing = await this.findById(id);
@@ -2757,6 +2796,9 @@ export class ListingsService {
             listing.sellerId,
             'You do not have permission to update this listing',
         );
+
+        assertCompatibleDamageRead(listing, capability);
+        assertDamageModelClassificationEdit(listing, updateListingDto);
 
         // Build update data with proper type mapping
         const updateData: any = {};
@@ -2915,6 +2957,12 @@ export class ListingsService {
                     throw new BadRequestException(
                         'Cat A/B vehicle declarations cannot be mirrored into a Retail listing. Withdraw the linked Retail listing first.',
                     );
+                }
+                assertCompatibleDamageRead(current, capability);
+                assertDamageModelClassificationEdit(current, updateListingDto);
+                if (sameVehicle) {
+                    assertCompatibleDamageRead(counterpart!, capability);
+                    assertDamageModelClassificationEdit(counterpart!, sharedData);
                 }
                 const saved = await tx.listing.update({ where: { id, ...permissionWriteGuard }, data: updateData });
                 if (sameVehicle && (Object.keys(sharedData).length || updateListingDto.partnerDistributionAccepted === false)) {
@@ -3936,6 +3984,7 @@ export class ListingsService {
         listingId: string,
         userId: string,
         dto: { price: number; badgeTier: 'BASIC' | 'STANDARD' | 'PREMIUM' },
+        capability?: DamageReadCapability,
     ): Promise<{ linkedListingId: string }> {
         const sellerId = await this.resolveInventorySellerId(userId, 'MANAGE_INVENTORY');
         const newListingId = randomUUID();
@@ -3947,6 +3996,7 @@ export class ListingsService {
             });
             if (!source || source.deletedAt) throw new NotFoundException('Listing not found');
             if (source.sellerId !== sellerId) throw new ForbiddenException('You do not own this listing');
+            assertCompatibleDamageRead(source, capability);
             if (source.type !== 'AUCTION') throw new BadRequestException('Source listing must be of type AUCTION');
 
             // A repeated request must resume the existing linked retail DRAFT,
@@ -3954,9 +4004,10 @@ export class ListingsService {
             if (source.linkedListingId) {
                 const existingLinked = await tx.listing.findUnique({
                     where: { id: source.linkedListingId },
-                    select: { id: true, deletedAt: true },
+                    select: { id: true, deletedAt: true, damageSchemaVersion: true, damageModelId: true },
                 });
                 if (existingLinked && !existingLinked.deletedAt) {
+                    assertCompatibleDamageRead(existingLinked, capability);
                     return { linkedListingId: existingLinked.id };
                 }
 
@@ -3980,6 +4031,7 @@ export class ListingsService {
             await tx.listing.create({
                 data: {
                     id: newListingId,
+                    ...inheritedDamageModelBinding(source),
                     ...await accountPartnerPermission(tx, sellerId, userId, {}, source, new Date(), true),
                     title: source.title,
                     price: dto.price,
@@ -4080,6 +4132,7 @@ export class ListingsService {
         listingId: string,
         userId: string,
         dto: AlsoAuctionDto,
+        capability?: DamageReadCapability,
     ): Promise<{ linkedListingId: string; auctionId: string }> {
         const sellerId = await this.resolveInventorySellerId(userId, 'MANAGE_INVENTORY');
         const startTime = new Date(dto.startTime);
@@ -4108,6 +4161,7 @@ export class ListingsService {
             if (source.sellerId !== sellerId) {
                 throw new ForbiddenException('You do not own this listing');
             }
+            assertCompatibleDamageRead(source, capability);
             if (source.type !== 'CLASSIFIED') {
                 throw new BadRequestException('Source listing must be of type CLASSIFIED');
             }
@@ -4161,6 +4215,7 @@ export class ListingsService {
             const auctionListing = await tx.listing.create({
                 data: {
                     id: auctionListingId,
+                    ...inheritedDamageModelBinding(source),
                     ...await accountPartnerPermission(tx, sellerId, userId, {}, source, new Date(), true),
                     title: source.title,
                     price: source.price,
@@ -4374,7 +4429,7 @@ export class ListingsService {
      * dashboard, where an accepted offer must remain visible after the sale closes)
      * should pass `includeSold = true`.
      */
-    async findMyListings(sellerId: string, filterDto?: ListingFilterDto): Promise<{ data: Listing[]; total: number }> {
+    async findMyListings(sellerId: string, filterDto?: ListingFilterDto, capability?: DamageReadCapability): Promise<{ data: Listing[]; total: number }> {
         sellerId = await this.resolveInventorySellerId(sellerId, 'VIEW_INVENTORY');
         const page = filterDto?.page || 1;
         const limit = filterDto?.limit || 20;
@@ -4383,6 +4438,7 @@ export class ListingsService {
         const where: any = {
             sellerId,
             deletedAt: null,
+            AND: [damageCompatibleListingWhere(capability)],
         };
         if (!filterDto?.includeSold) {
             where.status = { not: 'SOLD' };
@@ -4836,13 +4892,9 @@ export class ListingsService {
     async importFromUrl(
         url: string,
         userId: string,
-        overrides: {
-            price: number;
-            vrm: string;
-            badgeTier?: string;
-            title?: string;
-        },
-    ): Promise<Listing> {
+        overrides: Omit<ImportListingDto, 'url'>,
+        capability?: DamageReadCapability,
+    ): Promise<ListingCreationResult> {
         const sellerId = await this.resolveInventorySellerId(userId, 'MANAGE_INVENTORY');
         const scraped = await this.scraper.scrape(url);
 
@@ -4865,6 +4917,7 @@ export class ListingsService {
             CONVERTIBLE: 'CONVERTIBLE', ESTATE: 'ESTATE', CROSSOVER: 'CROSSOVER',
             SPORTS_CAR: 'SPORTS_CAR', MINIVAN: 'MINIVAN', PICKUP_TRUCK: 'PICKUP_TRUCK',
             STATION_WAGON: 'STATION_WAGON', MPV: 'MPV', VAN: 'VAN',
+            CARAVAN: 'CARAVAN', CAMPERVAN: 'CAMPERVAN', MOTORHOME: 'MOTORHOME',
         };
 
         const badgeTier = overrides.badgeTier ?? 'BASIC';
@@ -4887,12 +4940,44 @@ export class ListingsService {
                     },
                 );
                 if (existing) {
+                    assertCompatibleDamageRead(existing, capability);
                     return { listing: existing, created: false };
                 }
             }
 
+            // Reused rows above retain their original classification and evidence.
+            // For a genuinely new row, the seller's confirmation is authoritative;
+            // a second scrape must not permanently bind a bike/motorhome to a car/van.
+            let vehicleType: 'CAR' | 'HGV' | 'MOTORCYCLE' = 'CAR';
+            let bodyType = scraped.bodyType ? (bodyMap[scraped.bodyType] ?? null) : null;
+            if (overrides.damageModelIntent === 'V2_FRESH'
+                || overrides.vehicleType !== undefined || overrides.bodyType !== undefined) {
+                const confirmedVehicleType = overrides.vehicleType;
+                const confirmedBodyType = overrides.bodyType;
+                if (!['CAR', 'HGV', 'MOTORCYCLE'].includes(confirmedVehicleType as string)
+                    || (confirmedVehicleType === 'MOTORCYCLE'
+                        ? confirmedBodyType !== undefined
+                        : typeof confirmedBodyType !== 'string'
+                            || !Object.values(BodyType).includes(confirmedBodyType))
+                    || !resolveDamageModelId(confirmedVehicleType, confirmedBodyType)) {
+                    throw new BadRequestException(
+                        'Confirm a matching vehicle type and body type before importing. Choose CAR with a car or motorised leisure body, HGV with an HGV body, or MOTORCYCLE without a body type.',
+                    );
+                }
+                vehicleType = confirmedVehicleType!;
+                bodyType = confirmedBodyType ?? null;
+            }
+            if (bodyType === 'CARAVAN') {
+                throw new BadRequestException(
+                    'Touring caravans cannot use the registration-based URL import. Use the single listing flow with the caravan VIN or CRiS identifier; do not enter a motor-vehicle registration.',
+                );
+            }
+
+            const binding = freshDamageModelBinding(overrides.damageModelIntent, vehicleType, bodyType);
+            assertCompatibleDamageRead(binding, capability);
             const created = await tx.listing.create({
                 data: {
+                    ...binding,
                     title,
                     price: overrides.price,
                     // Never persist third-party URLs. Imported photos are added only
@@ -4915,7 +5000,8 @@ export class ListingsService {
                     doors: scraped.doors ?? null,
                     engineSize: scraped.engineSize ?? null,
                     bhp: scraped.bhp ?? null,
-                    bodyType: scraped.bodyType ? (bodyMap[scraped.bodyType] ?? null) : null,
+                    vehicleType,
+                    bodyType,
                     location: scraped.location ?? null,
                     badgeTier,
                     sellerId,
@@ -4928,7 +5014,7 @@ export class ListingsService {
 
         const listing = importResult.listing;
         if (!importResult.created) {
-            return listing;
+            return { ...listing, reusedExistingDraft: true };
         }
 
         // External marketplace URLs never become Listing.images. The background
@@ -4956,6 +5042,6 @@ export class ListingsService {
                 ));
         }
 
-        return listing;
+        return { ...listing, reusedExistingDraft: false };
     }
 }

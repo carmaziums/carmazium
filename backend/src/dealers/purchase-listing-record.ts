@@ -14,6 +14,7 @@ import type { PrismaService } from '../prisma/prisma.service';
 export const LISTING_RECORD_SELECT = {
     title: true, images: true, price: true, year: true, make: true, model: true,
     mileage: true, vrm: true,
+    vehicleType: true, damageSchemaVersion: true, damageModelId: true,
     description: true, variant: true, fuelType: true,
     transmission: true, color: true, doors: true, seats: true,
     engineSize: true, bhp: true, bodyType: true, driveType: true,
@@ -42,6 +43,9 @@ export function buildListingRecordData(listing: any) {
         advertisedPrice: listing.price == null ? null : Number(listing.price),
         year: listing.year ?? null, make: listing.make ?? null, model: listing.model ?? null,
         mileage: listing.mileage ?? null, registration: listing.vrm ?? null,
+        vehicleType: listing.vehicleType ?? null,
+        damageSchemaVersion: listing.damageSchemaVersion ?? null,
+        damageModelId: listing.damageModelId ?? null,
         images: Array.isArray(listing.images) ? [...listing.images] : [],
         description: listing.description ?? null,
         variant: listing.variant ?? null, fuelType: listing.fuelType ?? null,

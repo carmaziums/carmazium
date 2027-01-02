@@ -204,6 +204,7 @@ enum BodyType {
   VAN
   CARAVAN
   CAMPERVAN
+  MOTORHOME
   HGV_TRACTOR_UNIT
   HGV_BOX
   HGV_CURTAIN_SIDER
@@ -843,6 +844,11 @@ model Listing {
   viewCount   Int           @default(0)
   vehicleType VehicleType   @default(CAR)
   isImported  Boolean       @default(false)
+
+  // Assigned once for explicitly fresh, compatible drafts after server activation.
+  // Missing/null (and explicit 1) is legacy. Never backfill or recompute on edits/relisting.
+  damageSchemaVersion Int?
+  damageModelId       String? // Immutable asset revision, e.g. motorcycle-v1; null means manual reference.
 
   // Denormalized vehicle fields for simpler queries
   make                     String?

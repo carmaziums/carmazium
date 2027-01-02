@@ -2,7 +2,8 @@ import { withAuctionWriteLock } from './auction-write-lock';
 import { auctionManagementPolicy } from './auction-management-policy';
 import { requestedDealerWorkspace } from '../dealers/dealer-workspace-context';
 import { capturePurchaseSnapshot } from '../dealers/purchase-listing-record';
-import { readAuctionDamageRecords } from './auction-damage-access';
+import { readAuctionDamageRecords, readAuctionDamageReport } from './auction-damage-access';
+import { damageCompatibleListingWhere, type DamageReadCapability } from '../damage/damage-model-version';
 import {
     Injectable,
     NotFoundException,
@@ -675,7 +676,7 @@ export class AuctionsService {
         }).catch(() => null);
     }
 
-    async findAllActive(): Promise<any[]> {
+    async findAllActive(capability?: DamageReadCapability): Promise<any[]> {
         const data = await this.prisma.auction.findMany({
             // listing.status filter is defense-in-depth — the activation cron
             // already only flips SCHEDULED -> ACTIVE for approved listings.
@@ -686,7 +687,7 @@ export class AuctionsService {
                 status: 'ACTIVE',
                 endTime: { gt: new Date() },
                 deletedAt: null,
-                listing: { status: 'ACTIVE', deletedAt: null },
+                listing: { status: 'ACTIVE', deletedAt: null, AND: [damageCompatibleListingWhere(capability)] },
             },
             include: {
                 listing: {
@@ -714,12 +715,12 @@ export class AuctionsService {
         });
         return data.map((auction: any) => this.redactHandoverEvidence(auction));
     }
-    async findAllScheduled(page = 1, limit = 20): Promise<{ data: any[]; total: number }> {
+    async findAllScheduled(page = 1, limit = 20, capability?: DamageReadCapability): Promise<{ data: any[]; total: number }> {
         const skip = (page - 1) * limit;
         // Only surface auctions whose listing has cleared admin review — a
         // SCHEDULED auction still sitting on a PENDING_REVIEW/REJECTED listing
         // isn't approved yet and shouldn't show in the public "Upcoming" tab.
-        const where = { status: 'SCHEDULED' as const, deletedAt: null, listing: { status: 'ACTIVE' as const } };
+        const where = { status: 'SCHEDULED' as const, deletedAt: null, listing: { status: 'ACTIVE' as const, AND: [damageCompatibleListingWhere(capability)] } };
         const [data, total] = await Promise.all([
             this.prisma.auction.findMany({
                 where,
@@ -815,8 +816,12 @@ export class AuctionsService {
         return this.redactHandoverEvidence(this.clearExpiredBin(auction));
     }
 
-    getAuctionDamageRecords(id: string, viewerId?: string) {
-        return readAuctionDamageRecords(this.prisma, id, viewerId);
+    getAuctionDamageRecords(id: string, viewerId?: string, capability?: DamageReadCapability) {
+        return readAuctionDamageRecords(this.prisma, id, viewerId, capability);
+    }
+
+    getAuctionDamageReport(id: string, viewerId?: string, capability?: DamageReadCapability) {
+        return readAuctionDamageReport(this.prisma, id, viewerId, capability);
     }
 
     async archiveFromSellerList(id: string, userId: string, archived: boolean) {

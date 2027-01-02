@@ -10,6 +10,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 
 describe('ListingsController', () => {
     let controller: ListingsController;
+    let listingsService: { importFromUrl: jest.Mock };
 
     beforeEach(async () => {
         const module: TestingModule = await Test.createTestingModule({
@@ -21,6 +22,7 @@ describe('ListingsController', () => {
                     useValue: {
                         getEarnings: jest.fn().mockResolvedValue({ sales: [], totalRevenue: 0, totalSales: 0 }),
                         findBySlug: jest.fn(),
+                        importFromUrl: jest.fn(),
                     },
                 },
                 {
@@ -47,6 +49,7 @@ describe('ListingsController', () => {
         }).compile();
 
         controller = module.get<ListingsController>(ListingsController);
+        listingsService = module.get(ListingsService);
     });
 
     it('should be defined', () => {
@@ -62,5 +65,17 @@ describe('ListingsController', () => {
     it('exposes a getEarnings handler distinct from the slug route', () => {
         expect(typeof (controller as any).getEarnings).toBe('function');
         expect(typeof (controller as any).findBySlug).toBe('function');
+    });
+
+    it.each([false, true])('forwards confirmed import fields and preserves response-only reused=%j', async reusedExistingDraft => {
+        const dto = { url: 'https://example.test/advert', price: 25000, vrm: 'ZZ01SYN',
+            vehicleType: 'CAR' as const, bodyType: 'MOTORHOME' as const, damageModelIntent: 'V2_FRESH' as const,
+            title: 'Confirmed motorhome', badgeTier: 'BASIC' };
+        const result = { id: 'saved-import', damageSchemaVersion: 2, damageModelId: 'motorhome-v1', reusedExistingDraft };
+        listingsService.importFromUrl.mockResolvedValue(result);
+        const response = await controller.importFromUrl(dto, { id: 'seller-1' }, '2');
+        const { url, ...overrides } = dto;
+        expect(listingsService.importFromUrl).toHaveBeenCalledWith(url, 'seller-1', overrides, '2');
+        expect(response.data).toEqual(result);
     });
 });

@@ -1,5 +1,5 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { readAuctionDamageRecords } from './auction-damage-access';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { readAuctionDamageRecords, readAuctionDamageReport } from './auction-damage-access';
 
 describe('auction-scoped damage reports', () => {
   const record = { id:'damage-1', part:'boot', coords:{surfacePoint:{fx:.4,fy:.3,fz:.1}}, type:'DENT', imageUrl:'https://example.test/photo.jpg' };
@@ -11,6 +11,14 @@ describe('auction-scoped damage reports', () => {
     return {service,prisma,auction};
   }
   it('returns actual saved damage for an authorised dealer on an ended unsold auction',async()=>{const {service,prisma}=setup(); await expect(service.getAuctionDamageRecords('auction-1','viewer')).resolves.toEqual([record]); expect(prisma.listing.findFirst).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({id:'listing-1',status:'DRAFT',auction:{is:expect.objectContaining({id:'auction-1',status:'ENDED'})}})}));});
+  it('requires compatible reads and retains model provenance for an empty auction report', async () => {
+    const { prisma } = setup();
+    prisma.listing.findFirst.mockResolvedValue({ damageSchemaVersion: 2, damageModelId: 'motorcycle-v1', damageRecords: [] } as any);
+    await expect(readAuctionDamageRecords(prisma as any, 'auction-1', 'viewer')).rejects.toBeInstanceOf(ConflictException);
+    await expect(readAuctionDamageReport(prisma as any, 'auction-1', 'viewer', '2')).resolves.toEqual({ damageSchemaVersion: 2, damageModelId: 'motorcycle-v1', records: [] });
+    prisma.listing.findFirst.mockResolvedValue({ damageSchemaVersion: 99, damageModelId: 'future-v1', damageRecords: [record] } as any);
+    await expect(readAuctionDamageRecords(prisma as any, 'auction-1', 'viewer', '2')).rejects.toBeInstanceOf(ConflictException);
+  });
   it.each(['BUYER','SELLER'])('blocks unrelated %s accounts',async role=>{const {service,prisma}=setup('ENDED','DRAFT',role);await expect(service.getAuctionDamageRecords('auction-1','viewer')).rejects.toBeInstanceOf(ForbiddenException);expect(prisma.listing.findFirst).not.toHaveBeenCalled();});
   it('blocks unauthenticated and unverified dealers',async()=>{const {service,prisma}=setup();await expect(service.getAuctionDamageRecords('auction-1')).rejects.toBeInstanceOf(ForbiddenException);prisma.dealerProfile.findUnique.mockResolvedValueOnce({id:'pending',userId:'viewer',isVerified:false});await expect(service.getAuctionDamageRecords('auction-1','viewer')).rejects.toBeInstanceOf(ForbiddenException);expect(prisma.listing.findFirst).not.toHaveBeenCalled();});
   it('does not grant access to an unpublished scheduled draft',async()=>{const {service,prisma}=setup('SCHEDULED','DRAFT');await expect(service.getAuctionDamageRecords('auction-1','viewer')).rejects.toBeInstanceOf(NotFoundException);expect(prisma.listing.findFirst).not.toHaveBeenCalled();});

@@ -1,4 +1,5 @@
 import { relistingAccountNoticePermission } from '../listings/account-partner-permission';
+import { assertDamageModelClassificationEdit } from '../damage/damage-model-version';
 import { commercialPerformance } from './commercial-performance';
 import { assertDealerRoleRetained } from '../dealers/dealer-role-integrity';
 import { AdminUserFilters, adminUserWhere } from './admin-user-filters';
@@ -1044,6 +1045,7 @@ export class AdminService {
         if (listing.status === 'SOLD') {
             throw new BadRequestException('Cannot edit a listing that has already been sold');
         }
+        assertDamageModelClassificationEdit(listing, dto);
 
         const data: Record<string, unknown> = {};
         // Core

@@ -1,4 +1,5 @@
 import { dealerWorkspaceMiddleware } from './dealers/dealer-workspace-context';
+import { damageCompatibilityCache } from './damage/damage-compatibility-cache';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
@@ -48,6 +49,7 @@ async function bootstrap() {
     origin: allowedOrigins,
     credentials: true,
   });
+  app.use(damageCompatibilityCache);
 
   // ---------------------------------------------------------------------------
   // Trust proxy so secure cookies work behind reverse proxies (Render, etc.)
