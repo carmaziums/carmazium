@@ -17,6 +17,7 @@ on:
       - "scripts/ci/android-qa-emulator-smoke.sh"
       - ".github/workflows/carmazium-android-offline-qa-apk.yml"
       - "scripts/test-native-3d-qa-fixture.test.mjs"
+      - "scripts/test-native-3d-qa-navigation.py"
       - "scripts/test-native-app-audit-block7.test.mjs"
       - "scripts/test-native-app-audit-block8.test.mjs"
       - "scripts/test-native-app-audit-block9.test.mjs"

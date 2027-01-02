@@ -24,6 +24,8 @@ RESULTS.mkdir(exist_ok=True)
 evidence = {"schemaVersion": 1, "sourceSha": SOURCE, "packageName": PACKAGE,
             "runtime": "Android emulator React Native WebView", "physicalDevice": False,
             "productionSigning": False, "customerDelivery": False, "checks": [], "status": "running"}
+navigation_actions = []
+last_hierarchy_xml = ""
 
 
 def adb(*args, binary=False):
@@ -41,14 +43,126 @@ def check(name, **details):
     save_evidence()
 
 
+def navigation_event(action, **details):
+    navigation_actions.append({"index": len(navigation_actions) + 1, "action": action, **details})
+    (RESULTS / "native-3d-navigation.json").write_text(json.dumps({
+        "schemaVersion": 1, "sourceSha": SOURCE, "actions": navigation_actions,
+    }, indent=2) + "\n")
+
+
 def hierarchy():
+    global last_hierarchy_xml
     adb("shell", "uiautomator", "dump", "/sdcard/carmazium-qa-ui.xml")
-    return ET.fromstring(adb("shell", "cat", "/sdcard/carmazium-qa-ui.xml"))
+    last_hierarchy_xml = adb("shell", "cat", "/sdcard/carmazium-qa-ui.xml")
+    (RESULTS / "native-3d-ui-latest.xml").write_text(last_hierarchy_xml)
+    return ET.fromstring(last_hierarchy_xml)
 
 
 def bounds(node):
-    numbers = list(map(int, re.findall(r"\d+", node.get("bounds", ""))))
-    return tuple(numbers) if len(numbers) == 4 else (0, 0, 0, 0)
+    value = node.get("bounds", "") if node is not None else ""
+    match = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", value.strip())
+    return tuple(map(int, match.groups())) if match else (0, 0, 0, 0)
+
+
+def valid_bounds(rect):
+    return len(rect) == 4 and rect[2] > rect[0] and rect[3] > rect[1]
+
+
+def intersect_bounds(*rectangles):
+    if not rectangles or any(not valid_bounds(rect) for rect in rectangles):
+        return (0, 0, 0, 0)
+    rect = (max(r[0] for r in rectangles), max(r[1] for r in rectangles),
+            min(r[2] for r in rectangles), min(r[3] for r in rectangles))
+    return rect if valid_bounds(rect) else (0, 0, 0, 0)
+
+
+def is_scroll_view(node):
+    return node.get("class", "").endswith("ScrollView") or node.get("scrollable") == "true"
+
+
+def visible_bounds(tree, node, screen_rect):
+    if node is None or node.get("visible-to-user") == "false":
+        return (0, 0, 0, 0)
+    parents = {child: parent for parent in tree.iter() for child in parent}
+    if node is not tree and node not in parents:
+        return (0, 0, 0, 0)
+    clips = [bounds(node), screen_rect]
+    parent = parents.get(node)
+    while parent is not None:
+        if is_scroll_view(parent):
+            clips.append(bounds(parent))
+        parent = parents.get(parent)
+    return intersect_bounds(*clips)
+
+
+def fully_visible(tree, node, screen_rect, min_size=0):
+    rect = bounds(node)
+    return (valid_bounds(rect) and visible_bounds(tree, node, screen_rect) == rect
+            and min(rect[2] - rect[0], rect[3] - rect[1]) >= min_size)
+
+
+def scroll_view_bounds(tree, screen_rect, node=None):
+    parents = {child: parent for parent in tree.iter() for child in parent}
+    parent = parents.get(node) if node is not None else None
+    while parent is not None:
+        if is_scroll_view(parent) and not parent.get("class", "").endswith("HorizontalScrollView"):
+            rect = visible_bounds(tree, parent, screen_rect)
+            if valid_bounds(rect):
+                return rect
+        parent = parents.get(parent)
+    candidates = [visible_bounds(tree, item, screen_rect) for item in tree.iter("node")
+                  if is_scroll_view(item) and not item.get("class", "").endswith("HorizontalScrollView")]
+    candidates = [rect for rect in candidates if valid_bounds(rect)]
+    if not candidates:
+        raise AssertionError("No actual vertical ScrollView viewport is observable.")
+    return max(candidates, key=lambda rect: (rect[2] - rect[0]) * (rect[3] - rect[1]))
+
+
+def visible_damage_numbers(tree, screen_rect):
+    numbers = []
+    for node in tree.iter("node"):
+        match = re.match(r"Select damage (\d+)\.", node.get("content-desc", ""))
+        if match and fully_visible(tree, node, screen_rect):
+            numbers.append(int(match.group(1)))
+    return sorted(set(numbers))
+
+
+def choose_scroll_direction(target_number, numbers, current_direction):
+    if current_direction not in ("up", "down"):
+        raise AssertionError("Unknown scroll direction: " + current_direction)
+    if target_number is not None and numbers:
+        if target_number < min(numbers):
+            return "up"
+        if target_number > max(numbers):
+            return "down"
+    return current_direction
+
+
+def swipe_segment(viewport, density, direction):
+    if not valid_bounds(viewport) or density <= 0 or direction not in ("up", "down"):
+        raise AssertionError("Invalid observed scroll viewport or direction.")
+    left, top, right, bottom = viewport
+    if right - left < 4 or bottom - top < 8:
+        raise AssertionError("Observed ScrollView is too small for a bounded swipe.")
+    margin = min(max(2, round(12 * density)), (bottom - top - 2) // 4)
+    low, high = top + margin, bottom - margin - 1
+    distance = max(1, min(round((bottom - top) * 0.28), round(200 * density), high - low))
+    center = (low + high) // 2
+    start = min(high, center + (distance + 1) // 2)
+    end = max(low, start - distance)
+    # The fixture's content has 12dp padding. Stay within that observed
+    # container edge, away from the WebView's rotation/tap surface.
+    x = min(right - 2, max(left + 1, left + round(4 * density)))
+    return (x, start, x, end, 900) if direction == "down" else (x, end, x, start, 900)
+
+
+def scroll_position_signature(tree, screen_rect, viewport):
+    visible = []
+    for node in tree.iter("node"):
+        label = node.get("content-desc") or node.get("text") or node.get("resource-id")
+        if label and valid_bounds(intersect_bounds(visible_bounds(tree, node, screen_rect), viewport)):
+            visible.append((label, bounds(node)))
+    return tuple(visible)
 
 
 def labelled(tree, label, prefix=False):
@@ -76,10 +190,36 @@ def wait_for(predicate, message, timeout=45):
     raise AssertionError(message)
 
 
+def stable_target(label, prefix=False, timeout=12, min_size=None):
+    until = time.monotonic() + timeout
+    previous = None
+    required_size = 43.5 * density if min_size is None else min_size
+    while time.monotonic() < until:
+        tree = hierarchy()
+        node = labelled(tree, label, prefix)
+        rect = bounds(node)
+        visible = node is not None and fully_visible(tree, node, (0, 0, screen_width, screen_height), required_size)
+        navigation_event("target_stability", label=label, bounds=rect, fullyVisible=visible,
+                         enabled=node.get("enabled") if node is not None else None)
+        if visible:
+            if node.get("enabled") == "false":
+                raise AssertionError("Attempted disabled control: " + label)
+            if previous == rect:
+                return node
+            previous = rect
+        else:
+            previous = None
+        time.sleep(0.35)
+    raise AssertionError("Actual target was not fully visible and stable: " + label)
+
+
 def tap(node):
-    if node.get("enabled") == "false":
-        raise AssertionError("Attempted disabled control: " + node.get("content-desc", ""))
-    x1, y1, x2, y2 = bounds(node)
+    label = node.get("content-desc", "")
+    if not label:
+        raise AssertionError("Cannot revalidate an unlabelled actual tap target.")
+    target = stable_target(label)
+    x1, y1, x2, y2 = bounds(target)
+    navigation_event("tap", label=label, bounds=[x1, y1, x2, y2], x=(x1 + x2) // 2, y=(y1 + y2) // 2)
     adb("shell", "input", "tap", (x1 + x2) // 2, (y1 + y2) // 2)
 
 
@@ -101,37 +241,97 @@ def screen(name):
     (RESULTS / (name + ".png")).write_bytes(png)
 
 
-def scroll_find(label, prefix=False, direction="down", attempts=45):
-    for _ in range(attempts):
+def scroll_find(label, prefix=False, direction="down", attempts=45, tap_target=True):
+    screen_rect = (0, 0, screen_width, screen_height)
+    target_match = re.match(r"Select damage (\d+)\.", label)
+    target_number = int(target_match.group(1)) if target_match else None
+    previous_signature = None
+    unchanged = 0
+    for attempt in range(attempts):
         tree = hierarchy()
         node = labelled(tree, label, prefix)
-        if node is not None:
+        viewport = scroll_view_bounds(tree, screen_rect, node)
+        numbers = visible_damage_numbers(tree, screen_rect)
+        signature = scroll_position_signature(tree, screen_rect, viewport)
+        navigation_event("scroll_observation", label=label, attempt=attempt + 1, viewport=viewport,
+                         targetBounds=bounds(node), visibleDamageNumbers=numbers,
+                         visibleRange=[min(numbers), max(numbers)] if numbers else None,
+                         visibleLabels=[item[0] for item in signature][:24])
+        if node is not None and fully_visible(tree, node, screen_rect, 43.5 * density if tap_target else 0):
             return node
-        # Swipe in the scroll container's 12dp padding, outside the WebView.
-        # Swiping across its canvas would rotate the model instead.
-        x = max(3, round(4 * density))
-        bottom, top = round(screen_height * 0.88), round(screen_height * 0.42)
-        start, end = (bottom, top) if direction == "down" else (top, bottom)
-        adb("shell", "input", "swipe", x, start, x, end, 260)
+        direction = choose_scroll_direction(target_number, numbers, direction)
+        if node is not None:
+            rect = bounds(node)
+            if rect[1] <= viewport[1] and rect[3] < viewport[3]:
+                direction = "up"
+            elif rect[3] >= viewport[3] and rect[1] > viewport[1]:
+                direction = "down"
+        unchanged = unchanged + 1 if signature == previous_signature else 0
+        if unchanged >= 4:
+            navigation_event("scroll_stalled", label=label, viewport=viewport,
+                             visibleDamageNumbers=numbers, unchangedPositions=unchanged)
+            raise AssertionError("Actual scroll position did not change while locating: " + label)
+        previous_signature = signature
+        segment = swipe_segment(viewport, density, direction)
+        navigation_event("scroll_action", label=label, direction=direction, viewport=viewport,
+                         visibleDamageNumbers=numbers, swipe=segment)
+        adb("shell", "input", "swipe", *segment)
+        time.sleep(0.35)
+    navigation_event("scroll_exhausted", label=label, attempts=attempts)
     raise AssertionError("Could not scroll to actual control: " + label)
 
 
-def canvas_bounds():
+def open_damage_group():
+    group = scroll_find("100 overlapping damage marks.", prefix=True, direction="up")
+    tap(group)
+    # The chooser is rendered below the viewer in the same outer ScrollView.
+    # Observing its real selection labels confirms the marker tap opened it;
+    # a missed tap must not turn into a blind traversal of the buyer report.
+    scroll_find("Select damage ", prefix=True, attempts=8)
     tree = hierarchy()
-    for node in tree.iter("node"):
-        if node.get("class") == "android.webkit.WebView":
+    numbers = visible_damage_numbers(tree, (0, 0, screen_width, screen_height))
+    if not numbers:
+        navigation_event("group_open_failed")
+        raise AssertionError("Actual grouped chooser did not expose a visible selection row.")
+    navigation_event("group_open_verified", visibleDamageNumbers=numbers)
+
+
+def observed_canvas_bounds(tree, screen_rect, density):
+    webviews = [node for node in tree.iter("node") if node.get("class") == "android.webkit.WebView"]
+    if webviews:
+        for node in webviews:
             rect = bounds(node)
-            if rect[2] > rect[0] and rect[3] > rect[1]:
+            # The fixture supplies a 280dp viewport. Some accessibility
+            # providers return already clipped rectangles; a short fragment
+            # must not be treated as the whole canvas for normalized taps.
+            if fully_visible(tree, node, screen_rect) and rect[3] - rect[1] >= 279.5 * density:
                 return rect
+        return None
     # Some Android accessibility providers omit the non-accessible canvas.
     # Its actual adjacent Fit control and native frame locate the 280dp view.
     frame = next((node for node in tree.iter("node") if node.get("resource-id", "").endswith("qa-viewer-frame")), None)
     fit = labelled(tree, "Fit the whole vehicle in view")
-    if frame is None or fit is None:
-        raise AssertionError("Actual WebView bounds are not observable; no synthetic tap will be claimed.")
+    if (frame is None or fit is None or fit.get("enabled") == "false"
+            or not fully_visible(tree, fit, screen_rect, 43.5 * density)):
+        return None
     x1, _, x2, _ = bounds(frame)
     bottom = bounds(fit)[1] - round(8 * density)
-    return x1, bottom - round(280 * density), x2, bottom
+    rect = (x1, bottom - round(280 * density), x2, bottom)
+    clip = visible_bounds(tree, frame, screen_rect)
+    return rect if valid_bounds(rect) and intersect_bounds(rect, clip, screen_rect) == rect else None
+
+
+def canvas_bounds(timeout=12):
+    until = time.monotonic() + timeout
+    previous = None
+    while time.monotonic() < until:
+        rect = observed_canvas_bounds(hierarchy(), (0, 0, screen_width, screen_height), density)
+        navigation_event("canvas_stability", bounds=rect)
+        if rect is not None and rect == previous:
+            return rect
+        previous = rect
+        time.sleep(0.35)
+    raise AssertionError("Actual WebView bounds are not fully visible and stable; no surface tap will be claimed.")
 
 
 try:
@@ -189,8 +389,7 @@ try:
     wait_for(lambda tree: labelled(tree, "QA record count 100"), "Dense fixture did not load.")
     press("Show the front of the vehicle")
     for number in [1, 50, 100]:
-        group = scroll_find("100 overlapping damage marks.", prefix=True, direction="up")
-        tap(group)
+        open_damage_group()
         tap(scroll_find(f"Select damage {number}.", prefix=True))
         wait_for(lambda tree: labelled(tree, f"QA selected damage {number}"), "Grouped native selection failed.")
         check("actual native grouped selection", recordNumber=number, count=100)
@@ -218,13 +417,14 @@ try:
     wait_for(lambda tree: labelled(tree, "QA surface taps 0"), "Rotation drag created an exact damage point.")
     press("Show the front of the vehicle")
     for fx, fy in [(0.5, 0.5), (0.5, 0.6), (0.45, 0.45)]:
+        x1, y1, x2, y2 = canvas_bounds()
         adb("shell", "input", "tap", round(x1 + (x2 - x1) * fx), round(y1 + (y2 - y1) * fy))
         time.sleep(0.4)
         tree = hierarchy()
         value = labelled(tree, "QA surface taps ", prefix=True)
         if value is not None and value.get("content-desc") != "QA surface taps 0":
             break
-    tap_node = scroll_find("QA last surface tap ", prefix=True)
+    tap_node = scroll_find("QA last surface tap ", prefix=True, tap_target=False)
     hit = json.loads(tap_node.get("content-desc").removeprefix("QA last surface tap "))
     panel = next((item for item in models["sedan-v1"]["panels"] if item["id"] == hit.get("zoneId")), None)
     if (hit.get("referenceSchemaVersion") != 2 or hit.get("referenceModelId") != "sedan-v1" or panel is None
@@ -255,6 +455,13 @@ try:
 except Exception as error:
     evidence["status"] = "failed"
     evidence["failure"] = str(error)
+    navigation_event("failure", message=str(error))
+    try:
+        hierarchy()
+    except Exception as hierarchy_error:
+        navigation_event("failure_hierarchy_error", message=str(hierarchy_error))
+    if last_hierarchy_xml:
+        (RESULTS / "fixture-failure-ui.xml").write_text(last_hierarchy_xml)
     try:
         screen("fixture-failure")
     except Exception:

@@ -256,6 +256,18 @@ test('actual QA preparation rejects automatic fixture builds, unreviewed source,
   }
 });
 
+test('actual Android navigation helpers reject clipped targets, verify group opening and recover from overshoot', t => {
+  const result = spawnSync('python3', ['-B', resolve(root, 'scripts/test-native-3d-qa-navigation.py')], {
+    cwd: root, encoding: 'utf8', timeout: 30000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  const count = result.stderr.match(/Ran (\d+) tests? in /);
+  assert.ok(count && Number(count[1]) >= 17, 'The real-helper navigation regressions must execute.');
+  assert.match(result.stderr, /\nOK\s*$/, 'Navigation cases must pass without skips or expected failures.');
+  t.diagnostic(`${count[1]} Python navigation cases exercised actual extracted runner helpers; no APK or ADB process ran.`);
+});
+
 test('actual emulator action input dispatches modes and propagates failures in separate POSIX shells', () => {
   const workflow = yaml.load(readFileSync(resolve(root, '.github/workflows/carmazium-android-offline-qa-apk.yml'), 'utf8'));
   const action = workflow.jobs['emulator-smoke'].steps.find(step => step.uses === 'reactivecircus/android-emulator-runner@v2');
