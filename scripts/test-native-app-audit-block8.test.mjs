@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { prepareAndroidQa } from './ci/prepare-android-qa.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const file = p => readFileSync(resolve(root, p), 'utf8');
@@ -45,12 +46,23 @@ test('only standalone test APK embeds a source SHA and keeps production untouche
   const workflow = file('.github/workflows/carmazium-android-offline-qa-apk.yml');
   assert.ok(workflow.includes("EXPO_PUBLIC_QA_READ_ONLY: '1'"));
   assert.ok(workflow.includes('EXPO_PUBLIC_QA_COMMIT_SHA: ${{ github.sha }}'));
-  assert.ok(workflow.includes("app.expo.android.package = 'uk.carmazium.qa'"));
-  assert.ok(workflow.includes('app.expo.updates.enabled = false'));
+  assert.ok(workflow.includes('node ../../scripts/ci/prepare-android-qa.mjs'));
   const eas = mobile('eas.json');
   assert.ok(!eas.includes('EXPO_PUBLIC_QA_COMMIT_SHA'));
   assert.ok(!eas.includes('EXPO_PUBLIC_QA_READ_ONLY'));
-  const manifest = JSON.parse(mobile('app.json')).expo;
+  assert.ok(!eas.includes('EXPO_PUBLIC_QA_3D_REFERENCE_FIXTURE'));
+  const app = JSON.parse(mobile('app.json'));
+  const before = structuredClone(app);
+  const sourceSha = 'b'.repeat(40);
+  const baseline = prepareAndroidQa({ app, eas: JSON.parse(eas), mode: 'baseline', eventName: 'push',
+    sourceSha, readOnlyFlag: '1' });
+  assert.equal(baseline.app.expo.android.package, 'uk.carmazium.qa');
+  assert.equal(baseline.app.expo.updates.enabled, false);
+  assert.equal(baseline.app.expo.updates.url, undefined);
+  assert.equal(baseline.metadata.sourceSha, sourceSha);
+  assert.equal(baseline.env.EXPO_PUBLIC_QA_3D_REFERENCE_FIXTURE, '0');
+  assert.deepEqual(app, before, 'QA source/manifest preparation must not alter production inputs');
+  const manifest = app.expo;
   assert.equal(manifest.android.package,'uk.carmazium.app');
   assert.equal(manifest.updates.enabled,true);
 });
