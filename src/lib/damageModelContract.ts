@@ -187,9 +187,13 @@ export function parseDamageReport<T = Record<string, unknown>>(response: unknown
     throw new Error('Damage records are unavailable.')
   }
   const version = envelope.damageSchemaVersion
+  // Only an explicit null is schema-2 manual-only. Missing/malformed identity
+  // must remain unavailable instead of acquiring manual-only write capability.
+  const modelId = typeof envelope.damageModelId === 'string' ? envelope.damageModelId
+    : storedDamageSchemaVersion(version) === 2 && envelope.damageModelId !== null ? '' : null
   return {
     records: envelope.data as T[],
     damageSchemaVersion: storedDamageSchemaVersion(version),
-    damageModelId: typeof envelope.damageModelId === 'string' ? envelope.damageModelId : null,
+    damageModelId: modelId,
   }
 }

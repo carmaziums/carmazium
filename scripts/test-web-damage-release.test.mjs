@@ -58,8 +58,11 @@ test('public viewers render exact and approximate damage pins, not blanket plus 
   assert.ok(helper.includes('surfacePoint'));
   assert.ok(helper.includes('panelPoints'));
   assert.ok(buyer.includes('damagePins={buyerDamagePins}'));
-  assert.ok(buyer.includes('buildBuyerDamagePins(damageRecords, listing?.bodyType)'));
-  assert.ok(vehicle.includes('const positionedDamage = buildBuyerDamagePins(damageRecords, listing.bodyType)'));
+  assert.ok(buyer.includes("presentBuyerDamage({ source: 'listing', snapshot: damageListing, report: damageRequest.report })"));
+  assert.ok(buyer.includes('const buyerDamagePins = damagePresentation.pins'));
+  assert.ok(vehicle.includes('const positionedDamage = damagePresentation.pins'));
+  assert.ok(buyer.includes('{...damagePresentation.viewerProvenance}'));
+  assert.ok(vehicle.includes('{...damagePresentation.viewerProvenance}'));
   assert.ok(vehicle.includes('damagePins={positionedDamage}'));
   assert.ok(liveAuction.includes('damagePins={buyerDamagePins}'));
   assert.ok(liveAuction.includes('selectedDamageId={selectedDamageId}'));
@@ -68,9 +71,10 @@ test('public viewers render exact and approximate damage pins, not blanket plus 
 });
 
 test('buyer can inspect individual seller-reported damage without editing it', () => {
-  assert.match(buyer,/const \[selectedDamageId, setSelectedDamageId\]/);
+  assert.match(buyer,/const \[damageSelection, setDamageSelection\]/);
   assert.match(buyer,/damagePins=\{buyerDamagePins\}/);
-  assert.ok(buyer.includes('buildBuyerDamagePins(damageRecords, listing?.bodyType)'));
+  assert.ok(buyer.includes('const buyerDamagePins = damagePresentation.pins'));
+  assert.ok(buyer.includes('damageSelection?.listingId === listing?.id && damageSelection?.routeKey === slug'));
   assert.ok(read('src/lib/damageMarkers.ts').includes('record.coords?.surfacePoint'));
   assert.match(buyer,/No damage reported by the seller/);
 });

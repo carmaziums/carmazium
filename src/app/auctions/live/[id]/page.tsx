@@ -32,8 +32,11 @@ import { HpiReportModal } from "@/components/hpi/HpiReportModal"
 import { useAuth } from "@/context/AuthContext"
 import { useRouter, useSearchParams } from "next/navigation"
 import { getAuction, acceptBidEarly, declineProvisionalOffer, triggerBuyItNow, confirmBuyItNow, declineBuyItNow, cancelBid, type Auction, type BidBroadcastPayload, type AuctionEndPayload } from "@/lib/auctionApi"
-import { placeBid, getAuctionDamageRecords, type Listing } from "@/lib/listingApi"
-import { buildBuyerDamagePins } from "@/lib/damageMarkers"
+import { placeBid, type Listing } from "@/lib/listingApi"
+import { getAuctionDamageReport } from "@/lib/damageApi"
+import { damageSchemaKind } from "@/lib/damageModelContract"
+import { presentBuyerDamage } from "@/lib/buyerDamagePresentation"
+import { getSellerDraftWorkspace as getAuctionViewerWorkspace } from "@/lib/sellerDraftWorkspace"
 import { BuyerVehicleInformation } from "@/components/listing/BuyerVehicleInformation"
 import { getWebSocketUrl, createChatRoom, getAccessToken } from "@/lib/chatApi"
 import { getSessionStatus, applyHpiEmailFee } from "@/lib/paymentApi"
@@ -57,6 +60,13 @@ interface BidEntry {
     bidId?: string
     bidderId?: string
     isNew?: boolean
+}
+
+interface AuctionDamageLoad {
+    auctionId: string
+    viewerScope: string
+    status: 'loading' | 'success' | 'error'
+    value?: Awaited<ReturnType<typeof getAuctionDamageReport>>
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -104,6 +114,27 @@ function formatBinCountdown(ms: number): string {
 
 export default function LiveAuctionPage({ params: paramsPromise }: { params: Promise<{ id: string }> }) {
     const params = React.use(paramsPromise)
+    const { user, loading: authLoading } = useAuth()
+    const ownerId = user?.id ?? ''
+    const workspace = getAuctionViewerWorkspace(ownerId)
+    const viewerScope = JSON.stringify([params.id, ownerId, workspace])
+    const activeScopeRef = React.useRef<string | null>(viewerScope)
+    React.useLayoutEffect(() => {
+        activeScopeRef.current = authLoading ? null : viewerScope
+        return () => { activeScopeRef.current = null }
+    }, [authLoading, viewerScope])
+    const isScopeCurrent = React.useCallback(() => !authLoading && activeScopeRef.current === viewerScope
+        && getAuctionViewerWorkspace(ownerId) === workspace, [authLoading, viewerScope, ownerId, workspace])
+
+    // Remount every private auction surface before a different account or
+    // workspace can see it. The shared ref also invalidates pending callbacks.
+    if (authLoading) return <div role="status" className="min-h-screen flex items-center justify-center text-[var(--text-muted)]">Loading your auction session…</div>
+    return <LiveAuctionContent key={viewerScope} params={params} viewerScope={viewerScope} isScopeCurrent={isScopeCurrent} />
+}
+
+function LiveAuctionContent({ params, viewerScope, isScopeCurrent }: {
+    params: { id: string }; viewerScope: string; isScopeCurrent: () => boolean
+}) {
     const { user, profile } = useAuth()
     const router = useRouter()
     const searchParams = useSearchParams()
@@ -133,11 +164,13 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
     const [auctionClockExpired, setAuctionClockExpired] = React.useState(false)
     const [shareOpen, setShareOpen] = React.useState(false)
     const [connectingChat, setConnectingChat] = React.useState(false)
-    const [damageRecords, setDamageRecords] = React.useState<any[]>([])
-    // A failed load must not read as "No damage reported" to a bidding dealer.
-    const [damageLoadFailed, setDamageLoadFailed] = React.useState(false)
-    // Until the request settles, an empty list means "not known yet", not "no damage".
-    const [damageLoading, setDamageLoading] = React.useState(true)
+    const [auctionDamage, setAuctionDamage] = React.useState<AuctionDamageLoad | null>(null)
+    const [damageRetryCount, setDamageRetryCount] = React.useState(0)
+    const currentDamageAuctionRef = React.useRef(params.id)
+    currentDamageAuctionRef.current = params.id
+    const currentDamageListingRef = React.useRef(auction?.listing)
+    currentDamageListingRef.current = auction?.listing
+    const damageRequestRef = React.useRef(0)
     const [selectedDamageId, setSelectedDamageId] = React.useState<string | null>(null)
     const [showHpiModal, setShowHpiModal] = React.useState(false)
 
@@ -199,11 +232,27 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
 
     const [damageLightboxOpen, setDamageLightboxOpen] = React.useState(false)
     const [damageLightboxIndex, setDamageLightboxIndex] = React.useState(0)
-    const damageImages = React.useMemo(
-        () => damageRecords.map((r: any) => r.imageUrl).filter(Boolean),
-        [damageRecords]
-    )
-    const buyerDamagePins = React.useMemo(() => buildBuyerDamagePins(damageRecords, auction?.listing?.bodyType), [damageRecords, auction?.listing?.bodyType])
+    // A previous route's report is never evidence for the auction now requested.
+    const currentAuctionDamage = auction?.id === params.id && auctionDamage?.auctionId === params.id
+        && auctionDamage.viewerScope === viewerScope
+        ? auctionDamage : null
+    const damagePresentation = React.useMemo(() => presentBuyerDamage({
+        source: 'listing',
+        snapshot: auction?.id === params.id ? auction.listing : undefined,
+        report: {
+            status: currentAuctionDamage?.status ?? 'loading',
+            value: currentAuctionDamage?.value,
+            stale: Boolean(currentAuctionDamage?.value && currentAuctionDamage.status !== 'success'),
+        },
+    }), [auction?.id, auction?.listing, params.id, currentAuctionDamage])
+    const damageRecords = damagePresentation.records
+    const damageImages = damagePresentation.photoUrls
+    const buyerDamagePins = damagePresentation.pins
+    React.useEffect(() => {
+        setSelectedDamageId(null)
+        setDamageLightboxOpen(false)
+        setDamageLightboxIndex(0)
+    }, [params.id])
     const [acceptingBid, setAcceptingBid] = React.useState<BidEntry | null>(null)
     const [acceptLoading, setAcceptLoading] = React.useState(false)
     const [acceptError, setAcceptError] = React.useState<string | null>(null)
@@ -258,6 +307,8 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
         }
         return getAuction(params.id)
             .then(data => {
+                if (!isScopeCurrent() || currentDamageAuctionRef.current !== params.id) return
+                if (data.id !== params.id) throw new Error('The loaded auction does not match this page.')
                 setAuction(data)
                 setEndTime(new Date(data.endTime))
                 setStartTime(new Date(data.startTime))
@@ -302,6 +353,7 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
                 }
             })
             .catch((error: unknown) => {
+                if (!isScopeCurrent() || currentDamageAuctionRef.current !== params.id) return
                 if (!options?.silent) {
                     // Display only recognised access-denial messages. Do not expose
                     // arbitrary server errors, and preserve seller access to owned auctions.
@@ -316,25 +368,48 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
                 }
             })
             .finally(() => {
-                if (!options?.silent) setLoading(false)
+                if (isScopeCurrent() && currentDamageAuctionRef.current === params.id && !options?.silent) setLoading(false)
             })
-    }, [params.id, businessUserId])
+    }, [params.id, businessUserId, isScopeCurrent])
 
     React.useEffect(() => { loadAuction() }, [loadAuction])
 
-    // Fetch damage records when auction (and its listingId) is available
+    // A status refresh retains the last report for this auction. Its loading or
+    // failed status remains explicit; retained evidence never becomes a clean report.
     React.useEffect(() => {
-        if (!auction?.id) return
+        if (!auction?.id || auction.id !== params.id || !isScopeCurrent()) return
+        const auctionId = auction.id
+        const request = ++damageRequestRef.current
         let cancelled = false
-        setDamageRecords([])
-        setDamageLoadFailed(false)
-        setDamageLoading(true)
-        getAuctionDamageRecords(auction.id)
-            .then(records => { if (!cancelled) setDamageRecords(records) })
-            .catch(() => { if (!cancelled) setDamageLoadFailed(true) })
-            .finally(() => { if (!cancelled) setDamageLoading(false) })
+        const isCurrent = () => !cancelled && isScopeCurrent() && currentDamageAuctionRef.current === auctionId
+            && damageRequestRef.current === request
+        setAuctionDamage(previous => ({
+            auctionId, viewerScope, status: 'loading',
+            ...(previous?.auctionId === auctionId && previous.viewerScope === viewerScope && previous.value ? { value: previous.value } : {}),
+        }))
+        getAuctionDamageReport(auctionId)
+            .then(value => {
+                if (!isCurrent()) return
+                const incoming = presentBuyerDamage({ source: 'listing', snapshot: currentDamageListingRef.current,
+                    report: { status: 'success', value } })
+                setAuctionDamage(previous => {
+                    if (!isCurrent()) return previous
+                    // A parsed but incompatible response is not a verified empty
+                    // report. Keep this auction's prior evidence visibly stale.
+                    const retainPrevious = previous?.auctionId === auctionId && previous.viewerScope === viewerScope
+                        && previous.value && ['unsupported', 'mismatch', 'malformed', 'unavailable'].includes(incoming.availability)
+                    return { auctionId, viewerScope, status: retainPrevious ? 'error' : 'success',
+                        value: retainPrevious ? previous.value : value }
+                })
+            })
+            .catch(() => {
+                if (isCurrent()) setAuctionDamage(previous => ({
+                    auctionId, viewerScope, status: 'error',
+                    ...(previous?.auctionId === auctionId && previous.viewerScope === viewerScope && previous.value ? { value: previous.value } : {}),
+                }))
+            })
         return () => { cancelled = true }
-    }, [auction?.id, auction?.status])
+    }, [auction?.id, auction?.status, params.id, damageRetryCount, viewerScope, isScopeCurrent])
 
     // ── Socket ────────────────────────────────────────────────────────────────
     React.useEffect(() => {
@@ -748,7 +823,7 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
         : [0, minIncrement, minIncrement * 2, minIncrement * 5].map(inc => minimumAllowedBid + inc)
 
     // ── Loading / Error ───────────────────────────────────────────────────────
-    if (loading) return (
+    if (loading || (auction && auction.id !== params.id && !loadError)) return (
         <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-body)' }}>
             <div className="flex flex-col items-center gap-3">
                 <div className="w-10 h-10 border-2 border-primary border-t-transparent rounded-full animate-spin" />
@@ -1561,38 +1636,50 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
                                         )}
 
                                         {/* ── Condition & Damage — always shown, even with zero reported damage ── */}
-                                        {!['CARAVAN', 'CAMPERVAN'].includes(auction.listing.bodyType || '') && (() => {
+                                        {(!['CARAVAN', 'CAMPERVAN'].includes(auction.listing.bodyType || '')
+                                            || damageSchemaKind(auction.listing.damageSchemaVersion) !== 'legacy') && (() => {
                                             // exteriorGrade is computed server-side from the seller's marked
                                             // damage zones. Same value shown as a chip on cards + the /vehicle
                                             // and /buy-cars detail pages, so grade only appears in one place per
                                             // page (this pill) rather than duplicated in the spec grid too.
                                             // No grade on record must not be shown as "Grade 1 — Excellent".
-                                            const grade = typeof auction.listing.exteriorGrade === 'number' ? auction.listing.exteriorGrade : null
+                                            const versionedDamage = auction.listing.damageSchemaVersion === 2
+                                            const grade = damagePresentation.canGrade ? damagePresentation.grade : null
                                             const gradeColor = ['', 'text-emerald-400', 'text-green-400', 'text-yellow-400', 'text-orange-400', 'text-red-400'][grade ?? 0]
                                             const gradeBg = ['', 'bg-emerald-500/10 border-emerald-500/20', 'bg-green-500/10 border-green-500/20', 'bg-yellow-500/10 border-yellow-500/20', 'bg-orange-500/10 border-orange-500/20', 'bg-red-500/10 border-red-500/20'][grade ?? 0]
                                             return (
                                         <div className="rounded-xl border border-amber-500/20 bg-[var(--bg-input)] p-4">
                                             <div className="flex items-start justify-between gap-3 mb-1">
                                                 <h4 className="text-xs font-bold text-[var(--text-primary)] uppercase tracking-wider border-l-2 border-amber-500 pl-2.5">
-                                                    Seller-reported exterior damage
+                                                    {versionedDamage ? 'Seller-reported damage' : 'Seller-reported exterior damage'}
                                                 </h4>
                                                 {grade !== null && (
                                                     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-bold shrink-0 ${gradeBg} ${gradeColor}`}>
-                                                        Exterior grade {grade}
+                                                        {versionedDamage ? 'Reported damage grade' : 'Exterior grade'} {grade}
                                                     </span>
                                                 )}
                                             </div>
-                                            <p className="text-sm text-[var(--text-secondary)] my-3">This grade reflects exterior damage reported by the seller. It is not an inspection or a mechanical condition assessment. Read the seller’s declared faults separately.</p>
-                                <p className="text-[10px] text-[var(--text-muted)] mb-4 pl-3">
-                                                {damageRecords.length > 0
-                                                    ? `${damageRecords.length} damage report${damageRecords.length !== 1 ? "s" : ""} · ${buyerDamagePins.length} 3D marker${buyerDamagePins.length !== 1 ? "s" : ""} — select a number or detail below`
-                                                    : damageLoading
-                                                        ? "Loading the seller's damage details…"
-                                                    : damageLoadFailed
-                                                        ? "Damage details could not be loaded. Refresh the page before bidding."
-                                                        : "No damage reported by the seller"}
-                                            </p>
-                                            <ThreeDErrorBoundary
+                                            <p className="text-sm text-[var(--text-secondary)] my-3">{versionedDamage
+                                                ? 'Any reported damage grade shown reflects the count of seller-reported damage entries. It is not an inspection or a mechanical condition assessment. Read the seller’s declared faults separately.'
+                                                : 'Any exterior grade shown reflects damage reported by the seller. It is not an inspection or a mechanical condition assessment. Read the seller’s declared faults separately.'}</p>
+                                            {damagePresentation.reason && (
+                                                <div role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-[var(--text-secondary)]">
+                                                    <p>{damagePresentation.reason}</p>
+                                                    {currentAuctionDamage?.status === 'error' && (
+                                                        <button type="button" onClick={() => setDamageRetryCount(value => value + 1)}
+                                                            className="mt-2 min-h-11 rounded-lg border border-amber-500/30 px-3 font-semibold">
+                                                            Retry damage details
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
+                                            {damageRecords.length > 0 && <p className="text-sm text-[var(--text-muted)] mb-4">
+                                                {damageRecords.length} saved damage entr{damageRecords.length === 1 ? 'y' : 'ies'}
+                                                {buyerDamagePins.length > 0 ? ` · ${buyerDamagePins.length} 3D marker${buyerDamagePins.length === 1 ? '' : 's'}` : ''}. Select a detail below.
+                                            </p>}
+                                            {damagePresentation.canSayNoDamage && <p className="text-sm text-[var(--text-muted)] mb-4">No damage reported by the seller.</p>}
+                                            {damagePresentation.canRenderModel && <ThreeDErrorBoundary
+                                                key={`${params.id}:${damagePresentation.viewerProvenance.damageSchemaVersion}:${damagePresentation.viewerProvenance.damageModelId}`}
                                                 fallback={
                                                     <div className="w-full rounded-xl border border-[var(--border-default)] bg-slate-950/80 flex flex-col items-center justify-center gap-2 text-center px-6 py-10">
                                                         <TriangleAlert className="text-amber-400" size={20} />
@@ -1603,23 +1690,25 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
                                             >
                                                 <ThreeDVehicleViewer
                                                     bodyType={auction.listing.bodyType ?? undefined}
+                                                    damageSchemaVersion={damagePresentation.viewerProvenance.damageSchemaVersion}
+                                                    damageModelId={damagePresentation.viewerProvenance.damageModelId}
                                                     damagePins={buyerDamagePins}
                                                     selectedDamageId={selectedDamageId}
                                                     onDamagePinPress={id => setSelectedDamageId(prev => prev === id ? null : id)}
                                                 />
-                                            </ThreeDErrorBoundary>
+                                            </ThreeDErrorBoundary>}
                                             {damageRecords.length > 0 && (
                                                 <div className="mt-4 space-y-2">
-                                                    {damageRecords.map((record: any, i: number) => (
+                                                    {damageRecords.map(record => (
                                                         <div
-                                                            key={record.id ?? i}
-                                                            className={`w-full flex items-start gap-3 p-3 rounded-lg border transition-colors ${selectedDamageId === record.id ? "bg-amber-500/10 border-amber-500/30" : "bg-[var(--bg-input)] border-[var(--border-default)] hover:border-[var(--border-default)]"}`}
+                                                            key={record.key}
+                                                            className={`w-full flex items-start gap-3 p-3 rounded-lg border transition-colors ${record.id && selectedDamageId === record.id ? "bg-amber-500/10 border-amber-500/30" : "bg-[var(--bg-input)] border-[var(--border-default)] hover:border-[var(--border-default)]"}`}
                                                         >
                                                             {record.imageUrl && (
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => {
-                                                                        setDamageLightboxIndex(Math.max(0, damageImages.indexOf(record.imageUrl)))
+                                                                        setDamageLightboxIndex(Math.max(0, damageImages.indexOf(record.imageUrl!)))
                                                                         setDamageLightboxOpen(true)
                                                                     }}
                                                                     aria-label={`View photo of ${record.part} damage`}
@@ -1630,15 +1719,19 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
                                                             )}
                                                             <button
                                                                 type="button"
+                                                                disabled={!record.id}
                                                                 onClick={() => setSelectedDamageId(prev => prev === record.id ? null : record.id)}
-                                                                className="min-w-0 flex-1 text-left"
+                                                                className="min-h-11 min-w-0 flex-1 text-left disabled:cursor-default"
                                                             >
                                                                 <p className="text-sm font-semibold text-[var(--text-primary)] capitalize">
-                                                                    {record.part.replace(/-/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase())}
+                                                                    {buyerDamagePins.find(pin => pin.id === record.id)?.number ? `${buyerDamagePins.find(pin => pin.id === record.id)!.number}. ` : ''}
+                                                                    {record.part}
                                                                 </p>
                                                                 <p className="text-xs text-[var(--text-muted)]">
                                                                     {record.type}{record.size ? ` — ${record.size}` : ""}
                                                                 </p>
+                                                                {record.description && record.description !== record.type && <p className="mt-1 whitespace-pre-wrap text-xs text-[var(--text-secondary)]">{record.description}</p>}
+                                                                {record.issue && <p className="mt-1 text-xs text-amber-500">{record.issue}</p>}
                                                             </button>
                                                         </div>
                                                     ))}
@@ -2284,7 +2377,7 @@ export default function LiveAuctionPage({ params: paramsPromise }: { params: Pro
                 images={damageImages}
                 alt="Damage photo"
                 startIndex={damageLightboxIndex}
-                open={damageLightboxOpen}
+                open={damageLightboxOpen && Boolean(currentAuctionDamage)}
                 onClose={() => setDamageLightboxOpen(false)}
             />
 

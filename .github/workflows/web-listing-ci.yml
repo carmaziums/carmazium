@@ -89,6 +89,10 @@ on:
       - "scripts/test-seller-draft-vehicle-identity.test.mjs"
       - "scripts/test-seller-draft-workspace.test.mjs"
       - "scripts/test-web-reference-viewer.test.mjs"
+      - "scripts/test-buyer-damage-presentation.test.mjs"
+      - "scripts/test-web-retail-damage-callers.test.mjs"
+      - "scripts/test-web-auction-purchase-damage-callers.test.mjs"
+      - "src/lib/buyerDamagePresentation.ts"
       - "src/lib/sellerDamageEvidence.ts"
       - "src/lib/sellerDraftVehicleIdentity.ts"
       - "src/lib/sellerDraftWorkspace.ts"
@@ -306,6 +310,9 @@ jobs:
           scripts/test-seller-draft-vehicle-identity.test.mjs
           scripts/test-seller-draft-workspace.test.mjs
           scripts/test-web-reference-viewer.test.mjs
+          scripts/test-buyer-damage-presentation.test.mjs
+          scripts/test-web-retail-damage-callers.test.mjs
+          scripts/test-web-auction-purchase-damage-callers.test.mjs
 
       - name: Verify browser-side vehicle photo compression before storage
         run: node --test scripts/test-vehicle-photo-compression.test.mjs
@@ -405,7 +412,7 @@ jobs:
             exit 0
           fi
 
-          LISTING_ERRORS="$(printf '%s\n' "$OUTPUT" | grep -E '^src/(components/(listing/|dealer/BulkImportModal\.tsx|features/ImportListingModal\.tsx|dashboard/ListingEditModal\.tsx)|app/(pricing/|dashboard/(seller/auctions/|dealer/inventory/))|lib/(listingApi|pricingConfig|auctionApi|auctionPricing|sellerVehicleSpecs|pendingSellerHandoff|sellerDraftIsolation|sellerDeclarationValidation|sellerAuctionDraft|sellerDamageEvidence|sellerDraftVehicleIdentity|sellerDraftWorkspace|dashboardWorkspace|damageApi|damageModelContract|damageModelRegistry(\.generated)?|damageViewerGeometry|damageMarkers|googleAds|gtm|dvlaApi|vehicleLookupFeedback|listingRegistrationChange|listingInputValidation|apiClient|aiApi|fetchWithRetry)\.ts)|^src/app/checkout/success/page\.tsx' || true)"
+          LISTING_ERRORS="$(printf '%s\n' "$OUTPUT" | grep -E '^src/(components/(listing/|dealer/PurchaseVehicleRecord\.tsx|dealer/BulkImportModal\.tsx|features/ImportListingModal\.tsx|dashboard/ListingEditModal\.tsx)|app/(auctions/live/|vehicle/|buy-cars/|pricing/|dashboard/(seller/auctions/|dealer/inventory/))|lib/(listingApi|pricingConfig|auctionApi|auctionPricing|sellerVehicleSpecs|pendingSellerHandoff|sellerDraftIsolation|sellerDeclarationValidation|sellerAuctionDraft|buyerDamagePresentation|sellerDamageEvidence|sellerDraftVehicleIdentity|sellerDraftWorkspace|dashboardWorkspace|damageApi|damageModelContract|damageModelRegistry(\.generated)?|damageViewerGeometry|damageMarkers|googleAds|gtm|dvlaApi|vehicleLookupFeedback|listingRegistrationChange|listingInputValidation|apiClient|aiApi|fetchWithRetry)\.ts)|^src/app/checkout/success/page\.tsx' || true)"
 
           if [ -n "$LISTING_ERRORS" ]; then
             echo

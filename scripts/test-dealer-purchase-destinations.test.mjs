@@ -163,10 +163,14 @@ test("purchase record shows every photo, the advert and declared damage, labelle
     const record = read("src/components/dealer/PurchaseVehicleRecord.tsx")
     assert.match(record, /ImageLightbox/)
     assert.match(record, /record\.images/)
-    assert.match(record, /record\.damage/)
+    assert.match(record, /presentBuyerDamage\(\{ source: 'purchase', snapshot: record \}\)/)
     assert.match(record, /PURCHASE_SNAPSHOT/)
     // Declared damage can be inspected on the same 3D model and pins as the advert.
-    assert.match(record, /buildBuyerDamagePins\(record\.damage/)
+    assert.match(record, /damagePins = damagePresentation\.pins/)
+    assert.match(record, /damageSchemaVersion=\{damagePresentation\.viewerProvenance\.damageSchemaVersion\}/)
+    assert.match(record, /damageModelId=\{damagePresentation\.viewerProvenance\.damageModelId\}/)
+    assert.match(record, /damagePresentation\.canSayNoDamage &&/)
+    assert.doesNotMatch(record, /getDamageReport|getAuctionDamageReport|apiClient|fetch\(/)
     assert.match(record, /<ThreeDVehicleViewer[\s\S]*?damagePins=\{damagePins\}/)
     assert.match(record, /ThreeDErrorBoundary/)
     // Without a purchase-time snapshot the page must say it is the current advert.

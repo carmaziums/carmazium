@@ -85,18 +85,30 @@ test("CSV cells neutralise formulas, including behind whitespace and control cha
 })
 
 test("loading, failed or missing damage data is never shown as 'No damage reported'", () => {
-    for (const file of ["src/app/auctions/live/[id]/page.tsx", "src/app/buy-cars/[slug]/VehicleDetailsPageClient.tsx"]) {
-        const src = read(file)
-        assert.match(src, /useState\(true\)/, file)
-        assert.match(src, /\.catch\(\(\) => \{ if \(!cancelled\) setDamageLoadFailed\(true\) \}\)/, file)
-        assert.match(src, /\.finally\(\(\) => \{ if \(!cancelled\) setDamageLoading\(false\) \}\)/, file)
-        assert.match(src, /setDamageRecords\(\[\]\)/, file)
-        assert.match(src, /damageLoading\s*\?\s*"Loading the seller's damage details…"/, file)
-        assert.match(src, /damageLoadFailed\s*\?\s*["']Damage details could not be loaded/, file)
-    }
+    const auction = read("src/app/auctions/live/[id]/page.tsx")
+    assert.match(auction, /getAuctionDamageReport\(auctionId\)/)
+    assert.match(auction, /currentDamageAuctionRef\.current === auctionId/)
+    assert.match(auction, /damageRequestRef\.current === request/)
+    assert.match(auction, /previous\?\.auctionId === auctionId && previous\.viewerScope === viewerScope && previous\.value/)
+    assert.match(auction, /auctionId, viewerScope, status: 'error'/)
+    assert.match(auction, /isScopeCurrent\(\) && currentDamageAuctionRef\.current === auctionId/)
+    assert.match(auction, /damagePresentation\.reason/)
+    assert.match(auction, /damagePresentation\.canSayNoDamage &&/)
+    assert.match(auction, /damagePresentation\.canGrade \? damagePresentation\.grade : null/)
+    assert.doesNotMatch(auction, /setDamageRecords\(\[\]\)/)
+    // Full loading/error/route-change behaviour is executed by the focused
+    // retail caller tests; keep this audit's wiring checks scoped to the UI.
+    const retail = read("src/app/buy-cars/[slug]/VehicleDetailsPageClient.tsx")
+    assert.match(retail, /getDamageReport\(listingId\)/)
+    assert.match(retail, /presentBuyerDamage\(\{ source: 'listing', snapshot: damageListing, report: damageRequest\.report \}\)/)
+    assert.match(retail, /damagePresentation\.canSayNoDamage \? 'No damage reported by the seller'/)
+    assert.match(retail, /const grade = damagePresentation\.canGrade \? damagePresentation\.grade : null/)
+    assert.match(retail, /onClick=\{damageRequest\.retry\}/)
+    assert.doesNotMatch(retail, /setDamageRecords\(\[\]\)/)
     const vehicle = read("src/app/vehicle/[id]/VehicleDetailPageClient.tsx")
-    assert.match(vehicle, /const damageDataAvailable = Array\.isArray/)
-    assert.match(vehicle, /Damage details are not available for this vehicle/)
+    assert.match(vehicle, /presentBuyerDamage\(\{ source: 'listing', snapshot: listingRouteKey === id \? listing : null \}\)/)
+    assert.match(vehicle, /damagePresentation\.canSayNoDamage \? 'No damage reported by the seller'/)
+    assert.match(vehicle, /const grade = damagePresentation\.canGrade \? damagePresentation\.grade : null/)
 })
 
 test("no condition grade on record is not shown as Grade 1 — Excellent", () => {
