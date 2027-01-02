@@ -1,5 +1,14 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  assertCompatibleDamageRead,
+  assertDamageWriteEnvelope,
+  assertSameDamageModelBinding,
+  damageSchemaVersion,
+  inheritedDamageModelBinding,
+  type DamageReadCapability,
+  type DamageWriteEnvelope,
+} from './damage-model-version';
 
 export interface DamageDetection {
   /** Stable ID of this defect, not its panel. Existing clients may omit it. */
@@ -13,6 +22,8 @@ export interface DamageDetection {
     /** Exact position on the generic GLB box, independent of the 2D map. */
     surfacePoint?: { fx: number; fy: number; fz: number };
     referenceBodyType?: string;
+    referenceModelId?: string;
+    referenceSchemaVersion?: number;
   };
   imageUrl: string;
 }
@@ -60,7 +71,7 @@ export class DamageAnalysisService {
    * Trust only the SessionAuthGuard principal, then re-check the DB identity
    * inside the same transaction as every damage-record mutation.
    */
-  async saveDamageRecords(listingId: string, detections: DamageDetection[], callerId: string) {
+  async saveDamageRecords(listingId: string, detections: DamageDetection[], callerId: string, envelope?: DamageWriteEnvelope) {
     if (!callerId) throw new UnauthorizedException('Sign in to edit damage records.');
     if (!Array.isArray(detections) || detections.length > 100) {
       throw new BadRequestException('Provide at most 100 damage records.');
@@ -68,7 +79,8 @@ export class DamageAnalysisService {
     return this.prisma.$transaction(async tx => {
       const listing = await tx.listing.findUnique({
         where: { id: listingId },
-        select: { id: true, sellerId: true, status: true, images: true, vrm: true, type: true, linkedListingId: true },
+        select: { id: true, sellerId: true, status: true, images: true, vrm: true, type: true, linkedListingId: true,
+          bodyType: true, damageSchemaVersion: true, damageModelId: true },
       });
       if (!listing) throw new NotFoundException('Listing not found.');
       const actor = await tx.user.findUnique({
@@ -96,6 +108,27 @@ export class DamageAnalysisService {
       if (!owner && !admin && !authorisedStaff) {
         throw new ForbiddenException('You cannot modify this listing.');
       }
+
+      // Required even for []: an older client must not erase a newer condition report.
+      assertDamageWriteEnvelope(listing, envelope);
+      const schemaVersion = damageSchemaVersion(listing);
+      const other = listing.linkedListingId ? await tx.listing.findUnique({
+        where: { id: listing.linkedListingId },
+        select: {
+          id: true, sellerId: true, status: true, deletedAt: true,
+          type: true, vrm: true, linkedListingId: true,
+          bodyType: true, damageSchemaVersion: true, damageModelId: true,
+        },
+      }) : null;
+      const plate = (value?: string | null) =>
+        String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const sameVehicle = other && !other.deletedAt && other.status !== 'SOLD'
+        && other.sellerId === listing.sellerId
+        && other.linkedListingId === listing.id
+        && other.type !== listing.type && !!plate(listing.vrm)
+        && plate(other.vrm) === plate(listing.vrm);
+      // Validate both identities before replacing either side, never after a delete.
+      if (sameVehicle) assertSameDamageModelBinding(listing, other);
 
       const existing = await tx.damageRecord.findMany({
         where: { listingId }, select: { id: true, imageUrl: true },
@@ -141,6 +174,17 @@ export class DamageAnalysisService {
         ))) {
           throw new BadRequestException('Invalid 3D damage marker location.');
         }
+        if (schemaVersion === 2) {
+          if ((coords.referenceSchemaVersion !== undefined && coords.referenceSchemaVersion !== 2)
+            || (coords.referenceModelId !== undefined && coords.referenceModelId !== listing.damageModelId)
+            || (point !== undefined && (!listing.damageModelId
+              || coords.referenceSchemaVersion !== 2 || coords.referenceModelId !== listing.damageModelId))) {
+            throw new BadRequestException('Damage coordinates must reference this listing’s exact saved model and schema.');
+          }
+        } else if (coords.referenceModelId !== undefined
+          || (coords.referenceSchemaVersion !== undefined && coords.referenceSchemaVersion !== 1)) {
+          throw new BadRequestException('New-model coordinates cannot replace a legacy damage report.');
+        }
         if (d.imageUrl !== undefined && d.imageUrl !== null && d.imageUrl !== '') {
           if (typeof d.imageUrl !== 'string' || d.imageUrl.length > 2048) {
             throw new BadRequestException('Invalid damage evidence URL.');
@@ -179,22 +223,7 @@ export class DamageAnalysisService {
       // Copy the complete, newly saved 3D damage evidence to its genuine,
       // reciprocal counterpart inside this transaction. Fresh IDs are required
       // because a DamageRecord belongs to only one listing.
-      if (listing.linkedListingId) {
-        const other = await tx.listing.findUnique({
-          where: { id: listing.linkedListingId },
-          select: {
-            id: true, sellerId: true, status: true, deletedAt: true,
-            type: true, vrm: true, linkedListingId: true,
-          },
-        });
-        const plate = (value?: string | null) =>
-          String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-        const sameVehicle = other && !other.deletedAt && other.status !== 'SOLD'
-          && other.sellerId === listing.sellerId
-          && other.linkedListingId === listing.id
-          && other.type !== listing.type && !!plate(listing.vrm)
-          && plate(other.vrm) === plate(listing.vrm);
-        if (sameVehicle) {
+      if (sameVehicle) {
           await tx.damageRecord.deleteMany({ where: { listingId: other.id } });
           if (detections.length) {
             await tx.damageRecord.createMany({
@@ -210,28 +239,33 @@ export class DamageAnalysisService {
               id: other.id, linkedListingId: listing.id,
               sellerId: listing.sellerId, status: { not: 'SOLD' },
               deletedAt: null,
+              ...(schemaVersion === 2 ? inheritedDamageModelBinding(other) : {}),
             },
             data: { exteriorGrade: computeExteriorGrade(detections) },
           });
           if (mirror.count !== 1) {
             throw new BadRequestException('Linked vehicle damage record changed. Reload and retry.');
           }
-        }
       }
       // Prisma 6 permits filtering a unique update by the previously checked
       // sellerId. This makes a concurrent ownership transfer fail atomically
       // (rolling back damage deletes/creates), instead of allowing the prior
       // owner to rewrite a transferred listing after the authorization read.
       return tx.listing.update({
-        where: { id: listingId, sellerId: listing.sellerId },
+        where: { id: listingId, sellerId: listing.sellerId,
+          ...(schemaVersion === 2 ? { ...inheritedDamageModelBinding(listing), linkedListingId: listing.linkedListingId } : {}) },
         data: { exteriorGrade: computeExteriorGrade(detections) },
       });
     });
   }
 
-  async getDamageRecords(listingId: string, callerId?: string) {
+  async getDamageRecords(listingId: string, callerId?: string, capability?: DamageReadCapability) {
+    return (await this.getDamageReport(listingId, callerId, capability)).records;
+  }
+
+  async getDamageReport(listingId: string, callerId?: string, capability?: DamageReadCapability) {
     const listing = await this.prisma.listing.findUnique({
-      where: { id: listingId }, select: { sellerId: true, status: true },
+      where: { id: listingId }, select: { sellerId: true, status: true, damageSchemaVersion: true, damageModelId: true },
     });
     if (!listing) throw new NotFoundException('Listing not found.');
     const visible = ['ACTIVE', 'OFFER_ACCEPTED', 'SOLD'].includes(listing.status);
@@ -256,7 +290,11 @@ export class DamageAnalysisService {
       }
       if (!allowed) throw new NotFoundException('Listing not found.');
     }
-    return this.prisma.damageRecord.findMany({ where: { listingId } });
+    assertCompatibleDamageRead(listing, capability);
+    return {
+      ...inheritedDamageModelBinding(listing),
+      records: await this.prisma.damageRecord.findMany({ where: { listingId } }),
+    };
   }
 }
 

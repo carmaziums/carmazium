@@ -29,6 +29,15 @@ describe('purchase listing snapshot', () => {
         for (const key of ['sellerEmail', 'sellerPhone', 'seller"', 'x@y.z']) expect(json).not.toContain(key);
     });
 
+    it('captures canonical v2 model and motorcycle classification with unchanged exact points', () => {
+        const coords = { x: 10, y: 20, view: 'SIDE', surfacePoint: { fx: 0.2, fy: 0.5, fz: 0.7 },
+            referenceModelId: 'motorcycle-v1', referenceSchemaVersion: 2 };
+        const data = buildListingRecordData(listingRow({ vehicleType: 'MOTORCYCLE', damageSchemaVersion: 2, damageModelId: 'motorcycle-v1',
+            damageRecords: [{ id: 'defect-1', part: 'tank', type: 'SCRATCH - note', size: 'SMALL', coords, imageUrl: 'https://example.test/proof.jpg' }] }));
+        expect(data).toMatchObject({ vehicleType: 'MOTORCYCLE', damageSchemaVersion: 2, damageModelId: 'motorcycle-v1' });
+        expect(data.damage[0]).toEqual({ id: 'defect-1', part: 'tank', type: 'SCRATCH - note', size: 'SMALL', coords, imageUrl: 'https://example.test/proof.jpg' });
+    });
+
     it('does nothing while the flag is off, so it is safe before the migration', async () => {
         delete process.env.PURCHASE_SNAPSHOTS_ENABLED;
         const prisma: any = { sale: { findUnique: jest.fn() }, listing: { findUnique: jest.fn() }, purchaseListingSnapshot: { upsert: jest.fn() } };

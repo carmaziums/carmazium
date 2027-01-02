@@ -27,6 +27,9 @@ describe('UpdateListingDto protected fields', () => {
         ['auctionMinIncrement', 100],
         ['auctionBuyItNowPrice', 12000],
         ['auctionStartingBid', 7000],
+        ['damageModelIntent', 'V2_FRESH'],
+        ['damageSchemaVersion', 2],
+        ['damageModelId', 'motorcycle-v1'],
     ])('rejects seller PATCH payloads containing protected field %s', async (field, value) => {
         await expect(
             transform({

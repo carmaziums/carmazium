@@ -115,10 +115,10 @@ describe('DealersService purchased vehicle detail', () => {
         });
         prisma.sale.findFirst.mockResolvedValue(base);
         const result = await service.getDealerPurchaseDetail('owner-1', 'sale-1');
-        expect(result.listingRecord.source).toBe('CURRENT_LISTING');
-        expect(result.listingRecord.images).toHaveLength(2);
-        expect(result.listingRecord.sellerDeclarations.mechanicalIssues).toBe('Slight clutch judder');
-        expect(result.listingRecord.damage[0]).toMatchObject({ part: 'Front Bumper', imageUrl: 'https://example.test/d1.jpg' });
+        expect(result.listingRecord!.source).toBe('CURRENT_LISTING');
+        expect(result.listingRecord!.images).toHaveLength(2);
+        expect(result.listingRecord!.sellerDeclarations.mechanicalIssues).toBe('Slight clutch judder');
+        expect(result.listingRecord!.damage[0]).toMatchObject({ part: 'Front Bumper', imageUrl: 'https://example.test/d1.jpg' });
         expect(result.auction).toEqual({
             wonAt: '2026-10-30T10:00:00.000Z', winningBid: 7400,
             buyerFeeDeadlineAt: '2026-11-02T10:00:00.000Z',
@@ -126,6 +126,76 @@ describe('DealersService purchased vehicle detail', () => {
         // Unpaid fee: listing evidence is visible, seller contact never is.
         const json = JSON.stringify(result);
         for (const key of ['sellerEmail', 'sellerPhone', 'sellerAddress']) expect(json).not.toContain(key);
+    });
+
+    describe('optional advert capability boundary', () => {
+        const previousSnapshots = process.env.PURCHASE_SNAPSHOTS_ENABLED;
+        const evidence = [{ id: 'saved-evidence', part: 'tank', type: 'SCRATCH', size: 'SMALL',
+            coords: { referenceSchemaVersion: 2, referenceModelId: 'motorcycle-v1', surfacePoint: { fx: 0.2, fy: 0.3, fz: 0.4 } },
+            imageUrl: 'https://example.test/saved.jpg' }];
+        beforeEach(() => {
+            process.env.PURCHASE_SNAPSHOTS_ENABLED = 'true';
+            prisma.purchaseListingSnapshot = { findUnique: jest.fn().mockResolvedValue(null) };
+            const base = sale('AUCTION', { id: 'auction-1', winnerId: 'owner-1', buyerFeePaid: false,
+                buyerFeeTransactionId: null, handoverSubmittedAt: new Date('2026-10-31T12:00:00Z') });
+            Object.assign(base.listing, { damageSchemaVersion: 2, damageModelId: 'motorhome-v1', damageRecords: [],
+                updatedAt: new Date('2026-11-01T12:00:00Z'), price: 8000 });
+            prisma.sale.findFirst.mockResolvedValue(base);
+        });
+        afterEach(() => {
+            if (previousSnapshots === undefined) delete process.env.PURCHASE_SNAPSHOTS_ENABLED;
+            else process.env.PURCHASE_SNAPSHOTS_ENABLED = previousSnapshots;
+        });
+        const capture = (data: unknown) => ({ capturedAt: new Date('2026-10-30T16:46:00Z'), data });
+
+        it('omits the entire incompatible captured advert while retaining all purchase obligations', async () => {
+            const data = { damageSchemaVersion: 2, damageModelId: 'motorcycle-v1', damage: evidence, advertisedPrice: 7600 };
+            prisma.purchaseListingSnapshot.findUnique.mockResolvedValue(capture(data));
+            const oldClient = await service.getDealerPurchaseDetail('owner-1', 'sale-1');
+            expect(oldClient).not.toHaveProperty('listingRecord');
+            expect(oldClient).toMatchObject({ id: 'sale-1', listingId: 'listing-1', purchasePrice: 7500,
+                advertisedPrice: 7600, advertisedPriceSource: 'PURCHASE_SNAPSHOT',
+                buyerFee: { required: true, settled: false },
+                payment: { route: 'DIRECT_TO_SELLER' },
+                documents: { handoverSubmittedAt: '2026-10-31T12:00:00.000Z' } });
+            const modern = await service.getDealerPurchaseDetail('owner-1', 'sale-1', '2');
+            expect(modern.listingRecord).toMatchObject({ source: 'PURCHASE_SNAPSHOT', damageSchemaVersion: 2,
+                damageModelId: 'motorcycle-v1', damage: evidence });
+            expect(data.damage).toBe(evidence);
+        });
+
+        it('uses a legacy snapshot binding even when the current listing has a v2 model', async () => {
+            prisma.purchaseListingSnapshot.findUnique.mockResolvedValue(capture({ damageSchemaVersion: null, damageModelId: null,
+                title: 'Captured legacy advert', damage: [{ id: 'legacy-evidence', coords: { x: 12, y: 50, view: 'SIDE' } }] }));
+            expect((await service.getDealerPurchaseDetail('owner-1', 'sale-1')).listingRecord)
+                .toMatchObject({ source: 'PURCHASE_SNAPSHOT', damageSchemaVersion: null, title: 'Captured legacy advert' });
+        });
+
+        it('keeps explicit manual-only snapshots available to capable clients', async () => {
+            prisma.purchaseListingSnapshot.findUnique.mockResolvedValue(capture({ damageSchemaVersion: 2, damageModelId: null, damage: [] }));
+            expect((await service.getDealerPurchaseDetail('owner-1', 'sale-1', '2')).listingRecord)
+                .toMatchObject({ source: 'PURCHASE_SNAPSHOT', damageSchemaVersion: 2, damageModelId: null, damage: [] });
+        });
+
+        it.each([
+            { damageSchemaVersion: 2 },
+            { damageSchemaVersion: 2, damageModelId: '' },
+            { damageSchemaVersion: 2, damageModelId: 'future-v9' },
+            { damageSchemaVersion: 99, damageModelId: 'motorcycle-v1' },
+            { damageSchemaVersion: '2', damageModelId: 'motorcycle-v1' },
+            [], null,
+        ])('never repairs unsupported snapshot %j from a compatible current advert', async data => {
+            prisma.purchaseListingSnapshot.findUnique.mockResolvedValue(capture(data));
+            const result = await service.getDealerPurchaseDetail('owner-1', 'sale-1', '2');
+            expect(result).not.toHaveProperty('listingRecord');
+            expect(result.id).toBe('sale-1');
+        });
+
+        it('retains the labelled CURRENT_LISTING fallback using only its own compatibility', async () => {
+            expect(await service.getDealerPurchaseDetail('owner-1', 'sale-1')).not.toHaveProperty('listingRecord');
+            expect((await service.getDealerPurchaseDetail('owner-1', 'sale-1', '2')).listingRecord)
+                .toMatchObject({ source: 'CURRENT_LISTING', damageModelId: 'motorhome-v1', damage: [] });
+        });
     });
 
     it('reports confirmed auction funds and actual recorded delivery job only', async () => {

@@ -135,6 +135,7 @@ describe('ServiceOperationsService', () => {
     });
 
     it('uploads an owning provider document only to the private bucket and returns a signed URL', async () => {
+        const evidenceExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000);
         prisma.contractorCapability.findUnique.mockResolvedValue({
             id: 'cap-1',
             serviceType: 'DELIVERY',
@@ -168,7 +169,7 @@ describe('ServiceOperationsService', () => {
                 label: 'Trade insurance',
                 issuer: 'Example Insurer',
                 reference: 'GIT-1',
-                expiresAt: '2027-01-01',
+                expiresAt: evidenceExpiry.toISOString(),
             },
         );
 
@@ -187,6 +188,7 @@ describe('ServiceOperationsService', () => {
         expect(insertSql.sql).toMatch(/INSERT INTO "service_case_entries"/);
         expect(insertSql.values).toContain('Private file attachment');
         expect(insertSql.values).toContain(null); // URL stays NULL, never a public file link
+        expect(insertSql.values).toContainEqual(evidenceExpiry);
     });
 
     it('rejects a capability evidence type that does not belong to the service', async () => {

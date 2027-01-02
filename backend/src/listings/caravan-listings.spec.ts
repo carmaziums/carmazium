@@ -33,8 +33,8 @@ describe('Manual touring caravan listing readiness', () => {
     expect(dto.bodyType).toBe(BodyType.CARAVAN);
   });
 
-  it('accepts the distinct campervan body type but still requires motor-vehicle fields', async () => {
-    const dto = plainToInstance(CreateListingDto, { ...minimal, bodyType: 'CAMPERVAN', listingType: 'CLASSIFIED' });
+  it.each(['CAMPERVAN', 'MOTORHOME'])('accepts distinct %s classification but still requires motor-vehicle fields', async bodyType => {
+    const dto = plainToInstance(CreateListingDto, { ...minimal, bodyType, listingType: 'CLASSIFIED' });
     const errors = await validate(dto, { skipMissingProperties: false });
     expect(errors.some(e => e.property === 'bodyType')).toBe(false);
     expect(errors.map(e => e.property)).toEqual(expect.arrayContaining(['vrm', 'year', 'mileage']));
@@ -60,7 +60,7 @@ describe('Manual touring caravan listing readiness', () => {
     })).toContain('authority to sell');
   });
 
-  it.each(['HATCHBACK', 'CAMPERVAN'])('does not relax %s motor-vehicle requirements', (bodyType) => {
+  it.each(['HATCHBACK', 'CAMPERVAN', 'MOTORHOME'])('does not relax %s motor-vehicle requirements', (bodyType) => {
     const missing = getListingSubmissionMissingFields({
       ...minimal,
       bodyType,

@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { DamageAnalysisService, type DamageDetection } from './damage.service';
@@ -114,5 +114,52 @@ integration('Real-PostgreSQL damage ownership isolation (disposable CI only)', (
     expect(await prisma.damageRecord.count({ where: { listingId } })).toBe(1);
     await prisma.dealerStaff.deleteMany({ where: { dealerProfileId: dealer.id } });
     await prisma.dealerProfile.delete({ where: { id: dealer.id } });
+  });
+
+  it('preserves real paired v2 evidence across incompatible empty writes and lineage mismatches', async () => {
+    const binding = { damageSchemaVersion: 2, damageModelId: 'motorcycle-v1' };
+    const ids: string[] = [];
+    try {
+      const legacy = await prisma.listing.findUniqueOrThrow({ where: { id: listingId } });
+      expect(legacy.damageSchemaVersion).toBeNull();
+      expect(legacy.damageModelId).toBeNull();
+      const first = await prisma.listing.create({ data: {
+        sellerId: ownerId, title: 'Synthetic v2 auction', slug: 'v2-auction-' + randomUUID(),
+        type: 'AUCTION', status: 'DRAFT', price: 1000, vrm: 'ZZ01SYN', images: [], videoUrls: [], ...binding,
+      } });
+      ids.push(first.id);
+      const second = await prisma.listing.create({ data: {
+        sellerId: ownerId, title: 'Synthetic v2 retail', slug: 'v2-retail-' + randomUUID(),
+        type: 'CLASSIFIED', status: 'DRAFT', price: 1000, vrm: 'ZZ01SYN', images: [], videoUrls: [],
+        linkedListingId: first.id, ...binding,
+      } });
+      ids.push(second.id);
+      await prisma.listing.update({ where: { id: first.id }, data: { linkedListingId: second.id } });
+      const defect: DamageDetection = {
+        id: randomUUID(), part: 'tank', type: 'SCRATCH - synthetic original note', size: 'SMALL',
+        coords: { x: 40, y: 20, view: 'SIDE', surfacePoint: { fx: 0.2, fy: 0.5, fz: 0.7 }, referenceModelId: 'motorcycle-v1', referenceSchemaVersion: 2 },
+        imageUrl: 'https://synthetic-damage-qa.supabase.co/storage/v1/object/public/listings/' + ownerId + '/damage/v2.jpg',
+      };
+      const envelope = { schemaVersion: 2, modelId: 'motorcycle-v1' };
+      await service.saveDamageRecords(first.id, [defect], ownerId, envelope);
+      const saved = await prisma.damageRecord.findMany({ where: { listingId: { in: ids } }, orderBy: { listingId: 'asc' } });
+      expect(saved).toHaveLength(2);
+      expect(saved.map(row => row.coords)).toEqual([defect.coords, defect.coords]);
+      expect(saved.find(row => row.listingId === first.id)?.id).toBe(defect.id);
+      expect(saved.find(row => row.listingId === second.id)?.id).not.toBe(defect.id);
+      await expect(service.saveDamageRecords(first.id, [], ownerId)).rejects.toBeInstanceOf(ConflictException);
+      expect(await prisma.damageRecord.findMany({ where: { listingId: { in: ids } }, orderBy: { listingId: 'asc' } })).toEqual(saved);
+
+      await prisma.listing.update({ where: { id: second.id }, data: { damageSchemaVersion: null, damageModelId: null } });
+      await expect(service.saveDamageRecords(first.id, [], ownerId, envelope)).rejects.toBeInstanceOf(ConflictException);
+      expect(await prisma.damageRecord.findMany({ where: { listingId: { in: ids } }, orderBy: { listingId: 'asc' } })).toEqual(saved);
+      await prisma.listing.update({ where: { id: second.id }, data: binding });
+      await service.saveDamageRecords(first.id, [], ownerId, envelope);
+      expect(await prisma.damageRecord.count({ where: { listingId: { in: ids } } })).toBe(0);
+      expect(await service.getDamageReport(first.id, ownerId, '2')).toEqual({ ...binding, records: [] });
+      expect(await prisma.listing.findUniqueOrThrow({ where: { id: second.id } })).toMatchObject(binding);
+    } finally {
+      await prisma.listing.deleteMany({ where: { id: { in: ids } } });
+    }
   });
 });

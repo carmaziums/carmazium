@@ -127,6 +127,70 @@ describe('MaziuM source-verified public platform knowledge', () => {
         expect(answer).toContain('does not open unrelated private drafts');
     });
 
+    it('retrieves conditional fresh-only model guidance without claiming rollout or client delivery', () => {
+        const answer = platformKnowledgeFor('Are expanded 3D damage models enabled automatically?', 1);
+        expect(answer).toContain('[seller-reported-damage]');
+        expect(answer).toContain('disabled by default and require separate server activation');
+        expect(answer).toContain('Only genuinely new drafts with explicit fresh intent from a compatible client after activation');
+        expect(answer).toContain('A backend deployment or catalogue entry alone does not enable it');
+        expect(answer).toContain('do not claim activation or delivery of a compatible website or native app without release evidence');
+        const damage = PLATFORM_KNOWLEDGE.find(topic => topic.id === 'seller-reported-damage')!;
+        expect(damage.sources).toEqual(expect.arrayContaining([
+            'backend/src/damage/damage-model-version.ts',
+            'backend/src/damage/damage.service.ts',
+            'backend/src/listings/listings.service.ts',
+        ]));
+    });
+
+    it('distinguishes legacy approximate markers from the immutable schema-2 model binding', () => {
+        const answer = platformKnowledgeFor('Will a new reference model change saved surface points?', 2);
+        expect(answer).toContain('[seller-reported-damage]');
+        expect(answer).toContain('Legacy exact points keep their reference-model body type');
+        expect(answer).toContain('A body correction must stay within the same legacy model family');
+        expect(answer).toContain('if the displayed legacy body family changes');
+        expect(answer).toContain('the original coordinates and photo remain saved');
+        expect(answer).toContain('Schema-2 exact points are bound to the saved model ID and revision');
+        expect(answer).toContain('different model is refused, even with an empty report');
+        expect(answer).toContain('must not move old points onto a new shape');
+    });
+
+    it('retrieves old-evidence preservation for relisting and channel conversion', () => {
+        const answer = platformKnowledgeFor('When I relist, does the saved damage model upgrade?', 2);
+        expect(answer).toContain('[listing-status-and-relisting]');
+        expect(answer).toContain('[seller-reported-damage]');
+        expect(answer).toContain('Existing and reused drafts, relisting, channel conversion and copied or linked evidence retain');
+        expect(answer).toContain('Later edits or reopening an old draft do not upgrade it');
+        expect(answer).toContain('Do not recommend copying saved evidence into a new listing to migrate it');
+        expect(answer).toContain('none is an automatic upgrade to an expanded reference model');
+    });
+
+    it('treats unsupported or failed condition reads as unavailable rather than clean or replaceable', () => {
+        const answer = platformKnowledgeFor('The condition report is unavailable. Is the vehicle damage-free?', 1);
+        expect(answer).toContain('[seller-reported-damage]');
+        expect(answer).toContain('not evidence that the vehicle is damage-free');
+        expect(answer).toContain('Unknown or unsupported formats cannot be overwritten as legacy or cleared by an incompatible client');
+        expect(answer).toContain('may require a compatible client and remain unavailable with its saved evidence unchanged');
+        expect(answer).toContain('do not invent coordinates, a clean grade or a replacement report');
+    });
+
+    it('distinguishes a captured purchase record from live listing and auction condition reports', () => {
+        const answer = platformKnowledgeFor('Can my purchase history show a current listing instead of the captured condition report?', 5);
+        expect(answer).toContain('[seller-reported-damage]');
+        expect(answer).toContain('[buyer-and-dealer-purchases]');
+        expect(answer).toContain('Live listing and auction condition reports display current seller-reported damage');
+        expect(answer).toContain('PURCHASE_SNAPSHOT uses its own captured listing evidence, damage and capture time');
+        expect(answer).toContain('CURRENT_LISTING fallback is current information, not proof of condition at purchase');
+        expect(answer).toContain('incompatible or malformed snapshot must not be replaced with the current listing');
+    });
+
+    it('keeps motorhome motor-vehicle requirements without promising future seller controls', () => {
+        const answer = platformKnowledgeFor('How do I list my motorhome?', 1);
+        expect(answer).toContain('[sell-caravan-campervan]');
+        expect(answer).toContain('Motorised campervans and the backend MOTORHOME classification retain required registration, mileage, fuel, transmission and normal 10-photo rules');
+        expect(answer).toContain('Backend support for MOTORHOME does not prove that a separate Motorhome choice or expanded 3D model is available');
+        expect(answer).toContain('current website or installed app');
+    });
+
     it('has an existing first-party source file for every knowledge claim', () => {
         const repositoryRoot = resolve(__dirname, '../../..');
         for (const topic of PLATFORM_KNOWLEDGE) {

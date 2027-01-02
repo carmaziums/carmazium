@@ -1,7 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { AdminUpdateListingDto } from './dto/admin-update-listing.dto';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import * as trustpilot from '../email/trustpilot-invitations';
 
@@ -57,6 +57,31 @@ describe('AdminService listing approval readiness', () => {
         expect(validateSync(dto, { whitelist: true, forbidNonWhitelisted: true })).toEqual([]);
         expect(dto.mechanicalIssues).toBe('No known faults');
         expect(validateSync(plainToInstance(AdminUpdateListingDto, { electricalIssues: 'x'.repeat(2001) }))).not.toHaveLength(0);
+    });
+
+    it.each(['damageSchemaVersion', 'damageModelId', 'damageModelIntent'])('rejects writable admin provenance field %s', field => {
+        const dto = plainToInstance(AdminUpdateListingDto, { [field]: field === 'damageSchemaVersion' ? 2 : 'motorcycle-v1' });
+        expect(validateSync(dto, { whitelist: true, forbidNonWhitelisted: true })).not.toHaveLength(0);
+    });
+
+    it('blocks an admin correction that would change v2 geometry before writing other fields', async () => {
+        const listing = { id: 'listing-1', status: 'PENDING_REVIEW', auction: null, vehicleType: 'CAR', bodyType: 'SUV',
+            damageSchemaVersion: 2, damageModelId: 'suv-v1' };
+        const { service, prisma } = makeService(listing);
+        await expect(service.updateListing('listing-1', { title: 'New title', bodyType: 'MOTORHOME' } as any)).rejects.toBeInstanceOf(ConflictException);
+        expect(prisma.listing.update).not.toHaveBeenCalled();
+    });
+
+    it.each([null, 1])('retains legacy schema %j through ordinary admin body corrections', async version => {
+        const listing = { id: 'listing-1', status: 'PENDING_REVIEW', auction: null, bodyType: 'SUV',
+            damageSchemaVersion: version, damageModelId: null };
+        const { service, prisma } = makeService(listing);
+        prisma.listing.update.mockImplementation(async ({ data }: any) => ({ ...listing, ...data }));
+        await expect(service.updateListing('listing-1', { bodyType: 'SEDAN' } as any)).rejects.toBeInstanceOf(ConflictException);
+        expect(prisma.listing.update).not.toHaveBeenCalled();
+        const saved = await service.updateListing('listing-1', { bodyType: 'MPV', damageSchemaVersion: 2, damageModelId: 'mpv-v1' } as any);
+        expect(saved).toMatchObject({ bodyType: 'MPV', damageSchemaVersion: version, damageModelId: null });
+        expect(prisma.listing.update.mock.calls[0][0].data).toEqual({ bodyType: 'MPV' });
     });
 
     it('saves confirmed fault declarations without changing approval status or other fields', async () => {

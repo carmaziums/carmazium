@@ -87,9 +87,9 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
         triggers: /\b(?:caravan|campervan|motorhome|towable)\b/i,
         facts: [
             'The listing wizard has a combined Caravan / Campervan selection, with separate Caravan (towable) and Campervan (motorised) body types; supported listings can be filtered by the appropriate type.',
-            'A towable touring caravan can be listed manually without a registration number, VIN/CRiS or motor-vehicle specifications. It needs at least one photo and honest seller declarations. A motorised campervan is treated as a motor vehicle for required registration, mileage, fuel, transmission and normal 10-photo rules.',
+            'A towable touring caravan can be listed manually without a registration number, VIN/CRiS or motor-vehicle specifications. It needs at least one photo and honest seller declarations. Motorised campervans and the backend MOTORHOME classification retain required registration, mileage, fuel, transmission and normal 10-photo rules.',
             'The seller chooses price or auction reserve as applicable; do not promise an automatic valuation for a caravan.',
-            'Begin from /sell; choose the caravan/campervan option when entering the listing.'
+            'Begin from /sell; choose the caravan/campervan option when entering the listing. Backend support for MOTORHOME does not prove that a separate Motorhome choice or expanded 3D model is available in the customer\'s current website or installed app.'
         ].join(' '),
         sources: ['src/app/sell/page.tsx','backend/src/listings/caravan-listings.spec.ts','backend/prisma/schema.prisma']
     },
@@ -151,9 +151,10 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
             'Dealers should use their dashboard auction wins/purchases tools for accepted or won auction stock; buyers can use their purchase/offer activity and messages.',
             'Vehicle records and purchase history show the status actually recorded on the account. Do not treat a paid fee as proof that a vehicle was collected.',
             'Where available, use the relevant purchase detail for the recorded listing and its documents; never invent a PDF or receipt number.',
+            'A purchase record labelled PURCHASE_SNAPSHOT uses its own captured listing evidence, damage and capture time. A CURRENT_LISTING fallback is current information, not proof of condition at purchase. An incompatible or malformed snapshot must not be replaced with the current listing to manufacture historical evidence.',
             'If a customer reports a missing win or transaction, ask for the reference and route it to authorised support staff rather than asserting an unseen status.'
         ].join(' '),
-        sources: ['src/components/dealer/DealerPurchasesView.tsx','src/lib/purchaseDestinations.ts','src/app/dashboard/buyer/history/page.tsx']
+        sources: ['src/components/dealer/DealerPurchasesView.tsx','src/lib/purchaseDestinations.ts','src/app/dashboard/buyer/history/page.tsx','backend/src/dealers/dealers.service.ts','backend/src/dealers/purchase-listing-record.ts']
     },
     {
         id: 'verification-and-kyc',
@@ -292,18 +293,23 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
     },
     {
         id: 'seller-reported-damage',
-        triggers: /\b(?:damage|3d|surface point|condition report|inspection|blue dots|hotspots|ended auction|sold auction|approximate marker)\b/i,
+        triggers: /\b(?:damage|3d|surface point|condition report|reference model|model binding|inspection|blue dots|hotspots|ended auction|sold auction|approximate marker)\b/i,
         facts: [
-            'The 3D condition viewer displays current seller-reported damage, not an independent inspection or an immutable auction-time snapshot. A generic saloon, hatchback or SUV reference model is not a scan of the actual vehicle.',
+            'Live listing and auction condition reports display current seller-reported damage, not an independent inspection or an immutable auction-time snapshot. A separately labelled purchase snapshot uses its own captured evidence and time; do not substitute a live report for it.',
+            'Legacy modelled reports use the existing generic saloon, hatchback or SUV references. These and any expanded reference models are not scans of the actual vehicle.',
             'The upgraded native declaration viewer lets sellers tap a surface point and save individual damage descriptions and photographs. Multiple records on the same panel have separate IDs and can be edited or removed; rotating the model should not declare damage.',
-            'Saved exact points keep their reference-model body type; if the displayed body family changes, the point is shown only as an approximate panel marker, while the original coordinates and photo remain saved.',
+            'A legacy listing or draft keeps the original damage reference when edited or converted. A body correction must stay within the same legacy model family. Ask support about conflicting classifications. Historical mismatches can still display an approximate marker.',
+            'Legacy exact points keep their reference-model body type; if the displayed legacy body family changes, the point is shown only as an approximate panel marker, while the original coordinates and photo remain saved.',
+            'Expanded schema-2 damage models are disabled by default and require separate server activation. Only genuinely new drafts with explicit fresh intent from a compatible client after activation can receive that format. A backend deployment or catalogue entry alone does not enable it; do not claim activation or delivery of a compatible website or native app without release evidence.',
+            'Existing and reused drafts, relisting, channel conversion and copied or linked evidence retain their saved damage format and model binding. Later edits or reopening an old draft do not upgrade it. Do not recommend copying saved evidence into a new listing to migrate it.',
+            'Schema-2 exact points are bound to the saved model ID and revision. An ordinary body-type edit that needs a different model is refused, even with an empty report; it must not move old points onto a new shape. Ask support to review a classification conflict. Unknown or unsupported formats cannot be overwritten as legacy or cleared by an incompatible client.',
             'Changing a vehicle to a caravan is blocked while saved vehicle damage remains. Review those declarations first; changing the type must never silently erase evidence.',
             'Buyer marker numbers correspond to saved damage records. Older panel-only records may use clearly labelled approximate positions; a marker without exact saved coordinates must not be described as an exact impact location.',
             'Auction damage is retrieved through the authorised auction route, including eligible ended unsold auctions whose listing has returned to Draft and published sold lots. The seller can view their own auction; other viewers need the relevant verified dealer Trade Exchange permission or authorised admin access. This does not open unrelated private drafts.',
-            'Deleted or withdrawn stock and cancelled auctions are unavailable through this route. A failed damage request means the condition information could not be loaded; it is not evidence that the vehicle is damage-free. A generic model may still be visible.',
+            'Deleted or withdrawn stock and cancelled auctions are unavailable through this route. A failed damage request means the condition information could not be loaded; it is not evidence that the vehicle is damage-free. A legacy generic model may still be visible. A newer report may require a compatible client and remain unavailable with its saved evidence unchanged; do not invent coordinates, a clean grade or a replacement report.',
             'For an independent assessment, use the separate inspection service; do not call a seller declaration a certified inspection. Native changes only appear after the updated app is distributed.'
         ].join(' '),
-        sources: ['backend/src/auctions/auctions.service.ts','backend/src/auctions/auction-damage-access.ts','backend/src/auctions/trade-access.ts','src/app/auctions/live/[id]/page.tsx','carmazium app/carmazium app/src/components/damage/ThreeDVehicleViewer.tsx','carmazium app/carmazium app/src/lib/nativeDamageRecords.ts','carmazium app/carmazium app/src/lib/damageMarkers.ts']
+        sources: ['backend/src/auctions/auctions.service.ts','backend/src/auctions/auction-damage-access.ts','backend/src/auctions/trade-access.ts','backend/src/damage/damage-model-version.ts','backend/src/damage/damage.service.ts','backend/src/listings/listings.service.ts','backend/src/dealers/purchase-listing-record.ts','src/app/auctions/live/[id]/page.tsx','carmazium app/carmazium app/src/components/damage/ThreeDVehicleViewer.tsx','carmazium app/carmazium app/src/lib/nativeDamageRecords.ts','carmazium app/carmazium app/src/lib/damageMarkers.ts']
     },
     {
         id: 'listing-status-and-relisting',
@@ -315,6 +321,7 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
             'After an unsold-auction notice recommending Retail, use the existing vehicle and the Retail link in that notice or its available post-auction options. The support notice calls this "List in Retail"; eligible auction-result screens may show "List on Retail (£1)". The link reuses saved vehicle details. Do not invent an edit URL or promise that the same button appears in every auction state or installed app.',
             'When Also Retail is available in My Auctions (/dashboard/seller/auctions), its form asks for Retail Price (£), a Listing Plan and Create & Pay. Basic is £1 one-off until sold; Standard is £10 and Premium is £25. The customer must complete the applicable payment and review steps. If a linked Retail listing already exists, manage it instead of creating a duplicate.',
             'Existing listing edit and relist actions should start with the saved vehicle, not creating an unrelated new listing at /sell; live auction bidding can restrict changes.',
+            'Relisting, channel conversion and a linked listing inherit existing damage provenance; none is an automatic upgrade to an expanded reference model or permission to reinterpret saved coordinates.',
             'Only the owner or authorised team can determine eligibility for a particular status change; MaziuM must not claim it has marked, relisted or approved a vehicle.'
         ].join(' '),
         sources: ['src/app/dashboard/user/page.tsx','src/app/dashboard/dealer/inventory/page.tsx','src/app/dashboard/seller/auctions/page.tsx','src/components/auctions/AuctionResultsModal.tsx','backend/src/auctions/auctions.service.ts','backend/src/listings/listings.service.ts','src/lib/pricingConfig.ts']

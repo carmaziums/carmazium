@@ -1,6 +1,7 @@
 import {
     Controller,
     Get,
+    Headers,
     Post,
     Delete,
     Param,
@@ -42,6 +43,7 @@ export class WatchlistController {
         @Query('page') page?: string,
         @Query('limit') limit?: string,
         @Query('type') type?: string,
+        @Headers('x-carmazium-damage-schema') capability?: string,
     ) {
         const pageNum = parseInt(page || '1');
         const limitNum = parseInt(limit || '20');
@@ -51,6 +53,7 @@ export class WatchlistController {
             pageNum,
             limitNum,
             type === 'retail',
+            capability,
         );
         return new PaginatedResponse(data, total, pageNum, limitNum);
     }
@@ -68,13 +71,14 @@ export class WatchlistController {
         @Query('page') page?: string,
         @Query('limit') limit?: string,
         @Query('view') view?: string,
+        @Headers('x-carmazium-damage-schema') capability?: string,
     ) {
         const safePage = Number.isSafeInteger(Number(page)) && Number(page) > 0 ? Number(page) : 1;
         const safeLimit = Number.isSafeInteger(Number(limit)) && Number(limit) > 0
             ? Math.min(Number(limit), 50)
             : 12;
         const result = await this.watchlistService.findAuctionShortlist(
-            user.id, safePage, safeLimit, view !== 'all',
+            user.id, safePage, safeLimit, view !== 'all', capability,
         );
         return new PaginatedResponse(result.data, result.total, result.page, result.limit);
     }
@@ -93,8 +97,9 @@ export class WatchlistController {
     async add(
         @CurrentUser() user: any,
         @Param('listingId') listingId: string,
+        @Headers('x-carmazium-damage-schema') capability?: string,
     ) {
-        const item = await this.watchlistService.add(user.id, listingId);
+        const item = await this.watchlistService.add(user.id, listingId, capability);
         return new StandardResponse(item);
     }
 
@@ -139,8 +144,8 @@ export class WatchlistController {
     @UseGuards(SessionAuthGuard)
     @ApiCookieAuth()
     @ApiOperation({ summary: 'Get watchlist count' })
-    async getCount(@CurrentUser() user: any) {
-        const count = await this.watchlistService.getCount(user.id);
+    async getCount(@CurrentUser() user: any, @Headers('x-carmazium-damage-schema') capability?: string) {
+        const count = await this.watchlistService.getCount(user.id, capability);
         return new StandardResponse({ count });
     }
 }

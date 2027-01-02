@@ -1,6 +1,7 @@
 import {
     Controller,
     Get,
+    Headers,
     Post,
     Body,
     Param,
@@ -86,8 +87,9 @@ export class SellersController {
         @Param('userId') userId: string,
         @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
         @Query('limit', new DefaultValuePipe(12), ParseIntPipe) limit: number,
+        @Headers('x-carmazium-damage-schema') capability?: string,
     ): Promise<PaginatedResponse<any>> {
-        const { data, total } = await this.sellersService.getSellerListings(userId, page, limit);
+        const { data, total } = await this.sellersService.getSellerListings(userId, page, limit, capability);
         return new PaginatedResponse(data, total, page, limit);
     }
 

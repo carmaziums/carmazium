@@ -3,6 +3,7 @@ import {
     IsString,
     IsNotEmpty,
     IsEnum,
+    IsIn,
     IsNumber,
     IsPositive,
     IsInt,
@@ -22,6 +23,7 @@ import {
 import { Transform, Type } from 'class-transformer';
 import { normalizeListingMotHistory } from './normalize-listing-mot-history';
 import { normalizeOfficialVehicleData, type OfficialVehicleData } from '../official-vehicle-data';
+import type { DamageModelIntent } from '../../damage/damage-model-version';
 
 // ─── Enums (mirror Prisma schema) ───────────────────────────────────────────
 
@@ -76,6 +78,7 @@ export enum BodyType {
     VAN = 'VAN',
     CARAVAN = 'CARAVAN',
     CAMPERVAN = 'CAMPERVAN',
+    MOTORHOME = 'MOTORHOME',
     HGV_TRACTOR_UNIT = 'HGV_TRACTOR_UNIT',
     HGV_BOX = 'HGV_BOX',
     HGV_CURTAIN_SIDER = 'HGV_CURTAIN_SIDER',
@@ -131,6 +134,11 @@ export enum WriteOffCategory {
 // ─── DTO ─────────────────────────────────────────────────────────────────────
 
 export class CreateListingDto {
+    @ApiProperty({ description: 'Fresh draft origin only. Restored or inherited drafts remain LEGACY; persisted model version is server-owned.', enum: ['V2_FRESH', 'LEGACY'], required: false })
+    @IsOptional()
+    @IsIn(['V2_FRESH', 'LEGACY'])
+    damageModelIntent?: DamageModelIntent;
+
     @ApiProperty({ description: 'Title of the listing', example: 'Audi Q7 2015 S-Line Quattro', minLength: 5, maxLength: 200 })
     @IsString()
     @IsNotEmpty()
