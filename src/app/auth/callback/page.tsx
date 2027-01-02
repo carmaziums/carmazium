@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react"
 import { buttonVariants } from "@/components/ui/buttonVariants"
 import { useRouter, useSearchParams } from "next/navigation"
-import { supabase } from "@/lib/supabase"
+import { supabase, takeAppleGrant } from "@/lib/supabase"
 import { fetchWithRetry } from "@/lib/fetchWithRetry"
 import { Loader2 } from "lucide-react"
 import { trackMetaEvent } from "@/components/analytics/MetaPixel"
@@ -110,7 +110,7 @@ function AuthCallbackContent() {
               if (cancelled) return
               router.replace("/auth/reset-password")
             } else {
-              await syncBackendAndRedirect(data.user, data.session.access_token, redirectTo, roleFromUrl)
+              await syncBackendAndRedirect(data.user, data.session.access_token, redirectTo, roleFromUrl, data.session.provider_refresh_token)
             }
           }
         } catch (exchangeErr: any) {
@@ -202,13 +202,44 @@ function AuthCallbackContent() {
     }, 15000)
 
     async function syncBackendAndRedirect(
-      user: { id: string; email?: string; user_metadata?: Record<string, unknown> },
+      user: { id: string; email?: string; app_metadata?: Record<string, unknown>; user_metadata?: Record<string, unknown> },
       accessToken: string,
       redirectTo: string,
-      roleOverride?: string
+      roleOverride?: string,
+      appleGrant?: string | null
     ) {
       if (cancelled) return
       const apiBase = API_URL.replace(/\/$/, "")
+      // Only hand off a live Apple grant, never a Supabase session refresh token.
+      if (process.env.NEXT_PUBLIC_APPLE_GRANTS === 'true' && apiBase.startsWith("https://")) {
+        const fragment = new URLSearchParams(window.location.hash.slice(1))
+        const captured = takeAppleGrant(accessToken)
+        const grant = appleGrant || captured || (fragment.get("access_token") === accessToken
+          ? fragment.get("provider_refresh_token") : null)
+        if (grant && user.app_metadata?.provider === 'apple') {
+          // Finish before navigation. One bounded retry for a transient outage.
+          for (let attempt = 0; attempt < 2 && !cancelled; attempt++) {
+            const controller = new AbortController()
+            const timeout = setTimeout(() => controller.abort(), 4500)
+            try {
+              const response = await fetch(apiBase + "/auth/apple-grant", {
+                method: "POST", redirect: "error", credentials: "omit", signal: controller.signal,
+                headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
+                body: JSON.stringify({ refreshToken: grant }),
+              })
+              if (response.ok) break
+              if (response.status < 500 || attempt) {
+                console.warn("Apple authorisation storage deferred.")
+                break
+              }
+            } catch {
+              if (attempt) console.warn("Apple authorisation storage unavailable.")
+            } finally { clearTimeout(timeout) }
+            if (!attempt) await new Promise(resolve => setTimeout(resolve, 350))
+          }
+          if (cancelled) return
+        }
+      }
       const meta = (user.user_metadata || {}) as Record<string, string>
 
       // Resolve first/last name across our signup metadata AND Google/Apple OAuth metadata

@@ -1,3 +1,4 @@
+import { AppleGrants, AppleGrantController } from './apple-grants';
 import { Module } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
@@ -9,8 +10,8 @@ import { RolesGuard } from './guards/roles.guard';
 
 @Module({
     imports: [PrismaModule, EmailModule],
-    controllers: [AuthController],
-    providers: [AuthService, SessionAuthGuard, OptionalSessionAuthGuard, RolesGuard],
+    controllers: [AuthController, AppleGrantController],
+    providers: [AppleGrants, AuthService, SessionAuthGuard, OptionalSessionAuthGuard, RolesGuard],
     exports: [AuthService, SessionAuthGuard, OptionalSessionAuthGuard, RolesGuard],
 })
 export class AuthModule { }
