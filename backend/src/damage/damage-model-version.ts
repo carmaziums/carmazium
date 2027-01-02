@@ -1,6 +1,9 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
+/** Marks the completed discovery/detail/obligation boundary, not the earlier data-only foundation. */
+export const DAMAGE_CLIENT_BOUNDARY_REVISION = 1;
+
 /** Stable IDs identify immutable original geometry, including its asset revision. */
 export const DAMAGE_MODEL_CATALOGUE = [
   { id: 'sedan-v1', vehicleType: 'CAR', bodyTypes: ['SEDAN'] },

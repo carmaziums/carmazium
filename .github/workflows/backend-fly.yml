@@ -11,6 +11,9 @@ on:
       - 'scripts/test-mazium-paid-evaluation-approval.test.mjs'
       - 'scripts/check-unverified-signup-retention-on-fly.mjs'
       - 'scripts/check-terms-readiness-on-fly.mjs'
+      - 'scripts/test-terms-readiness-read-only.test.mjs'
+      - 'scripts/check-damage-rollout-on-fly.mjs'
+      - 'scripts/test-damage-rollout-preflight.test.mjs'
       - '.github/workflows/backend-fly.yml'
   push:
     branches: [main]
@@ -22,6 +25,9 @@ on:
       - 'scripts/test-mazium-paid-evaluation-approval.test.mjs'
       - 'scripts/check-unverified-signup-retention-on-fly.mjs'
       - 'scripts/check-terms-readiness-on-fly.mjs'
+      - 'scripts/test-terms-readiness-read-only.test.mjs'
+      - 'scripts/check-damage-rollout-on-fly.mjs'
+      - 'scripts/test-damage-rollout-preflight.test.mjs'
       - '.github/workflows/backend-fly.yml'
 
 permissions:
@@ -82,6 +88,14 @@ jobs:
 
       - name: Run backend tests
         run: npm test -- --runInBand
+
+      - name: Test read-only Terms readiness checks
+        working-directory: .
+        run: node --test scripts/test-terms-readiness-read-only.test.mjs
+
+      - name: Test read-only damage rollout preflight
+        working-directory: .
+        run: node --test scripts/test-damage-rollout-preflight.test.mjs
 
       - name: Test evaluation language assertions
         run: node --test evaluations/evaluation-text.test.cjs
@@ -268,6 +282,12 @@ jobs:
       - name: Set up flyctl
         uses: superfly/flyctl-actions/setup-flyctl@master
 
+      - name: Verify damage schema and initial activation before deployment
+        working-directory: .
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: node scripts/check-damage-rollout-on-fly.mjs
+
       - name: Deploy existing Fly app
         run: flyctl deploy --local-only --config fly.toml
         env:
@@ -295,8 +315,8 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: node scripts/check-unverified-signup-retention-on-fly.mjs
 
-      - name: Verify Terms acceptance controls and deliver idempotent customer notices
+      - name: Verify Terms acceptance controls without delivering customer notices
         working-directory: .
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        run: node scripts/check-terms-readiness-on-fly.mjs --publish-notices
+        run: node scripts/check-terms-readiness-on-fly.mjs

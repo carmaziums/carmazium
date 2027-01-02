@@ -11,6 +11,7 @@ import { ListingsController } from '../listings/listings.controller';
 import { SellersService } from '../sellers/sellers.service';
 import { WatchlistService } from '../watchlist/watchlist.service';
 import { damageCompatibilityCache } from './damage-compatibility-cache';
+import { DAMAGE_CLIENT_BOUNDARY_REVISION } from './damage-model-version';
 
 describe('HTTP advert compatibility after existing authorization', () => {
   let app: any;
@@ -57,6 +58,7 @@ describe('HTTP advert compatibility after existing authorization', () => {
   });
 
   it('returns full saved binding only after both authorization and capability succeed', async () => {
+    expect(DAMAGE_CLIENT_BOUNDARY_REVISION).toBe(1);
     const result = await request(app.getHttpServer()).get('/auctions/auction-one')
       .set('Authorization', 'Bearer owner').set('X-CarMazium-Damage-Schema', '2');
     expect(result.status).toBe(200);
