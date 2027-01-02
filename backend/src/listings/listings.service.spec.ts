@@ -335,6 +335,8 @@ describe('ListingsService', () => {
                 damageSchemaVersion: null, damageModelId: null, linkedListingId: null };
             prisma.listing.findUnique.mockResolvedValue(existing);
             prisma.listing.update.mockImplementation(async ({ data }: any) => ({ ...existing, ...data }));
+            await expect(service.update('listing-1', 'seller-1', { bodyType: 'HATCHBACK' } as any)).rejects.toBeInstanceOf(ConflictException);
+            expect(prisma.listing.update).not.toHaveBeenCalled();
             const saved = await service.update('listing-1', 'seller-1', { bodyType: 'MPV' } as any);
             expect(saved).toMatchObject({ bodyType: 'MPV', damageSchemaVersion: null, damageModelId: null });
         });
@@ -457,6 +459,9 @@ describe('ListingsService', () => {
         });
 
         it.each([
+            ['legacy inferred saloon to SUV', { damageSchemaVersion: null, damageModelId: null }, { bodyType: 'SUV' }],
+            ['legacy explicit saloon to SUV', { damageSchemaVersion: 1, damageModelId: null }, { bodyType: 'SUV' }],
+            ['legacy explicit clear', { damageSchemaVersion: null, damageModelId: null, bodyType: 'SUV' }, { bodyType: null }],
             ['different body model', {}, { bodyType: 'SUV' }],
             ['different vehicle family', { vehicleType: 'MOTORCYCLE', bodyType: null, damageModelId: 'motorcycle-v1' },
                 { vehicleType: 'CAR', bodyType: 'SEDAN' }],
@@ -479,8 +484,9 @@ describe('ListingsService', () => {
             ['same saved model', {}, { bodyType: 'SEDAN' }],
             ['same-model body alias', { bodyType: 'SUV', damageModelId: 'suv-v1' }, { bodyType: 'CROSSOVER' }],
             ['manual-only binding', { bodyType: null, damageModelId: null }, {}],
-            ['legacy null version', { damageSchemaVersion: null, damageModelId: null }, { bodyType: 'SUV' }],
-            ['legacy explicit version', { damageSchemaVersion: 1, damageModelId: null }, { bodyType: 'SUV' }],
+            ['legacy null version', { damageSchemaVersion: null, damageModelId: null, bodyType: 'MPV' }, { bodyType: 'SUV' }],
+            ['legacy explicit version', { damageSchemaVersion: 1, damageModelId: null, bodyType: 'CROSSOVER' }, { bodyType: 'SUV' }],
+            ['legacy omitted type', { damageSchemaVersion: null, damageModelId: null, bodyType: 'ESTATE' }, {}],
         ])('preserves %s and evidence while allowing safe conversion', async (_label, sourcePatch, payloadPatch) => {
             const evidence = [{ id: 'saved-damage', coords: { x: 0, y: 0, view: 'SIDE' } }];
             const source = { ...conversionSource, ...sourcePatch, damageRecords: evidence };
@@ -491,6 +497,7 @@ describe('ListingsService', () => {
                 { ...conversionPayload, ...payloadPatch } as any, '2');
             const written = prisma.listing.update.mock.calls[0][0].data;
             expect(written).toMatchObject({ type: 'CLASSIFIED', status: 'DRAFT' });
+            expect(written.bodyType).toBe(('bodyType' in payloadPatch) ? payloadPatch.bodyType : source.bodyType);
             expect(written).not.toHaveProperty('damageSchemaVersion');
             expect(written).not.toHaveProperty('damageModelId');
             expect(written).not.toHaveProperty('damageRecords');

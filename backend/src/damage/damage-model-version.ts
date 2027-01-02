@@ -175,8 +175,18 @@ export function assertDamageWriteEnvelope(listing: DamageModelBinding, envelope?
   }
 }
 
+// The original viewers use the body family, including the saloon fallback
+// for an unclassified row. Never consult the expanded catalogue for legacy data.
+function legacyDamageFamily(body?: string | null): string {
+  if (['HATCHBACK', 'ESTATE', 'STATION_WAGON'].includes(body ?? '')) return 'hatchback';
+  if (['SUV', 'CROSSOVER', 'PICKUP_TRUCK', 'MINIVAN', 'MPV', 'VAN'].includes(body ?? '')) return 'suv';
+  if (['CARAVAN', 'CAMPERVAN', 'MOTORHOME'].includes(body ?? '')) return 'manual';
+  return 'sedan';
+}
+
 export function assertSameDamageModelBinding(first: DamageModelBinding, second: DamageModelBinding): void {
   if (damageSchemaVersion(first) !== damageSchemaVersion(second)
+    || (damageSchemaVersion(first) === 1 && legacyDamageFamily(first.bodyType) !== legacyDamageFamily(second.bodyType))
     || (first.damageModelId ?? null) !== (second.damageModelId ?? null)) {
     throw new ConflictException('Linked listings have different damage reference models. Ask CarMazium support to review them before changing damage evidence.');
   }
@@ -189,7 +199,14 @@ export function assertDamageModelClassificationEdit(
 ): void {
   if (patch.vehicleType === undefined && patch.bodyType === undefined) return;
   const version = damageSchemaVersion(listing);
-  if (version === 1) return;
+  if (version === 1) {
+    if (patch.bodyType !== undefined && listing.bodyType !== undefined
+      && ((listing.bodyType !== null && patch.bodyType === null)
+        || legacyDamageFamily(listing.bodyType) !== legacyDamageFamily(patch.bodyType))) {
+      throw new ConflictException('This change would alter the original damage reference. Keep the existing body family or ask CarMazium support to review the classification.');
+    }
+    return;
+  }
   const model = resolveDamageModelId(
     patch.vehicleType === undefined ? listing.vehicleType : patch.vehicleType,
     patch.bodyType === undefined ? listing.bodyType : patch.bodyType,

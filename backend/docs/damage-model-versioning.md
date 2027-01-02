@@ -10,7 +10,7 @@ The expanded model system applies only to explicitly fresh compatible drafts cre
 
 Ordinary edits, publishing, reactivation, auction rescheduling and administrative relisting never reassign these fields. Both Auction-to-Retail and Retail-to-Auction copies inherit them, even when no damage is reported. They copy the original evidence coordinates and photos with new record IDs because IDs belong to one listing.
 
-Seller and admin classification corrections remain available for legacy listings. On schema 2, a correction that resolves to a different model fails before other fields are written. Alias changes resolving to the same asset, such as SUV to CROSSOVER, are allowed. A model-changing correction requires review or a genuinely fresh listing with newly entered evidence; there is no coordinate remapping or reset endpoint in this change.
+Seller and admin corrections to a legacy body must retain its original viewer family. An omitted legacy body on conversion inherits the source value. Clearing an existing body or changing its viewer family is refused before a write. Linked damage saves also check that both legacy viewers agree before replacing evidence. On schema 2, a correction that resolves to a different model fails before other fields are written. Alias changes resolving to the same asset, such as SUV to CROSSOVER, are allowed. A model-changing correction requires review or a genuinely fresh listing with newly entered evidence; there is no coordinate remapping or reset endpoint in this change.
 
 ## Fresh draft creation and activation
 

@@ -1402,10 +1402,13 @@ export class ListingsService {
             }
             // Conversion updates the same row. Validate its effective classification
             // before cancelling an auction, retiring notifications or archiving bids.
-            // An omitted body type is mapped to null by this full conversion payload.
+            // Legacy reports derive their geometry from the saved body. Keep it
+            // on omission. The schema-2 full-payload validation stays strict.
+            const conversionBody = (source.damageSchemaVersion ?? 1) === 1 && dto.bodyType === undefined
+                ? source.bodyType : mapBodyType(dto.bodyType);
             assertDamageModelClassificationEdit(source, {
                 vehicleType: dto.vehicleType ?? source.vehicleType,
-                bodyType: mapBodyType(dto.bodyType),
+                bodyType: conversionBody,
             });
             if (source.status === 'SOLD' || source.status === 'OFFER_ACCEPTED') {
                 throw new BadRequestException('This vehicle is already sold or sale pending and cannot be switched to Retail.');
@@ -1558,7 +1561,7 @@ export class ListingsService {
                     seats: dto.seats ?? null,
                     engineSize: dto.engineSize ?? null,
                     bhp: dto.bhp ?? null,
-                    bodyType: mapBodyType(dto.bodyType),
+                    bodyType: conversionBody,
                     features: dto.features ?? undefined,
                     location: dto.location ?? null,
                     condition: dto.condition ?? null,

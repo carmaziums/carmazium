@@ -223,23 +223,33 @@ jobs:
   intelligence-evaluation:
     name: Evaluate MaziuM on 142 conversations and 11 account fixtures
     # A paid PR evaluation needs explicit approval for its exact same-repository head.
-    # Push/main retains the existing separate spending gate and deploy requirements.
+    # Each paid main push needs separate approval for one commit, run and attempt.
     if: >-
       needs.model-relevance.outputs.required == 'true' &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
        (github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         vars.MAZIUM_APPROVED_EVALUATION_SHA == github.event.pull_request.head.sha))
-    needs: [test-build, integration-security, model-relevance]
+    needs: [test-build, integration-security, model-relevance, runtime-security]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Require explicit approval before paid model testing
         env:
-          PAID_EVALUATION_APPROVED: ${{ (github.event_name == 'push' && vars.MAZIUM_PAID_EVALUATION_APPROVED == 'true') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.MAZIUM_APPROVED_EVALUATION_SHA == github.event.pull_request.head.sha) }}
+          PAID_EVALUATION_APPROVED: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.sha != '' && github.run_id != '' && github.run_attempt != '' && vars.MAZIUM_PAID_EVALUATION_APPROVED == format('push:{0}:{1}:{2}', github.sha, github.run_id, github.run_attempt)) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.MAZIUM_APPROVED_EVALUATION_SHA == github.event.pull_request.head.sha) }}
+          PUSH_APPROVAL: ${{ github.event_name == 'push' && vars.MAZIUM_PAID_EVALUATION_APPROVED || '' }}
+        shell: bash
         run: |
           if [ "$PAID_EVALUATION_APPROVED" != "true" ]; then
-            echo "::error::Paid model evaluation is disabled. Obtain explicit owner spending authorisation before enabling MAZIUM_PAID_EVALUATION_APPROVED. Deployment remains blocked until the required evaluation passes."
+            echo "::error::Paid evaluation requires explicit owner approval for this PR head or this exact main push, run and attempt. Deployment remains blocked."
+            exit 1
+          fi
+          # Actions string comparisons ignore case. Also require the exact bytes in Bash.
+          if [[ "$GITHUB_EVENT_NAME" == push ]] &&
+             [[ "$GITHUB_REF" != refs/heads/main ||
+                ! "$PUSH_APPROVAL" =~ ^push:[0-9a-f]{40}:[1-9][0-9]*:[1-9][0-9]*$ ||
+                "$PUSH_APPROVAL" != "push:${GITHUB_SHA}:${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}" ]]; then
+            echo "::error::No matching single-attempt approval for this push."
             exit 1
           fi
       - uses: actions/checkout@v4

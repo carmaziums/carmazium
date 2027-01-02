@@ -80,7 +80,7 @@ export class DamageAnalysisService {
       const listing = await tx.listing.findUnique({
         where: { id: listingId },
         select: { id: true, sellerId: true, status: true, images: true, vrm: true, type: true, linkedListingId: true,
-          damageSchemaVersion: true, damageModelId: true },
+          bodyType: true, damageSchemaVersion: true, damageModelId: true },
       });
       if (!listing) throw new NotFoundException('Listing not found.');
       const actor = await tx.user.findUnique({
@@ -117,7 +117,7 @@ export class DamageAnalysisService {
         select: {
           id: true, sellerId: true, status: true, deletedAt: true,
           type: true, vrm: true, linkedListingId: true,
-          damageSchemaVersion: true, damageModelId: true,
+          bodyType: true, damageSchemaVersion: true, damageModelId: true,
         },
       }) : null;
       const plate = (value?: string | null) =>
