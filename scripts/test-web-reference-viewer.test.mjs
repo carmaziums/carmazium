@@ -288,6 +288,53 @@ function mapperHarness(initialProps = {}) {
   return { render, all, find, button, click, tap, saved, pending, content, get tree() { return tree } }
 }
 
+function hundredDamageRecords() {
+  return evidence.hydrateSellerDamageRecords(Array.from({ length: 100 }, (_, index) => ({
+    id: `10000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, part: 'tank', type: 'DENT - Saved evidence',
+    size: 'SMALL', imageUrl: index === 0 ? 'https://example.test/retained.jpg' : null,
+    coords: { ...exactCoords, x: .5, y: .5, view: tank.view },
+  })), 'MOTORCYCLE')
+}
+
+test('seller100-entry limit blocks new exact/manual/custom entries while edits and removals stay available', () => {
+  const records = hundredDamageRecords(), original = JSON.stringify(records)
+  const app = mapperHarness({ ...binding, bodyType: 'MOTORCYCLE', existingRecords: records })
+  app.tap()
+  assert.equal(app.all().some(node => node.type === 'textarea'), false)
+  assert.match(app.content(app.tree), /100-entry limit/)
+  app.click('Choose area manually'); app.click(`Select damaged area: ${tank.label}`)
+  assert.equal(app.all().some(node => node.type === 'textarea'), false)
+  app.click('Choose area manually')
+  app.find(node => node.type === 'input' && node.props.type === 'text').props.onChange({ target: { value: 'Custom side area' } }); app.render()
+  app.find(node => node.type === 'input' && node.props.type === 'text').props.onKeyDown({ key: 'Enter', preventDefault() {} }); app.render()
+  assert.equal(app.all().some(node => node.type === 'textarea'), false)
+  assert.equal(app.saved.length, 0); assert.equal(JSON.stringify(records), original)
+  app.click('Edit damage 1')
+  app.find(node => node.type === 'textarea').props.onChange({ target: { value: 'Deliberate updated description' } }); app.render()
+  app.click('Save Changes')
+  assert.equal(app.saved.at(-1).length, 100); assert.equal(app.saved.at(-1)[0].id, records[0].id)
+  assert.equal(app.saved.at(-1)[0].photoUrl, records[0].photoUrl)
+  assert.deepEqual(app.saved.at(-1)[0].surfacePoint, records[0].surfacePoint)
+  assert.deepEqual(app.saved.at(-1).slice(1), records.slice(1))
+  app.click('Remove damage 100'); assert.equal(app.saved.at(-1).length, 99)
+  app.tap(); app.click('Save & Add Another'); assert.equal(app.saved.at(-1).length, 100)
+})
+
+test('seller100-entry defensive save guard keeps a pending entry when an authoritative refresh fills the last slot', () => {
+  const records = hundredDamageRecords()
+  const app = mapperHarness({ ...binding, existingRecords: records.slice(0, 99) })
+  app.tap()
+  app.find(node => node.type === 'textarea').props.onChange({ target: { value: 'Keep my pending details' } }); app.render()
+  app.render({ existingRecords: records })
+  app.click('Save & Add Another')
+  assert.equal(app.saved.length, 0)
+  assert.equal(app.find(node => node.type === 'textarea').props.value, 'Keep my pending details')
+  assert.match(app.content(app.tree), /100-entry limit/)
+  assert.equal(app.pending.at(-1), true)
+  app.click('Cancel damage entry'); app.click('Edit damage 100'); app.click('Save Changes')
+  assert.equal(app.saved.at(-1).length, 100)
+})
+
 test('seller tap saves semantic ID, canonical view, point and schema/model provenance without car-family overrides', () => {
   const app = mapperHarness({ ...binding, bodyType: 'MOTORCYCLE' })
   assert.equal(app.all().some(node => node.type === 'button' && app.content(node.props.children) === 'SUV / 4x4'), false)

@@ -1,7 +1,7 @@
 /**
  * Payment API Client
  */
-import { apiClient } from './apiClient'
+import { apiClient, type ApiRequestScope } from './apiClient'
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -61,10 +61,10 @@ export async function createCheckoutSession(
 /**
  * Poll the status of a Stripe Checkout Session.
  */
-export async function getSessionStatus(sessionId: string): Promise<SessionStatus> {
+export async function getSessionStatus(sessionId: string, requestScope?: ApiRequestScope): Promise<SessionStatus> {
     const data = await apiClient<{ data: SessionStatus }>(`/payments/session-status/${sessionId}`, {
         method: 'GET',
-    })
+    }, requestScope)
     return data.data
 }
 
@@ -93,11 +93,11 @@ export async function applyKycFee(sessionId: string): Promise<{ applied: boolean
 /**
  * Webhook fallback: generate the HPI report if the Stripe webhook was delayed or missed.
  */
-export async function applyHpiFee(sessionId: string): Promise<{ applied: boolean }> {
+export async function applyHpiFee(sessionId: string, requestScope?: ApiRequestScope): Promise<{ applied: boolean }> {
     const data = await apiClient<{ data: { applied: boolean } }>('/payments/apply-hpi-fee', {
         method: 'POST',
         body: JSON.stringify({ sessionId }),
-    })
+    }, requestScope)
     return data.data
 }
 

@@ -1,4 +1,4 @@
-import { apiClient } from './apiClient'
+import { apiClient, type ApiRequestScope } from './apiClient'
 import {
   buildDamageSavePayload, parseDamageCapabilities, parseDamageReport,
   type DamageCapabilities, type DamageReport, type DamageSaveContext,
@@ -9,10 +9,10 @@ export async function getDamageCapabilities(): Promise<DamageCapabilities> {
   return parseDamageCapabilities(await apiClient('/damage/capabilities', { method: 'GET', cache: 'no-store' }))
 }
 
-export async function getDamageReport(listingId: string): Promise<DamageReport<PublicDamageRecord>> {
+export async function getDamageReport(listingId: string, requestScope?: ApiRequestScope): Promise<DamageReport<PublicDamageRecord>> {
   return parseDamageReport<PublicDamageRecord>(await apiClient('/damage/' + encodeURIComponent(listingId), {
     method: 'GET', cache: 'no-store',
-  }))
+  }, requestScope))
 }
 
 export async function getAuctionDamageReport(auctionId: string): Promise<DamageReport<PublicDamageRecord>> {

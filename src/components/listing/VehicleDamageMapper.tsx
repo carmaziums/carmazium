@@ -54,6 +54,7 @@ const BODY_TYPE_LABELS: Record<string, string> = {
 }
 
 const EMPTY_RECORDS: DamageRecord[] = []
+const MAX_DAMAGE_RECORDS = 100
 const VIEW_LABELS: Record<DamagePanelView, string> = { FRONT: 'Front', SIDE: 'Sides and running gear', REAR: 'Rear', TOP: 'Top and roof', INTERIOR: 'Interior' }
 interface MapperArea { id: string; label: string; view: DamagePanelView; position: readonly [number, number, number]; point?: SurfacePoint }
 const MANUAL_ONLY_AREAS: MapperArea[] = [
@@ -161,8 +162,15 @@ export function VehicleDamageMapper({ bodyType: initialBodyType, damageSchemaVer
     return true
   }
 
+  function blockAdditionalRecord(): boolean {
+    if (records.length < MAX_DAMAGE_RECORDS) return false
+    setEditorNotice("This report has reached the 100-entry limit. Edit or remove an existing entry before adding another.")
+    return true
+  }
+
   function handleZoneClick(zoneId: string) {
     if (!canEdit || !areas.some(area => area.id === zoneId) || blockUnfinishedEditor()) return false
+    if (blockAdditionalRecord()) return false
     setEditorNotice(null)
     setEditingDamageId(null)
     setPendingZoneId(zoneId)
@@ -243,6 +251,7 @@ export function VehicleDamageMapper({ bodyType: initialBodyType, damageSchemaVer
       setManualOpen(false)
       return
     }
+    if (blockAdditionalRecord()) return
     setPendingCustomLabel(label)
     setPendingZoneId('__custom__')
     setPendingDesc("")
@@ -287,6 +296,7 @@ export function VehicleDamageMapper({ bodyType: initialBodyType, damageSchemaVer
     if (pendingZoneId !== "__custom__" && !zone) return
     const edited = records.find(item => item.id === editingDamageId)
     if (edited && damageMapperRecordIssue(edited, provenance)) return
+    if (!edited && blockAdditionalRecord()) return
     const zoneId = pendingZoneId === "__custom__"
       ? edited && pendingCustomLabel === edited.zone ? edited.zone : pendingCustomLabel.trim()
       : pendingZoneId

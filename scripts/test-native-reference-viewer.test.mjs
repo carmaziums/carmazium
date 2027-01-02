@@ -23,6 +23,7 @@ function load(file){
   },loadedModule,loadedModule.exports);return loadedModule.exports;
 }
 const bridge=load('lib/nativeDamageViewerBridge.ts');
+const markerLayout=load('lib/damageMarkerLayout.ts');
 const registry=load('lib/damageModelRegistry.ts');
 const contract=load('lib/damageModelContract.ts');
 const html=read('assets/3d/viewer-v2.html'),bundle=read('assets/3d/three-bundle.txt');
@@ -229,27 +230,29 @@ test('actual native dispatcher keeps legacy selection separate and never substit
   for(const id of [undefined,'','unknown-v1',null]){const result=ThreeDVehicleViewer({pins:[],damageSchemaVersion:2,damageModelId:id});assert.equal(result.type,'Unavailable');assert.equal(result.props.manualOnly,id===null);}
 });
 
-function componentHarness({editable=true}={}){
+function componentHarness({editable=true,definition=model,initialPins=[pin],assetCache}={}){
   const source=sourceFile('components/damage/ReferenceVehicleViewer.tsx');
   const component=find(source,node=>ts.isFunctionDeclaration(node)&&node.name?.text==='ReferenceViewerInstance')[0];
   const stylesDeclaration=find(source,node=>ts.isVariableDeclaration(node)&&node.name.getText(source)==='styles')[0];
   const colors=new Proxy({},{get:(_,key)=>String(key)}),fonts=new Proxy({},{get:(_,key)=>String(key)});
   const styles=evaluate('module.exports='+stylesDeclaration.initializer.getText(source),{StyleSheet:{create:value=>value,absoluteFillObject:{}},Colors:colors,palettes:{light:colors},FontFamily:fonts,FontSize:fonts});
-  const slots=[];let cursor=0,effects=[],layout=[],dirty=false,tree;const injected=[],taps=[],locks=[];
+  const slots=[];let cursor=0,effects=[],layout=[],dirty=false,tree,laidOut=false;const injected=[],taps=[],locks=[],selected=[],invalidated=[],invalidatedShells=[];
   const webview={injectJavaScript:script=>injected.push(script)};
   const asset=(()=>{let resolve;const promise=new Promise(done=>{resolve=done;});return{promise,resolve};})();
   const queueEffect=(effect,deps,queue)=>{const index=cursor++;if(!slots[index]?.deps?.every((value,i)=>Object.is(value,deps[i]))){const old=slots[index];slots[index]={deps};queue.push(()=>{old?.cleanup?.();slots[index].cleanup=effect();});}};
   const hooks={useRef(initial){const index=cursor++;slots[index]??={current:initial};return slots[index];},useState(initial){const index=cursor++;slots[index]??={value:typeof initial==='function'?initial():initial};return[slots[index].value,action=>{slots[index].value=typeof action==='function'?action(slots[index].value):action;dirty=true;}];},useMemo(fn,deps){const index=cursor++;if(!slots[index]?.deps?.every((value,i)=>Object.is(value,deps[i])))slots[index]={deps,value:fn()};return slots[index].value;},useCallback(fn,deps){return hooks.useMemo(()=>fn,deps);},useEffect:(effect,deps)=>queueEffect(effect,deps,effects),useLayoutEffect:(effect,deps)=>queueEffect(effect,deps,layout)};
   const setLocked=value=>locks.push(value);
-  const scope={...hooks,styles,...bridge,View:'View',Text:'Text',TouchableOpacity:'Button',WebView:'WebView',Ionicons:'Icon',ActivityIndicator:'Spinner',StyleSheet:{absoluteFillObject:{}},Colors:colors,palettes:{light:colors},
+  const scope={...hooks,styles,...bridge,...markerLayout,View:'View',Text:'Text',TouchableOpacity:'Button',WebView:'WebView',Ionicons:'Icon',ActivityIndicator:'Spinner',StyleSheet:{absoluteFillObject:{}},Colors:colors,palettes:{light:colors},
     VIEWS:[['overview','Fit'],['front','Front'],['top','Top']],useScrollLockStore:selector=>selector({setLocked}),
-    AppState:{currentState:'active',addEventListener:()=>({remove(){}})},loadShell:async()=>({template:html,bundle}),loadModel:()=>asset.promise,
+    AppState:{currentState:'active',addEventListener:()=>({remove(){}})},loadShell:async()=>({template:html,bundle}),loadModel:()=>assetCache?assetCache.get(definition.id,()=>asset.promise):asset.promise,
+    invalidateModel:(id,request)=>{invalidated.push({id,request});assetCache?.invalidate(id,request);},invalidateShell:request=>invalidatedShells.push(request),
     setTimeout:()=>1,clearTimeout(){}};
   const Instance=evaluate(component.getText(source)+'\nmodule.exports=ReferenceViewerInstance;',scope);
-  let props={model,config,retry(){},pins:[pin],onDamagePinPress(){},...(editable?{onReferenceSurfaceTap:tap=>taps.push(tap)}:{})};
+  const boundConfig=definition===model?config:bridge.createNativeReferenceConfig(definition,'test-'+definition.id);
+  let props={model:definition,config:boundConfig,retry(){},pins:initialPins,onDamagePinPress:id=>selected.push(id),...(editable?{onReferenceSurfaceTap:tap=>taps.push(tap)}:{})};
   function nodes(){const all=[];function walk(value){if(Array.isArray(value))return value.forEach(walk);if(value?.props){all.push(value);walk(value.props.children);}}walk(tree);return all;}
-  function render(patch){if(patch)props={...props,...patch};for(let attempt=0;attempt<8;attempt++){cursor=0;effects=[];layout=[];dirty=false;tree=Instance(props);const view=nodes().find(node=>node.type==='WebView');if(view)view.props.ref.current=webview;layout.forEach(effect=>effect());effects.forEach(effect=>effect());if(!dirty)return tree;}throw Error('Native viewer did not settle');}
-  return{render,nodes,injected,taps,locks,asset,async flush(){await Promise.resolve();await Promise.resolve();await Promise.resolve();render();},message(data){nodes().find(node=>node.type==='WebView').props.onMessage({nativeEvent:{data}});},unmount(){slots.forEach(slot=>slot.cleanup?.());}};
+  function render(patch){if(patch)props={...props,...patch};for(let attempt=0;attempt<8;attempt++){cursor=0;effects=[];layout=[];dirty=false;tree=Instance(props);const view=nodes().find(node=>node.type==='WebView');if(view)view.props.ref.current=webview;layout.forEach(effect=>effect());effects.forEach(effect=>effect());if(!laidOut){laidOut=true;nodes().find(node=>node.props.onLayout).props.onLayout({nativeEvent:{layout:{width:320,height:280}}});}if(!dirty)return tree;}throw Error('Native viewer did not settle');}
+  return{render,nodes,injected,taps,locks,asset,selected,invalidated,invalidatedShells,get props(){return props;},envelope:(type,values={})=>JSON.stringify({...boundConfig,type,threeRevision:'169',stateRevision:0,...values}),async flush(){await new Promise(done=>setImmediate(done));render();},message(data){nodes().find(node=>node.type==='WebView').props.onMessage({nativeEvent:{data}});},unmount(){slots.forEach(slot=>slot.cleanup?.());}};
 }
 
 test('actual native component waits for the bound transfer, rejects stale taps and exposes44px controls/pins',async()=>{
@@ -286,4 +289,79 @@ test('read-only native component never invokes a surface editor and failure clea
 test('unmounted native generation cannot inject a late asset into its replacement',async()=>{
   const harness=componentHarness();harness.render();await harness.flush();harness.message(envelope('viewerReady'));harness.unmount();
   const count=harness.injected.length;harness.asset.resolve(bytesFor(model.id).toString('base64'));await harness.flush();assert.equal(harness.injected.length,count);
+});
+
+test('native invalid-byte cache eviction is selected-key and request-generation scoped',async()=>{
+  const cache=bridge.createNativeReferenceAssetCache(2);
+  const rejectedBytes=cache.get('selected',async()=>'invalid bytes');
+  const other=cache.get('other',async()=>'other valid bytes');
+  await Promise.all([rejectedBytes,other]);
+  assert.equal(cache.invalidate('selected',rejectedBytes),true);
+  const replacement=cache.get('selected',async()=>'valid replacement');
+  assert.notEqual(replacement,rejectedBytes);
+  assert.equal(cache.invalidate('selected',rejectedBytes),false);
+  assert.equal(cache.get('other',async()=>assert.fail('Another model was evicted')),other);
+  assert.equal(cache.get('selected',async()=>assert.fail('Replacement was evicted')),replacement);
+  assert.equal(await replacement,'valid replacement');
+});
+
+test('actual native invalid-byte failure evicts its model so retry reads fresh bytes and keeps evidence',async()=>{
+  const cache=bridge.createNativeReferenceAssetCache(2);
+  const other=cache.get('other',async()=>'unrelated cached model');
+  const first=componentHarness({assetCache:cache});first.render();await first.flush();
+  const before=JSON.stringify(first.props.pins);
+  first.message(first.envelope('viewerReady'));first.asset.resolve('not base64');await first.flush();
+  assert.equal(first.invalidated.length,1);assert.equal(first.invalidated[0].id,model.id);
+  assert.equal(first.invalidatedShells.length,0);assert.equal(JSON.stringify(first.props.pins),before);
+  assert.equal(cache.get('other',async()=>assert.fail('Unrelated model was evicted')),other);
+  assert.ok(first.nodes().some(node=>node.props.accessibilityLabel==='Retry loading the 3D vehicle reference'));
+  first.unmount();
+  const retry=componentHarness({assetCache:cache});retry.render();await retry.flush();retry.message(retry.envelope('viewerReady'));
+  retry.asset.resolve(bytesFor(model.id).toString('base64'));await retry.flush();
+  retry.message(retry.envelope('modelReady'));await retry.flush();
+  assert.equal(retry.invalidated.length,0);
+  assert.equal(retry.nodes().some(node=>node.props.accessibilityLabel==='Retry loading the 3D vehicle reference'),false);
+  assert.equal(JSON.stringify(retry.props.pins),before);retry.unmount();
+});
+
+test('actual native runtime model failure evicts validated-read bytes while context loss does not',async()=>{
+  for(const code of ['MODEL_LOAD_FAILED','CONTEXT_LOST']){
+    const harness=componentHarness();harness.render();await harness.flush();harness.message(harness.envelope('viewerReady'));
+    harness.asset.resolve(bytesFor(model.id).toString('base64'));await harness.flush();
+    harness.message(harness.envelope('modelReady'));await harness.flush();
+    harness.message(harness.envelope('viewerError',{code}));await harness.flush();
+    assert.equal(harness.invalidated.length,code==='MODEL_LOAD_FAILED'?1:0);
+    harness.message(harness.envelope('viewerError',{code:'MODEL_LOAD_FAILED'}));await harness.flush();
+    assert.equal(harness.invalidated.length,code==='MODEL_LOAD_FAILED'?1:0,'A failed generation must ignore later messages');
+    assert.deepEqual(harness.props.pins,[pin]);harness.unmount();
+  }
+});
+
+test('unmounted native invalid-byte response cannot evict a replacement generation',async()=>{
+  const harness=componentHarness();harness.render();await harness.flush();harness.message(harness.envelope('viewerReady'));harness.unmount();
+  harness.asset.resolve('invalid');await harness.flush();
+  assert.equal(harness.invalidated.length,0);assert.equal(harness.invalidatedShells.length,0);
+});
+
+test('actual native 100-record transporter groups stay inside320px and every unchanged ID is selectable',async()=>{
+  const definition=registry.getDamageModelById('hgv-transporter-v1'),panel=definition.panels[0];
+  const pins=Array.from({length:100},(_,index)=>({id:`transporter-${String(index+1).padStart(3,'0')}`,number:index+1,
+    zone:panel.id,point:{...panel.point},type:'DENT',hasPhoto:index%3===0,referenceSchemaVersion:2,referenceModelId:definition.id}));
+  const before=JSON.stringify(pins),harness=componentHarness({editable:false,definition,initialPins:pins});
+  harness.render({selectedDamageId:pins[99].id});await harness.flush();harness.message(harness.envelope('viewerReady'));
+  harness.asset.resolve(bytesFor(definition.id).toString('base64'));await harness.flush();harness.message(harness.envelope('modelReady'));await harness.flush();
+  harness.message(harness.envelope('zonePositions',{positions:pins.map(pin=>({id:pin.id,x:100,y:100,visible:true}))}));await harness.flush();
+  const grouped=()=>harness.nodes().filter(node=>node.type==='Button'&&node.props.accessibilityLabel?.startsWith('100 overlapping'));
+  assert.equal(grouped().length,1);
+  const target=grouped()[0],style=Object.assign({},...target.props.style.filter(Boolean));
+  assert.equal(style.width,44);assert.equal(style.height,44);assert.ok(style.left>=0&&style.left+44<=320);assert.ok(style.top>=0&&style.top+44<=280);
+  assert.equal(target.props.accessibilityState.selected,true);
+  for(const pin of pins){
+    grouped()[0].props.onPress();harness.render();
+    const entries=harness.nodes().filter(node=>node.type==='Button'&&node.props.accessibilityLabel?.startsWith('Select damage '));
+    assert.equal(entries.length,100);assert.ok(entries.every(node=>node.props.style.minWidth>=44&&node.props.style.minHeight>=44));
+    entries.find(node=>node.props.accessibilityLabel.startsWith(`Select damage ${pin.number}.`)).props.onPress();harness.render();
+  }
+  assert.deepEqual(harness.selected,pins.map(pin=>pin.id));assert.equal(JSON.stringify(pins),before);assert.equal(JSON.stringify(harness.props.pins),before);
+  harness.unmount();
 });

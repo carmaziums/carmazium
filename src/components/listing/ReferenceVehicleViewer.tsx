@@ -10,8 +10,8 @@ import type { DamageModelDefinition } from "@/lib/damageModelRegistry"
 import { isValidModelSurfacePoint } from "@/lib/damageModelRegistry"
 import { fitReferenceCamera, referencePointIsVisible, referencePointToWorld, referenceSurfaceHit,
   SurfaceTapGesture, validateReferenceScene } from "@/lib/damageViewerGeometry"
+import { layoutDamageMarkers, type ProjectedDamageMarker } from "@/lib/damageMarkerLayout"
 import type { SurfaceDamagePin, ThreeDVehicleViewerProps } from "./ThreeDVehicleViewer"
-import { ThreeDErrorBoundary } from "./ThreeDErrorBoundary"
 
 type ViewName = 'overview' | 'front' | 'left' | 'right' | 'rear' | 'top'
 type ViewRequest = { view: ViewName; revision: number }
@@ -21,9 +21,10 @@ const VIEW_DIRECTIONS: Record<ViewName, readonly [number, number, number]> = {
   right: [1, 0.2, 0], rear: [0, 0.24, -1], top: [0, 1, 0.001],
 }
 
-export function ReferenceViewerUnavailable({ manualOnly = false, loadFailed = false }: {
+export function ReferenceViewerUnavailable({ manualOnly = false, loadFailed = false, onRetry }: {
   manualOnly?: boolean
   loadFailed?: boolean
+  onRetry?: () => void
 }) {
   return (
     <div role="status" className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-input)] p-6 text-center">
@@ -33,6 +34,10 @@ export function ReferenceViewerUnavailable({ manualOnly = false, loadFailed = fa
           : loadFailed ? "The 3D preview could not load on this device. Saved damage is kept in the report."
           : "This saved vehicle reference or damage format is not supported here. Its saved damage remains in the list."}
       </p>
+      {onRetry && <button type="button" onClick={onRetry} aria-label="Retry loading the 3D vehicle reference"
+        className="flex min-h-11 min-w-11 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-900">
+        <RotateCcw size={16} aria-hidden />Retry 3D preview
+      </button>}
     </div>
   )
 }
@@ -102,53 +107,72 @@ function CameraFit({ bounds, controls, viewRequest, zoomRequest }: {
   return null
 }
 
-function ReferencePin({ pin, model, scene, selected, overlap, editable, onPress }: {
-  pin: SurfaceDamagePin
-  model: DamageModelDefinition
-  scene: THREE.Object3D
-  selected: boolean
-  overlap: number
-  editable: boolean
-  onPress?: (id: string) => void
-}) {
-  const button = React.useRef<HTMLButtonElement>(null)
-  const raycaster = React.useMemo(() => new THREE.Raycaster(), [])
-  const position = React.useMemo(() => referencePointToWorld(model, pin.point), [model, pin.point])
-  const { camera, invalidate } = useThree()
-  React.useEffect(() => { invalidate() }, [invalidate, position, scene])
-  useFrame(() => {
-    if (!button.current) return
-    const visible = referencePointIsVisible(scene, camera, position, 0.002, raycaster)
-    button.current.style.visibility = visible ? 'visible' : 'hidden'
-    button.current.style.pointerEvents = visible ? 'auto' : 'none'
-    button.current.tabIndex = visible && onPress ? 0 : -1
+interface ReferenceProjection { key: string; width: number; height: number; positions: ProjectedDamageMarker[] }
+
+/** One ray per distinct position, even when a panel has many saved entries. */
+export function projectReferenceDamagePins(model: DamageModelDefinition, scene: THREE.Object3D,
+  camera: THREE.Camera, pins: readonly SurfaceDamagePin[], width: number, height: number): ProjectedDamageMarker[] {
+  const raycaster = new THREE.Raycaster(), visibility = new Map<string, boolean>()
+  camera.updateMatrixWorld(true)
+  return pins.map(pin => {
+    const position = referencePointToWorld(model, pin.point), ndc = position.clone().project(camera)
+    const key = [pin.point.fx, pin.point.fy, pin.point.fz].join(':')
+    if (!visibility.has(key)) visibility.set(key, referencePointIsVisible(scene, camera, position, 0.002, raycaster))
+    return { id: pin.id, x: (ndc.x * 0.5 + 0.5) * width, y: (0.5 - ndc.y * 0.5) * height, visible: visibility.get(key)! }
   })
-  return <Html position={position} zIndexRange={[30, 10]}>
-    <button
-      ref={button}
-      type="button"
-      style={{ marginLeft: overlap * 46, visibility: 'hidden' }}
-      title={`Damage ${pin.number}: ${pin.type || 'Other'}${pin.approximate ? ' (approximate panel)' : ' (saved surface point)'}`}
-      aria-label={`Damage ${pin.number}. ${pin.type || 'Other'}. ${pin.approximate ? 'Approximate reported panel.' : 'Seller-marked surface point.'} ${pin.hasPhoto ? 'Photo attached.' : 'No photo attached.'} ${editable ? 'Edit' : 'Inspect'} this damage.`}
-      aria-pressed={selected}
-      disabled={!onPress}
-      onPointerDown={event => event.stopPropagation()}
-      onClick={event => { event.stopPropagation(); onPress?.(pin.id) }}
-      className={`relative flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-sm font-bold text-white shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-slate-900 ${pin.approximate ? 'border-dashed' : ''} ${selected ? 'bg-primary ring-4 ring-primary/50' : pin.type === 'DENT' || pin.type === 'CRACK' ? 'bg-red-700' : 'bg-amber-700'}`}
-    >
-      {pin.number}
-      {pin.hasPhoto && <Camera size={14} aria-hidden className="absolute -right-1 -top-1 rounded-full bg-slate-900 p-0.5" />}
-    </button>
-  </Html>
+}
+
+function ReferenceMarkerProjector({ model, scene, pins, projectionKey, onProjection }: {
+  model: DamageModelDefinition; scene: THREE.Object3D; pins: SurfaceDamagePin[];
+  projectionKey: string; onProjection: (projection: ReferenceProjection) => void
+}) {
+  const { camera, size, invalidate } = useThree()
+  const last = React.useRef({ time: -Infinity, input: '', signature: '' })
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  React.useEffect(() => {
+    last.current = { time: -Infinity, input: '', signature: '' }; invalidate()
+    return () => { if (timer.current !== null) clearTimeout(timer.current); timer.current = null }
+  }, [model, scene, pins, projectionKey, size.width, size.height, invalidate])
+  useFrame(() => {
+    camera.updateMatrixWorld(true)
+    const input = JSON.stringify([projectionKey, size.width, size.height, camera.matrixWorld.elements, camera.projectionMatrix.elements])
+    if (input === last.current.input) return
+    const now = performance.now(), remaining = 120 - (now - last.current.time)
+    if (remaining > 0) {
+      if (timer.current === null) timer.current = setTimeout(() => { timer.current = null; invalidate() }, remaining)
+      return
+    }
+    if (timer.current !== null) { clearTimeout(timer.current); timer.current = null }
+    const positions = projectReferenceDamagePins(model, scene, camera, pins, size.width, size.height)
+    const signature = JSON.stringify([projectionKey, size.width, size.height, positions])
+    last.current.time = now
+    last.current.input = input
+    if (signature !== last.current.signature) {
+      last.current.signature = signature
+      onProjection({ key: projectionKey, width: size.width, height: size.height, positions })
+    }
+  })
+  return null
+}
+
+class ReferenceRenderBoundary extends React.Component<{
+  children: React.ReactNode; onFailure: () => void
+}, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch() { this.props.onFailure() }
+  render() { return this.state.failed ? null : this.props.children }
 }
 
 function ReferenceScene({ model, gesture, viewRequest, zoomRequest, reducedMotion,
-  onSurfaceTap, damagePins = [], onDamagePinPress, selectedDamageId }: ThreeDVehicleViewerProps & {
+  onSurfaceTap, damagePins = [], projectionKey, onProjection }: ThreeDVehicleViewerProps & {
   model: DamageModelDefinition
   gesture: SurfaceTapGesture
   viewRequest: ViewRequest
   zoomRequest: ZoomRequest
   reducedMotion: boolean
+  projectionKey: string
+  onProjection: (projection: ReferenceProjection) => void
 }) {
   // No preloads, texture environments or remote decoders: only this asset URL.
   const gltf = useGLTF(model.url, false, false)
@@ -168,10 +192,7 @@ function ReferenceScene({ model, gesture, viewRequest, zoomRequest, reducedMotio
 
   return <>
     <primitive object={scene} dispose={null} onClick={onSurfaceTap ? handleMeshTap : undefined} />
-    {pins.map((pin, index) => <ReferencePin key={pin.id} pin={pin} model={model} scene={scene}
-      selected={selectedDamageId === pin.id} editable={Boolean(onSurfaceTap)} onPress={onDamagePinPress}
-      overlap={pins.slice(0, index).filter(other => Math.abs(other.point.fx - pin.point.fx) < 0.015
-        && Math.abs(other.point.fy - pin.point.fy) < 0.015 && Math.abs(other.point.fz - pin.point.fz) < 0.015).length} />)}
+    <ReferenceMarkerProjector model={model} scene={scene} pins={pins} projectionKey={projectionKey} onProjection={onProjection} />
     <OrbitControls ref={controls} makeDefault enablePan={false} enableDamping={!reducedMotion}
       dampingFactor={0.12} minPolarAngle={0.001} maxPolarAngle={Math.PI * 0.96} />
     <CameraFit bounds={bounds} controls={controls} viewRequest={viewRequest} zoomRequest={zoomRequest} />
@@ -180,13 +201,40 @@ function ReferenceScene({ model, gesture, viewRequest, zoomRequest, reducedMotio
 
 export function ReferenceVehicleViewer({ model, ...props }: ThreeDVehicleViewerProps & { model: DamageModelDefinition }) {
   const container = React.useRef<HTMLDivElement>(null)
+  const groupList = React.useRef<HTMLDivElement>(null)
+  const groupTrigger = React.useRef<HTMLButtonElement | null>(null)
   const [inView, setInView] = React.useState(false)
-  const [contextLost, setContextLost] = React.useState(false)
+  const [failed, setFailed] = React.useState(false)
+  const [attempt, setAttempt] = React.useState(0)
+  const generation = React.useRef(0)
+  const [projection, setProjection] = React.useState<ReferenceProjection | null>(null)
+  const [openedGroup, setOpenedGroup] = React.useState<string[] | null>(null)
   const [reducedMotion, setReducedMotion] = React.useState(false)
   const [viewRequest, setViewRequest] = React.useState<ViewRequest>({ view: 'overview', revision: 0 })
   const [zoomRequest, setZoomRequest] = React.useState<ZoomRequest>({ scale: 1, revision: 0 })
   const gesture = React.useMemo(() => new SurfaceTapGesture(), [])
-  const handleContextLost = React.useCallback(() => setContextLost(true), [])
+  const handleFailure = React.useCallback(() => {
+    if (generation.current === attempt) setFailed(true)
+  }, [attempt])
+  const handleProjection = React.useCallback((value: ReferenceProjection) => {
+    if (generation.current === attempt) setProjection(value)
+  }, [attempt])
+  const retry = React.useCallback(() => {
+    generation.current += 1
+    useGLTF.clear(model.url)
+    gesture.cancel(); setProjection(null); setOpenedGroup(null); setFailed(false); setAttempt(generation.current)
+  }, [model.url, gesture])
+  const pins = React.useMemo(() => (props.damagePins ?? []).filter(pin => pin.referenceSchemaVersion === 2
+    && pin.referenceModelId === model.id && isValidModelSurfacePoint(pin.point)), [props.damagePins, model.id])
+  const projectionKey = JSON.stringify([model.id, pins.map(pin => [pin.id, pin.point.fx, pin.point.fy, pin.point.fz])])
+  const markerLayout = React.useMemo(() => projection?.key === projectionKey
+    ? layoutDamageMarkers(projection.positions, projection.width, projection.height) : { groups: [], listIds: [] }, [projection, projectionKey])
+  const groupedPins = openedGroup ? pins.filter(pin => openedGroup.includes(pin.id)) : []
+  const openGroup = (ids: string[], trigger: HTMLButtonElement) => { groupTrigger.current = trigger; setOpenedGroup(ids) }
+  const closeGroup = () => { setOpenedGroup(null); groupTrigger.current?.focus() }
+  React.useEffect(() => {
+    if (openedGroup) groupList.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus()
+  }, [openedGroup])
   React.useEffect(() => {
     const cancel = () => gesture.cancel()
     window.addEventListener('blur', cancel)
@@ -209,7 +257,7 @@ export function ReferenceVehicleViewer({ model, ...props }: ThreeDVehicleViewerP
     return () => observer.disconnect()
   }, [inView])
 
-  if (contextLost) return <ReferenceViewerUnavailable loadFailed />
+  if (failed) return <ReferenceViewerUnavailable loadFailed onRetry={retry} />
   return <div ref={container} className="overflow-hidden rounded-2xl border border-[var(--border-default)]">
     <div className="relative h-[400px] bg-slate-100" role="group"
       aria-label={`${model.label} illustrative 3D reference. ${props.onSurfaceTap ? 'Tap a visible surface to add damage, or choose an area from the keyboard-accessible list below.' : 'Saved damage pins. Damage details are listed below.'} Use the view and zoom buttons to explore.`}
@@ -220,8 +268,8 @@ export function ReferenceVehicleViewer({ model, ...props }: ThreeDVehicleViewerP
       onLostPointerCaptureCapture={event => gesture.lostCapture(event.pointerId)}
     >
       {!inView ? <div role="status" className="flex h-full items-center justify-center gap-2 text-sm text-slate-700"><Loader2 size={20} className="animate-spin" aria-hidden />3D vehicle reference</div>
-        : <ThreeDErrorBoundary key={model.id} fallback={<ReferenceViewerUnavailable loadFailed />}>
-          <Canvas frameloop="demand" dpr={[1, 1.75]} camera={{ position: [5, 3, 7], fov: 42 }}
+        : <ReferenceRenderBoundary key={`${model.id}:${attempt}`} onFailure={handleFailure}>
+          <Canvas key={`${model.id}:${attempt}`} frameloop="demand" dpr={[1, 1.75]} camera={{ position: [5, 3, 7], fov: 42 }}
             gl={{ antialias: true, alpha: false, powerPreference: 'default' }}
             style={{ touchAction: 'none' }}
             onCreated={({ gl }) => { gl.setClearColor('#e9eef4'); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.1 }}>
@@ -229,12 +277,31 @@ export function ReferenceVehicleViewer({ model, ...props }: ThreeDVehicleViewerP
             <hemisphereLight args={['#ffffff', '#dce4ee', 2]} />
             <directionalLight position={[7, 10, 7]} intensity={2.6} />
             <directionalLight position={[-6, 5, -5]} intensity={1.5} />
-            <ContextMonitor onLost={handleContextLost} />
+            <ContextMonitor onLost={handleFailure} />
             <React.Suspense fallback={<ReferenceLoading />}>
-              <ReferenceScene {...props} model={model} gesture={gesture} viewRequest={viewRequest} zoomRequest={zoomRequest} reducedMotion={reducedMotion} />
+              <ReferenceScene {...props} model={model} damagePins={pins} gesture={gesture} viewRequest={viewRequest} zoomRequest={zoomRequest} reducedMotion={reducedMotion}
+                projectionKey={projectionKey} onProjection={handleProjection} />
             </React.Suspense>
           </Canvas>
-        </ThreeDErrorBoundary>}
+        </ReferenceRenderBoundary>}
+      <div className="pointer-events-none absolute inset-0" aria-label="Damage marks">
+        {markerLayout.groups.map(group => {
+          const members = pins.filter(pin => group.ids.includes(pin.id)), pin = members[0], clustered = members.length > 1
+          const selected = props.selectedDamageId != null && group.ids.includes(props.selectedDamageId)
+          return <button key={group.key} type="button" disabled={!clustered && !props.onDamagePinPress}
+            style={{ left: group.x - 22, top: group.y - 22 }}
+            aria-label={clustered ? `${members.length} overlapping damage marks. Open grouped damage records.`
+              : `Damage ${pin.number}. ${pin.type || 'Other'}. ${pin.approximate ? 'Approximate reported panel.' : 'Seller-marked surface point.'} ${pin.hasPhoto ? 'Photo attached.' : 'No photo attached.'}`}
+            aria-pressed={selected} aria-expanded={clustered ? groupedPins.some(item => group.ids.includes(item.id)) : undefined}
+            onPointerDown={event => event.stopPropagation()}
+            onClick={event => { event.stopPropagation(); if (clustered) openGroup(group.ids, event.currentTarget); else props.onDamagePinPress?.(pin.id) }}
+            className={`pointer-events-auto absolute flex h-11 w-11 items-center justify-center rounded-full border-2 border-white text-sm font-bold text-white shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-slate-900 ${members.every(item => item.approximate) ? 'border-dashed' : ''} ${selected ? 'bg-primary ring-2 ring-inset ring-white' : 'bg-amber-700'}`}>
+            {clustered ? members.length : pin.number}
+            {clustered ? <span aria-hidden className="absolute bottom-0 text-[9px] leading-none">group</span>
+              : pin.hasPhoto && <Camera size={12} aria-hidden className="absolute bottom-0 right-0 rounded-full bg-slate-900" />}
+          </button>
+        })}
+      </div>
       <span className="pointer-events-none absolute left-3 top-3 max-w-[calc(100%-1.5rem)] rounded-lg bg-white/95 px-3 py-2 text-xs text-slate-700 shadow-sm">
         {model.label} reference · illustrative shape
       </span>
@@ -254,5 +321,20 @@ export function ReferenceVehicleViewer({ model, ...props }: ThreeDVehicleViewerP
       <button type="button" aria-label="Zoom out of vehicle reference" onClick={() => setZoomRequest(previous => ({ scale: 1.25, revision: previous.revision + 1 }))}
         className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--border-default)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Minus size={18} aria-hidden /></button>
     </div>
+    {markerLayout.listIds.length > 0 && <button type="button" onClick={event => openGroup(markerLayout.listIds, event.currentTarget)}
+      className="m-2 min-h-11 min-w-11 rounded-lg border px-3" aria-label="Open damage marks as a list">View {markerLayout.listIds.length} damage marks</button>}
+    {groupedPins.length > 0 && <div ref={groupList} className="space-y-2 border-t border-[var(--border-default)] bg-[var(--bg-input)] p-3" role="group" aria-label="Grouped damage records"
+      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); closeGroup() } }}>
+      <p className="text-sm font-semibold">Grouped damage records ({groupedPins.length})</p>
+      <p className="text-xs text-[var(--text-secondary)]">Choose a saved entry. Grouping changes only the screen controls, not its recorded location.</p>
+      <div className="flex flex-wrap gap-2">{groupedPins.map(pin => <button key={pin.id} type="button" disabled={!props.onDamagePinPress}
+        onClick={() => { closeGroup(); props.onDamagePinPress?.(pin.id) }} aria-pressed={props.selectedDamageId === pin.id}
+        aria-label={`Select damage ${pin.number}. ${pin.type || 'Other'}. ${pin.hasPhoto ? 'Photo attached.' : 'No photo attached.'}`}
+        className="min-h-11 min-w-11 rounded-lg border border-[var(--border-default)] px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        {pin.number}. {pin.type || 'Other'}{pin.hasPhoto ? ' · Photo' : ''}
+      </button>)}</div>
+      <button type="button" onClick={closeGroup} aria-label="Close grouped damage records"
+        className="min-h-11 min-w-11 rounded-lg border border-[var(--border-default)] px-3 text-sm">Close grouped records</button>
+    </div>}
   </div>
 }

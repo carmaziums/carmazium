@@ -27,6 +27,7 @@ import {
 } from '@nestjs/swagger';
 import { ListingsService } from './listings.service';
 import { CreateListingDto } from './dto/create-listing.dto';
+import { ImportListingDto } from './dto/import-listing.dto';
 import { AlsoAuctionDto } from './dto/also-auction.dto';
 import { UpdateListingDto } from './dto/update-listing.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
@@ -41,7 +42,7 @@ import { OptionalSessionAuthGuard } from '../auth/guards/optional-session-auth.g
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { TradeListingAccessGuard } from '../auctions/trade-access.guard';
 import { ConvertAuctionToRetailDto } from './dto/convert-auction-to-retail.dto';
-import { compatibleListingAcknowledgement, type DamageModelIntent } from '../damage/damage-model-version';
+import { compatibleListingAcknowledgement } from '../damage/damage-model-version';
 
 
 
@@ -80,19 +81,12 @@ export class ListingsController {
     @ApiOperation({ summary: 'Import a listing from an external marketplace URL' })
     @ApiResponse({ status: 201, description: 'DRAFT listing created from imported data' })
     async importFromUrl(
-        @Body('url') url: string,
-        @Body('price') price: number,
-        @Body('vrm') vrm: string,
-        @Body('badgeTier') badgeTier: string,
-        @Body('title') title: string,
+        @Body() dto: ImportListingDto,
         @CurrentUser() user: any,
-        @Body('damageModelIntent') damageModelIntent?: DamageModelIntent,
         @Headers('x-carmazium-damage-schema') capability?: string,
     ) {
-        if (!url) throw new BadRequestException('url is required');
-        if (!price) throw new BadRequestException('price is required');
-        if (!vrm) throw new BadRequestException('vrm is required');
-        const listing = await this.listingsService.importFromUrl(url, user.id, { price: Number(price), vrm, badgeTier, title, damageModelIntent }, capability);
+        const { url, ...overrides } = dto;
+        const listing = await this.listingsService.importFromUrl(url, user.id, overrides, capability);
         return new StandardResponse(listing);
     }
 

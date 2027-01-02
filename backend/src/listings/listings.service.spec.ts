@@ -174,7 +174,9 @@ describe('ListingsService', () => {
 
         it.each([undefined, 'LEGACY', 'V2_FRESH'] as const)('applies explicit fresh-origin policy to imported creation %j', async damageModelIntent => {
             scraper.scrape.mockResolvedValue({ title: payload.title, bodyType: 'MOTORHOME', images: [], platform: 'AUTOTRADER', originalUrl: 'https://example.test/advert' });
-            const result = await service.importFromUrl('https://example.test/advert', 'seller-1', { price: 25000, vrm: 'ZZ01SYN', damageModelIntent }, '2');
+            const result = await service.importFromUrl('https://example.test/advert', 'seller-1', {
+                price: 25000, vrm: 'ZZ01SYN', damageModelIntent, vehicleType: 'CAR', bodyType: 'MOTORHOME',
+            }, '2');
             expect(result).toMatchObject(damageModelIntent === 'V2_FRESH'
                 ? { damageSchemaVersion: 2, damageModelId: 'motorhome-v1' }
                 : { damageSchemaVersion: null, damageModelId: null });
@@ -193,6 +195,110 @@ describe('ListingsService', () => {
                 .toEqual({ ...existing, reusedExistingDraft: true });
             expect(existing).not.toHaveProperty('reusedExistingDraft');
             expect(prisma.listing.create).not.toHaveBeenCalled();
+        });
+
+        describe('confirmed URL import classification', () => {
+            const url = 'https://example.test/advert';
+            const importFields = { price: 25000, vrm: 'ZZ01SYN', damageModelIntent: 'V2_FRESH' as const };
+            const scrape = { title: payload.title, bodyType: 'VAN', vehicleType: 'CAR', images: [],
+                platform: 'AUTOTRADER', originalUrl: url, year: 2020, mileage: 30000 };
+            beforeEach(() => scraper.scrape.mockResolvedValue(scrape));
+
+            it.each([
+                { vehicleType: 'MOTORCYCLE', bodyType: undefined, savedBody: null, model: 'motorcycle-v1' },
+                { vehicleType: 'CAR', bodyType: 'MOTORHOME', savedBody: 'MOTORHOME', model: 'motorhome-v1' },
+                { vehicleType: 'HGV', bodyType: 'HGV_REFRIGERATED', savedBody: 'HGV_REFRIGERATED', model: 'hgv-box-v1' },
+            ] as const)('persists the confirmed $vehicleType/$bodyType and binding despite the scraper CAR/VAN result', async fields => {
+                const result = await service.importFromUrl(url, 'seller-1', {
+                    ...importFields, vehicleType: fields.vehicleType, bodyType: fields.bodyType,
+                }, '2');
+                const expected = { vehicleType: fields.vehicleType, bodyType: fields.savedBody,
+                    damageSchemaVersion: 2, damageModelId: fields.model };
+                expect(prisma.listing.create).toHaveBeenCalledWith({ data: expect.objectContaining(expected) });
+                expect(result).toMatchObject({ ...expected, reusedExistingDraft: false });
+                expect(prisma.listing.create.mock.calls[0][0].data).not.toHaveProperty('damageModelIntent');
+            });
+
+            it('retains the legacy scraper classification when no new confirmation fields are supplied', async () => {
+                const result = await service.importFromUrl(url, 'seller-1', { price: 25000, vrm: 'ZZ01SYN' });
+                expect(result).toMatchObject({ vehicleType: 'CAR', bodyType: 'VAN',
+                    damageSchemaVersion: null, damageModelId: null, reusedExistingDraft: false });
+            });
+
+            it.each(['gate-off', 'legacy-intent'] as const)('uses confirmed classification without upgrading provenance for %s', async scenario => {
+                if (scenario === 'gate-off') process.env.DAMAGE_MODEL_V2_ENABLED = 'false';
+                const result = await service.importFromUrl(url, 'seller-1', {
+                    ...importFields, vehicleType: 'MOTORCYCLE',
+                    damageModelIntent: scenario === 'legacy-intent' ? 'LEGACY' : 'V2_FRESH',
+                });
+                expect(result).toMatchObject({ vehicleType: 'MOTORCYCLE', bodyType: null,
+                    damageSchemaVersion: null, damageModelId: null, reusedExistingDraft: false });
+            });
+
+            it.each([
+                {}, { vehicleType: 'CAR' }, { bodyType: 'MOTORHOME' },
+                { vehicleType: null, bodyType: 'MOTORHOME' },
+                { vehicleType: 'CAR', bodyType: null },
+                { vehicleType: 'CAR', bodyType: 'HGV_BOX' },
+                { vehicleType: 'HGV', bodyType: 'VAN' },
+                { vehicleType: 'MOTORCYCLE', bodyType: 'SEDAN' },
+                { vehicleType: 'MOTORCYCLE', bodyType: null },
+                { vehicleType: 'BOAT', bodyType: 'VAN' },
+                { vehicleType: ['CAR'], bodyType: 'VAN' },
+                { vehicleType: 'CAR', bodyType: ['VAN'] },
+                { vehicleType: 'CAR', bodyType: 'FUTURE_BODY' },
+            ])('rejects an unconfirmed or malformed fresh pair %j before creating or updating rows', async fields => {
+                await expect(service.importFromUrl(url, 'seller-1', { ...importFields, ...fields } as any, '2'))
+                    .rejects.toThrow('Confirm a matching vehicle type and body type');
+                expect(prisma.listing.create).not.toHaveBeenCalled();
+                expect(prisma.listing.update).not.toHaveBeenCalled();
+                expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+                expect(prisma.auction.create).not.toHaveBeenCalled();
+            });
+
+            it.each([undefined, null, 1, 2])('returns reused origin %j and its existing evidence without applying a different confirmed shape', async version => {
+                const existing = { ...payload, id: 'existing-import', sellerId: 'seller-1', type: 'CLASSIFIED',
+                    vehicleType: 'CAR', bodyType: 'VAN', linkedListingId: null, importedFromUrl: url,
+                    damageSchemaVersion: version, damageModelId: version === 2 ? 'van-v1' : null,
+                    damageRecords: [{ id: 'original-id', type: 'DENT - original note', size: 'SMALL',
+                        imageUrl: 'https://example.test/original.jpg', coords: { view: 'SIDE', x: 12, y: 35,
+                            originalExtension: { retained: true }, ...(version === 2 ? {
+                                referenceSchemaVersion: 2, referenceModelId: 'van-v1',
+                                surfacePoint: { fx: 0.5, fy: 0.5, fz: 0.5 },
+                            } : {}) } }] };
+                const before = structuredClone(existing);
+                prisma.listing.findMany.mockResolvedValue([existing]);
+                prisma.listing.findUnique.mockResolvedValue(existing);
+                const result = await service.importFromUrl(url, 'seller-1', {
+                    ...importFields, vehicleType: 'MOTORCYCLE',
+                }, '2');
+                expect(result).toEqual({ ...before, reusedExistingDraft: true });
+                expect(existing).toEqual(before);
+                expect(prisma.listing.create).not.toHaveBeenCalled();
+                expect(prisma.listing.update).not.toHaveBeenCalled();
+                expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+            });
+
+            it.each(['confirmed', 'legacy-scrape'] as const)('directs %s touring caravans to VIN/CRiS before creating a row', async source => {
+                if (source === 'legacy-scrape') scraper.scrape.mockResolvedValue({ ...scrape, bodyType: 'CARAVAN' });
+                const fields = source === 'confirmed'
+                    ? { ...importFields, vehicleType: 'CAR' as const, bodyType: 'CARAVAN' as const }
+                    : { price: 25000, vrm: 'ZZ01SYN' };
+                await expect(service.importFromUrl(url, 'seller-1', fields, '2'))
+                    .rejects.toThrow('single listing flow with the caravan VIN or CRiS identifier');
+                expect(prisma.listing.create).not.toHaveBeenCalled();
+                expect(prisma.listing.update).not.toHaveBeenCalled();
+            });
+
+            it('does not use a fresh confirmed pair to bypass a different existing draft', async () => {
+                prisma.listing.findMany.mockResolvedValue([{ ...payload, title: 'A different saved draft',
+                    sellerId: 'seller-1', id: 'existing-normal-draft', type: 'CLASSIFIED', linkedListingId: null,
+                    importedFromUrl: null, damageSchemaVersion: null, damageModelId: null }]);
+                await expect(service.importFromUrl(url, 'seller-1', { ...importFields, vehicleType: 'MOTORCYCLE' }, '2'))
+                    .rejects.toThrow('already has an existing classified listing');
+                expect(prisma.listing.create).not.toHaveBeenCalled();
+                expect(prisma.listing.update).not.toHaveBeenCalled();
+            });
         });
 
         it.each(['CLASSIFIED', 'AUCTION'])('identifies same-model %s reuse without changing its saved evidence', async listingType => {
@@ -281,7 +387,9 @@ describe('ListingsService', () => {
                 prisma.listing.findMany.mockResolvedValue([existing]);
                 prisma.listing.findUnique.mockResolvedValue(existing);
             }
-            await expect(service.importFromUrl(url, 'seller-1', { price: 25000, vrm: 'ZZ01SYN', damageModelIntent: 'V2_FRESH' }))
+            await expect(service.importFromUrl(url, 'seller-1', {
+                price: 25000, vrm: 'ZZ01SYN', damageModelIntent: 'V2_FRESH', vehicleType: 'CAR', bodyType: 'MOTORHOME',
+            }))
                 .rejects.toBeInstanceOf(ConflictException);
             expect(prisma.listing.create).not.toHaveBeenCalled();
             expect(prisma.listing.update).not.toHaveBeenCalled();

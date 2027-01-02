@@ -17,7 +17,20 @@ function compile(path, modules = {}, globals = {}) {
   }).outputText);
   const exports = {};
   runInNewContext(compiled.get(path), {
-    exports, require(name) { if (name === './damageModelContract') return compile('lib/damageModelContract.ts'); assert.ok(name in modules, `Unexpected import ${path}: ${name}`); return modules[name]; },
+    exports, require(name) {
+      if (name in modules) return modules[name];
+      const pureDamageModules = {
+        './damageModelContract': 'lib/damageModelContract.ts',
+        './nativeDamageRecords': 'lib/nativeDamageRecords.ts',
+        './nativeDamageEvidence': 'lib/nativeDamageEvidence.ts',
+        './sellerDamageEvidence': 'lib/sellerDamageEvidence.ts',
+        './damageModelRegistry': 'lib/damageModelRegistry.ts',
+        './damageModelRegistry.generated': 'lib/damageModelRegistry.generated.ts',
+        '../components/damage/damageZones': 'components/damage/damageZones.ts',
+      };
+      if (name in pureDamageModules) return compile(pureDamageModules[name]);
+      assert.fail(`Unexpected import ${path}: ${name}`);
+    },
     setTimeout, clearTimeout, setInterval, clearInterval, console, Date, Headers, AbortController, FormData, Uint8Array,
     TypeError, URL, URLSearchParams, process: { env: {} }, __DEV__: false, ...globals,
   });
@@ -458,6 +471,7 @@ test('the actual old Start Fresh confirmation cannot clear a newly selected dura
   const oldActions = d.bindSellWizardDraftToWorkspace(scope.snapshot);
   const handler = actualHandler('screens/sell/SellCarFlowScreen.tsx', 'handleStartFresh', {
     editMode: false, workspaceScope: scope, clearDraft: oldActions.clearDraft, Alert: { alert: (...args) => alerts.push(args) },
+    hpiUnlockingRef: { current: false }, publishingInFlightRef: { current: false },
     haptics: { light() {} }, navigation: { replace() { throw Error('old navigation must not run'); } },
   });
   handler(); h.select('dealer:company-a'); await d.loadSellWizardDraftForUser('user-a');
@@ -512,8 +526,12 @@ test('BulkImport stops after stale optional DVLA enrichment instead of creating 
   const pending = deferred(); const h = harness({ respond: call => call.path === '/dvla/lookup' ? pending.promise : undefined });
   h.select('dealer:company-a'); const helpers = scopeFor(h); const { scope } = helpers;
   const operations = helpers.bindNativeWorkspaceOperations(scope, { apiClient: h.api.apiClient });
+  const sellerDamage = compile('lib/sellerDamageEvidence.ts');
+  const importDamage = compile('lib/importDamageDraft.ts', { './sellerDamageEvidence': sellerDamage });
   const handler = actualHandler('components/BulkImportModal.tsx', 'runImport', {
     ...operations, workspaceScope: scope, setCurrent() {}, setImportedCount() {}, setErrorRows() {}, setStatus() {},
+    isCurrent: scope.isCurrent, damageOrigin: { activeSchemaVersion: 1, supportedSchemaVersions: [1, 2], models: [] },
+    importDamageCreateFields: importDamage.importDamageCreateFields,
   });
   const task = handler([{ vrm: 'AB12CDE', price: 1000, mileage: 100, images: [] }, { vrm: 'CD12EFG' }]);
   await until(() => h.calls.some(call => call.path === '/dvla/lookup'));

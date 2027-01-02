@@ -244,6 +244,126 @@ function harness(options = {}) {
   return { handlers, calls, state, stateChanges, context, canonical, localStorage, sessionStorage };
 }
 
+const sessionToken = owner => 'header.' + Buffer.from(JSON.stringify({ sub: owner })).toString('base64url') + '.synthetic';
+
+/** Actual Wizard and API wrappers; only Supabase identity and fetch are fixtures. */
+function scopedWizardTransport(h, { pauseAt = 1, requiresPayment = false } = {}) {
+  const pendingToken = deferred(), requests = [], modules = new Map();
+  let tokenReads = 0;
+  const browser = h.context.window;
+  function loadBrowser(file) {
+    file = resolve(root, file);
+    if (modules.has(file)) return modules.get(file);
+    const loaded = { exports: {} }; modules.set(file, loaded.exports);
+    new Function('require', 'module', 'exports', 'window', 'fetch', 'process', compile(readFileSync(file, 'utf8')))(name => {
+      if (name === './supabase') return {
+        getAccessToken: async () => ++tokenReads === pauseAt ? pendingToken.promise : sessionToken(OWNER),
+        refreshAccessToken: async () => { throw Error('Mutation transport must not retry'); },
+        supabase: { auth: { signOut: async () => { throw Error('Scope errors must not sign out another account'); } } },
+      };
+      if (name.startsWith('.')) return loadBrowser(resolve(dirname(file), name + '.ts'));
+      throw Error('Unexpected Wizard transport dependency: ' + name);
+    }, loaded, loaded.exports, browser, async (url, init) => {
+      const path = new URL(url).pathname;
+      const request = { path, method: init.method ?? 'GET', headers: new Headers(init.headers), body: init.body ? JSON.parse(init.body) : undefined };
+      requests.push(request);
+      if (path === '/dealers/workspace-context') return Response.json({ data: { version: 1, workspace: request.headers.get('X-Carmazium-Workspace') } });
+      if (path.endsWith('/retail-conversion-candidate')) return Response.json({ data: { candidate: null } });
+      if (path === '/listings') return Response.json({ success: true, data: h.canonical });
+      if (path.startsWith('/damage/') && init.method === 'GET') return Response.json({ success: true, data: [], ...BIKE });
+      if (path.endsWith('/publish')) return Response.json({ data: requiresPayment ? { requiresPayment: true } : { pendingReview: true } });
+      if (path.startsWith('/payments/session-status/')) return Response.json({ data: { paymentStatus: 'paid', metadata: { listingId: 'existing-bike', vrm: 'AB12CDE' } } });
+      if (path === '/payments/apply-hpi-fee') return Response.json({ data: { applied: true } });
+      if (path.startsWith('/payments/')) return Response.json({ data: { url: 'https://checkout.invalid/scoped' } });
+      if (path.startsWith('/listings/')) return Response.json({ success: true, data: { ...h.canonical, id: path.split('/')[2] } });
+      return Response.json({ success: true });
+    }, { env: { NEXT_PUBLIC_API_URL: 'https://api.example.invalid' } });
+    return loaded.exports;
+  }
+  const listingApi = loadBrowser('src/lib/listingApi.ts'), paymentApi = loadBrowser('src/lib/paymentApi.ts'), damageApi = loadBrowser('src/lib/damageApi.ts');
+  Object.assign(h.context, {
+    apiClient: loadBrowser('src/lib/apiClient.ts').apiClient,
+    ...Object.fromEntries(['createListing', 'getRetailConversionCandidate', 'publishListing', 'createHpiCheckoutSession',
+      'createListingCheckoutSession', 'convertAuctionToRetail', 'alsoListRetail'].map(name => [name, listingApi[name]])),
+    getDamageReport: damageApi.getDamageReport, getSessionStatus: paymentApi.getSessionStatus, applyHpiFee: paymentApi.applyHpiFee,
+  });
+  const handlers = new Function(...Object.keys(h.context), executable)(...Object.values(h.context));
+  return { handlers, requests, pendingToken, get tokenReads() { return tokenReads; } };
+}
+
+for (const [name, handler, pauseAt, listingType, endpoint, requiresPayment] of [
+  ['fresh create', 'handleSubmit', 1, 'AUCTION', '/listings', false],
+  ['exact damage save', 'handleSubmit', 2, 'AUCTION', '/damage/new-listing/save', false],
+  ['publish', 'handleSubmit', 3, 'AUCTION', '/listings/new-listing/publish', false],
+  ['HPI draft create', 'handleHpi', 1, 'AUCTION', '/listings', false],
+  ['HPI checkout', 'handleHpi', 2, 'AUCTION', '/payments/hpi-checkout', false],
+  ['Retail checkout', 'handleSubmit', 5, 'CLASSIFIED', '/payments/listing-checkout', true],
+]) {
+  test('actual Wizard ' + name + ' cannot POST a captured form with the next-account token before React updates', async () => {
+    const h = harness({ form: { listingType, badgeTier: listingType === 'AUCTION' ? 'FREE' : 'BASIC' } });
+    const transport = scopedWizardTransport(h, { pauseAt, requiresPayment });
+    const original = JSON.stringify(h.context.formData), pending = transport.handlers[handler]();
+    await new Promise(setImmediate);
+    assert.equal(transport.tokenReads, pauseAt, 'The real callback must reach the delayed token boundary');
+    const completed = transport.requests.length;
+    // React refs deliberately still identify A: the token identity must detect B.
+    assert.equal(h.context.currentDamageOwnerRef.current, OWNER);
+    transport.pendingToken.resolve(sessionToken('owner-b')); await pending;
+    assert.equal(transport.requests.length, completed);
+    assert.equal(transport.requests.some(request => request.path === endpoint), false);
+    assert.equal(JSON.stringify(h.context.formData), original);
+    assert.equal(h.context.window.location.href, '');
+    assert.ok(transport.requests.every(request => request.headers.get('Authorization') === 'Bearer ' + sessionToken(OWNER)));
+  });
+}
+
+test('actual Wizard delayed create also refuses a changed dealer workspace and an abandoned journey', async () => {
+  for (const change of ['workspace', 'journey']) {
+    const h = harness({ form: { listingType: 'AUCTION', badgeTier: 'FREE' } }), transport = scopedWizardTransport(h);
+    const pending = transport.handlers.handleSubmit(); await new Promise(setImmediate);
+    assert.equal(transport.tokenReads, 1);
+    if (change === 'workspace') h.sessionStorage.setItem('carmazium-workspace-v1', JSON.stringify({ userId: OWNER, id: 'dealer:other-business' }));
+    else h.context.damageJourneyGenerationRef.current += 1;
+    transport.pendingToken.resolve(sessionToken(OWNER)); await pending;
+    assert.equal(transport.requests.length, 0);
+  }
+});
+
+test('actual Wizard matching scope still creates, saves the same versioned report and publishes exactly once', async () => {
+  const h = harness({ form: { listingType: 'AUCTION', badgeTier: 'FREE' } }), transport = scopedWizardTransport(h);
+  const pending = transport.handlers.handleSubmit(); await new Promise(setImmediate);
+  transport.pendingToken.resolve(sessionToken(OWNER)); await pending;
+  assert.deepEqual(transport.requests.map(request => request.path), ['/listings', '/damage/new-listing/save', '/listings/new-listing/publish']);
+  assert.equal(transport.requests[0].body.vrm, 'AB12CDE'); assert.equal(transport.requests[0].body.damageModelIntent, 'V2_FRESH');
+  assert.deepEqual(transport.requests[1].body, { detections: [], schemaVersion: 2, modelId: 'motorcycle-v1' });
+  for (const request of transport.requests) {
+    assert.equal(request.headers.get('Authorization'), 'Bearer ' + sessionToken(OWNER));
+    assert.equal(request.body?.requestScope, undefined); assert.equal(request.body?.ownerId, undefined); assert.equal(request.body?.isCurrent, undefined);
+  }
+  assert.equal(h.state.submitError, null);
+});
+
+test('actual Wizard HPI return scopes its apply-fee POST after parallel verification reads', async () => {
+  for (const owner of ['owner-b', OWNER]) {
+    const start = harness({ editId: 'existing-bike', editSlug: 'existing-bike-slug', serverBinding: BIKE,
+      origin: 'server', form: { transmission: 'MANUAL' } });
+    await start.handlers.handleHpi();
+    const returned = harness({ localStorage: start.localStorage, sessionStorage: start.sessionStorage,
+      search: 'hpi_success=true&vrm=AB12CDE&session_id=paid-session', damageEditLoaded: false });
+    const transport = scopedWizardTransport(returned, { pauseAt: 4 });
+    transport.handlers.restoreHpiReturn(); await new Promise(setImmediate);
+    assert.equal(transport.tokenReads, 4, 'The real effect must reach applyHpiFee after all three verified reads');
+    assert.equal(transport.requests.length, 3);
+    transport.pendingToken.resolve(sessionToken(owner)); await new Promise(setImmediate);
+    const applied = transport.requests.filter(request => request.path === '/payments/apply-hpi-fee');
+    assert.equal(applied.length, owner === OWNER ? 1 : 0);
+    if (owner === OWNER) {
+      assert.deepEqual(applied[0].body, { sessionId: 'paid-session' });
+      assert.equal(returned.state.isHpiUnlocked, true);
+    } else assert.notEqual(returned.state.isHpiUnlocked, true);
+  }
+});
+
 for (const listingType of ['CLASSIFIED', 'AUCTION']) {
   test('fresh ' + listingType + ' submits an explicit empty schema-2 envelope before publication', async () => {
     const h = harness({ form: { listingType, badgeTier: listingType === 'AUCTION' ? 'FREE' : 'BASIC' } });

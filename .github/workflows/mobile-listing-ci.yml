@@ -16,6 +16,13 @@ on:
       - "carmazium app/carmazium app/src/screens/vehicle/VehicleDetailScreen.tsx"
       - "carmazium app/carmazium app/src/screens/main/DealerPurchaseDetailScreen.tsx"
       - "scripts/test-native-reference-viewer.test.mjs"
+      - "scripts/test-reference-viewer-recovery-layout.test.mjs"
+      - "scripts/test-import-damage-drafts.test.mjs"
+      - "src/lib/damageMarkerLayout.ts"
+      - "src/lib/importDamageDraft.ts"
+      - "src/components/dealer/BulkImportModal.tsx"
+      - "carmazium app/carmazium app/src/components/BulkImportModal.tsx"
+      - "carmazium app/carmazium app/src/lib/importDamageDraft.ts"
       - "scripts/test-native-seller-damage-*.test.mjs"
       - "scripts/test-native-seller-draft-store.test.mjs"
       - "scripts/test-native-buyer-damage-callers.test.mjs"
@@ -197,6 +204,8 @@ jobs:
           node --test
           scripts/test-damage-model-contract.test.mjs
           scripts/test-native-reference-viewer.test.mjs
+          scripts/test-reference-viewer-recovery-layout.test.mjs
+          scripts/test-import-damage-drafts.test.mjs
           scripts/test-native-seller-damage-editor.test.mjs
           scripts/test-native-seller-damage-evidence.test.mjs
           scripts/test-native-seller-damage-flow.test.mjs

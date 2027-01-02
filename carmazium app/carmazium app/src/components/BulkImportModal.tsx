@@ -1,5 +1,5 @@
 import { createNativeWorkspaceScope, bindNativeWorkspaceOperations, bindNativeWorkspaceAlert } from '../lib/nativeWorkspaceScope';
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -20,6 +20,14 @@ import * as Sharing from 'expo-sharing';
 import { Colors, themeStatusBarStyle } from '../constants/colors';
 import {FontFamily, FontSize } from '../constants/typography';
 import { apiClient } from '../lib/apiClient';
+import { getDamageCapabilities } from '../lib/damageApi';
+import type { DamageCapabilities } from '../lib/damageModelContract';
+import { importDamageCreateFields, retainImportDamageOrigin, CARAVAN_IMPORT_GUIDANCE } from '../lib/importDamageDraft';
+import { useAuthStore } from '../store/authStore';
+import { useWorkspaceStore } from '../store/workspaceStore';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { MainStackParamList } from '../navigation/MainStackNavigator';
 
 import { IconButton } from './IconButton';
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -31,6 +39,8 @@ interface CsvRow {
   price: number;
   mileage: number;
   images: string[];
+  vehicleType: string;
+  bodyType: string;
 }
 
 interface ErrorRow {
@@ -47,9 +57,10 @@ interface Props {
 // ─── CSV Template ─────────────────────────────────────────────────────────────
 
 const TEMPLATE_CSV =
-  'vrm,price,mileage,images\n' +
-  'AB12CDE,15000,45000,https://example.com/img1.jpg|https://example.com/img2.jpg\n' +
-  'XY22ZAB,8500,72000,https://example.com/img3.jpg';
+  'vrm,price,mileage,images,vehicle_type,body_type\n' +
+  'AB12CDE,15000,45000,https://example.com/img1.jpg|https://example.com/img2.jpg,CAR,HATCHBACK\n' +
+  'XY22ZAB,8500,72000,https://example.com/img3.jpg,HGV,HGV_BOX\n' +
+  'MC12ABC,4500,12000,,MOTORCYCLE,';
 
 // ─── RFC-4180 CSV Parser ──────────────────────────────────────────────────────
 // Handles quoted fields (commas/newlines inside quotes) and escaped quotes ("").
@@ -88,30 +99,55 @@ function parseCsv(raw: string): string[][] {
 
 function parseRows(raw: string): CsvRow[] {
   const all = parseCsv(raw);
+  const headers = (all[0] ?? []).map(value => value.trim().toLowerCase().replace(/[\s_-]/g, ''));
+  const column = (...names: string[]) => headers.findIndex(header => names.includes(header));
+  const vrmIndex = column('vrm', 'registration', 'reg');
+  const priceIndex = column('price'); const mileageIndex = column('mileage');
+  const imageIndex = column('images', 'imageurls', 'imageurl');
+  const vehicleTypeIndex = column('vehicletype'); const bodyTypeIndex = column('bodytype');
+  if (vrmIndex < 0 || priceIndex < 0 || mileageIndex < 0) return [];
   // Skip header row (first row)
   const data = all.slice(1);
   const result: CsvRow[] = [];
   for (const cols of data) {
-    const vrm = (cols[0] ?? '').trim().toUpperCase().replace(/\s/g, '');
-    const price = parseFloat((cols[1] ?? '').replace(/[^0-9.]/g, ''));
-    const mileage = parseInt((cols[2] ?? '').replace(/[^0-9]/g, ''), 10);
-    const imageStr = (cols[3] ?? '').trim();
+    const vrm = (cols[vrmIndex] ?? '').trim().toUpperCase().replace(/\s/g, '');
+    const price = parseFloat((cols[priceIndex] ?? '').replace(/[^0-9.]/g, ''));
+    const mileage = parseInt((cols[mileageIndex] ?? '').replace(/[^0-9]/g, ''), 10);
+    const imageStr = (cols[imageIndex] ?? '').trim();
     const images = imageStr ? imageStr.split('|').map(u => u.trim()).filter(Boolean) : [];
     if (!vrm || isNaN(price) || isNaN(mileage)) continue; // skip malformed rows
-    result.push({ vrm, price, mileage, images });
+    result.push({ vrm, price, mileage, images, vehicleType: cols[vehicleTypeIndex]?.trim() ?? '', bodyType: cols[bodyTypeIndex]?.trim() ?? '' });
   }
   return result;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-const BULKIMPORTMODAL_WORKSPACE_OPERATIONS = { apiClient };
+const BULKIMPORTMODAL_WORKSPACE_OPERATIONS = { apiClient, getDamageCapabilities };
 const BULKIMPORTMODAL_NATIVE_ALERT = Alert;
 
-export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }) => {
-  const workspaceScope = useRef(createNativeWorkspaceScope()).current;
+export const BulkImportModal: React.FC<Props> = props => {
+  const owner = useAuthStore(state => state.isAuthenticated ? state.user?.id ?? null : null);
+  const loading = useAuthStore(state => state.isLoading);
+  const generation = useWorkspaceStore(state => state.generation);
+  // A closed modal has no resumable inputs; its origin and in-flight work end
+  // with the inner component, including replies from a native file picker.
+  if (!props.isOpen || loading || !owner) return null;
+  return <BulkImportModalContent key={JSON.stringify([owner, generation])} {...props} />;
+};
+
+const BulkImportModalContent: React.FC<Props> = ({ isOpen, onClose, onComplete }) => {
+  const [workspaceScope] = useState(createNativeWorkspaceScope);
+  const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
+  const mounted = useRef(false);
+  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const isCurrent = useCallback(() => {
+    const auth = useAuthStore.getState();
+    return mounted.current && workspaceScope.isCurrent() && !auth.isLoading && auth.isAuthenticated
+      && auth.user?.id === workspaceScope.snapshot.userId;
+  }, [workspaceScope]);
   const Alert = useMemo(() => bindNativeWorkspaceAlert(workspaceScope, BULKIMPORTMODAL_NATIVE_ALERT), [workspaceScope]);
-  const { apiClient } = useMemo(() =>
+  const { apiClient, getDamageCapabilities: loadCapabilities } = useMemo(() =>
     bindNativeWorkspaceOperations(workspaceScope, BULKIMPORTMODAL_WORKSPACE_OPERATIONS), [workspaceScope]);
   const insets = useSafeAreaInsets();
 
@@ -122,6 +158,21 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }
   const [errorRows, setErrorRows] = useState<ErrorRow[]>([]);
   const [errorsExpanded, setErrorsExpanded] = useState(false);
   const [sharingTemplate, setSharingTemplate] = useState(false);
+  const [damageOrigin, setDamageOrigin] = useState<DamageCapabilities | null>(null);
+  const [capabilityError, setCapabilityError] = useState<string | null>(null);
+  const [capabilityRetry, setCapabilityRetry] = useState(0);
+  useEffect(() => {
+    if (!isOpen || damageOrigin || !isCurrent()) return;
+    let active = true;
+    setCapabilityError(null);
+    void loadCapabilities().then(value => {
+      const accepted = retainImportDamageOrigin(null, value);
+      if (active && isCurrent()) setDamageOrigin(previous => previous ?? accepted);
+    }).catch(() => {
+      if (active && isCurrent()) setCapabilityError('Vehicle shapes could not be checked. Retry before importing.');
+    });
+    return () => { active = false; };
+  }, [isOpen, damageOrigin, capabilityRetry, loadCapabilities, isCurrent]);
 
   const reset = () => {
     setStatus('idle');
@@ -130,6 +181,8 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }
     setImportedCount(0);
     setErrorRows([]);
     setErrorsExpanded(false);
+    setDamageOrigin(null);
+    setCapabilityError(null);
   };
 
   // ── Share CSV template ──
@@ -157,12 +210,13 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }
   // ── Pick and parse CSV file ──
 
   const handlePickFile = async () => {
+    if (!damageOrigin || !isCurrent()) return;
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ['text/csv', 'text/plain', 'application/csv'],
         copyToCacheDirectory: true,
       });
-      if (result.canceled || !workspaceScope.isCurrent()) return;
+      if (result.canceled || !isCurrent()) return;
 
       setStatus('parsing');
       const uri = result.assets[0].uri;
@@ -170,7 +224,7 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }
         encoding: FileSystem.EncodingType.UTF8,
       });
 
-      if (!workspaceScope.isCurrent()) return;
+      if (!isCurrent()) return;
       const parsed = parseRows(raw);
       if (parsed.length === 0) {
         Alert.alert('No data found', 'The CSV file has no valid rows. Check the format and try again.');
@@ -183,8 +237,9 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }
       setImportedCount(0);
       setErrorRows([]);
       setStatus('importing');
-      runImport(parsed);
+      await runImport(parsed);
     } catch (err: any) {
+      if (!isCurrent()) return;
       Alert.alert('Error', err?.message ?? 'Could not read the CSV file.');
       setStatus('idle');
     }
@@ -197,11 +252,12 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }
     const errors: ErrorRow[] = [];
 
     for (let i = 0; i < rowsToImport.length; i++) {
-      if (!workspaceScope.isCurrent()) return;
+      if (!isCurrent()) return;
       setCurrent(i + 1);
       const row = rowsToImport[i];
 
       try {
+        const classification = importDamageCreateFields(damageOrigin, row.vehicleType, row.bodyType);
         // 1. DVLA lookup to enrich make/model/year/fuel
         let make: string | undefined;
         let model: string | undefined;
@@ -213,12 +269,13 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }
             method: 'POST',
             body: JSON.stringify({ vrm: row.vrm }),
           });
+          if (!isCurrent()) return;
           make = dvla?.make ?? undefined;
           model = dvla?.model ?? undefined;
           year = dvla?.year ?? undefined;
           fuelType = dvla?.fuelType ?? undefined;
         } catch {
-          if (!workspaceScope.isCurrent()) return;
+          if (!isCurrent()) return;
           // DVLA lookup optional — continue without enrichment
         }
 
@@ -238,11 +295,13 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }
             fuelType: fuelType ?? 'PETROL',
             status: 'DRAFT',
             badgeTier: 'FREE',
+            ...classification,
           }),
         });
+        if (!isCurrent()) return;
         imported++;
       } catch (err: any) {
-        if (!workspaceScope.isCurrent()) return;
+        if (!isCurrent()) return;
         errors.push({ vrm: row.vrm, error: err?.message ?? 'Import failed' });
       }
     }
@@ -290,13 +349,18 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }
           {/* ── IDLE: file pick + template ── */}
           {status === 'idle' && (
             <>
+              {!damageOrigin && <View style={st.formatCard}>
+                <Text style={st.formatHint}>{capabilityError ?? 'Checking available vehicle shapes…'}</Text>
+                {capabilityError && <TouchableOpacity accessibilityRole="button" style={[st.outlineBtn, { minHeight: 44 }]} onPress={() => setCapabilityRetry(value => value + 1)}><Text style={st.outlineBtnText}>Retry shape check</Text></TouchableOpacity>}
+              </View>}
               {/* Format guide */}
               <View style={st.formatCard}>
                 <Text style={st.formatTitle}>CSV FORMAT</Text>
-                <Text style={st.formatCode}>vrm,price,mileage,images</Text>
-                <Text style={st.formatCode}>AB12CDE,15000,45000,https://…|https://…</Text>
+                <Text style={st.formatCode}>vrm,price,mileage,images,vehicle_type,body_type</Text>
+                <Text style={st.formatCode}>AB12CDE,15000,45000,,CAR,HATCHBACK</Text>
                 <Text style={st.formatHint}>
-                  • First row is the header (skipped){'\n'}
+                  • Use CAR, HGV or MOTORCYCLE for vehicle_type{'\n'}
+                  • Supply body_type for CAR/HGV; leave it empty for MOTORCYCLE{'\n'}
                   • Images: separate multiple URLs with a pipe character <Text style={st.formatCode}>|</Text>{'\n'}
                   • Price and mileage must be numbers
                 </Text>
@@ -320,10 +384,15 @@ export const BulkImportModal: React.FC<Props> = ({ isOpen, onClose, onComplete }
               </TouchableOpacity>
 
               {/* File pick button */}
-              <TouchableOpacity style={st.primaryBtn} onPress={handlePickFile} activeOpacity={0.85}>
+              <TouchableOpacity disabled={!damageOrigin} style={[st.primaryBtn, !damageOrigin && { opacity: 0.6 }]} onPress={handlePickFile} activeOpacity={0.85}>
                 <Ionicons name="document-text-outline" size={16} color={Colors.onAccent} />
                 <Text style={st.primaryBtnText}>Pick CSV File</Text>
               </TouchableOpacity>
+              <Text style={st.formatHint}>{CARAVAN_IMPORT_GUIDANCE}</Text>
+              <TouchableOpacity accessibilityRole="button" style={[st.outlineBtn, { minHeight: 44 }]} onPress={() => {
+                if (!isCurrent()) return;
+                reset(); onClose(); navigation.navigate('SellCarFlow', { listingType: 'CLASSIFIED', prefill: { bodyType: 'CARAVAN' } });
+              }}><Text style={st.outlineBtnText}>Open single vehicle listing form</Text></TouchableOpacity>
             </>
           )}
 

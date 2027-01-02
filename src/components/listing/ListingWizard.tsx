@@ -50,7 +50,7 @@ import { SELLER_FUNNEL, listingTypeLabel } from "@/lib/gtm"
 import { VehicleDamageMapper, type DamageRecord } from "./VehicleDamageMapper"
 import { useRouter, useSearchParams, usePathname } from "next/navigation"
 import { parseSellPricingIntent } from "@/lib/sellPricingIntent"
-import { apiClient } from "@/lib/apiClient"
+import { apiClient, type ApiRequestScope } from "@/lib/apiClient"
 import { getAuctionOpeningBid, getAuctionReserveGuide } from "@/lib/auctionPricing"
 import { getVehicleValuation, type VehicleValuation } from "@/lib/valuationApi"
 import { computeExteriorGradeFromDefectCount } from "@/lib/exteriorGrade"
@@ -478,8 +478,9 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
             && currentDamageWorkspaceRef.current === workspace && activeDraftWorkspaceRef.current === workspace
             && getSellerDraftWorkspace(owner) === workspace)
         const assertCurrent = () => { if (!current()) throw new Error('This listing session changed. Reopen your current draft before continuing.') }
+        const requestScope: ApiRequestScope = { ownerId: owner ?? '', workspace, isCurrent: current }
         return {
-            current, assertCurrent,
+            current, assertCurrent, requestScope,
             run: async <T,>(operation: () => Promise<T>): Promise<T> => {
                 assertCurrent()
                 const result = await operation()
@@ -908,9 +909,9 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
         setHpiVerifyError(null)
         setSellingMethod('list')
         journey.run(() => Promise.all([
-            getSessionStatus(sessionId),
-            apiClient<{ data: Listing }>(`/listings/${verifiedListingId}`, { cache: 'no-store' }),
-            getDamageReport(verifiedListingId),
+            getSessionStatus(sessionId, journey.requestScope),
+            apiClient<{ data: Listing }>(`/listings/${verifiedListingId}`, { cache: 'no-store' }, journey.requestScope),
+            getDamageReport(verifiedListingId, journey.requestScope),
         ])).then(async ([status, listing, report]) => {
             if (cancelled || !journey.current()) return
             if (status.paymentStatus !== 'paid'
@@ -961,7 +962,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
             const specsValid = hasCompleteSellerVehicleSpecs(verifiedDraft, getBodyTypeKeysForVehicleType(verifiedDraft.vehicleType || 'CAR'))
             setCurrentStep(specsValid ? 2 : 1)
             if (!specsValid) setHasAttemptedNext(true)
-            const result = await journey.run(() => applyHpiFee(sessionId))
+            const result = await journey.run(() => applyHpiFee(sessionId, journey.requestScope))
             if (cancelled || !journey.current()) return
             if (!result.applied) throw new Error('Your payment was received, but the vehicle history report request has not been confirmed. Please contact support. Do not pay again.')
             setIsHpiUnlocked(true)
@@ -2217,7 +2218,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                     ? { buyItNowPrice: parseFloat(auctionSchedule.buyItNowPrice) }
                     : {}),
             }),
-        })))
+        }, journey.requestScope)))
         setExistingAuctionStatus('SCHEDULED')
     }
 
@@ -2357,14 +2358,14 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 await journey.run(() => (apiClient<{ data: any }>(`/listings/${editId}`, {
                     method: 'PATCH',
                     body: JSON.stringify(editablePayload),
-                })))
+                }, journey.requestScope)))
 
                 // Save damage records (overwrites previous damage for this listing)
                 try {
                     await journey.run(() => (apiClient(`/damage/${editId}/save`, {
                         method: 'POST',
                         body: JSON.stringify(damagePayload),
-                    })))
+                    }, journey.requestScope)))
                 } catch (e) {
                     console.error('Failed to save damage records:', e)
                     throw new Error('Damage evidence was not saved. Listing remains a draft; retry before proceeding to publication or payment.')
@@ -2376,7 +2377,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
 
                 if (payload.badgeTier !== 'FREE') {
                     // Check if this listing already has a completed payment — avoid double-charging
-                    const publish = await journey.run(() => (publishListing(editId)))
+                    const publish = await journey.run(() => (publishListing(editId, journey.requestScope)))
                     if (publish.activated) {
                         router.push('/dashboard/seller/listings')
                         return
@@ -2392,14 +2393,14 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                         throw new Error('Your earlier £1 listing payment could not be verified yet. Please do not pay again. Check your payment receipt or contact CarMazium support with this listing.')
                     }
                     trackListingSubmitted(payload, editId, 'awaiting_payment')
-                    const checkout = await journey.run(() => (createListingCheckoutSession(editId, payload.badgeTier as string)))
+                    const checkout = await journey.run(() => (createListingCheckoutSession(editId, payload.badgeTier as string, journey.requestScope)))
                     window.location.href = checkout.url
                     return
                 }
 
                 // FREE tier (auctions) — no payment step, so publishing (DRAFT/REJECTED
                 // -> PENDING_REVIEW) is the whole submission, not something a webhook does.
-                const auctionSubmission = await journey.run(() => (publishListing(editId)))
+                const auctionSubmission = await journey.run(() => (publishListing(editId, journey.requestScope)))
                 trackListingSubmitted(payload, editId, auctionSubmission.pendingReview ? 'pending_review' : 'published')
                 setPendingReview({ title: payload.title, onContinue: () => router.push('/dashboard/seller/listings') })
             } else if (draftListingId) {
@@ -2408,7 +2409,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 const response = await journey.run(() => (apiClient<{ data: any }>(`/listings/${draftListingId}`, {
                     method: 'PATCH',
                     body: JSON.stringify(editablePayload),
-                })))
+                }, journey.requestScope)))
                 const finalListingId = response.data.id
                 const finalSlug = response.data.slug
 
@@ -2416,7 +2417,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                     await journey.run(() => (apiClient(`/damage/${finalListingId}/save`, {
                         method: 'POST',
                         body: JSON.stringify(damagePayload),
-                    })))
+                    }, journey.requestScope)))
                 } catch (e) {
                     console.error('Failed to save damage records:', e)
                     throw new Error('Damage evidence was not saved. Listing remains a draft; retry before proceeding to publication or payment.')
@@ -2426,7 +2427,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
 
                 if (payload.badgeTier !== 'FREE') {
                     // Check if this draft already has a completed payment — avoid double-charging
-                    const publish = await journey.run(() => (publishListing(finalListingId)))
+                    const publish = await journey.run(() => (publishListing(finalListingId, journey.requestScope)))
                     if (publish.activated) {
                         clearCompletedSellerDraft()
                         resetDamageJourney(); setDamageOrigin('fresh'); setFormData({ ...INITIAL_FORM })
@@ -2455,14 +2456,14 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                         throw new Error('Your earlier £1 listing payment could not be verified yet. Please do not pay again. Check your payment receipt or contact CarMazium support with this listing.')
                     }
                     trackListingSubmitted(payload, finalListingId, 'awaiting_payment')
-                    const checkout = await journey.run(() => (createListingCheckoutSession(finalListingId, payload.badgeTier as string)))
+                    const checkout = await journey.run(() => (createListingCheckoutSession(finalListingId, payload.badgeTier as string, journey.requestScope)))
                     window.location.href = checkout.url
                     return
                 }
 
                 // FREE tier (auctions) — no payment step, so publishing (DRAFT -> PENDING_REVIEW)
                 // is the whole submission, not something a webhook does.
-                const auctionSubmission = await journey.run(() => (publishListing(finalListingId)))
+                const auctionSubmission = await journey.run(() => (publishListing(finalListingId, journey.requestScope)))
                 trackListingSubmitted(payload, finalListingId, auctionSubmission.pendingReview ? 'pending_review' : 'published')
                 clearCompletedSellerDraft()
                 resetDamageJourney(); setDamageOrigin('fresh'); setFormData({ ...INITIAL_FORM })
@@ -2511,7 +2512,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 // to confirm the channel switch first; the backend re-checks all
                 // auction safety rules again when they confirm.
                 if (payload.listingType === 'CLASSIFIED') {
-                    const conversion = await journey.run(() => (getRetailConversionCandidate(payload.vrm)))
+                    const conversion = await journey.run(() => (getRetailConversionCandidate(payload.vrm, journey.requestScope)))
                     if (conversion.candidate) {
                         if (!conversion.candidate.canConvert) {
                             if (conversion.candidate.existingRetailSlug) {
@@ -2543,7 +2544,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                     }
                 }
 
-                const response = await journey.run(() => (createListing(createPayload)))
+                const response = await journey.run(() => (createListing(createPayload, journey.requestScope)))
                 const newListingId = response.data.id
                 const canonical = acceptCreatedDamageDraft(response.data)
                 // Explicit empty reports also carry schema/model identity. Reuse
@@ -2553,7 +2554,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                         sourceBinding: damageRecords.length ? damageState : canonical, targetBinding: canonical })
                     await journey.run(() => (apiClient(`/damage/${newListingId}/save`, {
                         method: 'POST', body: JSON.stringify(damagePayload),
-                    })))
+                    }, journey.requestScope)))
                 } catch (error) {
                     if (isAuctionListing) setExistingAuctionStatus('SCHEDULED')
                     throw new Error('Damage details were not saved. Your existing draft and form have been kept; retry before publishing or paying.')
@@ -2567,7 +2568,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                     // them straight to ACTIVE — without this call an admin hits checkout and
                     // the payments service rejects them with "Admin listings are free",
                     // leaving them stuck on this step with no way forward.
-                    const publish = await journey.run(() => (publishListing(newListingId)))
+                    const publish = await journey.run(() => (publishListing(newListingId, journey.requestScope)))
                     if (publish.activated) {
                         clearCompletedSellerDraft()
                         trackListingSubmitted(payload, newListingId, 'published')
@@ -2596,7 +2597,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                         throw new Error('Your earlier £1 listing payment could not be verified yet. Please do not pay again. Check your payment receipt or contact CarMazium support with this listing.')
                     }
                     trackListingSubmitted(payload, newListingId, 'awaiting_payment')
-                    const checkout = await journey.run(() => (createListingCheckoutSession(newListingId, payload.badgeTier as string)))
+                    const checkout = await journey.run(() => (createListingCheckoutSession(newListingId, payload.badgeTier as string, journey.requestScope)))
                     window.location.href = checkout.url
                     return
                 }
@@ -2604,7 +2605,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 // FREE tier (auctions) — no payment step, so publishing (DRAFT -> PENDING_REVIEW)
                 // is the whole submission. Show the same "under review" messaging as the
                 // paid-tier checkout-success flow before sending them onward.
-                const auctionSubmission = await journey.run(() => (publishListing(newListingId)))
+                const auctionSubmission = await journey.run(() => (publishListing(newListingId, journey.requestScope)))
                 trackListingSubmitted(payload, newListingId, auctionSubmission.pendingReview ? 'pending_review' : 'published')
                 clearCompletedSellerDraft()
                 if (payload.listingType === 'AUCTION') {
@@ -2664,7 +2665,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
         setIsCreatingLinkedRetail(true)
         let linkedListingId: string | null = null
         try {
-            const sourceReport = await journey.run(() => (getDamageReport(candidate.listingId)))
+            const sourceReport = await journey.run(() => (getDamageReport(candidate.listingId, journey.requestScope)))
             assertSellerDamageBinding(sourceReport, sourceReport)
             const ownsSourceForm = (editId || draftListingId) === candidate.listingId
             if (damageRecords.length && !ownsSourceForm) {
@@ -2673,12 +2674,12 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
             }
             if (ownsSourceForm && hasLocalDamageEvidenceRef.current) {
                 const report = checkedDamagePayload(readDamageDraftProvenance(sourceReport))
-                await journey.run(() => (apiClient(`/damage/${candidate.listingId}/save`, { method: 'POST', body: JSON.stringify(report) })))
+                await journey.run(() => (apiClient(`/damage/${candidate.listingId}/save`, { method: 'POST', body: JSON.stringify(report) }, journey.requestScope)))
             }
-            const result = await journey.run(() => (alsoListRetail(candidate.listingId, price, tier)))
+            const result = await journey.run(() => (alsoListRetail(candidate.listingId, price, tier, journey.requestScope)))
             const savedLinkedId = result.linkedListingId
             linkedListingId = savedLinkedId
-            const checkout = await journey.run(() => (createListingCheckoutSession(savedLinkedId, tier)))
+            const checkout = await journey.run(() => (createListingCheckoutSession(savedLinkedId, tier, journey.requestScope)))
             if (!checkout.url) throw new Error('Checkout did not return a payment link.')
             window.location.href = checkout.url
         } catch (error: any) {
@@ -2701,7 +2702,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
 
         try {
             const { candidate, payload } = retailConversion
-            const sourceReport = await journey.run(() => (getDamageReport(candidate.listingId)))
+            const sourceReport = await journey.run(() => (getDamageReport(candidate.listingId, journey.requestScope)))
             assertSellerDamageBinding(sourceReport, sourceReport)
             const ownsSourceForm = (editId || draftListingId) === candidate.listingId
             if (damageRecords.length && !ownsSourceForm) {
@@ -2716,14 +2717,14 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 status: 'DRAFT',
                 badgeTier: payload.badgeTier === 'FREE' ? 'BASIC' : payload.badgeTier,
                 confirmAuctionCancellation: true,
-            })))
+            }, journey.requestScope)))
 
             // An untouched conversion retains its inherited report. Explicit
             // edits to that same loaded source include intentional empty reports.
             if (changedDamage) {
-                const destination = await journey.run(() => (getDamageReport(result.listingId)))
+                const destination = await journey.run(() => (getDamageReport(result.listingId, journey.requestScope)))
                 assertSellerDamageBinding(sourceReport, destination)
-                await journey.run(() => (apiClient(`/damage/${result.listingId}/save`, { method: 'POST', body: JSON.stringify(changedDamage) })))
+                await journey.run(() => (apiClient(`/damage/${result.listingId}/save`, { method: 'POST', body: JSON.stringify(changedDamage) }, journey.requestScope)))
             }
 
             setRetailConversion(null)
@@ -2731,7 +2732,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
             // Use the normal Retail publish/payment gate after conversion. This
             // prevents the channel switch from bypassing either the listing fee
             // or admin review.
-            const publish = await journey.run(() => (publishListing(result.listingId)))
+            const publish = await journey.run(() => (publishListing(result.listingId, journey.requestScope)))
             if (publish.activated) {
                 trackListingSubmitted(payload, result.listingId, 'published')
                 localStorage.removeItem(draftKeys.draft)
@@ -2755,7 +2756,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
             trackListingSubmitted(payload, result.listingId, 'awaiting_payment')
             const checkout = await journey.run(() => (createListingCheckoutSession(
                 result.listingId,
-                (payload.badgeTier === 'FREE' ? 'BASIC' : payload.badgeTier) as string,
+                (payload.badgeTier === 'FREE' ? 'BASIC' : payload.badgeTier) as string, journey.requestScope,
             )))
             window.location.href = checkout.url
         } catch (error: any) {
@@ -3003,7 +3004,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                  if (!user?.id || activeDraftOwnerRef.current !== user.id) throw new Error("Please sign in before requesting a vehicle history report.")
                                  if (listingId) {
                                      const existingHistoryListingId = listingId
-                                     const report = await journey.run(() => (getDamageReport(existingHistoryListingId)))
+                                     const report = await journey.run(() => (getDamageReport(existingHistoryListingId, journey.requestScope)))
                                      assertSellerDamageBinding(damageState, report, damageRecords)
                                  }
                                  if (!listingId) {
@@ -3011,7 +3012,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                          throw new Error('Choose the vehicle body shape before requesting its history report.')
                                      }
                                      if (formData.listingType === 'CLASSIFIED') {
-                                         const conversion = await journey.run(() => (getRetailConversionCandidate(formData.vrm)))
+                                         const conversion = await journey.run(() => (getRetailConversionCandidate(formData.vrm, journey.requestScope)))
                                          if (conversion.candidate) {
                                              alert(
                                                  conversion.candidate.canConvert
@@ -3036,7 +3037,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                          status: 'DRAFT',
                                          badgeTier: (formData.listingType === 'CLASSIFIED' && formData.badgeTier === 'FREE') ? 'BASIC' : formData.badgeTier,
                                          ...getSellerDamageCreateFields(damageState, { vehicleType: formData.vehicleType, bodyType: formData.bodyType }) as Pick<CreateListingRequest, 'vehicleType' | 'bodyType' | 'damageModelIntent'>,
-                                     })))
+                                     }, journey.requestScope)))
                                      acceptCreatedDamageDraft(draft.data)
                                      listingId = draft.data.id
                                  }
@@ -3044,7 +3045,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                  if (!historyListingId) throw new Error('A saved vehicle is required before checkout.')
                                  const binding = createHpiBinding(formData.vrm, historyListingId)
                                  if (!binding) throw new Error("Please confirm a valid registration before checkout.")
-                                 const checkout = await journey.run(() => (createHpiCheckoutSession(formData.vrm, historyListingId)))
+                                 const checkout = await journey.run(() => (createHpiCheckoutSession(formData.vrm, historyListingId, journey.requestScope)))
                                  if (editId) {
                                      sessionStorage.setItem(`${draftKeys.hpiCheckout}:edit`, JSON.stringify({
                                          ownerId: user.id, workspace: damageWorkspace,

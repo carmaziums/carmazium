@@ -7,6 +7,11 @@ import { Button } from "@/components/ui/Button"
 import { dvlaLookup } from "@/lib/dvlaApi"
 import { importedOfficialFacts } from "@/lib/vehicleLookupFeedback"
 import { createListing, type CreateListingRequest, type BodyTypeValue, type VehicleTypeValue, type EuroStandardValue } from "@/lib/listingApi"
+import { useAuth } from "@/context/AuthContext"
+import { getSellerDraftWorkspace } from "@/lib/sellerDraftWorkspace"
+import { getDamageCapabilities } from "@/lib/damageApi"
+import type { DamageCapabilities } from "@/lib/damageModelContract"
+import { importDamageCreateFields, retainImportDamageOrigin, CARAVAN_IMPORT_GUIDANCE } from "@/lib/importDamageDraft"
 
 interface BulkImportModalProps {
     isOpen: boolean
@@ -19,11 +24,46 @@ interface CsvRow {
     price: string
     mileage: string
     images: string[]
+    vehicleType: string
+    bodyType: string
 }
 
 type ImportStatus = "idle" | "parsing" | "importing" | "complete"
 
-export function BulkImportModal({ isOpen, onClose, onComplete }: BulkImportModalProps) {
+export function BulkImportModal(props: BulkImportModalProps) {
+    const { user, loading } = useAuth()
+    const workspace = getSellerDraftWorkspace(user?.id ?? '')
+    // Closing discards this modal's inputs and origin together. Late picker or
+    // lookup replies belong to the unmounted session, never its next opening.
+    if (!props.isOpen || loading || !user?.id) return null
+    return <BulkImportModalContent key={JSON.stringify([user.id, workspace])} {...props} />
+}
+
+function BulkImportModalContent({ isOpen, onClose, onComplete }: BulkImportModalProps) {
+    const { user, loading: authLoading } = useAuth()
+    const [session] = React.useState(() => ({ ownerId: user?.id ?? '', workspace: getSellerDraftWorkspace(user?.id ?? '') }))
+    const currentOwnerRef = React.useRef<string | null>(null)
+    React.useLayoutEffect(() => {
+        currentOwnerRef.current = authLoading ? null : user?.id ?? null
+        return () => { currentOwnerRef.current = null }
+    }, [user?.id, authLoading])
+    const isCurrent = React.useCallback(() => !!session.ownerId && currentOwnerRef.current === session.ownerId
+        && getSellerDraftWorkspace(session.ownerId) === session.workspace, [session])
+    const [damageOrigin, setDamageOrigin] = React.useState<DamageCapabilities | null>(null)
+    const [capabilityError, setCapabilityError] = React.useState<string | null>(null)
+    const [capabilityRetry, setCapabilityRetry] = React.useState(0)
+    React.useEffect(() => {
+        if (!isOpen || damageOrigin || !isCurrent()) return
+        let active = true
+        setCapabilityError(null)
+        void getDamageCapabilities().then(value => {
+            const accepted = retainImportDamageOrigin(null, value)
+            if (active && isCurrent()) setDamageOrigin(previous => previous ?? accepted)
+        }).catch(() => {
+            if (active && isCurrent()) setCapabilityError('Vehicle shapes could not be checked. Retry before importing.')
+        })
+        return () => { active = false }
+    }, [isOpen, damageOrigin, capabilityRetry, isCurrent])
     const [status, setStatus] = React.useState<ImportStatus>("idle")
     const [progress, setProgress] = React.useState({ current: 0, total: 0 })
     const [errorRows, setErrorRows] = React.useState<{ vrm: string; error: string }[]>([])
@@ -42,6 +82,8 @@ export function BulkImportModal({ isOpen, onClose, onComplete }: BulkImportModal
                 setErrorRows([])
                 setImportedCount(0)
                 setMotPendingCount(0)
+                setDamageOrigin(null)
+                setCapabilityError(null)
             }, 300)
             return () => clearTimeout(timer)
         }
@@ -75,6 +117,7 @@ export function BulkImportModal({ isOpen, onClose, onComplete }: BulkImportModal
     }
 
     const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (!damageOrigin || !isCurrent()) return
         const file = e.target.files?.[0]
         if (!file) return
 
@@ -82,6 +125,7 @@ export function BulkImportModal({ isOpen, onClose, onComplete }: BulkImportModal
         const reader = new FileReader()
         
         reader.onload = async (event) => {
+            if (!isCurrent()) return
             const text = event.target?.result as string
             if (!text) {
                 setStatus("idle")
@@ -102,6 +146,8 @@ export function BulkImportModal({ isOpen, onClose, onComplete }: BulkImportModal
             const priceIdx = headers.findIndex(h => h.includes('price'))
             const mileageIdx = headers.findIndex(h => h.includes('mil'))
             const imageIdx = headers.findIndex(h => h.includes('image') || h.includes('url'))
+            const vehicleTypeIdx = headers.findIndex(h => h.replace(/[\s_-]/g, '') === 'vehicletype')
+            const bodyTypeIdx = headers.findIndex(h => h.replace(/[\s_-]/g, '') === 'bodytype')
 
             if (vrmIdx === -1) {
                 alert("Could not find a 'vrm' or 'registration' column in the CSV.")
@@ -120,7 +166,9 @@ export function BulkImportModal({ isOpen, onClose, onComplete }: BulkImportModal
                         vrm,
                         price: priceIdx !== -1 && cols[priceIdx] ? cols[priceIdx].trim() : "0",
                         mileage: mileageIdx !== -1 && cols[mileageIdx] ? cols[mileageIdx].trim() : "0",
-                        images
+                        images,
+                        vehicleType: vehicleTypeIdx !== -1 ? cols[vehicleTypeIdx] ?? '' : '',
+                        bodyType: bodyTypeIdx !== -1 ? cols[bodyTypeIdx] ?? '' : '',
                     })
                 }
             }
@@ -147,14 +195,18 @@ export function BulkImportModal({ isOpen, onClose, onComplete }: BulkImportModal
         const errors: { vrm: string; error: string }[] = []
 
         for (let i = 0; i < rows.length; i++) {
+            if (!isCurrent()) return
             const row = rows[i]
             try {
+                const classification = importDamageCreateFields(damageOrigin, row.vehicleType, row.bodyType)
                 // Stay below the website's ten-lookups-per-minute limit.
                 const waitMs = nextLookupAt - Date.now()
                 if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs))
+                if (!isCurrent()) return
                 nextLookupAt = Date.now() + 6500
                 // 1. Fetch exact specifications from DVLA seamlessly
                 const dvlaData = await dvlaLookup(row.vrm)
+                if (!isCurrent()) return
                 
                 // 2. Infer basic compliances internally to relax the dealer workflow
                 let ulez = false
@@ -180,6 +232,8 @@ export function BulkImportModal({ isOpen, onClose, onComplete }: BulkImportModal
                     status: "DRAFT", // Automatically drops into Draft queue for photo uploads later!
                     badgeTier: "BASIC",
                     vehicleType: "CAR", // default assumptions
+                    ...classification,
+                    bodyType: classification.bodyType as BodyTypeValue | undefined,
                     images: row.images.length > 0 ? row.images : [],
                     
                     // DVLA Spec Map
@@ -201,11 +255,13 @@ export function BulkImportModal({ isOpen, onClose, onComplete }: BulkImportModal
                 }
 
                 // 4. Fire to server
-                await createListing(payload)
+                await createListing(payload, { ...session, isCurrent })
+                if (!isCurrent()) return
                 successCount++
                 if (!payload.motHistory?.length && dvlaData.motHistoryStatus !== 'NO_TESTS') pendingMot++
 
             } catch (err: any) {
+                if (!isCurrent()) return
                 errors.push({ vrm: row.vrm, error: err.message || "Failed to import." })
             }
 
@@ -219,7 +275,7 @@ export function BulkImportModal({ isOpen, onClose, onComplete }: BulkImportModal
     }
 
     const downloadCsvTemplate = () => {
-        const csvContent = "data:text/csv;charset=utf-8,vrm,price,mileage,image_urls\nAB12CDE,10500,45000,https://example.com/car1-front.jpg|https://example.com/car1-rear.jpg\nXY34ZKL,22000,12000,"
+        const csvContent = "data:text/csv;charset=utf-8,vrm,price,mileage,image_urls,vehicle_type,body_type\nAB12CDE,10500,45000,https://example.com/car1-front.jpg|https://example.com/car1-rear.jpg,CAR,HATCHBACK\nXY34ZKL,22000,12000,,HGV,HGV_BOX\nMC12ABC,4500,12000,,MOTORCYCLE,"
         const encodedUri = encodeURI(csvContent)
         const link = document.createElement("a")
         link.setAttribute("href", encodedUri)
@@ -258,6 +314,10 @@ export function BulkImportModal({ isOpen, onClose, onComplete }: BulkImportModal
                     {/* IDLE / PARSING STATE */}
                     {(status === "idle" || status === "parsing") && (
                         <div className="space-y-6">
+                            {!damageOrigin && <div role="status" className="text-sm text-[var(--text-muted)]">
+                                {capabilityError ?? 'Checking available vehicle shapes…'}
+                                {capabilityError && <Button variant="outline" onClick={() => setCapabilityRetry(value => value + 1)}>Retry shape check</Button>}
+                            </div>}
                             <div className="bg-blue-500/5 border border-blue-500/20 rounded-xl p-4 flex gap-3 text-sm text-blue-200/80 leading-relaxed">
                                 <Settings2 size={18} className="text-blue-400 shrink-0 mt-0.5" />
                                 <p>
@@ -275,6 +335,7 @@ export function BulkImportModal({ isOpen, onClose, onComplete }: BulkImportModal
                                     className="hidden" 
                                     ref={fileInputRef} 
                                     onChange={handleFileUpload}
+                                    disabled={!damageOrigin}
                                 />
                                 
                                 <div className="w-16 h-16 bg-[var(--bg-input)] rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform shadow-xl border border-[var(--border-default)]">
@@ -285,7 +346,7 @@ export function BulkImportModal({ isOpen, onClose, onComplete }: BulkImportModal
                                     )}
                                 </div>
                                 <h3 className="text-lg font-bold  mb-1">Click to Upload CSV Document</h3>
-                                <p className="text-sm text-[var(--text-muted)] mb-6 max-w-sm">Spreadsheets must contain columns for VRM, price, and mileage. You can also include 'image_urls' separated by a pipe (|).</p>
+                                <p className="text-sm text-[var(--text-muted)] mb-6 max-w-sm">Include VRM, price, mileage, vehicle_type and body_type. Use CAR, HGV or MOTORCYCLE; leave body_type empty for a motorcycle. Photo URLs are separated by a pipe (|). Rows missing a required shape are kept in the error list for correction.</p>
                                 
                                 <Button 
                                     variant="outline" 
@@ -299,6 +360,7 @@ export function BulkImportModal({ isOpen, onClose, onComplete }: BulkImportModal
                                     <Download size={14} /> Download Template
                                 </Button>
                             </div>
+                            <p className="text-sm text-[var(--text-muted)]">{CARAVAN_IMPORT_GUIDANCE} <a href="/sell" onClick={onClose} className="inline-flex min-h-11 items-center underline">Open single vehicle listing form</a></p>
                         </div>
                     )}
 

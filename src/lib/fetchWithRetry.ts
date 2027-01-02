@@ -62,6 +62,8 @@ export async function fetchWithRetry(
     retryOnStatuses?: number[];
     /** Only for explicitly approved read-only POST endpoints (e.g. DVLA lookup). */
     retryReadOnlyPost?: boolean;
+    /** Recheck a caller's captured scope before every attempt, including after backoff. */
+    beforeAttempt?: () => void;
   } = {},
 ): Promise<Response> {
   const {
@@ -70,6 +72,7 @@ export async function fetchWithRetry(
     retryDelayMs = 400,
     retryOnStatuses,
     retryReadOnlyPost = false,
+    beforeAttempt,
   } = config;
 
   const method = (options.method || 'GET').toUpperCase();
@@ -87,6 +90,8 @@ export async function fetchWithRetry(
     if (externalSignal?.aborted) {
       throw externalSignal.reason || new DOMException('Request aborted', 'AbortError');
     }
+    // A changed form scope is final. Keep this outside the network retry catch.
+    beforeAttempt?.();
 
     const controller = new AbortController();
     const forwardAbort = () => controller.abort(externalSignal?.reason);

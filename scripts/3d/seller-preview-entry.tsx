@@ -4,7 +4,7 @@ import { VehicleDamageMapper } from '../../src/components/listing/VehicleDamageM
 import { ThreeDVehicleViewer } from '../../src/components/listing/ThreeDVehicleViewer'
 import { ThreeDErrorBoundary } from '../../src/components/listing/ThreeDErrorBoundary'
 import { DAMAGE_MODEL_IDS, damageSchemaKind, type DamageModelId } from '../../src/lib/damageModelContract'
-import { getDamageModelById } from '../../src/lib/damageModelRegistry'
+import { damagePanelPoint, getDamageModelById } from '../../src/lib/damageModelRegistry'
 import { buildBuyerDamagePins } from '../../src/lib/damageMarkers'
 import {
   buildSellerDamageDraft, restoreSellerDamageDraft, prepareSellerDamageSave,
@@ -111,6 +111,23 @@ function initialSession() {
     }
   }
   return fixture('v2', 'motorcycle-v1')
+}
+
+function crowdedTransporterFixture() {
+  const modelId = 'hgv-transporter-v1' as const
+  const panel = getDamageModelById(modelId)!.panels.find(item => item.id === 'cab-front')!
+  return {
+    mode: 'v2' as const, bodyType: BODY_TYPES[modelId],
+    evidence: restoreSellerDamageDraft({ damageSchemaVersion: 2, damageModelId: modelId,
+      damageRecords: Array.from({ length: 100 }, (_, index) => ({
+        id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+        part: panel.id, type: `SCRATCH - Local QA coincident mark ${index + 1}`,
+        size: 'SMALL',
+        coords: { x: 50, y: 50, view: panel.view, referenceBodyType: BODY_TYPES[modelId],
+          referenceSchemaVersion: 2, referenceModelId: modelId, surfacePoint: damagePanelPoint(panel) },
+      })),
+    }),
+  }
 }
 
 function message(error: unknown) { return error instanceof Error ? error.message : String(error) }
@@ -220,6 +237,11 @@ function App() {
       <button id="seller-preview-start" type="button" onClick={() => replaceSession(fixture(chosenMode, chosenModel, legacyBody), 'Started a fresh local QA fixture. Stored QA JSON is unchanged.')}>Start chosen fixture</button>
       <button type="button" id="seller-preview-historical" onClick={() => replaceSession({ mode: 'legacy', bodyType: 'SEDAN',
         evidence: restoreSellerDamageDraft({ damageRecords: [historicalRecord()] }) }, 'Loaded a historical raw record fixture with its original type, size, ID and coordinate metadata.')}>Load historical record fixture</button>
+      <button type="button" id="seller-preview-crowded" onClick={() => {
+        if (pending) { setNotice('Save or cancel the open damage entry before changing the QA fixture.'); return }
+        setChosenModel('hgv-transporter-v1')
+        replaceSession(crowdedTransporterFixture(), 'Loaded 100 synthetic marks on the same transporter panel for narrow-screen selection and limit checks. No real listing is connected.')
+      }}>Load 100 coincident transporter marks</button>
       <button type="button" onClick={() => document.documentElement.classList.toggle('dark')}>Toggle light / dark</button>
     </section>
     <section className="seller-qa-panel seller-qa-actions" aria-label="Local draft actions">

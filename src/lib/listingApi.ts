@@ -138,7 +138,7 @@ export interface CreateListingResponse {
 /**
  * Create a new listing
  */
-import { apiClient } from './apiClient'
+import { apiClient, type ApiRequestScope } from './apiClient'
 import { normalizeMotHistorySnapshot } from './listingMotHistory'
 
 // Keep every caller of the shared listing API compatible with restored MOT
@@ -148,11 +148,11 @@ function withValidMotHistory<T extends object>(data: T): T {
     return { ...data, motHistory: normalizeMotHistorySnapshot((data as { motHistory?: unknown }).motHistory) }
 }
 
-export async function createListing(data: CreateListingRequest): Promise<CreateListingResponse> {
+export async function createListing(data: CreateListingRequest, requestScope?: ApiRequestScope): Promise<CreateListingResponse> {
     return apiClient<CreateListingResponse>('/listings', {
         method: 'POST',
         body: JSON.stringify(withValidMotHistory(data)),
-    })
+    }, requestScope)
 }
 
 export interface VehicleCoverRecommendation {
@@ -1360,22 +1360,22 @@ export async function getBuyerActionCount(): Promise<number> {
 /**
  * Payments: Create HPI Checkout Session
  */
-export async function createHpiCheckoutSession(vrm: string, listingId: string): Promise<{ url: string }> {
+export async function createHpiCheckoutSession(vrm: string, listingId: string, requestScope?: ApiRequestScope): Promise<{ url: string }> {
     const data = await apiClient<{ data: { url: string } }>('/payments/hpi-checkout', {
         method: 'POST',
         body: JSON.stringify({ vrm, listingId }),
-    })
+    }, requestScope)
     return data.data
 }
 
 /**
  * Payments: Create Listing Checkout Session
  */
-export async function createListingCheckoutSession(listingId: string, badgeTier: string): Promise<{ url: string }> {
+export async function createListingCheckoutSession(listingId: string, badgeTier: string, requestScope?: ApiRequestScope): Promise<{ url: string }> {
     const data = await apiClient<{ data: { url: string } }>('/payments/listing-checkout', {
         method: 'POST',
         body: JSON.stringify({ listingId, badgeTier }),
-    })
+    }, requestScope)
     return data.data
 }
 
@@ -1386,11 +1386,11 @@ export async function createListingCheckoutSession(listingId: string, badgeTier:
  * { activated: false, requiresPayment: true } if the listing fee hasn't been paid yet, or
  * { activated: false, paymentConfirmationPending: true } while Stripe verification is unresolved.
  */
-export async function publishListing(listingId: string): Promise<{ activated: boolean; requiresPayment?: boolean; pendingReview?: boolean; paymentConfirmationPending?: boolean }> {
-    await captureApprovedAuctionAttribution(listingId)
+export async function publishListing(listingId: string, requestScope?: ApiRequestScope): Promise<{ activated: boolean; requiresPayment?: boolean; pendingReview?: boolean; paymentConfirmationPending?: boolean }> {
+    await captureApprovedAuctionAttribution(listingId, requestScope)
     const data = await apiClient<{ data: { activated: boolean; requiresPayment?: boolean; pendingReview?: boolean; paymentConfirmationPending?: boolean } }>(`/listings/${listingId}/publish`, {
         method: 'POST',
-    })
+    }, requestScope)
     return data.data
 }
 
@@ -1441,10 +1441,12 @@ export interface RetailConversionCandidate {
 
 export async function getRetailConversionCandidate(
     vrm: string,
+    requestScope?: ApiRequestScope,
 ): Promise<{ candidate: RetailConversionCandidate | null }> {
     const data = await apiClient<{ data: { candidate: RetailConversionCandidate | null } }>(
         `/listings/retail-conversion-candidate?vrm=${encodeURIComponent(vrm)}`,
         { method: 'GET', cache: 'no-store' },
+        requestScope,
     )
     return data.data
 }
@@ -1452,13 +1454,14 @@ export async function getRetailConversionCandidate(
 export async function convertAuctionToRetail(
     listingId: string,
     input: CreateListingRequest & { confirmAuctionCancellation: true },
+    requestScope?: ApiRequestScope,
 ): Promise<{ listingId: string; slug: string; auctionCancelled: boolean; bidderCount: number }> {
     const data = await apiClient<{
         data: { listingId: string; slug: string; auctionCancelled: boolean; bidderCount: number }
     }>(`/listings/${listingId}/convert-to-retail`, {
         method: 'POST',
         body: JSON.stringify(withoutDamageCreateIntent(withValidMotHistory(input))),
-    })
+    }, requestScope)
     return data.data
 }
 
@@ -1468,11 +1471,12 @@ export async function alsoListRetail(
     listingId: string,
     price: number,
     badgeTier: 'BASIC' | 'STANDARD' | 'PREMIUM',
+    requestScope?: ApiRequestScope,
 ): Promise<{ linkedListingId: string }> {
     const data = await apiClient<{ data: { linkedListingId: string } }>(`/listings/${listingId}/also-list-retail`, {
         method: 'POST',
         body: JSON.stringify({ price, badgeTier }),
-    })
+    }, requestScope)
     return data.data
 }
 
@@ -1490,11 +1494,12 @@ export async function alsoAuction(
 export async function createListingCheckout(
     listingId: string,
     badgeTier: 'BASIC' | 'STANDARD' | 'PREMIUM',
+    requestScope?: ApiRequestScope,
 ): Promise<{ url: string }> {
     const data = await apiClient<{ data: { url: string } }>(`/payments/listing-checkout`, {
         method: 'POST',
         body: JSON.stringify({ listingId, badgeTier }),
-    })
+    }, requestScope)
     return data.data
 }
 
@@ -1561,11 +1566,11 @@ export interface ScrapedListingPreview {
     vin?: string
 }
 
-export async function previewImport(url: string): Promise<ScrapedListingPreview> {
+export async function previewImport(url: string, requestScope?: ApiRequestScope): Promise<ScrapedListingPreview> {
     const res = await apiClient<{ data: ScrapedListingPreview }>('/listings/preview-import', {
         method: 'POST',
         body: JSON.stringify({ url }),
-    })
+    }, requestScope)
     return res.data
 }
 
@@ -1576,11 +1581,13 @@ export async function importFromUrl(params: {
     title?: string
     badgeTier?: string
     damageModelIntent?: DamageModelIntent
-}): Promise<Listing> {
-    const res = await apiClient<{ data: Listing }>('/listings/import-from-url', {
+    vehicleType?: VehicleTypeValue
+    bodyType?: BodyTypeValue
+}, requestScope?: ApiRequestScope): Promise<Listing & { reusedExistingDraft?: boolean }> {
+    const res = await apiClient<{ data: Listing & { reusedExistingDraft?: boolean } }>('/listings/import-from-url', {
         method: 'POST',
         body: JSON.stringify(params),
-    })
+    }, requestScope)
     return res.data
 }
 

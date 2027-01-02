@@ -7,7 +7,7 @@ import {
     freshDamageModelBinding,
     inheritedDamageModelBinding,
     omitUnsupportedDamageRecords,
-    type DamageModelIntent,
+    resolveDamageModelId,
     type DamageReadCapability,
 } from '../damage/damage-model-version';
 import { applyHistoryFilters } from './history-search';
@@ -36,6 +36,7 @@ import {
     BodyType as DtoBodyType,
 } from './dto/create-listing.dto';
 import { UpdateListingDto } from './dto/update-listing.dto';
+import { ImportListingDto } from './dto/import-listing.dto';
 import { VehicleValuationDto } from './dto/vehicle-valuation.dto';
 import { ListingFilterDto } from './dto/listing-filter.dto';
 import { AlsoAuctionDto } from './dto/also-auction.dto';
@@ -4891,13 +4892,7 @@ export class ListingsService {
     async importFromUrl(
         url: string,
         userId: string,
-        overrides: {
-            price: number;
-            vrm: string;
-            badgeTier?: string;
-            title?: string;
-            damageModelIntent?: DamageModelIntent;
-        },
+        overrides: Omit<ImportListingDto, 'url'>,
         capability?: DamageReadCapability,
     ): Promise<ListingCreationResult> {
         const sellerId = await this.resolveInventorySellerId(userId, 'MANAGE_INVENTORY');
@@ -4950,7 +4945,35 @@ export class ListingsService {
                 }
             }
 
-            const binding = freshDamageModelBinding(overrides.damageModelIntent, 'CAR', scraped.bodyType ? (bodyMap[scraped.bodyType] ?? null) : null);
+            // Reused rows above retain their original classification and evidence.
+            // For a genuinely new row, the seller's confirmation is authoritative;
+            // a second scrape must not permanently bind a bike/motorhome to a car/van.
+            let vehicleType: 'CAR' | 'HGV' | 'MOTORCYCLE' = 'CAR';
+            let bodyType = scraped.bodyType ? (bodyMap[scraped.bodyType] ?? null) : null;
+            if (overrides.damageModelIntent === 'V2_FRESH'
+                || overrides.vehicleType !== undefined || overrides.bodyType !== undefined) {
+                const confirmedVehicleType = overrides.vehicleType;
+                const confirmedBodyType = overrides.bodyType;
+                if (!['CAR', 'HGV', 'MOTORCYCLE'].includes(confirmedVehicleType as string)
+                    || (confirmedVehicleType === 'MOTORCYCLE'
+                        ? confirmedBodyType !== undefined
+                        : typeof confirmedBodyType !== 'string'
+                            || !Object.values(BodyType).includes(confirmedBodyType))
+                    || !resolveDamageModelId(confirmedVehicleType, confirmedBodyType)) {
+                    throw new BadRequestException(
+                        'Confirm a matching vehicle type and body type before importing. Choose CAR with a car or motorised leisure body, HGV with an HGV body, or MOTORCYCLE without a body type.',
+                    );
+                }
+                vehicleType = confirmedVehicleType!;
+                bodyType = confirmedBodyType ?? null;
+            }
+            if (bodyType === 'CARAVAN') {
+                throw new BadRequestException(
+                    'Touring caravans cannot use the registration-based URL import. Use the single listing flow with the caravan VIN or CRiS identifier; do not enter a motor-vehicle registration.',
+                );
+            }
+
+            const binding = freshDamageModelBinding(overrides.damageModelIntent, vehicleType, bodyType);
             assertCompatibleDamageRead(binding, capability);
             const created = await tx.listing.create({
                 data: {
@@ -4977,7 +5000,8 @@ export class ListingsService {
                     doors: scraped.doors ?? null,
                     engineSize: scraped.engineSize ?? null,
                     bhp: scraped.bhp ?? null,
-                    bodyType: scraped.bodyType ? (bodyMap[scraped.bodyType] ?? null) : null,
+                    vehicleType,
+                    bodyType,
                     location: scraped.location ?? null,
                     badgeTier,
                     sellerId,

@@ -162,6 +162,11 @@ export function createNativeReferenceAssetCache<T>(limit = 2) {
       void promise.catch(() => { if (pending.get(key) === promise) pending.delete(key); });
       return promise;
     },
+    /** A failed old viewer cannot evict a newer read under the same model key. */
+    invalidate(key: string, expected: Promise<T>): boolean {
+      if (pending.get(key) !== expected) return false;
+      return pending.delete(key);
+    },
     get size() { return pending.size; },
   };
 }

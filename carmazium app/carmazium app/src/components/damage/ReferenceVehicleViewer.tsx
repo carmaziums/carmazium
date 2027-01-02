@@ -9,6 +9,7 @@ import { FontFamily, FontSize } from '../../constants/typography';
 import { useScrollLockStore } from '../../lib/scrollLock';
 import type { DamageModelDefinition } from '../../lib/damageModelRegistry';
 import { NATIVE_DAMAGE_MODEL_ASSETS } from '../../lib/nativeDamageModelAssets';
+import { layoutDamageMarkers } from '../../lib/damageMarkerLayout';
 import { composeNativeReferenceHtml, createNativeReferenceAssetCache, createNativeReferenceConfig,
   createNativeReferenceSession, nativeReferenceChunks, nativeReferenceCommand, nativeReferencePins,
   nativeReferenceWirePins, parseNativeReferenceMessage,
@@ -43,6 +44,12 @@ function loadModel(model: DamageModelDefinition) {
     return FileSystem.readAsStringAsync(asset.localUri, { encoding: FileSystem.EncodingType.Base64 });
   });
 }
+function invalidateModel(modelId: string, request: Promise<string>) {
+  modelCache.invalidate(modelId, request);
+}
+function invalidateShell(request: ReturnType<typeof loadShell>) {
+  if (shellPromise === request) shellPromise = null;
+}
 
 const VIEWS = [
   ['overview', 'Fit'], ['front', 'Front'], ['left', 'Left'], ['right', 'Right'], ['rear', 'Rear'], ['top', 'Top'],
@@ -74,11 +81,15 @@ function ReferenceViewerInstance({ model, config, retry, pins, selectedDamageId,
   const generation = useRef(0);
   const phase = useRef<'waiting' | 'transferring' | 'ready' | 'failed'>('waiting');
   const transferFinished = useRef(false);
+  const modelRequest = useRef<Promise<string> | null>(null);
+  const shellRequest = useRef<ReturnType<typeof loadShell> | null>(null);
   const setScrollLocked = useScrollLockStore(state => state.setLocked);
   const unlock = useCallback(() => setScrollLocked(false), [setScrollLocked]);
   const [html, setHtml] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [ready, setReady] = useState(false);
+  const [viewport, setViewport] = useState({ width: 0, height });
+  const [openedGroup, setOpenedGroup] = useState<string[] | null>(null);
   const safePins = useMemo(() => nativeReferencePins(pins, model.id), [pins, model.id]);
   const wirePins = useMemo(() => nativeReferenceWirePins(safePins, model.id), [safePins, model.id]);
   const editable = Boolean(onReferenceSurfaceTap);
@@ -87,6 +98,12 @@ function ReferenceViewerInstance({ model, config, retry, pins, selectedDamageId,
   const live = useRef({ pins: safePins, onReferenceSurfaceTap });
   const [projection, setProjection] = useState<{ wireKey: string; values: Record<string, NativeReferencePosition> } | null>(null);
   const positions = projection?.wireKey === wireKey ? projection.values : {};
+  const markerLayout = useMemo(() => layoutDamageMarkers(safePins.flatMap(pin => {
+    const position = positions[pin.id];
+    return position ? [{ id: pin.id, x: position.x * viewport.width / 100,
+      y: position.y * viewport.height / 100, visible: position.visible }] : [];
+  }), viewport.width, viewport.height), [safePins, positions, viewport]);
+  const groupedPins = openedGroup ? safePins.filter(pin => openedGroup.includes(pin.id)) : [];
 
   const send = useCallback((command: NativeReferenceCommand, ...values: unknown[]) => {
     if (alive.current) webView.current?.injectJavaScript(nativeReferenceCommand(config, command, ...values));
@@ -111,18 +128,22 @@ function ReferenceViewerInstance({ model, config, retry, pins, selectedDamageId,
     }
   }, [safePins, onReferenceSurfaceTap, wireKey, wirePins, editable]);
 
-  const fail = useCallback(() => {
+  const fail = useCallback((invalid?: 'model' | 'shell') => {
     if (!alive.current || phase.current === 'failed') return;
+    if (invalid === 'model' && modelRequest.current) invalidateModel(model.id, modelRequest.current);
+    if (invalid === 'shell' && shellRequest.current) invalidateShell(shellRequest.current);
     phase.current = 'failed';
     generation.current += 1;
     setReady(false); setError(true); setProjection(null); unlock();
-  }, [unlock]);
+  }, [model.id, unlock]);
 
   useEffect(() => {
     let cancelled = false;
-    loadShell().then(({ template, bundle }) => {
+    const request = loadShell();
+    shellRequest.current = request;
+    request.then(({ template, bundle }) => {
       if (!cancelled && alive.current) setHtml(composeNativeReferenceHtml(template, bundle, config));
-    }).catch(() => { if (!cancelled) fail(); });
+    }).catch(() => { if (!cancelled) fail('shell'); });
     return () => { cancelled = true; };
   }, [config, fail]);
   useEffect(() => {
@@ -146,7 +167,9 @@ function ReferenceViewerInstance({ model, config, retry, pins, selectedDamageId,
     phase.current = 'transferring';
     const request = generation.current;
     try {
-      const base64 = await loadModel(model);
+      const assetRequest = loadModel(model);
+      modelRequest.current = assetRequest;
+      const base64 = await assetRequest;
       if (!alive.current || generation.current !== request || phase.current !== 'transferring') return;
       const chunks = nativeReferenceChunks(base64, model.byteSize);
       send('beginModel', chunks.length);
@@ -154,7 +177,7 @@ function ReferenceViewerInstance({ model, config, retry, pins, selectedDamageId,
       send('setState', currentState.current);
       transferFinished.current = true;
       send('finishModel');
-    } catch { if (generation.current === request) fail(); }
+    } catch { if (generation.current === request) fail('model'); }
   }, [model, send, fail]);
 
   const onMessage = useCallback((event: { nativeEvent: { data: string } }) => {
@@ -163,7 +186,7 @@ function ReferenceViewerInstance({ model, config, retry, pins, selectedDamageId,
     const message = parseNativeReferenceMessage(event.nativeEvent.data, config, live.current.pins, state.revision);
     if (!message) return;
     if (message.type === 'viewerReady') { void sendModel(); return; }
-    if (message.type === 'viewerError') { fail(); return; }
+    if (message.type === 'viewerError') { fail(message.code === 'MODEL_LOAD_FAILED' ? 'model' : undefined); return; }
     if (message.type === 'modelReady') {
       if (phase.current !== 'transferring' || !transferFinished.current) return;
       phase.current = 'ready'; setReady(true); setError(false);
@@ -191,10 +214,16 @@ function ReferenceViewerInstance({ model, config, retry, pins, selectedDamageId,
       <Text style={styles.disclosureText}>Illustrative {model.label.toLowerCase()} reference. Actual vehicle panels may differ.</Text>
     </View>
     <View style={[styles.viewport, { height }]}
+      onLayout={event => {
+        const { width: nextWidth, height: nextHeight } = event.nativeEvent.layout;
+        if (nextWidth !== viewport.width || nextHeight !== viewport.height) {
+          setViewport({ width: nextWidth, height: nextHeight }); setProjection(null);
+        }
+      }}
       onTouchStart={() => { if (phase.current === 'ready') setScrollLocked(true); }}
       onTouchEnd={unlock} onTouchCancel={unlock}>
       {html && <WebView ref={webView} source={{ html }} onLoad={reportReady} onMessage={onMessage}
-        onError={fail} onContentProcessDidTerminate={fail} onRenderProcessGone={fail}
+        onError={() => fail()} onContentProcessDidTerminate={() => fail()} onRenderProcessGone={() => fail()}
         scrollEnabled={false} javaScriptEnabled originWhitelist={['*']}
         onShouldStartLoadWithRequest={request => request.url === 'about:blank' || request.url.startsWith('about:blank#')}
         accessible={false} style={StyleSheet.absoluteFillObject} androidLayerType="hardware" />}
@@ -208,18 +237,21 @@ function ReferenceViewerInstance({ model, config, retry, pins, selectedDamageId,
         </TouchableOpacity>
       </View>}
       {ready && !error && <View pointerEvents="box-none" style={StyleSheet.absoluteFillObject}>
-        {safePins.map((pin, index) => {
-          const position = positions[pin.id];
-          if (!position?.visible) return null;
-          const overlap = safePins.slice(0, index).filter(other => Math.abs(other.point.fx - pin.point.fx) < 0.015
-            && Math.abs(other.point.fy - pin.point.fy) < 0.015 && Math.abs(other.point.fz - pin.point.fz) < 0.015).length;
-          return <TouchableOpacity key={pin.id} onPress={() => onDamagePinPress?.(pin.id)} disabled={!onDamagePinPress}
-            style={[styles.pin, pin.approximate && styles.approximate, selectedDamageId === pin.id && styles.selected,
-              { left: `${position.x}%`, top: `${position.y}%`, marginLeft: -22 + overlap * 46 }]}
-            accessibilityRole="button" accessibilityState={{ selected: selectedDamageId === pin.id, disabled: !onDamagePinPress }}
-            accessibilityLabel={`Damage ${pin.number}. ${pin.type || 'Other'}. ${pin.approximate ? 'Approximate reported panel.' : 'Saved surface point.'} ${pin.hasPhoto ? 'Photo attached.' : 'No photo attached.'}`}>
-            <Text style={styles.pinText}>{pin.number}</Text>
-            {pin.hasPhoto && <View style={styles.photoBadge}><Ionicons name="camera" size={11} color={Colors.onAccent} /></View>}
+        {markerLayout.groups.map(group => {
+          const members = safePins.filter(pin => group.ids.includes(pin.id));
+          const pin = members[0], clustered = members.length > 1;
+          const selected = selectedDamageId != null && group.ids.includes(selectedDamageId);
+          const disabled = !clustered && !onDamagePinPress;
+          return <TouchableOpacity key={group.key}
+            onPress={() => { if (clustered) setOpenedGroup(group.ids); else onDamagePinPress?.(pin.id); }} disabled={disabled}
+            style={[styles.pin, members.every(item => item.approximate) && styles.approximate, selected && styles.selected,
+              { left: group.x - 22, top: group.y - 22 }]}
+            accessibilityRole="button" accessibilityState={{ selected, disabled, ...(clustered ? { expanded: groupedPins.some(item => group.ids.includes(item.id)) } : {}) }}
+            accessibilityLabel={clustered ? `${members.length} overlapping damage marks. Open grouped damage records.`
+              : `Damage ${pin.number}. ${pin.type || 'Other'}. ${pin.approximate ? 'Approximate reported panel.' : 'Saved surface point.'} ${pin.hasPhoto ? 'Photo attached.' : 'No photo attached.'}`}>
+            <Text style={styles.pinText}>{clustered ? members.length : pin.number}</Text>
+            {clustered ? <View style={styles.photoBadge}><Ionicons name="layers-outline" size={11} color={Colors.onAccent} /></View>
+              : pin.hasPhoto && <View style={styles.photoBadge}><Ionicons name="camera" size={11} color={Colors.onAccent} /></View>}
           </TouchableOpacity>;
         })}
       </View>}
@@ -239,6 +271,23 @@ function ReferenceViewerInstance({ model, config, retry, pins, selectedDamageId,
         <Ionicons name="remove" size={20} color={Colors.textPrimary} />
       </TouchableOpacity>
     </View>
+    {markerLayout.listIds.length > 0 && <TouchableOpacity style={styles.control} onPress={() => setOpenedGroup(markerLayout.listIds)}
+      accessibilityRole="button" accessibilityLabel="Open damage marks as a list">
+      <Text style={styles.controlText}>View {markerLayout.listIds.length} damage marks</Text>
+    </TouchableOpacity>}
+    {groupedPins.length > 0 && <View style={styles.groupPicker} accessibilityLiveRegion="polite">
+      <Text style={styles.groupHeading}>Grouped damage records ({groupedPins.length})</Text>
+      <Text style={styles.instructions}>Choose a saved entry. Grouping changes only the screen controls, not its recorded location.</Text>
+      {groupedPins.map(pin => <TouchableOpacity key={pin.id} style={styles.groupEntry} disabled={!onDamagePinPress}
+        onPress={() => { setOpenedGroup(null); onDamagePinPress?.(pin.id); }} accessibilityRole="button"
+        accessibilityLabel={`Select damage ${pin.number}. ${model.panels.find(panel => panel.id === pin.zone)?.label ?? pin.zone}. ${pin.type || 'Other'}. ${pin.hasPhoto ? 'Photo attached.' : 'No photo attached.'}`}
+        accessibilityState={{ selected: selectedDamageId === pin.id, disabled: !onDamagePinPress }}>
+        <Text style={styles.controlText}>{pin.number}. {model.panels.find(panel => panel.id === pin.zone)?.label ?? pin.zone} — {pin.type || 'Other'}</Text>
+      </TouchableOpacity>)}
+      <TouchableOpacity style={styles.control} onPress={() => setOpenedGroup(null)} accessibilityRole="button" accessibilityLabel="Close grouped damage records">
+        <Text style={styles.controlText}>Close grouped records</Text>
+      </TouchableOpacity>
+    </View>}
     <Text style={styles.instructions}>{editable
       ? 'Drag to rotate. Tap a visible surface to mark damage, or choose a named area from the damage form.'
       : 'Drag to rotate. Use the numbered marks or saved damage list to inspect each entry.'}</Text>
@@ -257,10 +306,13 @@ const styles = StyleSheet.create({
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   control: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 11, paddingVertical: 9, borderRadius: 8, borderWidth: 1, borderColor: Colors.borderMuted, backgroundColor: Colors.bgCard },
   controlText: { color: Colors.textPrimary, fontFamily: FontFamily.medium, fontSize: FontSize.xs },
-  pin: { position: 'absolute', width: 44, height: 44, marginTop: -22, borderRadius: 22, borderWidth: 2, borderColor: Colors.onAccent, backgroundColor: palettes.light.warning, alignItems: 'center', justifyContent: 'center' },
+  pin: { position: 'absolute', width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: Colors.onAccent, backgroundColor: palettes.light.warning, alignItems: 'center', justifyContent: 'center' },
   approximate: { borderStyle: 'dashed' }, selected: { backgroundColor: palettes.light.accentDark, borderColor: palettes.light.textPrimary, borderWidth: 3 },
   pinText: { color: Colors.onAccent, fontFamily: FontFamily.bold, fontSize: FontSize.sm },
   photoBadge: { position: 'absolute', right: -2, top: -2, width: 17, height: 17, borderRadius: 8, backgroundColor: palettes.light.textPrimary, alignItems: 'center', justifyContent: 'center' },
+  groupPicker: { gap: 8, padding: 12, marginTop: 10, borderRadius: 10, backgroundColor: Colors.bgCard, borderWidth: 1, borderColor: Colors.borderMuted },
+  groupHeading: { color: Colors.textPrimary, fontFamily: FontFamily.semiBold, fontSize: FontSize.sm },
+  groupEntry: { minWidth: 44, minHeight: 44, padding: 10, borderRadius: 8, justifyContent: 'center', borderWidth: 1, borderColor: Colors.borderMuted },
   instructions: { color: Colors.textSecondary, fontFamily: FontFamily.regular, fontSize: FontSize.xs, lineHeight: 18, marginTop: 7 },
   unavailable: { alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, backgroundColor: Colors.bgCard, borderRadius: 12 },
   unavailableTitle: { color: Colors.textPrimary, fontFamily: FontFamily.semiBold, fontSize: FontSize.sm, textAlign: 'center' },

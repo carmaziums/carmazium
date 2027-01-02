@@ -674,8 +674,10 @@ export async function importFromUrl(params: {
   vrm: string;
   title?: string;
   damageModelIntent?: DamageModelIntent;
-}): Promise<{ id: string; slug: string } & DamageModelProvenance> {
-  const res = await apiClient<ApiResponse<{ id: string; slug: string } & DamageModelProvenance>>('/listings/import-from-url', {
+  vehicleType?: 'CAR' | 'HGV' | 'MOTORCYCLE';
+  bodyType?: string;
+}): Promise<{ id: string; slug: string; reusedExistingDraft?: boolean } & DamageModelProvenance> {
+  const res = await apiClient<ApiResponse<{ id: string; slug: string; reusedExistingDraft?: boolean } & DamageModelProvenance>>('/listings/import-from-url', {
     method: 'POST',
     body: JSON.stringify(params),
   });

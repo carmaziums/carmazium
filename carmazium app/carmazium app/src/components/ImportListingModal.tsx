@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -25,6 +25,15 @@ import { KeyboardStickyView } from './KeyboardStickyView';
 import { createPaymentSheet } from '../lib/paymentsApi';
 import { formatEngineDisplacement } from '../lib/engineDisplacement';
 import { createNativeWorkspaceScope, bindNativeWorkspaceOperations } from '../lib/nativeWorkspaceScope';
+import { getDamageCapabilities } from '../lib/damageApi';
+import type { DamageCapabilities } from '../lib/damageModelContract';
+import { retainImportDamageOrigin, importDamageCreateFields, importBodyOptions, importBodyLabel, normalizeImportBodySuggestion, CARAVAN_IMPORT_GUIDANCE } from '../lib/importDamageDraft';
+import { useAuthStore } from '../store/authStore';
+import { useWorkspaceStore } from '../store/workspaceStore';
+import { ListPickerSheet } from './filters/ListPickerSheet';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { MainStackParamList } from '../navigation/MainStackNavigator';
 
 import { IconButton } from './IconButton';
 import { Layout } from '../constants/layout';
@@ -82,13 +91,44 @@ const PLATFORM_STYLES: Record<string, { bg: string; text: string; label: string 
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => {
+export const ImportListingModal: React.FC<Props> = props => {
+  const owner = useAuthStore(state => state.isAuthenticated ? state.user?.id ?? null : null);
+  const loading = useAuthStore(state => state.isLoading);
+  const generation = useWorkspaceStore(state => state.generation);
+  if (loading || !owner) return null;
+  return <ImportListingModalContent key={JSON.stringify([owner, generation])} {...props} />;
+};
+
+const ImportListingModalContent: React.FC<Props> = ({ onClose, onImported }) => {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
   const [workspaceScope] = useState(createNativeWorkspaceScope);
+  const mounted = useRef(false);
+  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const isCurrent = useCallback(() => {
+    const auth = useAuthStore.getState();
+    return mounted.current && workspaceScope.isCurrent() && !auth.isLoading && auth.isAuthenticated
+      && auth.user?.id === workspaceScope.snapshot.userId;
+  }, [workspaceScope]);
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
   const operations = useMemo(() => bindNativeWorkspaceOperations(workspaceScope, {
-    previewImport, importFromUrl, createPaymentSheet, initPaymentSheet, presentPaymentSheet,
+    previewImport, importFromUrl, createPaymentSheet, initPaymentSheet, presentPaymentSheet, getDamageCapabilities,
   }), [workspaceScope, initPaymentSheet, presentPaymentSheet]);
+  const [damageOrigin, setDamageOrigin] = useState<DamageCapabilities | null>(null);
+  const [capabilityError, setCapabilityError] = useState<string | null>(null);
+  const [capabilityRetry, setCapabilityRetry] = useState(0);
+  useEffect(() => {
+    if (damageOrigin || !isCurrent()) return;
+    let active = true;
+    setCapabilityError(null);
+    void operations.getDamageCapabilities().then(value => {
+      const accepted = retainImportDamageOrigin(null, value);
+      if (active && isCurrent()) setDamageOrigin(previous => previous ?? accepted);
+    }).catch(() => {
+      if (active && isCurrent()) setCapabilityError('Vehicle shapes could not be checked. Retry before importing.');
+    });
+    return () => { active = false; };
+  }, [damageOrigin, capabilityRetry, operations, isCurrent]);
 
   const [step, setStep] = useState<Step>(1);
 
@@ -102,6 +142,9 @@ export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => 
   const [editTitle, setEditTitle] = useState('');
   const [editPrice, setEditPrice] = useState('');
   const [editVrm, setEditVrm] = useState('');
+  const [vehicleType, setVehicleType] = useState('');
+  const [bodyType, setBodyType] = useState('');
+  const [shapePickerOpen, setShapePickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -109,11 +152,12 @@ export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => 
   const [importedId, setImportedId] = useState<string | null>(null);
   const [selectedTier, setSelectedTier] = useState<BadgeTier>('BASIC');
   const [activating, setActivating] = useState(false);
+  const [reusedDraft, setReusedDraft] = useState(false);
 
   // ── Step 1 handler ──
 
   const handleFetch = async () => {
-    if (!workspaceScope.isCurrent()) return;
+    if (!isCurrent()) return;
     const trimmed = url.trim();
     if (!trimmed) { setFetchError('Paste a listing URL to continue.'); return; }
     if (!trimmed.startsWith('http')) { setFetchError('Enter a valid URL starting with http.'); return; }
@@ -121,22 +165,25 @@ export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => 
     setFetchError(null);
     try {
       const data = await operations.previewImport(trimmed);
+      if (!isCurrent()) return;
       setPreview(data);
       setEditTitle(data.title ?? '');
       setEditPrice(data.price ? String(Math.round(data.price)) : '');
       setEditVrm((data.vrm ?? '').toUpperCase());
+      setVehicleType(''); setBodyType(normalizeImportBodySuggestion(data.bodyType));
       setStep(2);
     } catch (err: any) {
-      if (!workspaceScope.isCurrent()) return;
+      if (!isCurrent()) return;
       setFetchError(err?.message ?? 'Could not fetch listing details. Check the URL and try again.');
     } finally {
-      if (workspaceScope.isCurrent()) setFetching(false);
+      if (isCurrent()) setFetching(false);
     }
   };
 
   // ── Step 2 handler ──
 
   const handleSave = async () => {
+    if (!isCurrent()) return;
     if (!workspaceScope.isCurrent() || !preview) return;
     const price = parseFloat(editPrice.replace(/[^0-9.]/g, ''));
     if (!editPrice.trim() || isNaN(price) || price <= 0) {
@@ -150,28 +197,32 @@ export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => 
     setSaving(true);
     setSaveError(null);
     try {
+      const classification = importDamageCreateFields(damageOrigin, vehicleType, bodyType);
       const res = await operations.importFromUrl({
         url: preview.originalUrl,
         price,
         vrm: editVrm.trim().toUpperCase(),
         title: editTitle.trim() || undefined,
+        ...classification,
       });
+      if (!isCurrent()) return;
       haptics.success();
       setImportedId(res.id);
+      setReusedDraft(res.reusedExistingDraft === true);
       onImported?.(res.id);
       setStep(3);
     } catch (err: any) {
-      if (!workspaceScope.isCurrent()) return;
+      if (!isCurrent()) return;
       setSaveError(err?.message ?? 'Could not save listing. Please try again.');
     } finally {
-      if (workspaceScope.isCurrent()) setSaving(false);
+      if (isCurrent()) setSaving(false);
     }
   };
 
   // ── Step 3 handler — activate via Stripe Payment Sheet ──
 
   const handleActivate = async () => {
-    if (!workspaceScope.isCurrent() || !importedId) return;
+    if (!isCurrent() || !importedId) return;
     const plan = PLANS.find(p => p.tier === selectedTier)!;
     setActivating(true);
     try {
@@ -182,6 +233,7 @@ export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => 
         currency: 'gbp',
         badgeTier: plan.tier,
       });
+      if (!isCurrent()) return;
       const { error: initError } = await operations.initPaymentSheet({
         merchantDisplayName: 'Carmazium',
         customerId: sheet.customerId,
@@ -203,21 +255,23 @@ export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => 
           },
         },
       });
+      if (!isCurrent()) return;
       if (initError) throw new Error(initError.message);
       const { error: presentError } = await operations.presentPaymentSheet();
+      if (!isCurrent()) return;
       if (presentError) {
         if (presentError.code !== 'Canceled') throw new Error(presentError.message);
         return; // user cancelled — stay on step 3
       }
       haptics.success();
       Alert.alert('Listing Published!', 'Your imported listing is now live.', [
-        { text: 'Done', onPress: () => { if (workspaceScope.isCurrent()) onClose(); } },
+        { text: 'Done', onPress: () => { if (isCurrent()) onClose(); } },
       ]);
     } catch (err: any) {
-      if (!workspaceScope.isCurrent()) return;
+      if (!isCurrent()) return;
       Alert.alert('Payment failed', err?.message ?? 'Could not process payment.');
     } finally {
-      if (workspaceScope.isCurrent()) setActivating(false);
+      if (isCurrent()) setActivating(false);
     }
   };
 
@@ -398,6 +452,36 @@ export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => 
 
               {/* Editable fields */}
               <Text style={st.sectionLabel}>CONFIRM DETAILS</Text>
+              {!damageOrigin && <View style={st.errorBox}>
+                <Text style={st.errorText}>{capabilityError ?? 'Checking available vehicle shapes…'}</Text>
+                {capabilityError && <TouchableOpacity accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => setCapabilityRetry(value => value + 1)}><Text style={st.errorText}>Retry shape check</Text></TouchableOpacity>}
+              </View>}
+              <Text style={st.fieldLabel}>VEHICLE TYPE</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                {(['CAR', 'MOTORCYCLE', 'HGV'] as const).map(type => <TouchableOpacity key={type} accessibilityRole="button" accessibilityState={{ selected: vehicleType === type }} disabled={saving} onPress={() => {
+                  setVehicleType(type);
+                  if (type === 'MOTORCYCLE' || !importBodyOptions(damageOrigin, type).includes(bodyType)) setBodyType('');
+                }} style={[st.specChip, { minHeight: 44, justifyContent: 'center', borderWidth: vehicleType === type ? 2 : 0, borderColor: Colors.accent }]}>
+                  <Text style={st.specChipValue}>{type === 'CAR' ? 'Car / light commercial' : type === 'MOTORCYCLE' ? 'Motorcycle' : 'HGV'}</Text>
+                </TouchableOpacity>)}
+              </View>
+              {vehicleType !== 'MOTORCYCLE' && <>
+                <Text style={st.fieldLabel}>BODY SHAPE</Text>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose body shape" disabled={!vehicleType || !damageOrigin || saving} style={[st.fieldInput, { minHeight: 44, justifyContent: 'center' }]} onPress={() => setShapePickerOpen(true)}>
+                  <Text style={st.specChipValue}>{bodyType && importBodyOptions(damageOrigin, vehicleType).includes(bodyType) ? importBodyLabel(bodyType) : 'Choose body shape'}</Text>
+                </TouchableOpacity>
+                <ListPickerSheet visible={shapePickerOpen} title="Body shape" options={importBodyOptions(damageOrigin, vehicleType).map(importBodyLabel)} selected={bodyType ? [importBodyLabel(bodyType)] : []} allLabel="Choose body shape" onClose={() => setShapePickerOpen(false)} onChange={values => {
+                  setBodyType(importBodyOptions(damageOrigin, vehicleType).find(value => importBodyLabel(value) === values[0]) ?? '');
+                }} />
+              </>}
+              <Text style={st.specChipLabel}>Check the shape yourself; the source advert is only a suggestion.</Text>
+              {bodyType === 'CARAVAN' && <View style={{ marginVertical: 12 }}>
+                <Text style={st.errorText}>{CARAVAN_IMPORT_GUIDANCE}</Text>
+                <TouchableOpacity accessibilityRole="button" style={[st.backLink, { minHeight: 44 }]} onPress={() => {
+                  if (!isCurrent()) return;
+                  onClose(); navigation.navigate('SellCarFlow', { listingType: 'CLASSIFIED', prefill: { bodyType: 'CARAVAN' } });
+                }}><Text style={st.backLinkText}>Open single vehicle listing form</Text></TouchableOpacity>
+              </View>}
 
               <Text style={st.fieldLabel}>TITLE</Text>
               <TextInput
@@ -443,7 +527,7 @@ export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => 
               <TouchableOpacity
                 style={[st.primaryBtn, saving && { opacity: 0.6 }]}
                 onPress={handleSave}
-                disabled={saving}
+                disabled={saving || !damageOrigin || bodyType === 'CARAVAN'}
                 activeOpacity={0.85}
               >
                 {saving ? (
@@ -456,7 +540,7 @@ export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => 
                 )}
               </TouchableOpacity>
 
-              <TouchableOpacity onPress={() => setStep(1)} style={st.backLink}>
+              <TouchableOpacity disabled={saving} onPress={() => setStep(1)} style={st.backLink}>
                 <Text style={st.backLinkText}>← Change URL</Text>
               </TouchableOpacity>
             </ScrollView>
@@ -473,7 +557,8 @@ export const ImportListingModal: React.FC<Props> = ({ onClose, onImported }) => 
                 <View style={st.successIcon}>
                   <Ionicons name="checkmark-circle" size={32} color={Colors.accentGreen} />
                 </View>
-                <Text style={st.successTitle}>Listing saved as draft</Text>
+                <Text style={st.successTitle}>{reusedDraft ? 'Existing draft resumed' : 'Listing saved as draft'}</Text>
+                {reusedDraft && <Text style={st.successSub}>Its saved vehicle shape and condition report are unchanged. Review the draft before submitting it.</Text>}
                 <Text style={st.successSub}>Choose a plan to make it live, or do it later from My Listings.</Text>
               </View>
 

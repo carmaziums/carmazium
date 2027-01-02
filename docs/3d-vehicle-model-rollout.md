@@ -60,7 +60,19 @@ Actual laptop review used the same existing Chrome target and passed 43 checks w
 
 The server now filters incompatible discovery before pagination, rejects incompatible full details after authorization, protects create/reuse/copy/convert before writes, and omits an incompatible purchase snapshot as a whole. Existing financial/handover obligations remain available. These measures do not repair an already-installed old renderer with preloaded data; the activation gate below remains separate.
 
-## Confirmed older-client paths that must be handled before activation
+## Integrated import, recovery and account-switch checks
+
+Website and native URL/CSV imports now capture their first successful capability response for the whole fresh session or batch. A failed lookup blocks creation and offers retry. Going back or retrying cannot upgrade a session that began under legacy rules. Closing the bulk form discards its inputs and origin together. A genuinely new schema-2 import requires an explicit matching vehicle/body classification; the confirmed pair determines both stored fields and model identity even when a later scrape or DVLA result disagrees. Missing CSV classification remains an actionable row error. Existing draft reuse is resolved first and preserves its original classification and condition report. Touring caravans are directed to the existing VIN/CRiS single-listing flow.
+
+An actual delayed-token test found that checking a React form before and after an awaited request was insufficient: an account switch during token acquisition could send the old form under the new account. The optional web request scope now verifies the captured owner, token subject, workspace and outgoing headers immediately before the first request and retries. It is passed separately from wire payloads by both imports and all existing captured Wizard journeys, including damage saves, HPI/retail checkout, conversion, publish and bounded pre-publish attribution. A scope rejection stops rather than retrying or entering a profile fallback. Existing unscoped callers retain their contract; the server still performs authentication and authorization.
+
+Both new viewers use the same screen-space grouping helper for overlapping markers. Each visible saved ID remains selectable in a bounded 44px group/list control; saved coordinates are never moved. Web keyboard focus enters the group and returns on selection, Close or Escape. The web projector performs one occlusion query per distinct saved point and stops repeating work when idle. Web GLB/context retry remounts only the selected viewer and clears only that model's loader entry. Native invalid-byte retry evicts only the captured model/cache generation. The seller editor blocks a 101st new record while allowing existing entries to be edited or removed.
+
+Actual laptop checks passed eight integrated cases in the same existing Chrome target, including 100 coincident transporter records at a 320px viewport, first/middle/last selection, keyboard focus, 100-entry enforcement, an unfinished entry surviving deliberate WebGL context loss, and a deliberately failed motorhome GLB successfully reloading from the retry button. The first runner's GLB assertion used stale resource timing; its retained evidence records that harness error. The corrected runner waits for the successful HTTP200 asset response and then verifies the rendered model. No production service, user account or upload was involved. Browser compositor timing and the focused Node geometry check are not physical-phone FPS measurements.
+
+The current-main backend CI failure was separately traced to one successful-upload test fixture whose fixed expiry was 1 January 2027. Only that fixture now uses a relative future date and asserts the exact persisted expiry. Its 20-test suite passes; real expiry validation is unchanged. The Library checkpoint records the separate focused test batches, independent review and browser evidence without summing overlapping tests as unique coverage.
+
+## Older-client acquisition paths and activation boundary
 
 The initial data foundation protects evidence from incompatible writes. It does not make old applications render new geometry. The completed viewer and server compatibility work must be reviewed together.
 
@@ -82,9 +94,30 @@ Native `DealerPurchaseDetailScreen` can open its viewer directly from `listingRe
 
 Preserve access to bids, offers, auction wins, delivery, communication, receipts and accounting obligations. Discovery filtering must not silently remove these records. Their vehicle navigation should use the guarded authoritative route, and their compatible readers should retain full evidence.
 
+### Exact obligation navigation inspected
+
+The pre-expansion source at `acb0fb9ea7ebc2dc22ec7a53b84d82a284faad01` was compared with the Block 7 candidate `e29c5a7`. The obligation navigation below is unchanged. Native source paths are relative to `carmazium app/carmazium app/src/`.
+
+| Obligation source | Native entry point | Request required before model presentation |
+| --- | --- | --- |
+| `/offers/my` | `screens/buyer/BuyerOffersScreen.tsx` vehicle-title tap | `getListingById` → `/listings/:id`; navigation to `VehicleDetail` occurs only after a non-null result. |
+| `/transactions/my`, `/offers/my`, `/listings/my-purchase-sales` | `screens/buyer/BuyerPurchaseHistoryScreen.tsx`, `handleViewVehicle` | The same guarded full listing fetch precedes `VehicleDetail`. |
+| `/bids/my` | `screens/buyer/BuyerBidsScreen.tsx`, `handleViewAuction` | `getListingById` must succeed before opening `LiveAuctionDetailed` with the auction ID. |
+| `/auctions/my/list`, `/auctions/my/won` | `screens/seller/SellerAuctionsScreen.tsx`, `handleTap` | `getListingById` must succeed before opening `LiveAuctionDetailed`. The nested obligation listing is not passed directly as a model preload. |
+| `/bids/my/active` and auction watchlist | `screens/main/DealerAuctionBuyingSections.tsx` | `AuctionDeepLink` receives an auction ID, then `getAuction` → `/auctions/:id` must succeed. |
+| Chat room listing summary | `screens/main/ChatScreen.tsx`, `handleOpenListing` | Retail calls `getListingById`; auction navigation uses `AuctionDeepLink` and the guarded auction fetch. The room and conversation remain accessible. |
+| `/dealers/purchases`, `/dealers/purchases/reconciled`, pending retail offers | `screens/main/DealerPurchasesScreen.tsx` → `DealerPurchaseDetail` | The destination requests `/dealers/purchases/:id`. The old viewer is inside the optional `listingRecord` section, so withholding that entire incompatible record prevents presentation while keeping financial and handover information. |
+| Auction notifications carrying an auction ID | `lib/notificationRouting.ts` | `getAuction` must succeed before returning `LiveAuctionDetailed`; failure falls back to bid history. |
+
+`lib/listingsApi.ts` returns null when its full listing request fails; the listed callers do not navigate with their obligation summary in that case. `screens/vehicle/AuctionDeepLinkScreen.tsx` presents an error instead of opening the auction on failure. The old auction detail screen also blocks its initial model view when its authoritative auction read fails. `screens/main/AuctionCompleteScreen.tsx` accepts identifiers and payment information, has no damage viewer, and does not navigate a nested listing directly into `VehicleDetail`; its payment and reconciliation actions remain available independently of damage presentation.
+
+The source review found no remaining route in this inspected set that newly acquires a schema-2 listing from an unfiltered obligation and feeds it directly to the old retail renderer. Some obligation endpoints deliberately retain full listing scalar fields, but their inspected navigation still passes through the guarded read. This is a source-level conclusion for the inspected revision, not proof about every historical installed binary.
+
+The rollout has never been activated. There are therefore no earlier production schema-2 listings to assume were cached by these old clients. The retail preload fallback is a conditional limitation if a new producer, external notification or unreviewed client supplies such a card; it is not, by itself, evidence that this cutover requires a mandatory app-update gate. The existing server acquisition guards must be in place before the first schema-2 row is created.
+
 ### Notifications and caching
 
-The inspected auction websocket events carry auction IDs, prices and status, not complete vehicle cards. Generic notification `screen`/`params` routing can accept a preloaded retail listing, however. Do not inject an incompatible complete v2 card through that bypass.
+The inspected auction websocket events carry auction IDs, prices and status, not complete vehicle cards. Generic notification `screen`/`params` routing can accept a preloaded retail listing, but no inspected backend producer sends a complete listing directly to `VehicleDetail` or `LiveAuctionDetailed`. Normal auction notification routing performs the guarded detail fetch described above. Preserve identifier-based routing when adding notification producers; do not introduce an incompatible complete v2 card through explicit parameters.
 
 Every capability-dependent response must merge the capability header into `Vary` without dropping existing values such as `Origin`. Authenticated snapshots and histories require private/no-store handling. Current reader header propagation must cover every route family whose nested vehicle response is gated.
 
@@ -93,6 +126,15 @@ Every capability-dependent response must merge the capability header into `Vary`
 Both `DAMAGE_MODEL_V2_ENABLED=true` and a valid non-future UTC `DAMAGE_MODEL_V2_ACTIVATED_AT` are required. Deployment alone must not activate the feature. Disabling fresh creation later must not downgrade rows already using schema 2.
 
 Do not distribute the intermediate data-foundation build as a complete capable reader: it already advertises schema 2 but its screen integration is unfinished. Activation follows integrated website/native viewers, old-client path checks, assets and applicable release evidence.
+
+The staged cutover requires the following evidence before changing the two activation settings:
+
+1. Deploy the additive server/data changes and compatibility guards with fresh schema-2 assignment disabled. Keep legacy rows, pre-release drafts, copied damage and purchase snapshots unchanged.
+2. Verify requests without a capability header, with an unsupported header, and with exact capability `2` through the actual deployed proxy/cache path. Confirm discovery filtering happens before limits/counts; authorized incompatible full reads fail; obligation rows remain available; and incompatible purchase `listingRecord` is wholly absent. Verify merged `Vary` values, including `Origin`, and private/no-store handling for authenticated responses.
+3. Deliver the integrated capable website/native readers with the immutable matching assets. Record the applicable physical Android/iOS WebView and signed-build delivery evidence separately from the completed Chrome harness checks. The capability header must travel with the completed reader, not an intermediate build.
+4. Exercise the inspected old-client obligation navigation against the guarded server, and the capable client's fresh, reused, legacy and purchase-snapshot flows. Record the authorised release decision and UTC activation timestamp only after the applicable acceptance gates pass.
+
+Disabling the fresh-creation flag after cutover is not a data rollback. Existing schema-2 listings still require compatible readers and the server guards; their saved models and coordinates must not be downgraded, reinterpreted or backfilled.
 
 The existing optional Play Store update prompt is not a mandatory minimum-version gate. Android OTA is disabled by the project's Play Store update policy. iOS runtime/update behavior does not establish that every installed binary has received this feature. Use the existing reviewed candidate and release workflows; do not repurpose a historical change-specific approval.
 
