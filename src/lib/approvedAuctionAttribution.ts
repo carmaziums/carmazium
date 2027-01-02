@@ -1,5 +1,8 @@
 import { hasTrackingConsent, TRACKING_CONSENT_STORAGE_KEY } from './trackingConsent'
 import { getAccessToken } from './supabase'
+import { workspaceRequestHeader } from './dashboardWorkspace'
+import { isSessionTokenForUser } from './supabaseSessionIdentity'
+import type { ApiRequestScope } from './apiClient'
 
 const enabled = () => process.env.NEXT_PUBLIC_APPROVED_AUCTION_ATTRIBUTION === 'true'
 const API = process.env.NEXT_PUBLIC_API_URL || 'https://carmazium-hjoh9w.fly.dev'
@@ -21,8 +24,10 @@ function googleId(field: 'client_id' | 'session_id'): Promise<string | undefined
 }
 
 /** Bounded, optional attribution BEFORE publish; never blocks selling a car. */
-export async function captureApprovedAuctionAttribution(listingId: string): Promise<void> {
+export async function captureApprovedAuctionAttribution(listingId: string, requestScope?: ApiRequestScope): Promise<void> {
     if (!enabled() || typeof window === 'undefined' || !hasTrackingConsent()) return
+    const scope = requestScope ? { ...requestScope } : undefined
+    if (scope && !scope.isCurrent()) return
     let finished = false
     const work = async () => {
         try {
@@ -31,6 +36,8 @@ export async function captureApprovedAuctionAttribution(listingId: string): Prom
                 googleId('client_id'), googleId('session_id'), getAccessToken(),
             ])
             if (finished || !hasTrackingConsent() || !token || !clientId || !stored.decidedAt) return
+            if (scope && (!scope.isCurrent() || !isSessionTokenForUser(token, scope.ownerId)
+                || (workspaceRequestHeader(token)['X-Carmazium-Workspace'] ?? 'default') !== scope.workspace)) return
             await fetch(`${API}/analytics/auction-attribution`, {
                 method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(500),
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },

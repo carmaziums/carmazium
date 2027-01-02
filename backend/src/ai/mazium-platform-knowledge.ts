@@ -86,12 +86,12 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
         id: 'sell-caravan-campervan',
         triggers: /\b(?:caravan|campervan|motorhome|towable)\b/i,
         facts: [
-            'The listing wizard has a combined Caravan / Campervan selection, with separate Caravan (towable) and Campervan (motorised) body types; supported listings can be filtered by the appropriate type.',
+            'On the updated compatible listing clients, choose Caravan / Campervan / Motorhome, then Caravan (towable), Campervan (van conversion) or Motorhome (motorised). Older installed clients may still show the earlier Caravan / Campervan labels; confirm the actual client before giving exact button instructions.',
             'A towable touring caravan can be listed manually without a registration number, VIN/CRiS or motor-vehicle specifications. It needs at least one photo and honest seller declarations. Motorised campervans and the backend MOTORHOME classification retain required registration, mileage, fuel, transmission and normal 10-photo rules.',
             'The seller chooses price or auction reserve as applicable; do not promise an automatic valuation for a caravan.',
             'Begin from /sell; choose the caravan/campervan option when entering the listing. Backend support for MOTORHOME does not prove that a separate Motorhome choice or expanded 3D model is available in the customer\'s current website or installed app.'
         ].join(' '),
-        sources: ['src/app/sell/page.tsx','backend/src/listings/caravan-listings.spec.ts','backend/prisma/schema.prisma']
+        sources: ['src/app/sell/page.tsx','src/components/listing/ListingWizard.tsx','carmazium app/carmazium app/src/screens/sell/SellCarFlowScreen.tsx','backend/src/listings/caravan-listings.spec.ts','backend/prisma/schema.prisma']
     },
     {
         id: 'retail-listing-packages',
@@ -279,7 +279,7 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
     },
     {
         id: 'listing-validation-review',
-        triggers: /\b(?:missing field|mandatory|required|doors|seats|service history|keys|photos?|pictures?|images?|upload failed|fault declaration|damage|review|approval|rejected|draft|publish|not live|listing pending)\b/i,
+        triggers: /\b(?:missing field|mandatory|required|doors|seats|service history|keys|photos?|pictures?|images?|upload failed|fault declaration|damage|review|approval|rejected|draft|publish|not live|listing pending|url import|bulk import|csv|shape check|import\b.{0,50}\b(?:url|link|csv|motorcycle))\b/i,
         facts: [
             'The Listing Wizard requires accurate vehicle details, service history, keys, separately declared mechanical and electrical faults, and images. Missing required answers are highlighted during submission.',
             'Normal car listings require at least 10 photos to publish; touring caravans have a one-photo minimum. Up to 100 uploaded images are supported; the 10-photo rule is not reimposed merely when editing a previously saved listing.',
@@ -287,9 +287,10 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
             'Check the status and any review feedback in the seller My Cars or dealer Inventory dashboard; only authorised staff can confirm why a particular listing was rejected or why an approval failed.',
             'Listing photos accept JPG/JPEG, PNG, WebP, HEIC/HEIF source files up to 50MB each. The browser converts and compresses them before upload; do not invent a 10MB source-file limit. For HEIC conversion errors, export as JPEG and retry. Keep the saved draft before reloading or clearing browser data.',
             'When editing a listing on the updated website, wait for existing damage information to load. If it fails, use Retry loading damage on the photos step. A successful empty result needs no fictitious damage entry; a failed read is not a damage-free declaration. Do not claim a specific customer listing has been fixed without verification.',
+            'The updated website new-listing form offers Retry condition form when vehicle-shape availability cannot be checked and must wait for a successful check. Updated URL/CSV import dialogs use Retry shape check. Resumed drafts keep their saved model. For a new-format import, CAR and HGV require a confirmed matching body shape; MOTORCYCLE requires body_type to be empty and selects its motorcycle shape automatically. A reused draft keeps its existing condition report. Touring caravans use the single-listing form, not the vehicle-registration import.',
             'If photos fail to upload, ask for the device and exact error, then give the relevant upload troubleshooting steps without pretending to inspect their files.'
         ].join(' '),
-        sources: ['src/components/listing/ListingWizard.tsx','src/lib/vehiclePhotoCompression.ts','backend/src/listings/listings.service.ts','src/app/dashboard/dealer/inventory/page.tsx']
+        sources: ['src/components/listing/ListingWizard.tsx','src/lib/importDamageDraft.ts','src/lib/vehiclePhotoCompression.ts','backend/src/listings/listings.service.ts','src/app/dashboard/dealer/inventory/page.tsx']
     },
     {
         id: 'seller-reported-damage',
@@ -297,19 +298,21 @@ export const PLATFORM_KNOWLEDGE: readonly PlatformKnowledgeTopic[] = [
         facts: [
             'Live listing and auction condition reports display current seller-reported damage, not an independent inspection or an immutable auction-time snapshot. A separately labelled purchase snapshot uses its own captured evidence and time; do not substitute a live report for it.',
             'Legacy modelled reports use the existing generic saloon, hatchback or SUV references. These and any expanded reference models are not scans of the actual vehicle.',
-            'The upgraded native declaration viewer lets sellers tap a surface point and save individual damage descriptions and photographs. Multiple records on the same panel have separate IDs and can be edited or removed; rotating the model should not declare damage.',
+            'On compatible updated clients, sellers can tap a surface point and save individual damage descriptions and photographs. Multiple records on the same panel have separate IDs and can be edited or removed; rotating the model should not declare damage.',
             'A legacy listing or draft keeps the original damage reference when edited or converted. A body correction must stay within the same legacy model family. Ask support about conflicting classifications. Historical mismatches can still display an approximate marker.',
             'Legacy exact points keep their reference-model body type; if the displayed legacy body family changes, the point is shown only as an approximate panel marker, while the original coordinates and photo remain saved.',
             'Expanded schema-2 damage models are disabled by default and require separate server activation. Only genuinely new drafts with explicit fresh intent from a compatible client after activation can receive that format. A backend deployment or catalogue entry alone does not enable it; do not claim activation or delivery of a compatible website or native app without release evidence.',
+            'The prepared expanded catalogue has 20 original body-family references: saloon, hatchback, SUV, estate, coupe, convertible, MPV, van, pickup, motorcycle, campervan, motorhome, touring caravan, and HGV tractor, box, curtain, flatbed, tipper, tanker and transporter. Motorcycle selection uses the vehicle type; campervan and motorhome are distinct shapes. This catalogue is not evidence that a particular listing or installed app already uses it.',
             'Existing and reused drafts, relisting, channel conversion and copied or linked evidence retain their saved damage format and model binding. Later edits or reopening an old draft do not upgrade it. Do not recommend copying saved evidence into a new listing to migrate it.',
             'Schema-2 exact points are bound to the saved model ID and revision. An ordinary body-type edit that needs a different model is refused, even with an empty report; it must not move old points onto a new shape. Ask support to review a classification conflict. Unknown or unsupported formats cannot be overwritten as legacy or cleared by an incompatible client.',
             'Changing a vehicle to a caravan is blocked while saved vehicle damage remains. Review those declarations first; changing the type must never silently erase evidence.',
             'Buyer marker numbers correspond to saved damage records. Older panel-only records may use clearly labelled approximate positions; a marker without exact saved coordinates must not be described as an exact impact location.',
+            'In the expanded viewer, overlapping marks open a list of their separate numbered records; grouping does not move saved damage points. A report can add up to 100 damage records, then existing entries can still be edited or removed. Buyers can select marks and read evidence but cannot add damage. Manual areas describe unmodelled surfaces or interiors without inventing an exact 3D location.',
             'Auction damage is retrieved through the authorised auction route, including eligible ended unsold auctions whose listing has returned to Draft and published sold lots. The seller can view their own auction; other viewers need the relevant verified dealer Trade Exchange permission or authorised admin access. This does not open unrelated private drafts.',
             'Deleted or withdrawn stock and cancelled auctions are unavailable through this route. A failed damage request means the condition information could not be loaded; it is not evidence that the vehicle is damage-free. A legacy generic model may still be visible. A newer report may require a compatible client and remain unavailable with its saved evidence unchanged; do not invent coordinates, a clean grade or a replacement report.',
             'For an independent assessment, use the separate inspection service; do not call a seller declaration a certified inspection. Native changes only appear after the updated app is distributed.'
         ].join(' '),
-        sources: ['backend/src/auctions/auctions.service.ts','backend/src/auctions/auction-damage-access.ts','backend/src/auctions/trade-access.ts','backend/src/damage/damage-model-version.ts','backend/src/damage/damage.service.ts','backend/src/listings/listings.service.ts','backend/src/dealers/purchase-listing-record.ts','src/app/auctions/live/[id]/page.tsx','carmazium app/carmazium app/src/components/damage/ThreeDVehicleViewer.tsx','carmazium app/carmazium app/src/lib/nativeDamageRecords.ts','carmazium app/carmazium app/src/lib/damageMarkers.ts']
+        sources: ['backend/src/auctions/auctions.service.ts','backend/src/auctions/auction-damage-access.ts','backend/src/auctions/trade-access.ts','backend/src/damage/damage-model-version.ts','backend/src/damage/damage.service.ts','backend/src/listings/listings.service.ts','backend/src/dealers/purchase-listing-record.ts','src/app/auctions/live/[id]/page.tsx','src/components/listing/VehicleDamageMapper.tsx','src/components/listing/ReferenceVehicleViewer.tsx','src/lib/buyerDamagePresentation.ts','src/lib/damageModelRegistry.ts','carmazium app/carmazium app/src/components/damage/ThreeDVehicleViewer.tsx','carmazium app/carmazium app/src/components/damage/SellerDamageEditor.tsx','carmazium app/carmazium app/src/components/damage/ReferenceVehicleViewer.tsx','carmazium app/carmazium app/src/components/damage/BuyerDamageViewer.tsx','carmazium app/carmazium app/src/lib/nativeDamageRecords.ts','carmazium app/carmazium app/src/lib/nativeDamageEvidence.ts','carmazium app/carmazium app/src/lib/damageMarkers.ts']
     },
     {
         id: 'listing-status-and-relisting',

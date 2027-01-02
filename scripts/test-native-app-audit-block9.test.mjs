@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { prepareAndroidQa } from './ci/prepare-android-qa.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const read = p => readFileSync(resolve(root,p), 'utf8');
@@ -11,14 +12,21 @@ const read = p => readFileSync(resolve(root,p), 'utf8');
 test('Android test APK includes phone ARM64 and x86 emulator architectures', () => {
   const workflow = read('.github/workflows/carmazium-android-offline-qa-apk.yml');
   assert.ok(workflow.includes('-PreactNativeArchitectures=arm64-v8a,x86_64'));
-  assert.ok(workflow.includes("app.expo.android.package = 'uk.carmazium.qa'"));
-  assert.ok(workflow.includes("app.expo.updates.enabled = false"));
+  assert.ok(workflow.includes('node ../../scripts/ci/prepare-android-qa.mjs'));
   assert.ok(workflow.includes("EXPO_PUBLIC_QA_READ_ONLY: '1'"));
   assert.ok(workflow.includes("EXPO_PUBLIC_QA_COMMIT_SHA: ${{ github.sha }}"));
   assert.ok(workflow.includes("name: CarMazium-Android-QA"));
-  const app = JSON.parse(read('carmazium app/carmazium app/app.json')).expo;
-  assert.equal(app.android.package, 'uk.carmazium.app');
-  assert.equal(app.updates.enabled, true);
+  const app = JSON.parse(read('carmazium app/carmazium app/app.json'));
+  const before = structuredClone(app);
+  const baseline = prepareAndroidQa({ app, eas: JSON.parse(read('carmazium app/carmazium app/eas.json')),
+    mode: 'baseline', eventName: 'push', sourceSha: 'c'.repeat(40), readOnlyFlag: '1' });
+  assert.equal(baseline.app.expo.android.package, 'uk.carmazium.qa');
+  assert.equal(baseline.app.expo.updates.enabled, false);
+  assert.equal(baseline.app.expo.updates.url, undefined);
+  assert.equal(baseline.env.EXPO_PUBLIC_QA_3D_REFERENCE_FIXTURE, '0');
+  assert.deepEqual(app, before, 'QA preparation must not alter production architecture or identity settings');
+  assert.equal(app.expo.android.package, 'uk.carmazium.app');
+  assert.equal(app.expo.updates.enabled, true);
 });
 
 test('emulator smoke test installs only the same-run artifact, with no login', () => {

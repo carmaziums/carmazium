@@ -32,7 +32,7 @@ test('auction listing identity and truthful gearbox survive API merge', () => {
     }).outputText;
     new Function('require', 'module', 'exports', code)(id => {
       if (id === './apiClient') return { apiClient: () => { throw new Error('Unexpected network request'); } };
-      assert.ok(['./listingsApi', './transmission'].includes(id), 'Unexpected dependency: ' + id);
+      assert.ok(['./listingsApi', './transmission', './damageModelContract'].includes(id), 'Unexpected dependency: ' + id);
       return load(id.slice(2));
     }, module, module.exports);
     return module.exports;
@@ -87,7 +87,19 @@ test('seller VRM resets, listing submit mutex, and UK-local auction dates coexis
   assert.ok(sell.includes('Limited market evidence. This is a rough guide'));
   assert.ok(sell.includes('ESTIMATED DEALER AUCTION VALUE'));
   assert.ok(sell.includes('SUGGESTED RETAIL ASKING PRICE'));
-  assert.ok(sell.includes('if (publishingInFlightRef.current) return'));
+  const ast = ts.createSourceFile('SellCarFlowScreen.tsx', sell, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let publish;
+  function visit(node) {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === 'handlePublish') publish = node;
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
+  const entry = publish?.body?.statements[0];
+  assert.ok(entry && ts.isIfStatement(entry) && ts.isReturnStatement(entry.thenStatement));
+  const enter = new Function('publishingInFlightRef', 'hpiUnlockingRef', entry.getText(ast) + '; return true;');
+  for (const publishing of [false, true]) for (const checkout of [false, true]) {
+    assert.equal(enter({ current: publishing }, { current: checkout }), publishing || checkout ? undefined : true);
+  }
   assert.ok(sell.includes('publishingInFlightRef.current = false'));
   assert.ok(sell.includes('auctionPayload.startTime = parsedStart.toISOString()'));
   assert.ok(!mobile('src/lib/valuationApi.ts').includes('localFallbackValuation'));

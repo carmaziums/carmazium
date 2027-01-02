@@ -189,6 +189,54 @@ describe('MaziuM source-verified public platform knowledge', () => {
         expect(answer).toContain('Motorised campervans and the backend MOTORHOME classification retain required registration, mileage, fuel, transmission and normal 10-photo rules');
         expect(answer).toContain('Backend support for MOTORHOME does not prove that a separate Motorhome choice or expanded 3D model is available');
         expect(answer).toContain('current website or installed app');
+        expect(answer).toContain('On the updated compatible listing clients');
+        expect(answer).toContain('Caravan / Campervan / Motorhome');
+        expect(answer).toContain('Campervan (van conversion) or Motorhome (motorised)');
+        expect(answer).toContain('confirm the actual client before giving exact button instructions');
+    });
+
+    it('describes the prepared twenty-shape catalogue without claiming it is active on an existing listing', () => {
+        const answer = platformKnowledgeFor('Which 3D reference models are available?', 1);
+        expect(answer).toContain('20 original body-family references');
+        expect(answer).toContain('motorcycle, campervan, motorhome, touring caravan');
+        expect(answer).toContain('HGV tractor, box, curtain, flatbed, tipper, tanker and transporter');
+        expect(answer).toContain('not evidence that a particular listing or installed app already uses it');
+        expect(answer).toContain('Only genuinely new drafts');
+    });
+
+    it('keeps overlapping damage records selectable and manual locations honest', () => {
+        const answer = platformKnowledgeFor('How do overlapping damage marks work?', 1);
+        expect(answer).toContain('grouping does not move saved damage points');
+        expect(answer).toContain('up to 100 damage records');
+        expect(answer).toContain('existing entries can still be edited or removed');
+        expect(answer).toContain('Buyers can select marks and read evidence but cannot add damage');
+        expect(answer).toContain('without inventing an exact 3D location');
+    });
+
+    it('retrieves fresh-form retry and import classification guidance without upgrading resumed drafts', () => {
+        const answer = platformKnowledgeFor('My vehicle photos step has a required field error', 1);
+        expect(answer).toContain('Retry condition form');
+        expect(answer).toContain('updated website new-listing form');
+        expect(answer).toContain('must wait for a successful check');
+        expect(answer).toContain('Resumed drafts keep their saved model');
+        expect(answer).toContain('CAR and HGV require a confirmed matching body shape');
+        expect(answer).toContain('Touring caravans use the single-listing form');
+    });
+
+    it.each([
+        'Can I import a motorcycle from a URL?',
+        'How do I bulk import a CSV?',
+        'The shape check failed on my import',
+        'Import from URL',
+        'Can I import a car from a URL?',
+    ])('retrieves actual import classification and retry guidance: %s', question => {
+        const answer = platformKnowledgeFor(question, 1);
+        expect(answer).toContain('[listing-validation-review]');
+        expect(answer).toContain('Updated URL/CSV import dialogs use Retry shape check');
+        expect(answer).toContain('CAR and HGV require a confirmed matching body shape');
+        expect(answer).toContain('MOTORCYCLE requires body_type to be empty');
+        expect(answer).toContain('selects its motorcycle shape automatically');
+        expect(answer).toContain('A reused draft keeps its existing condition report');
     });
 
     it('has an existing first-party source file for every knowledge claim', () => {

@@ -6,7 +6,7 @@ import dynamic from "next/dynamic"
 import { Box, Camera, ClipboardList, History, ShieldAlert } from "lucide-react"
 import { ImageLightbox } from "@/components/features/ImageLightbox"
 import { ThreeDErrorBoundary } from "@/components/listing/ThreeDErrorBoundary"
-import { buildBuyerDamagePins, type PublicDamageRecord } from "@/lib/damageMarkers"
+import { presentBuyerDamage } from "@/lib/buyerDamagePresentation"
 import { parseVehicleImagePresentation } from "@/lib/vehicleImagePresentation"
 import type { PurchaseListingRecord } from "@/lib/dealerPurchaseDetail"
 
@@ -35,18 +35,27 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
  */
 export function PurchaseVehicleRecord({ record, title, purchasedAt = null }: { record: PurchaseListingRecord; title: string; purchasedAt?: string | null }) {
     const photos = React.useMemo(
-        () => record.images.filter(Boolean).map(raw => ({ raw, src: parseVehicleImagePresentation(raw).src })),
+        () => (Array.isArray(record.images) ? record.images : []).filter((raw): raw is string => typeof raw === 'string' && Boolean(raw))
+            .map(raw => ({ raw, src: parseVehicleImagePresentation(raw).src })),
         [record.images])
-    const damagePhotos = React.useMemo(
-        () => record.damage.map(d => d.imageUrl).filter((u): u is string => !!u), [record.damage])
-    const [lightbox, setLightbox] = React.useState<{ images: string[]; index: number } | null>(null)
+    // The purchase record owns its damage and model identity. A later live
+    // listing report must never repair or replace this saved evidence.
+    const damagePresentation = React.useMemo(() => presentBuyerDamage({ source: 'purchase', snapshot: record }), [record])
+    const damageRecords = damagePresentation.records
+    const damagePhotos = damagePresentation.photoUrls
+    const damagePins = damagePresentation.pins
+    const [lightbox, setLightbox] = React.useState<{ record: PurchaseListingRecord; images: string[]; index: number } | null>(null)
     const [show3d, setShow3d] = React.useState(false)
     // Owner policy: gallery photos are not kept forever (only damage evidence
     // is), so a photo may disappear once the seller's listing or account goes.
     const [missing, setMissing] = React.useState<Set<number>>(() => new Set())
     const [selectedDamageId, setSelectedDamageId] = React.useState<string | null>(null)
-    const damagePins = React.useMemo(
-        () => buildBuyerDamagePins(record.damage as unknown as PublicDamageRecord[], record.bodyType), [record.damage, record.bodyType])
+    React.useEffect(() => {
+        setLightbox(null)
+        setShow3d(false)
+        setSelectedDamageId(null)
+        setMissing(new Set())
+    }, [record])
     const d = record.sellerDeclarations
     const features = Array.isArray(record.features) ? (record.features as unknown[]).filter(f => typeof f === "string") as string[] : []
 
@@ -71,7 +80,7 @@ export function PurchaseVehicleRecord({ record, title, purchasedAt = null }: { r
                     <p className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]"><Camera size={14} /> {photos.length} photos</p>
                     <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                         {photos.map((p, i) => (
-                            <button key={`${p.raw}-${i}`} type="button" onClick={() => setLightbox({ images: photos.map(x => x.src), index: i })}
+                            <button key={`${p.raw}-${i}`} type="button" onClick={() => setLightbox({ record, images: photos.map(x => x.src), index: i })}
                                 className="relative aspect-[4/3] overflow-hidden rounded-lg border border-[var(--border-default)]"
                                 aria-label={`Open photo ${i + 1} of ${photos.length}`}>
                                 {missing.has(i) ? (
@@ -115,7 +124,7 @@ export function PurchaseVehicleRecord({ record, title, purchasedAt = null }: { r
                 <Row label="Keys" value={record.numberOfKeys} />
                 <Row label="Service history" value={record.serviceHistory} />
                 <Row label="MOT" value={[record.motStatus, record.motExpiryDate ? `expires ${fmtDate(record.motExpiryDate)}` : null].filter(Boolean).join(", ")} />
-                <Row label="Seller-reported exterior grade" value={record.exteriorGrade ? `Grade ${record.exteriorGrade}` : null} />
+                <Row label={record.damageSchemaVersion === 2 ? 'Reported damage grade' : 'Seller-reported exterior grade'} value={damagePresentation.canGrade && damagePresentation.grade !== null ? `Grade ${damagePresentation.grade}` : null} />
                 <Row label="Insurance write-off" value={record.writeOffCategory && record.writeOffCategory !== "NONE" ? record.writeOffCategory : null} />
                 {features.length > 0 && <Row label="Features" value={features.join(", ")} />}
             </div>
@@ -130,8 +139,10 @@ export function PurchaseVehicleRecord({ record, title, purchasedAt = null }: { r
             </div>
 
             <div>
-                <h3 className="mb-2 text-sm font-black">Declared damage ({record.damage.length})</h3>
-                {record.damage.length > 0 && damagePins.length > 0 && (
+                <h3 className="mb-2 text-sm font-black">Declared damage{damagePresentation.availability === 'ready' ? ` (${damageRecords.length})` : ''}</h3>
+                {record.damageSchemaVersion === 2 && damagePresentation.canGrade && damagePresentation.grade !== null && <p className="mb-3 text-sm text-[var(--text-muted)]">This grade reflects the count of seller-reported damage entries. It is not an independent inspection.</p>}
+                {damagePresentation.reason && <p role="status" className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-[var(--text-secondary)]">{damagePresentation.reason}</p>}
+                {damagePresentation.canRenderModel && damagePins.length > 0 && (
                     <div className="mb-3">
                         <button type="button" onClick={() => setShow3d(v => !v)} aria-expanded={show3d}
                             className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-default)] px-4 text-sm font-semibold hover:border-primary/50">
@@ -139,17 +150,19 @@ export function PurchaseVehicleRecord({ record, title, purchasedAt = null }: { r
                         </button>
                         {show3d && (
                             <div className="mt-3">
-                                <ThreeDErrorBoundary fallback={
+                                <ThreeDErrorBoundary key={`${damagePresentation.viewerProvenance.damageSchemaVersion}:${damagePresentation.viewerProvenance.damageModelId}`} fallback={
                                     <p className="rounded-xl border border-[var(--border-default)] p-4 text-sm text-[var(--text-muted)]">
                                         3D preview isn&apos;t available on this device. The damage is listed below.
                                     </p>
                                 }>
                                     <ThreeDVehicleViewer
                                         bodyType={record.bodyType ?? undefined}
-                                        markedZones={record.damage.map(r => r.part)}
-                                        selectedZone={record.damage.find(r => r.id === selectedDamageId)?.part ?? null}
+                                        damageSchemaVersion={damagePresentation.viewerProvenance.damageSchemaVersion}
+                                        damageModelId={damagePresentation.viewerProvenance.damageModelId}
+                                        markedZones={damageRecords.flatMap(r => r.rawPart ? [r.rawPart] : [])}
+                                        selectedZone={selectedDamageId ? damageRecords.find(r => r.id === selectedDamageId)?.rawPart ?? null : null}
                                         onZoneClick={part => {
-                                            const match = record.damage.find(r => r.part === part)
+                                            const match = damageRecords.find(r => r.rawPart === part)
                                             setSelectedDamageId(prev => prev === match?.id ? null : match?.id ?? null)
                                         }}
                                         damagePins={damagePins}
@@ -161,24 +174,25 @@ export function PurchaseVehicleRecord({ record, title, purchasedAt = null }: { r
                         )}
                     </div>
                 )}
-                {record.damage.length === 0 ? <p className="text-sm text-[var(--text-muted)]">No damage was declared on the listing.</p> : (
+                {damagePresentation.canSayNoDamage && <p className="text-sm text-[var(--text-muted)]">No damage was declared on the listing.</p>}
+                {damageRecords.length > 0 && (
                     <ul className="space-y-2">
-                        {record.damage.map(item => (
-                            <li key={item.id} className={`flex items-center gap-3 rounded-xl border p-2 ${selectedDamageId === item.id ? "border-primary" : "border-[var(--border-default)]"}`}>
+                        {damageRecords.map(item => (
+                            <li key={item.key} className={`flex items-center gap-3 rounded-xl border p-2 ${item.id && selectedDamageId === item.id ? "border-primary" : "border-[var(--border-default)]"}`}>
                                 {item.imageUrl ? (
-                                    <button type="button" onClick={() => setLightbox({ images: damagePhotos, index: damagePhotos.indexOf(item.imageUrl!) })}
+                                    <button type="button" onClick={() => setLightbox({ record, images: damagePhotos, index: damagePhotos.indexOf(item.imageUrl!) })}
                                         className="relative h-14 w-20 shrink-0 overflow-hidden rounded-lg" aria-label={`Open damage photo: ${item.part}`}>
                                         <Image src={item.imageUrl} alt="" fill sizes="80px" className="object-cover" />
                                     </button>
                                 ) : <span className="h-14 w-20 shrink-0 rounded-lg bg-[var(--bg-input)]" aria-hidden />}
-                                <span className="text-sm"><span className="font-bold">{damagePins.find(p => p.id === item.id) ? `${damagePins.find(p => p.id === item.id)!.number}. ` : ""}{item.part}</span><br /><span className="text-[var(--text-muted)]">{item.type} · {item.size}</span></span>
+                                <span className="text-sm"><span className="font-bold">{damagePins.find(p => p.id === item.id) ? `${damagePins.find(p => p.id === item.id)!.number}. ` : ""}{item.part}</span><br /><span className="text-[var(--text-muted)]">{item.type}{item.size ? ` · ${item.size}` : ''}</span>{item.description && item.description !== item.type && <span className="mt-1 block whitespace-pre-wrap text-[var(--text-secondary)]">{item.description}</span>}{item.issue && <span className="mt-1 block text-xs text-amber-500">{item.issue}</span>}</span>
                             </li>
                         ))}
                     </ul>
                 )}
             </div>
 
-            {lightbox && <ImageLightbox images={lightbox.images} alt={title} startIndex={Math.max(0, lightbox.index)} open onClose={() => setLightbox(null)} />}
+            {lightbox && lightbox.record === record && <ImageLightbox images={lightbox.images} alt={title} startIndex={Math.max(0, lightbox.index)} open onClose={() => setLightbox(null)} />}
         </section>
     )
 }

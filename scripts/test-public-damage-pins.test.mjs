@@ -1,15 +1,28 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
-// Transpile the self-contained TS utility for real behavioural unit tests.
-// Works with the Node version installed by the project's existing CI.
-const source = readFileSync(new URL('../src/lib/damageMarkers.ts', import.meta.url), 'utf8')
-const compiled = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 },
-}).outputText
-const { buildBuyerDamagePins } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'))
+// Load the real registry dependencies; the legacy behavioral fixtures below are
+// unchanged by the additional schema-2 overload.
+const loaded = new Map()
+function load(file) {
+  if (loaded.has(file)) return loaded.get(file)
+  const module = { exports: {} }
+  loaded.set(file, module.exports)
+  const compiled = ts.transpileModule(readFileSync(file, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const require = name => {
+    if (!name.startsWith('./')) throw new Error('Unexpected marker dependency: ' + name)
+    return load(resolve(dirname(file), name + '.ts'))
+  }
+  new Function('module', 'exports', 'require', compiled)(module, module.exports, require)
+  return module.exports
+}
+const { buildBuyerDamagePins } = load(fileURLToPath(new URL('../src/lib/damageMarkers.ts', import.meta.url)))
 
 test('seller-tapped coordinates are retained exactly and numbered with their matching reports', () => {
   const pins = buildBuyerDamagePins([

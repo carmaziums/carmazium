@@ -5,7 +5,12 @@ import React, { useState } from "react"
 import { X, Link2, Loader2, CheckCircle, AlertTriangle, ExternalLink, Image as ImageIcon, Zap, Shield, Star } from "lucide-react"
 import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
-import { previewImport, importFromUrl, createListingCheckout, type ScrapedListingPreview } from "@/lib/listingApi"
+import { previewImport, importFromUrl, createListingCheckout, type ScrapedListingPreview, type BodyTypeValue } from "@/lib/listingApi"
+import { useAuth } from "@/context/AuthContext"
+import { getSellerDraftWorkspace } from "@/lib/sellerDraftWorkspace"
+import { getDamageCapabilities } from "@/lib/damageApi"
+import type { DamageCapabilities } from "@/lib/damageModelContract"
+import { retainImportDamageOrigin, importDamageCreateFields, importBodyOptions, importBodyLabel, normalizeImportBodySuggestion, CARAVAN_IMPORT_GUIDANCE } from "@/lib/importDamageDraft"
 
 // ─── Plan definitions ────────────────────────────────────────────────────────
 
@@ -70,7 +75,38 @@ interface Props {
 
 type Step = 'url' | 'preview' | 'done'
 
-export function ImportListingModal({ onClose, onImported }: Props) {
+export function ImportListingModal(props: Props) {
+    const { user, loading } = useAuth()
+    const workspace = getSellerDraftWorkspace(user?.id ?? '')
+    if (loading || !user?.id) return null
+    return <ImportListingModalContent key={JSON.stringify([user.id, workspace])} {...props} />
+}
+
+function ImportListingModalContent({ onClose, onImported }: Props) {
+    const { user, loading: authLoading } = useAuth()
+    const [session] = useState(() => ({ ownerId: user?.id ?? '', workspace: getSellerDraftWorkspace(user?.id ?? '') }))
+    const currentOwnerRef = React.useRef<string | null>(null)
+    React.useLayoutEffect(() => {
+        currentOwnerRef.current = authLoading ? null : user?.id ?? null
+        return () => { currentOwnerRef.current = null }
+    }, [user?.id, authLoading])
+    const isCurrent = React.useCallback(() => !!session.ownerId && currentOwnerRef.current === session.ownerId
+        && getSellerDraftWorkspace(session.ownerId) === session.workspace, [session])
+    const [damageOrigin, setDamageOrigin] = useState<DamageCapabilities | null>(null)
+    const [capabilityError, setCapabilityError] = useState<string | null>(null)
+    const [capabilityRetry, setCapabilityRetry] = useState(0)
+    React.useEffect(() => {
+        if (damageOrigin || !isCurrent()) return
+        let active = true
+        setCapabilityError(null)
+        void getDamageCapabilities().then(value => {
+            const accepted = retainImportDamageOrigin(null, value)
+            if (active && isCurrent()) setDamageOrigin(previous => previous ?? accepted)
+        }).catch(() => {
+            if (active && isCurrent()) setCapabilityError('Vehicle shapes could not be checked. Retry before importing.')
+        })
+        return () => { active = false }
+    }, [capabilityRetry, damageOrigin, isCurrent])
     // Step state
     const [step, setStep] = useState<Step>('url')
 
@@ -82,10 +118,13 @@ export function ImportListingModal({ onClose, onImported }: Props) {
     const [title, setTitle] = useState("")
     const [price, setPrice] = useState("")
     const [vrm, setVrm] = useState("")
+    const [vehicleType, setVehicleType] = useState('')
+    const [bodyType, setBodyType] = useState('')
 
     // Done step
     const [importedListingId, setImportedListingId] = useState<string | null>(null)
     const [selectedTier, setSelectedTier] = useState<'BASIC' | 'STANDARD' | 'PREMIUM'>('BASIC')
+    const [reusedDraft, setReusedDraft] = useState(false)
 
     // Shared
     const [loading, setLoading] = useState(false)
@@ -95,42 +134,52 @@ export function ImportListingModal({ onClose, onImported }: Props) {
     // ── Handlers ─────────────────────────────────────────────────────────────
 
     const handleFetchPreview = async () => {
-        if (!url.trim()) return
+        if (!url.trim() || !isCurrent()) return
         setLoading(true)
         setError(null)
         try {
-            const data = await previewImport(url.trim())
+            const data = await previewImport(url.trim(), { ...session, isCurrent })
+            if (!isCurrent()) return
             setPreview(data)
             setTitle(data.title ?? "")
             setPrice(data.price ? String(Math.round(data.price)) : "")
             setVrm(data.vrm ?? "")
+            setVehicleType('')
+            setBodyType(normalizeImportBodySuggestion(data.bodyType))
             setStep('preview')
         } catch (e: any) {
+            if (!isCurrent()) return
             setError(e.message ?? "Failed to fetch listing. Check the URL and try again.")
         } finally {
-            setLoading(false)
+            if (isCurrent()) setLoading(false)
         }
     }
 
     const handleImport = async () => {
-        if (!preview || !price || !vrm || !title) return
+        if (!preview || !price || !vrm || !title || !isCurrent()) return
         setLoading(true)
         setError(null)
         try {
+            const classification = importDamageCreateFields(damageOrigin, vehicleType, bodyType)
             // Import as DRAFT — no plan yet, user picks it on the next screen
             const listing = await importFromUrl({
                 url: url.trim(),
                 price: Number(price),
                 vrm: vrm.trim().toUpperCase(),
                 title: title.trim(),
-            })
+                ...classification,
+                bodyType: classification.bodyType as BodyTypeValue | undefined,
+            }, { ...session, isCurrent })
+            if (!isCurrent()) return
             setImportedListingId(listing.id)
+            setReusedDraft(listing.reusedExistingDraft === true)
             setStep('done')
             onImported?.(listing.id)
         } catch (e: any) {
+            if (!isCurrent()) return
             setError(e.message ?? "Failed to import listing. Please try again.")
         } finally {
-            setLoading(false)
+            if (isCurrent()) setLoading(false)
         }
     }
 
@@ -138,13 +187,15 @@ export function ImportListingModal({ onClose, onImported }: Props) {
     const handleSelectTier = (tier: 'BASIC' | 'STANDARD' | 'PREMIUM') => setSelectedTier(tier)
 
     const handleActivate = async () => {
-        if (!importedListingId) return
+        if (!importedListingId || !isCurrent()) return
         setCheckoutLoading(true)
         setError(null)
         try {
-            const { url: checkoutUrl } = await createListingCheckout(importedListingId, selectedTier)
+            const { url: checkoutUrl } = await createListingCheckout(importedListingId, selectedTier, { ...session, isCurrent })
+            if (!isCurrent()) return
             window.location.href = checkoutUrl
         } catch (e: any) {
+            if (!isCurrent()) return
             setError(e.message ?? "Failed to start checkout.")
             setCheckoutLoading(false)
         }
@@ -290,6 +341,33 @@ export function ImportListingModal({ onClose, onImported }: Props) {
 
                             <p className="text-xs text-[var(--text-muted)]">Confirm or correct the key details below before saving.</p>
 
+                            {!damageOrigin && <div role="status" className="text-sm text-[var(--text-muted)]">
+                                {capabilityError ?? 'Checking available vehicle shapes…'}
+                                {capabilityError && <Button variant="outline" onClick={() => setCapabilityRetry(value => value + 1)}>Retry shape check</Button>}
+                            </div>}
+                            <div className="grid grid-cols-2 gap-4">
+                                <label className="text-sm">Vehicle type
+                                    <select aria-label="Vehicle type" value={vehicleType} disabled={loading} onChange={event => {
+                                        const next = event.target.value
+                                        setVehicleType(next)
+                                        if (next === 'MOTORCYCLE' || !importBodyOptions(damageOrigin, next).includes(bodyType)) setBodyType('')
+                                    }} className="mt-1 min-h-11 w-full rounded border border-[var(--border-default)] bg-[var(--bg-input)] px-3">
+                                        <option value="">Choose vehicle type</option>
+                                        <option value="CAR">Car / light commercial</option><option value="MOTORCYCLE">Motorcycle</option><option value="HGV">HGV</option>
+                                    </select>
+                                </label>
+                                {vehicleType !== 'MOTORCYCLE' && <label className="text-sm">Body shape
+                                    <select aria-label="Body shape" value={bodyType} disabled={loading || !vehicleType || !damageOrigin} onChange={event => setBodyType(event.target.value)} className="mt-1 min-h-11 w-full rounded border border-[var(--border-default)] bg-[var(--bg-input)] px-3">
+                                        <option value="">Choose body shape</option>
+                                        {importBodyOptions(damageOrigin, vehicleType).map(body => <option key={body} value={body}>{importBodyLabel(body)}</option>)}
+                                    </select>
+                                </label>}
+                            </div>
+                            <p className="text-xs text-[var(--text-muted)]">Check the shape yourself; the source advert’s description is only a suggestion.</p>
+                            {bodyType === 'CARAVAN' && <div role="status" className="text-sm">
+                                <p>{CARAVAN_IMPORT_GUIDANCE}</p><a href="/sell" onClick={onClose} className="inline-flex min-h-11 items-center underline">Open single vehicle listing form</a>
+                            </div>}
+
                             <div className="space-y-4">
                                 <div>
                                     <label className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-1.5 block">Title *</label>
@@ -325,10 +403,10 @@ export function ImportListingModal({ onClose, onImported }: Props) {
                             {error && <ErrorBox message={error} />}
 
                             <div className="flex gap-3 pt-2">
-                                <Button variant="outline" onClick={() => { setStep('url'); setError(null) }} className="border-[var(--border-default)] text-[var(--text-muted)]">
+                                <Button variant="outline" disabled={loading} onClick={() => { setStep('url'); setError(null) }} className="border-[var(--border-default)] text-[var(--text-muted)]">
                                     ← Back
                                 </Button>
-                                <Button onClick={handleImport} disabled={loading || !price || !vrm || !title} className="flex-1 shadow-neon">
+                                <Button onClick={handleImport} disabled={loading || !damageOrigin || bodyType === 'CARAVAN' || !price || !vrm || !title} className="flex-1 shadow-neon">
                                     {loading
                                         ? <><Loader2 size={16} className="animate-spin mr-2" />Saving…</>
                                         : 'Save & Choose Plan →'}
@@ -345,7 +423,8 @@ export function ImportListingModal({ onClose, onImported }: Props) {
                                     <CheckCircle size={18} className="text-emerald-400" />
                                 </div>
                                 <div>
-                                    <p className="text-sm font-semibold">Listing saved as draft</p>
+                                    <p className="text-sm font-semibold">{reusedDraft ? 'Existing draft resumed' : 'Listing saved as draft'}</p>
+                                    {reusedDraft && <p className="text-xs text-[var(--text-muted)]">Its saved vehicle shape and condition report are unchanged. Review the draft before submitting it.</p>}
                                     <p className="text-xs text-[var(--text-muted)]">Choose a plan at checkout. If you defer payment, the listing remains a draft and you can select a plan later.</p>
                                 </div>
                             </div>

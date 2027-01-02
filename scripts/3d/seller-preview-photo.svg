@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420">
+  <rect width="640" height="420" fill="#e5edf2"/>
+  <rect x="45" y="65" width="550" height="36" rx="6" fill="#bf1d28"/>
+  <text x="55" y="195" font-family="Arial,sans-serif" font-size="38" font-weight="700" fill="#142a3b">LOCAL QA FIXTURE</text>
+  <text x="55" y="255" font-family="Arial,sans-serif" font-size="23" fill="#142a3b">Test image. No real upload.</text>
+</svg>

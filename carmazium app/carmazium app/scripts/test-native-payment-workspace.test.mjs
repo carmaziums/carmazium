@@ -23,6 +23,9 @@ function evaluate(source, modules = {}, globals = {}) {
 const model = evaluate(read('lib/nativeWorkspace.ts'));
 const engine = existsSync(new URL('../src/lib/engineDisplacement.ts', import.meta.url))
   ? evaluate(read('lib/engineDisplacement.ts')) : {};
+const damageContract = evaluate(read('lib/damageModelContract.ts'));
+const sellerDamage = evaluate(read('lib/sellerDamageEvidence.ts'), { './damageModelContract': damageContract });
+const importDamage = evaluate(read('lib/importDamageDraft.ts'), { './damageModelContract': damageContract, './sellerDamageEvidence': sellerDamage });
 const profile = id => ({ id, role: 'BUYER', dealerStaffMemberships: ['company-a', 'company-b'].map(company => ({
   role: 'SALES_AGENT', dealerProfile: { id: company, companyName: company, isVerified: true },
 })) });
@@ -32,6 +35,8 @@ function harness() {
   workspace.useWorkspaceStore.getState().reconcileProfile(profile('user-a'));
   workspace.useWorkspaceStore.getState().selectWorkspace('dealer:company-a');
   const scope = evaluate(read('lib/nativeWorkspaceScope.ts'), { '../store/workspaceStore': workspace });
+  const currentAuth = () => ({ user: { id: workspace.useWorkspaceStore.getState().userId }, isAuthenticated: true, isLoading: false });
+  const useAuthStore = Object.assign(selector => selector(currentAuth()), { getState: currentAuth });
   const calls = [], alerts = [], holds = new Map();
   const values = {
     intent: { customerId: 'fixture-customer', ephemeralKey: 'fixture-ephemeral', clientSecret: 'fixture-secret', transactionId: 'fixture-transaction' },
@@ -57,6 +62,10 @@ function harness() {
       '@/components/BrandIcon': { Ionicons: 'Icon' }, 'expo-linear-gradient': { LinearGradient: 'Gradient' },
       'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
       '@stripe/stripe-react-native': { useStripe: () => stripe },
+      '@react-navigation/native': { useNavigation: () => ({ navigate() {} }) },
+      [prefix + 'store/authStore']: { useAuthStore }, [prefix + 'store/workspaceStore']: workspace,
+      [prefix + 'lib/damageApi']: { getDamageCapabilities: async () => ({ activeSchemaVersion: 1, supportedSchemaVersions: [1, 2], models: [] }) },
+      [prefix + 'lib/importDamageDraft']: importDamage,
       [prefix + 'lib/nativeWorkspaceScope']: scope, [prefix + 'lib/paymentsApi']: payments,
       [prefix + 'lib/engineDisplacement']: engine,
       [prefix + 'lib/listingsApi']: { previewImport: operation('preview'), importFromUrl: operation('import') },
@@ -64,6 +73,7 @@ function harness() {
       ...Object.fromEntries(Object.entries(constants).map(([key, value]) => [prefix + 'constants/' + key, value])),
       '../../components/IconButton': { IconButton: 'IconButton' }, './IconButton': { IconButton: 'IconButton' },
       './KeyboardStickyView': { KeyboardStickyView: 'KeyboardStickyView' },
+      './filters/ListPickerSheet': { ListPickerSheet: 'ListPickerSheet' },
     });
   }
   return { workspace, scope, calls, alerts, values, load,
@@ -148,7 +158,7 @@ for (const stage of ['intent', 'init', 'present']) {
     const { task } = await start(tree, tree => handlerButton(tree, 'handleActivate'));
     assert.equal(h.calls.at(-1).stage, stage);
     const count = h.calls.length;
-    h.switchAccount();
+    await act(async () => { h.switchAccount(); });
     await act(async () => { hold.resolve(h.values[stage]); await task; });
     assert.equal(h.calls.length, count);
     assert.equal(h.alerts.length, 0);
@@ -161,8 +171,8 @@ test('import save cannot send old form data after switching workspace before a r
   const tree = await mount(h.load('components/ImportListingModal.tsx').ImportListingModal, { onClose() {} });
   await act(async () => tree.root.findByType('TextInput').props.onChangeText('https://example.test/car'));
   await act(async () => { await handlerButton(tree, 'handleFetch').props.onPress(); });
-  h.switchWorkspace();
-  await act(async () => { await handlerButton(tree, 'handleSave').props.onPress(); });
+  const oldSave = handlerButton(tree, 'handleSave').props.onPress;
+  await act(async () => { h.switchWorkspace(); await oldSave(); });
   assert.deepEqual(h.calls.map(c => c.stage), ['preview']);
   await act(async () => tree.unmount());
 });

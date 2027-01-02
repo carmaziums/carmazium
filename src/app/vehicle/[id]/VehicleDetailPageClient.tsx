@@ -14,7 +14,9 @@ import dynamic from "next/dynamic"
 const FinanceCalculator = dynamic(() => import("@/components/features/FinanceCalculator").then(mod => mod.FinanceCalculator), { ssr: false })
 const ThreeDVehicleViewer = dynamic(() => import("@/components/listing/ThreeDVehicleViewer").then(m => m.ThreeDVehicleViewer), { ssr: false })
 import { ThreeDErrorBoundary } from "@/components/listing/ThreeDErrorBoundary"
-import { buildBuyerDamagePins } from "@/lib/damageMarkers"
+import { damageSchemaKind } from "@/lib/damageModelContract"
+import { presentBuyerDamage } from "@/lib/buyerDamagePresentation"
+import { getSellerDraftWorkspace as getRetailViewerWorkspace } from "@/lib/sellerDraftWorkspace"
 import {
     ArrowLeft, Camera, CheckCircle, ShieldCheck, Cog, Music, Car as CarIcon,
     MapPin, Share2, Heart, Scale, Loader2, AlertTriangle, X, Tag,
@@ -440,7 +442,9 @@ function BidModal({
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
-export function VehicleDetailPageClient({ params, initialListing }: { params: Promise<{ id: string }>; initialListing?: Listing | null }) {
+function VehicleDetailContent({ params, initialListing, isScopeCurrent }: {
+    params: Promise<{ id: string }>; initialListing?: Listing | null; isScopeCurrent: () => boolean
+}) {
     const { id } = React.use(params)
     const { user } = useAuth()
     const { upsertRoom } = useChat()
@@ -452,6 +456,7 @@ export function VehicleDetailPageClient({ params, initialListing }: { params: Pr
     // viewer needs the follow-up fetch to reveal what they're entitled to.
     const hasInitialListing = initialListing != null && initialListing.slug === id
     const [listing, setListing] = React.useState<Listing | null>(hasInitialListing ? initialListing! : null)
+    const [listingRouteKey, setListingRouteKey] = React.useState<string | null>(hasInitialListing ? id : null)
     const [loading, setLoading] = React.useState(!hasInitialListing)
     const [error, setError] = React.useState<string | null>(null)
     const [activeImage, setActiveImage] = React.useState(0)
@@ -462,8 +467,17 @@ export function VehicleDetailPageClient({ params, initialListing }: { params: Pr
     const [showHpiModal, setShowHpiModal] = React.useState(false)
     const [latestOffer, setLatestOffer] = React.useState<LatestOffer | null>(null)   // most recent offer on listing (any buyer) — public display
     const [myOffer, setMyOffer] = React.useState<LatestOffer | null>(null)            // this user's own offer — drives button state
-    const [damagePhotoUrl, setDamagePhotoUrl] = React.useState<string | null>(null)
-    const [selectedDamageId, setSelectedDamageId] = React.useState<string | null>(null)
+    const [damagePhoto, setDamagePhoto] = React.useState<{ listingId: string; routeKey: string; url: string } | null>(null)
+    const damagePhotoUrl = damagePhoto?.listingId === listing?.id && damagePhoto?.routeKey === id ? damagePhoto.url : null
+    const setDamagePhotoUrl = (url: string | null) => setDamagePhoto(url && listing ? { listingId: listing.id, routeKey: id, url } : null)
+    const [damageSelection, setDamageSelection] = React.useState<{ listingId: string; routeKey: string; id: string } | null>(null)
+    const selectedDamageId = damageSelection?.listingId === listing?.id && damageSelection?.routeKey === id ? damageSelection.id : null
+    const setSelectedDamageId = (value: React.SetStateAction<string | null>) => setDamageSelection(previous => {
+        const current = previous?.listingId === listing?.id && previous?.routeKey === id ? previous.id : null
+        const next = typeof value === 'function' ? value(current) : value
+        return next && listing ? { listingId: listing.id, routeKey: id, id: next } : null
+    })
+    const damagePresentation = presentBuyerDamage({ source: 'listing', snapshot: listingRouteKey === id ? listing : null })
     const [offerSuccess, setOfferSuccess] = React.useState(false)
     const [isWatchlisted, setIsWatchlisted] = React.useState(false)
     const [watchlistLoading, setWatchlistLoading] = React.useState(false)
@@ -523,6 +537,8 @@ export function VehicleDetailPageClient({ params, initialListing }: { params: Pr
     // background.
     const isFirstFetchRef = React.useRef(true)
     React.useEffect(() => {
+        if (!isScopeCurrent()) return
+        let cancelled = false
         const skipSpinner = isFirstFetchRef.current && hasInitialListing
         isFirstFetchRef.current = false
         const load = async () => {
@@ -530,19 +546,22 @@ export function VehicleDetailPageClient({ params, initialListing }: { params: Pr
                 if (!skipSpinner) setLoading(true)
                 setError(null)
                 const data = await getListingBySlug(id)
+                if (cancelled || !isScopeCurrent()) return
                 setListing(data)
+                setListingRouteKey(id)
                 // Show the global latest offer to everyone
                 if (data.offers && data.offers.length > 0) {
                     setLatestOffer(data.offers[0])
                 }
             } catch (err: any) {
-                setError(err.message || "Failed to load listing")
+                if (!cancelled && isScopeCurrent()) setError(err.message || "Failed to load listing")
             } finally {
-                setLoading(false)
+                if (!cancelled && isScopeCurrent()) setLoading(false)
             }
         }
         load()
-    }, [id, user])
+        return () => { cancelled = true }
+    }, [id, user, isScopeCurrent])
 
     // Separately fetch the current user's own offer for this listing
     React.useEffect(() => {
@@ -1105,19 +1124,20 @@ export function VehicleDetailPageClient({ params, initialListing }: { params: Pr
                         )}
 
                         {/* Condition & Damage — always shown (same 3D model + auto grade as the Buy Cars page), even with zero reported damage */}
-                        {!['CARAVAN', 'CAMPERVAN'].includes(listing.bodyType || '') && (() => {
+                        {(damageSchemaKind(listing.damageSchemaVersion) !== 'legacy'
+                            || !['CARAVAN', 'CAMPERVAN'].includes(listing.bodyType || '') || damagePresentation.records.length > 0) && (() => {
                             // The listing API includes damageRecords (an empty array when the seller
                             // reported none). If the field is missing, say so rather than "no damage".
-                            const damageDataAvailable = Array.isArray((listing as any).damageRecords)
-                            const damageRecords = damageDataAvailable ? (listing as any).damageRecords as any[] : []
+                            const damageRecords = damagePresentation.records
                             // Show exact seller-saved 3D points; for old/manual exterior
                             // reports, use clearly labelled approximate panel markers.
-                            const positionedDamage = buildBuyerDamagePins(damageRecords, listing.bodyType)
+                            const positionedDamage = damagePresentation.pins
                             // exteriorGrade is computed automatically by the platform from the
                             // seller's reported damage zones — not seller-chosen. Same value
                             // drives the "Grade N" chip on the card and the Buy Cars detail page.
                             // No grade on record must not be shown as "Grade 1 — Excellent".
-                            const grade = typeof listing.exteriorGrade === 'number' ? listing.exteriorGrade : null
+                            const grade = damagePresentation.canGrade ? damagePresentation.grade : null
+                            const versionedReport = listing.damageSchemaVersion === 2
                             const gradeColor = ['', 'text-emerald-400', 'text-green-400', 'text-yellow-400', 'text-orange-400', 'text-red-400'][grade ?? 0]
                             const gradeBg = ['', 'bg-emerald-500/10 border-emerald-500/20', 'bg-green-500/10 border-green-500/20', 'bg-yellow-500/10 border-yellow-500/20', 'bg-orange-500/10 border-orange-500/20', 'bg-red-500/10 border-red-500/20'][grade ?? 0]
                             return (
@@ -1125,24 +1145,27 @@ export function VehicleDetailPageClient({ params, initialListing }: { params: Pr
                                 <div className="flex items-start justify-between mb-2">
                                     <h3 className="text-xl font-bold border-l-4 border-amber-500 pl-4 flex items-center gap-2">
                                         <Wrench size={18} className="text-amber-400" />
-                                        Seller-reported exterior damage
+                                        Seller-reported damage
                                     </h3>
                                     {grade !== null && (
                                         <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-bold ${gradeBg} ${gradeColor}`}>
-                                            Exterior grade {grade}
+                                            {versionedReport ? 'Damage grade' : 'Exterior grade'} {grade}
                                         </span>
                                     )}
                                 </div>
-                                <p className="text-sm text-[var(--text-secondary)] my-3">This grade reflects exterior damage reported by the seller. It is not an inspection or a mechanical condition assessment. Read the seller’s declared faults separately.</p>
+                                {grade !== null && <p className="text-sm text-[var(--text-secondary)] my-3">{versionedReport
+                                    ? 'This grade reflects the number of damage entries reported by the seller, including any interior entries.'
+                                    : 'This grade reflects exterior damage reported by the seller.'} It is not an inspection or a mechanical condition assessment. Read the seller’s declared faults separately.</p>}
                                 <p className="text-xs text-[var(--text-muted)] mb-4 pl-5">
-                                    {damageRecords.length > 0
-                                        ? `${damageRecords.length} damage ${damageRecords.length === 1 ? 'report' : 'reports'} from seller · ${positionedDamage.length} positioned on 3D — select a number or the detail card below`
-                                        : damageDataAvailable
-                                            ? 'No damage reported by the seller'
-                                            : 'Damage details are not available for this vehicle. Ask the seller before bidding.'}
+                                    {damagePresentation.canSayNoDamage ? 'No damage reported by the seller'
+                                        : damageRecords.length > 0
+                                            ? `${damageRecords.length} saved damage ${damageRecords.length === 1 ? 'entry' : 'entries'} · ${positionedDamage.length} positioned on 3D — select an entry to inspect`
+                                            : damagePresentation.reason}
                                 </p>
+                                {damageRecords.length > 0 && damagePresentation.availability !== 'ready' && <p role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-[var(--text-secondary)]">{damagePresentation.reason}</p>}
 
-                                <ThreeDErrorBoundary
+                                {damagePresentation.canRenderModel ? <ThreeDErrorBoundary
+                                    key={`${listing.id}:${damagePresentation.viewerProvenance.damageSchemaVersion}:${damagePresentation.viewerProvenance.damageModelId}`}
                                     fallback={
                                         <div className="w-full rounded-2xl border border-white/8 bg-slate-950/80 flex flex-col items-center justify-center gap-2 text-center px-6" style={{ height: 400 }}>
                                             <AlertTriangle className="text-amber-400" size={22} />
@@ -1152,31 +1175,34 @@ export function VehicleDetailPageClient({ params, initialListing }: { params: Pr
                                     }
                                 >
                                     <ThreeDVehicleViewer
+                                        key={`${listing.id}:${damagePresentation.viewerProvenance.damageSchemaVersion}:${damagePresentation.viewerProvenance.damageModelId}`}
                                         bodyType={listing.bodyType ?? undefined}
+                                        {...damagePresentation.viewerProvenance}
                                         damagePins={positionedDamage}
                                         selectedDamageId={selectedDamageId}
                                         onDamagePinPress={id => setSelectedDamageId(prev => prev === id ? null : id)}
                                     />
-                                </ThreeDErrorBoundary>
+                                </ThreeDErrorBoundary> : <div role="status" className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-5 text-sm text-[var(--text-secondary)]">
+                                    <p className="font-semibold">3D reference unavailable</p>
+                                    <p className="mt-1">{damagePresentation.reason || 'Saved damage details and photographs remain in the report below.'}</p>
+                                </div>}
 
                                 {damageRecords.length > 0 && (
                                     <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                        {damageRecords.map((record: any, i: number) => {
-                                            const isKebabId = /^[a-z][a-z-]*$/.test(record.part ?? '')
+                                        {damageRecords.map(record => {
                                             const zoneLabel = record.part
-                                                ? isKebabId
-                                                    ? record.part.replace(/-/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase())
-                                                    : record.part
-                                                : 'Unknown Area'
-                                            const view = record.coords?.view ?? null
+                                            const view = record.view
                                             return (
                                                 <button
-                                                    key={record.id ?? i}
+                                                    key={record.key}
+                                                    type="button"
                                                     onClick={() => {
-                                                        setSelectedDamageId(prev => prev === String(record.id ?? `damage-${i}`) ? null : String(record.id ?? `damage-${i}`))
+                                                        setSelectedDamageId(prev => prev === (record.id ?? record.key) ? null : record.id ?? record.key)
                                                         if (record.imageUrl) setDamagePhotoUrl(record.imageUrl)
                                                     }}
-                                                    className={`text-left flex gap-3 p-4 rounded-xl border transition-colors ${selectedDamageId === String(record.id ?? `damage-${i}`) ? 'bg-amber-500/10 border-amber-500/30' : 'bg-amber-500/5 border-amber-500/15 hover:border-amber-500/30'}`}
+                                                    aria-pressed={selectedDamageId === (record.id ?? record.key)}
+                                                    aria-label={`Inspect damage ${record.number}: ${zoneLabel}${record.imageUrl ? ' and open its photograph' : ''}`}
+                                                    className={`min-h-11 text-left flex gap-3 p-4 rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${selectedDamageId === (record.id ?? record.key) ? 'bg-amber-500/10 border-amber-500/30' : 'bg-amber-500/5 border-amber-500/15 hover:border-amber-500/30'}`}
                                                 >
                                                     {record.imageUrl && (
                                                         <div className="w-20 h-16 rounded-lg overflow-hidden shrink-0 border border-[var(--border-default)] relative">
@@ -1186,7 +1212,7 @@ export function VehicleDetailPageClient({ params, initialListing }: { params: Pr
                                                     <div className="flex-1 min-w-0">
                                                         <div className="flex items-center gap-2 mb-1.5 flex-wrap">
                                                             <span className="text-[10px] font-bold uppercase tracking-widest text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
-                                                                {zoneLabel}
+                                                                #{record.number} · {zoneLabel}
                                                             </span>
                                                             {record.size && record.size !== 'MEDIUM' && (
                                                                 <span className="text-[10px] text-[var(--text-secondary)] font-medium">{record.size}</span>
@@ -1196,8 +1222,9 @@ export function VehicleDetailPageClient({ params, initialListing }: { params: Pr
                                                             )}
                                                         </div>
                                                         <p className="text-sm text-[var(--text-secondary)] leading-snug line-clamp-3">
-                                                            {record.type || 'No description provided.'}
+                                                            {record.type}{record.description ? ` — ${record.description}` : ''}
                                                         </p>
+                                                        {record.issue && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{record.issue}</p>}
                                                     </div>
                                                 </button>
                                             )
@@ -1400,4 +1427,23 @@ export function VehicleDetailPageClient({ params, initialListing }: { params: Pr
             </div>
         </div>
     )
+}
+
+export function VehicleDetailPageClient({ params, initialListing }: { params: Promise<{ id: string }>; initialListing?: Listing | null }) {
+    const { user, loading: authLoading } = useAuth()
+    const ownerId = user?.id ?? ''
+    const workspace = getRetailViewerWorkspace(ownerId)
+    const viewerScope = JSON.stringify([ownerId, workspace])
+    const activeScopeRef = React.useRef<string | null>(null)
+    React.useLayoutEffect(() => {
+        activeScopeRef.current = authLoading ? null : viewerScope
+        return () => { activeScopeRef.current = null }
+    }, [authLoading, viewerScope])
+    const isScopeCurrent = React.useCallback(() => !authLoading && activeScopeRef.current === viewerScope
+        && getRetailViewerWorkspace(ownerId) === workspace, [authLoading, viewerScope, ownerId, workspace])
+    // Never retain private details across an account or workspace change.
+    if (authLoading) return <div role="status" className="min-h-screen flex items-center justify-center">
+        <Loader2 className="w-10 h-10 text-primary animate-spin" aria-label="Loading vehicle details" />
+    </div>
+    return <VehicleDetailContent key={viewerScope} params={params} initialListing={initialListing} isScopeCurrent={isScopeCurrent} />
 }

@@ -5,15 +5,24 @@ import {runInNewContext} from 'node:vm';
 const native = new URL('../carmazium app/carmazium app/src/', import.meta.url);
 const read = name => readFileSync(new URL(name,native),'utf8');
 const wizard=read('screens/sell/SellCarFlowScreen.tsx');
+const editor=read('components/damage/SellerDamageEditor.tsx');
 const viewer=read('components/damage/ThreeDVehicleViewer.tsx');
 const html=read('assets/3d/viewer.html');
 const media=wizard.slice(wizard.indexOf('function renderStep2()'),wizard.indexOf('function renderStep3()'));
-test('both native platforms expose damage map independently of photo category, except leisure vehicles',()=>{
-  assert.match(media,/\{!isLeisure \? \([\s\S]*?<Damage3DMapper/);
+test('both native platforms expose the saved damage editor independently of photo category while legacy leisure stays excluded',()=>{
+  const gate=media.match(/\{(\(!isLeisure \|\| damageDraft\.damageSchemaVersion === 2\)) \? \(/)?.[1];
+  assert.ok(gate, 'only the saved schema may opt leisure listings into the damage editor');
+  for (const schema of [undefined,null,1,2,9]) {
+    assert.equal(runInNewContext(gate,{isLeisure:true,damageDraft:{damageSchemaVersion:schema}}),schema===2);
+    assert.equal(runInNewContext(gate,{isLeisure:false,damageDraft:{damageSchemaVersion:schema}}),true);
+  }
+  assert.match(media,/<SellerDamageEditor\s+records=\{damageRecords\}\s+binding=\{damageDraft\}\s+readOnlyReason=\{damageDraft\.readOnlyReason\}/);
   assert.doesNotMatch(media,/photoTab !== 'Damage' \|\| isLeisure/);
-  assert.match(media,/Photograph every damaged area of your caravan or campervan/);
+  assert.match(media,/Photograph every damaged area of your caravan, campervan or motorhome/);
   assert.match(media,/scrollEnabled=\{!scrollLocked\}/);
-  assert.match(wizard,/<DamageViewerErrorBoundary height=\{280\}>/);
+  assert.match(editor,/presentation\.canRenderModel \? <DamageViewerErrorBoundary height=\{280\}>/);
+  assert.match(editor,/const grade = editable \? computeExteriorGradeFromDefectCount\(records\.length\) : null/);
+  assert.match(editor,/Damage grade unavailable/);
   assert.match(media,/onAdd=\{entry => setDamageRecords/);
   assert.match(media,/onPhoto=\{handleDamagePhoto\}/);
 });

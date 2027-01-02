@@ -1,0 +1,43 @@
+name: Vehicle reference models
+
+on:
+  pull_request:
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - 'public/assets/3D/v2/**'
+      - 'scripts/3d/**'
+      - 'scripts/test-damage-model-registry.test.mjs'
+      - 'src/lib/damageModelContract.ts'
+      - 'src/lib/damageModelRegistry*'
+      - 'backend/src/damage/damage-model-version.ts'
+      - 'carmazium app/carmazium app/src/lib/damageModel*'
+      - 'carmazium app/carmazium app/src/lib/nativeDamageModelAssets.ts'
+      - 'carmazium app/carmazium app/src/assets/3d/v2/**'
+      - '.github/workflows/vehicle-reference-models-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vehicle-reference-models-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Validate every model, panel ray, budget and native copy
+        run: node scripts/3d/validate-models.mjs --require-native
+      - name: Exercise catalogue and geometry failure cases
+        run: node --test scripts/3d/validate-models.test.mjs scripts/test-damage-model-registry.test.mjs
+      - name: Verify generated registries and native asset bindings
+        run: node scripts/3d/build-model-registry.mjs --check --copy-native

@@ -5,7 +5,7 @@ export function registrationLookupReset(previousVrm: string, nextVrm: string, se
     if (normalizeVehicleRegistration(previousVrm) === normalizeVehicleRegistration(nextVrm)) return {}
     return {
         make: '', model: '', variant: '', year: '', vin: '',
-        transmission: '', bodyType: selectedBodyType === 'CAMPERVAN' ? 'CAMPERVAN' as const : '' as const, fuelType: '', engineSize: '',
+        transmission: '', bodyType: selectedBodyType === 'CAMPERVAN' ? 'CAMPERVAN' as const : selectedBodyType === 'MOTORHOME' ? 'MOTORHOME' as const : '' as const, fuelType: '', engineSize: '',
         color: '', primaryColour: '', co2Emissions: '',
         motStatus: '', motExpiryDate: '', taxStatus: '', taxDueDate: '',
         dateOfLastV5CIssued: '', firstUsedDate: '', monthOfFirstRegistration: '',

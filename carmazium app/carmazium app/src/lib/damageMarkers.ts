@@ -1,3 +1,6 @@
+import { damageSchemaKind, type DamageModelProvenance } from './damageModelContract'
+import { damagePanelPoint, findDamageModelPanel, getDamageModelDefinition, isExactPointForDamageModel } from './damageModelRegistry'
+
 /**
  * Translate saved damage records into buyer-facing 3D markers.
  *
@@ -13,8 +16,15 @@ export interface PublicDamageRecord {
   id?: string | null
   part?: string | null
   type?: string | null
+  size?: string | null
   imageUrl?: string | null
-  coords?: { surfacePoint?: DamagePoint | null; referenceBodyType?: string | null } | null
+  coords?: {
+    surfacePoint?: DamagePoint | null
+    referenceBodyType?: string | null
+    referenceModelId?: string | null
+    referenceSchemaVersion?: number | null
+    x?: number; y?: number; view?: string
+  } | null
 }
 
 export interface BuyerDamagePin {
@@ -25,6 +35,12 @@ export interface BuyerDamagePin {
   type: string
   hasPhoto: boolean
   approximate: boolean
+  referenceSchemaVersion?: 2
+  referenceModelId?: string
+}
+
+export interface DamageMarkerContext extends DamageModelProvenance {
+  bodyType?: string | null
 }
 
 const panelPoints: Record<string, readonly [number, number, number]> = {
@@ -85,8 +101,12 @@ export function damageReferenceModel(bodyType?: string | null): string {
   return 'sedan';
 }
 
-export function buildBuyerDamagePins(records: readonly PublicDamageRecord[], currentBodyType?: string | null): BuyerDamagePin[] {
+function buildLegacyDamagePins(records: readonly PublicDamageRecord[], currentBodyType?: string | null): BuyerDamagePin[] {
   return records.flatMap((record, index) => {
+    // An older caller may not yet pass the listing envelope. Versioned evidence
+    // must not be projected onto that caller's legacy car silhouette.
+    if ((record.coords?.referenceSchemaVersion != null && record.coords.referenceSchemaVersion !== 1)
+      || record.coords?.referenceModelId != null) return []
     const zone = String(record.part ?? '')
     const sameModel = !record.coords?.referenceBodyType || !currentBodyType
       || damageReferenceModel(record.coords.referenceBodyType) === damageReferenceModel(currentBodyType)
@@ -104,6 +124,54 @@ export function buildBuyerDamagePins(records: readonly PublicDamageRecord[], cur
       type: String(record.type ?? '').split(' - ')[0].toUpperCase(),
       hasPhoto: Boolean(record.imageUrl),
       approximate: !validPoint(exactPoint),
+    }]
+  })
+}
+
+/**
+ * The string overload deliberately retains the legacy panel map. New-format
+ * callers pass the saved listing provenance; body classification never selects
+ * or substitutes a schema-2 mesh.
+ */
+export function buildBuyerDamagePins(records: readonly PublicDamageRecord[], currentBodyType?: string | null): BuyerDamagePin[]
+export function buildBuyerDamagePins(records: readonly PublicDamageRecord[], context: DamageMarkerContext): BuyerDamagePin[]
+export function buildBuyerDamagePins(
+  records: readonly PublicDamageRecord[],
+  context?: string | null | DamageMarkerContext,
+): BuyerDamagePin[] {
+  if (!context || typeof context === 'string') return buildLegacyDamagePins(records, context)
+  const schema = damageSchemaKind(context.damageSchemaVersion)
+  if (schema === 'legacy') return buildLegacyDamagePins(records, context.bodyType)
+  const model = getDamageModelDefinition(context)
+  if (schema !== 'v2' || !model) return []
+
+  return records.flatMap((record, index) => {
+    const coords = record.coords
+    if (coords !== undefined && (!coords || typeof coords !== 'object' || Array.isArray(coords))) return []
+    // Missing manual provenance is allowed: its named panel belongs to the
+    // saved listing. Explicitly different provenance never becomes an anchor.
+    if ((coords?.referenceSchemaVersion !== undefined && coords.referenceSchemaVersion !== 2)
+      || (coords?.referenceModelId !== undefined && coords.referenceModelId !== model.id)) return []
+    const panel = findDamageModelPanel(model.id, record.part)
+    if (!panel) return []
+    const hasSavedPoint = coords?.surfacePoint !== undefined
+    const exact = isExactPointForDamageModel(context, coords)
+    // A malformed/unbound exact point is retained in the report. Replacing it
+    // with a named-panel anchor would conceal a coordinate compatibility error.
+    if (hasSavedPoint && !exact) return []
+    const point = exact
+      ? { fx: coords!.surfacePoint!.fx, fy: coords!.surfacePoint!.fy, fz: coords!.surfacePoint!.fz }
+      : damagePanelPoint(panel)
+    return [{
+      id: String(record.id ?? `damage-${index}`),
+      number: index + 1,
+      zone: panel.id,
+      point,
+      type: String(record.type ?? '').split(' - ')[0].toUpperCase(),
+      hasPhoto: Boolean(record.imageUrl),
+      approximate: !exact,
+      referenceSchemaVersion: 2 as const,
+      referenceModelId: model.id,
     }]
   })
 }

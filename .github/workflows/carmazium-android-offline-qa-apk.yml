@@ -18,6 +18,17 @@ on:
       - 'carmazium app/carmazium app/src/screens/main/LiveScreen.tsx'
       - 'carmazium app/carmazium app/src/screens/main/HomeScreen.tsx'
   workflow_dispatch:
+    inputs:
+      qa_mode:
+        description: Baseline logged-out app, or isolated offline 3D reference fixture
+        type: choice
+        required: true
+        default: baseline
+        options: [baseline, 3d-reference]
+      source_sha:
+        description: Exact reviewed 40-character source SHA, required for 3d-reference mode only
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -41,6 +52,8 @@ jobs:
       EXPO_PUBLIC_QA_COMMIT_SHA: ${{ github.sha }}
       APP_ENV: 'preview'
       SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+      CARMAZIUM_QA_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.qa_mode || 'baseline' }}
+      CARMAZIUM_QA_REVIEWED_SHA: ${{ inputs.source_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,55 +80,10 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
       - name: Install locked React Native / Expo packages
         run: npm ci
-      - name: Prepare QA-only app manifest and known public preview environment
+      - name: Prepare QA-only manifest and explicitly selected review mode
         shell: bash
         run: |
-          node - <<'NODE'
-          const fs = require('fs');
-          const app = JSON.parse(fs.readFileSync('app.json','utf8'));
-          const eas = JSON.parse(fs.readFileSync('eas.json','utf8'));
-          const cfg = {
-            ...(eas.build?.preview?.env || {}),
-            // Review the enabled dashboard while keeping preview service values.
-            EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED:
-              eas.build?.production?.env?.EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED,
-          };
-          if (cfg.EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED !== 'true') {
-            throw new Error('QA must exercise the enabled production business dashboard');
-          }
-          const allowlisted = [
-            'EXPO_PUBLIC_API_URL',
-            'EXPO_PUBLIC_SUPABASE_URL',
-            'EXPO_PUBLIC_SUPABASE_ANON_KEY',
-            'EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY',
-            'EXPO_PUBLIC_BUSINESS_DASHBOARD_ENABLED',
-          ];
-          for (const key of allowlisted) {
-            if (typeof cfg[key] !== 'string' || !cfg[key]) throw new Error('Missing public preview value: '+key);
-            fs.appendFileSync(process.env.GITHUB_ENV, key + '=' + cfg[key] + '\n');
-          }
-          // Independent Android review version; never changes the production package.
-          app.expo.version = '1.0.1';
-          app.expo.android.versionCode = 2;
-          app.expo.name = 'CarMazium QA';
-          app.expo.slug = 'carmazium-qa';
-          app.expo.scheme = 'carmazium-qa';
-          app.expo.android.package = 'uk.carmazium.qa';
-          // Never steal App Links from the production CarMazium install.
-          app.expo.android.intentFilters = [];
-          // A test artifact may not receive production over-the-air updates.
-          app.expo.updates.enabled = false;
-          delete app.expo.updates.url;
-          // QA-only: R8 currently cannot resolve Stripe's optional provisioning bridge.
-          // Leave the production app.json and EAS release profiles untouched.
-          const buildProps = app.expo.plugins.find(p => Array.isArray(p) && p[0] === 'expo-build-properties');
-          if (!buildProps || !buildProps[1]?.android) throw new Error('Missing Android build properties');
-          buildProps[1].android.enableProguardInReleaseBuilds = false;
-          buildProps[1].android.enableShrinkResourcesInReleaseBuilds = false;
-          fs.writeFileSync('app.json', JSON.stringify(app, null, 2) + '\n');
-          if (app.expo.android.package !== 'uk.carmazium.qa' || app.expo.updates.enabled !== false) throw new Error('Unsafe QA app configuration');
-          console.log('QA Android package and disabled OTA verified. Public preview environment selected.');
-          NODE
+          node ../../scripts/ci/prepare-android-qa.mjs
       - name: Typecheck QA app
         run: npm run typescript
       - name: Generate native Android project from managed Expo config
@@ -145,6 +113,13 @@ jobs:
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)"
           "$BUILD_TOOLS/apksigner" verify --verbose "$GITHUB_WORKSPACE/qa-apk/CarMazium-QA-Android.apk"
           "$BUILD_TOOLS/aapt" dump badging "$GITHUB_WORKSPACE/qa-apk/CarMazium-QA-Android.apk" | grep -F "package: name='uk.carmazium.qa'"
+          if [[ "$CARMAZIUM_QA_MODE" == '3d-reference' ]]; then
+            if "$BUILD_TOOLS/aapt" dump permissions "$GITHUB_WORKSPACE/qa-apk/CarMazium-QA-Android.apk" | grep -q 'android.permission.INTERNET'; then
+              echo '::error::The isolated 3D fixture must not have Android INTERNET permission.'
+              exit 1
+            fi
+          fi
+          cp "$RUNNER_TEMP/carmazium-qa-build-metadata.json" "$GITHUB_WORKSPACE/qa-apk/qa-build-metadata.json"
           sha256sum "$GITHUB_WORKSPACE/qa-apk/CarMazium-QA-Android.apk" | tee "$GITHUB_WORKSPACE/qa-apk/SHA256SUMS.txt"
           {
             echo '### CarMazium Android QA APK — standalone installation'
@@ -152,13 +127,23 @@ jobs:
             echo '- Package: `uk.carmazium.qa` (separate from installed CarMazium)'
             echo '- Update channel: disabled; no Expo account needed'
             echo '- Build type: bundled release JS, signed with ephemeral Android **debug** signing key'
-            echo '- Safety: API mutation/photo-upload guards active, **not** a security sandbox for real customer data'
+            echo "- QA mode: $CARMAZIUM_QA_MODE"
+            if [[ "$CARMAZIUM_QA_MODE" == '3d-reference' ]]; then
+              echo '- Isolated fixture: no INTERNET permission; no normal App/auth/navigation bootstrap; all records are synthetic and in memory.'
+              echo '- Actual React Native WebView/components and bundled 20-model catalogue; runtime results are recorded separately by the emulator job.'
+            else
+              echo '- Safety: API mutation/photo-upload guards active, **not** a security sandbox for real customer data'
+            fi
             echo ''
             echo 'Download the `CarMazium-Android-QA` Actions artifact ZIP from this run. Extract `CarMazium-QA-Android.apk`, then install on your own Android device.'
             echo ''
-            echo '**Do not use this build for real transactions, customer data, production bidding, Stripe payments, Play Store upload or daily use.** This QA build still reads from the current live backend and authorisation service.'
+            echo '**Do not use this build for real transactions, customer data, production bidding, Stripe payments, Play Store upload or daily use.**'
+            if [[ "$CARMAZIUM_QA_MODE" == 'baseline' ]]; then
+              echo 'The baseline QA mode still reads from the current live backend and authorisation service.'
+            fi
+            echo 'This workflow artifact is not production signing, iOS evidence, physical-phone evidence or customer delivery.'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Publish APK as private workflow artifact for reviewer
+      - name: Store QA APK and mode metadata as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: CarMazium-Android-QA
@@ -167,12 +152,14 @@ jobs:
           if-no-files-found: error
 
   emulator-smoke:
-    name: Android 15 emulator — install, cold launch, screenshot
+    name: Android 15 emulator — selected QA mode
     needs: build-qa
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
+    env:
+      CARMAZIUM_QA_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.qa_mode || 'baseline' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -188,7 +175,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Install and launch the logged-out CarMazium QA build
+      - name: Run selected isolated fixture or original logged-out smoke
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -197,8 +184,9 @@ jobs:
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: bash scripts/ci/android-qa-emulator-smoke.sh
-      - name: Upload unauthenticated launch screenshot and build identifiers
+          # This action runs each input line separately through /bin/sh.
+          script: case "${CARMAZIUM_QA_MODE:-baseline}" in 3d-reference) python3 scripts/ci/android-qa-3d-fixture-smoke.py;; baseline) bash scripts/ci/android-qa-emulator-smoke.sh;; *) echo 'Unknown Android QA mode.' >&2; exit 1;; esac
+      - name: Store synthetic fixture or unauthenticated launch evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:

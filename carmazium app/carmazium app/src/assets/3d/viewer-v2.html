@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'">
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#eef2f5}canvas{display:block;touch-action:none;outline:none}
+#status{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:#475569;font:14px/1.5 system-ui,sans-serif;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="status" role="status">Loading vehicle reference…</div>
+<script>window.__CM_REFERENCE_CONFIG__=/*__REFERENCE_CONFIG__*/;</script>
+<script id="reference-kernel">
+/* The app and Node geometry/protocol tests execute this same kernel. */
+window.createCarMaziumReferenceKernel = function(THREE) {
+  const VIEWS = ['FRONT','SIDE','REAR','TOP','INTERIOR'];
+  const finite = value => typeof value === 'number' && Number.isFinite(value);
+  const unit = value => finite(value) && value >= 0 && value <= 1;
+  const object = value => value && typeof value === 'object' && !Array.isArray(value);
+  function validConfig(config) {
+    if (!object(config) || config.schemaVersion !== 2 || typeof config.sessionId !== 'string'
+      || !/^[a-zA-Z0-9:_-]{1,128}$/.test(config.sessionId) || typeof config.modelId !== 'string'
+      || !/^[a-z0-9-]+-v1$/.test(config.modelId) || config.assetRevision !== 1
+      || !Number.isInteger(config.byteSize) || config.byteSize <= 0 || config.byteSize > 1000000
+      || !object(config.bounds) || !Array.isArray(config.panels) || !config.panels.length || config.panels.length > 160) return false;
+    const bounds = config.bounds;
+    if (!['min','max','size'].every(key => Array.isArray(bounds[key]) && bounds[key].length === 3 && bounds[key].every(finite))
+      || !bounds.size.every((size,index) => size > 0 && Math.abs(bounds.max[index]-bounds.min[index]-size) < 0.0001)) return false;
+    const ids = new Set();
+    return config.panels.every(panel => object(panel) && typeof panel.id === 'string'
+      && /^[a-z0-9-]+$/.test(panel.id) && !ids.has(panel.id) && ids.add(panel.id) && VIEWS.includes(panel.view));
+  }
+  function zoneForMesh(config, mesh) {
+    const seen = new Set();
+    for (let item=mesh; item && !seen.has(item); item=item.parent) {
+      seen.add(item);
+      const data = item.userData || {};
+      if (data.damageZoneId !== undefined) {
+        if (data.modelId !== config.modelId || data.assetRevision !== config.assetRevision) return null;
+        return config.panels.find(panel => panel.id === data.damageZoneId) || null;
+      }
+    }
+    return null;
+  }
+  function validateScene(config, scene) {
+    if (!validConfig(config)) throw Error('Invalid reference identity');
+    scene.updateMatrixWorld(true);
+    let meshes=0, triangles=0, roots=0;
+    scene.traverse(item => {
+      if (!item.matrixWorld.elements.every(finite)) throw Error('Invalid model transform');
+      const data=item.userData || {};
+      if (data.coordinateSystem) {
+        const c=data.coordinateSystem;
+        if (data.modelId !== config.modelId || data.assetRevision !== config.assetRevision || data.damageSchemaVersion !== 2
+          || c.up !== '+Y' || c.front !== '+Z' || c.right !== '+X' || c.units !== 'metres') throw Error('Wrong coordinate frame');
+        roots++;
+      }
+      if (!item.isMesh) return;
+      meshes++;
+      if (!zoneForMesh(config,item)) throw Error('Wrong semantic panel');
+      const positions=item.geometry.getAttribute('position'), normals=item.geometry.getAttribute('normal');
+      if (!positions || !normals || positions.count !== normals.count) throw Error('Missing model geometry');
+      for (let index=0;index<positions.count;index++) {
+        if (![positions.getX(index),positions.getY(index),positions.getZ(index),normals.getX(index),normals.getY(index),normals.getZ(index)].every(finite)) throw Error('Nonfinite model geometry');
+        const length=Math.hypot(normals.getX(index),normals.getY(index),normals.getZ(index));
+        if (length < 0.98 || length > 1.02) throw Error('Invalid model normal');
+      }
+      triangles+=(item.geometry.index ? item.geometry.index.count : positions.count)/3;
+      const materials=Array.isArray(item.material) ? item.material : [item.material];
+      if (!materials.length || materials.some(material => !material || !material.visible || !finite(material.opacity) || material.opacity <= 0)) throw Error('Invisible model geometry');
+    });
+    const box=new THREE.Box3().setFromObject(scene,true);
+    const expected=new THREE.Box3(new THREE.Vector3(...config.bounds.min),new THREE.Vector3(...config.bounds.max));
+    const tolerance=Math.max(...config.bounds.size)*0.00001+0.0001;
+    if (!meshes || roots !== 1 || triangles > 30000 || box.isEmpty()
+      || ![...box.min.toArray(),...box.max.toArray()].every(finite)
+      || box.min.distanceTo(expected.min)>tolerance || box.max.distanceTo(expected.max)>tolerance) throw Error('Wrong reference dimensions');
+    for (const [name,axis] of [['CM_RIGHT',0],['CM_UP',1],['CM_FRONT',2]]) {
+      const marker=scene.getObjectByName(name);
+      if (!marker || marker.isMesh) throw Error('Missing orientation marker');
+      const point=marker.getWorldPosition(new THREE.Vector3()).toArray();
+      if (!point.every(finite) || point[axis] <= 0 || point.some((value,index)=>index !== axis && Math.abs(value)>0.0001)) throw Error('Wrong orientation marker');
+    }
+    return box;
+  }
+  function pointToWorld(config,point) {
+    return new THREE.Vector3(...['fx','fy','fz'].map((key,index)=>config.bounds.min[index]+point[key]*config.bounds.size[index]));
+  }
+  function surfaceHit(config,mesh,world) {
+    const panel=zoneForMesh(config,mesh);
+    if (!panel) return null;
+    const values=world.toArray().map((value,index)=>(value-config.bounds.min[index])/config.bounds.size[index]);
+    if (!values.every(value=>finite(value)&&value>=-0.000001&&value<=1.000001)) return null;
+    const [fx,fy,fz]=values.map(value=>Math.max(0,Math.min(1,value)));
+    return {zoneId:panel.id,view:panel.view,point:{fx,fy,fz},referenceSchemaVersion:2,referenceModelId:config.modelId};
+  }
+  function fitCamera(bounds,aspect,fov,direction=new THREE.Vector3(1,0.65,1.1),padding=1.18) {
+    if (bounds.isEmpty() || !finite(aspect) || aspect<=0 || !finite(fov) || fov<=0 || fov>=170) throw Error('Invalid viewport');
+    const away=direction.clone().normalize();
+    if (!away.toArray().every(finite) || !away.lengthSq()) away.set(1,0.65,1.1).normalize();
+    const right=new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),away);
+    if (right.lengthSq()<0.000001) right.set(1,0,0);
+    right.normalize();
+    const up=new THREE.Vector3().crossVectors(away,right).normalize();
+    const target=bounds.getCenter(new THREE.Vector3());
+    const tanV=Math.tan(THREE.MathUtils.degToRad(fov)/2)/padding, tanH=tanV*aspect;
+    let distance=0;
+    for (const x of [bounds.min.x,bounds.max.x]) for (const y of [bounds.min.y,bounds.max.y]) for (const z of [bounds.min.z,bounds.max.z]) {
+      const corner=new THREE.Vector3(x,y,z).sub(target);
+      distance=Math.max(distance,corner.dot(away)+Math.abs(corner.dot(right))/tanH,corner.dot(away)+Math.abs(corner.dot(up))/tanV);
+    }
+    distance=Math.max(distance,bounds.getSize(new THREE.Vector3()).length()*0.15);
+    return {target,position:target.clone().addScaledVector(away,distance),distance};
+  }
+  function visibleMesh(mesh,index) {
+    for (let item=mesh;item;item=item.parent) if (!item.visible) return false;
+    const material=Array.isArray(mesh.material)?mesh.material[index||0]:mesh.material;
+    return !!material && material.visible && material.opacity>0;
+  }
+  function pointVisible(scene,camera,point,tolerance=0.002,ray=new THREE.Raycaster()) {
+    camera.updateMatrixWorld(true);
+    const ndc=point.clone().project(camera);
+    if (!ndc.toArray().every(finite)||Math.abs(ndc.x)>1||Math.abs(ndc.y)>1||Math.abs(ndc.z)>1) return false;
+    const origin=camera.getWorldPosition(new THREE.Vector3()), direction=point.clone().sub(origin),distance=direction.length();
+    if (distance<=tolerance) return false;
+    ray.set(origin,direction.normalize());ray.near=0;ray.far=distance-tolerance;
+    return !ray.intersectObject(scene,true).some(hit=>visibleMesh(hit.object,hit.face&&hit.face.materialIndex));
+  }
+  class SurfaceGesture {
+    constructor(){this.active=new Map();this.cancelled=false;this.ready=false;}
+    begin(id,x,y,button=0){if(!this.active.size)this.cancelled=false;this.ready=false;this.active.set(id,{x,y});if(this.active.size>1||button!==0)this.cancelled=true;}
+    move(id,x,y){const first=this.active.get(id);if(first&&Math.hypot(x-first.x,y-first.y)>6)this.cancelled=true;}
+    end(id,x,y){if(!this.active.has(id))return;this.move(id,x,y);this.active.delete(id);this.ready=!this.cancelled&&!this.active.size;}
+    cancel(){this.active.clear();this.cancelled=true;this.ready=false;}
+    lostCapture(id){if(this.active.has(id))this.cancel();}
+    consume(){const allowed=this.ready&&!this.cancelled&&!this.active.size;this.ready=false;return allowed;}
+  }
+  function validateGlb(config,buffer) {
+    const data=new DataView(buffer);
+    if (buffer.byteLength!==config.byteSize || buffer.byteLength<28 || data.getUint32(0,true)!==0x46546c67
+      || data.getUint32(4,true)!==2 || data.getUint32(8,true)!==buffer.byteLength) throw Error('Wrong local model bytes');
+    let offset=12,json=null,binaryBytes=0;
+    while (offset<buffer.byteLength) {
+      if (offset+8>buffer.byteLength) throw Error('Truncated model');
+      const length=data.getUint32(offset,true),type=data.getUint32(offset+4,true);offset+=8;
+      if (length%4 || offset+length>buffer.byteLength) throw Error('Truncated model chunk');
+      if (type===0x4e4f534a && !json) json=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,offset,length)));
+      else if (type===0x004e4942) binaryBytes+=length;
+      else throw Error('Unsupported model chunk');
+      offset+=length;
+    }
+    if (!json || json.asset.version!=='2.0' || !Array.isArray(json.buffers) || json.buffers.length!==1
+      || json.buffers[0].uri!==undefined || !Number.isInteger(json.buffers[0].byteLength)
+      || json.buffers[0].byteLength>binaryBytes || (json.images&&json.images.length) || (json.textures&&json.textures.length)) throw Error('External model resources are not permitted');
+    return json;
+  }
+  function createTransfer(config,onBuffer,onError) {
+    let chunks=[],expected=0,started=false,failed=false;
+    function fail(){failed=true;chunks=[];onError();return false;}
+    return {
+      beginModel(session,count){
+        if(session!==config.sessionId||started||failed)return false;
+        if(!Number.isInteger(count)||count!==Math.ceil(4*Math.ceil(config.byteSize/3)/65536))return fail();
+        expected=count;chunks=[];return true;
+      },
+      appendModelChunk(session,index,value){
+        if(session!==config.sessionId||started||failed)return false;
+        if(!expected||index!==chunks.length||index>=expected||typeof value!=='string'||!value.length||value.length>65536||!/^[A-Za-z0-9+/]*={0,2}$/.test(value))return fail();
+        chunks.push(value);return true;
+      },
+      finishModel(session){
+        if(session!==config.sessionId||started||failed)return false;
+        if(!expected||chunks.length!==expected)return fail();
+        started=true;
+        try {
+          const raw=atob(chunks.join(''));chunks=[];
+          const bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+          validateGlb(config,bytes.buffer);
+          onBuffer(bytes.buffer);return true;
+        }catch(error){return fail();}
+      },
+      dispose(){failed=true;chunks=[];},
+    };
+  }
+  return {validConfig,zoneForMesh,validateScene,pointToWorld,surfaceHit,fitCamera,visibleMesh,pointVisible,SurfaceGesture,validateGlb,createTransfer,unit};
+};
+</script>
+<script type="module">
+/*__THREE_BUNDLE__*/
+const config=window.__CM_REFERENCE_CONFIG__;
+const status=document.getElementById('status');
+function post(type,values={}) {
+  if(window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify({type,sessionId:config.sessionId,schemaVersion:2,modelId:config.modelId,assetRevision:config.assetRevision,...values}));
+}
+let failed=false,disposed=false,active=true,frameId=0,frames=0,model=null,bounds=null,zones=[],editable=false,stateRevision=-1,zonesDirty=true,lastProjection=0;
+function fail(code='RUNTIME_FAILED') {
+  if(failed||disposed)return;failed=true;
+  if(frameId)cancelAnimationFrame(frameId);frameId=0;
+  if(status){status.textContent='3D preview unavailable. Saved damage remains in the report.';status.style.display='flex';}
+  post('viewerError',{code});
+}
+window.addEventListener('error',()=>fail());window.addEventListener('unhandledrejection',()=>fail());
+try {
+  const {THREE,GLTFLoader,OrbitControls}=window.__CARMAZIUM_THREE__;
+  const core=window.createCarMaziumReferenceKernel(THREE);
+  if(THREE.REVISION!=='169'||!core.validConfig(config))throw Error('Unsupported runtime');
+  const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.setSize(Math.max(1,window.innerWidth),Math.max(1,window.innerHeight));
+  renderer.setClearColor(0xeef2f5,1);renderer.outputColorSpace=THREE.SRGBColorSpace;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+  document.body.appendChild(renderer.domElement);
+  renderer.domElement.setAttribute('aria-label',config.label+' vehicle reference. Use the view controls and saved damage list.');
+  const scene=new THREE.Scene();
+  scene.add(new THREE.AmbientLight(0xffffff,1.5));
+  scene.add(new THREE.HemisphereLight(0xffffff,0x99a8ba,2.2));
+  for(const [position,intensity] of [[[5,8,6],3.4],[[-5,4,-3],1.8],[[0,5,-8],1.2]]) {
+    const light=new THREE.DirectionalLight(0xffffff,intensity);light.position.set(...position);scene.add(light);
+  }
+  const camera=new THREE.PerspectiveCamera(40,Math.max(1,window.innerWidth)/Math.max(1,window.innerHeight),0.01,1000);
+  const controls=new OrbitControls(camera,renderer.domElement);
+  controls.enablePan=false;controls.enableDamping=!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  controls.dampingFactor=0.12;controls.autoRotate=false;controls.minPolarAngle=0.001;controls.maxPolarAngle=Math.PI*0.96;
+  const ray=new THREE.Raycaster(),gesture=new core.SurfaceGesture();
+  const directions={overview:[1,0.65,1.1],front:[0,0.24,1],left:[-1,0.2,0],right:[1,0.2,0],rear:[0,0.24,-1],top:[0,1,0.001]};
+  function requestRender(count=2){if(!active||failed||disposed)return;frames=Math.max(frames,count);if(!frameId)frameId=requestAnimationFrame(render);}
+  function projectPins() {
+    if(!model||!active||failed||disposed)return;
+    const tolerance=Math.max(0.002,Math.max(...config.bounds.size)*0.0001);
+    const cache=new Map();
+    const positions=zones.map(zone=>{
+      const world=core.pointToWorld(config,zone),ndc=world.clone().project(camera);
+      const key=[zone.fx,zone.fy,zone.fz].join(':');
+      if(!cache.has(key))cache.set(key,core.pointVisible(model,camera,world,tolerance,ray));
+      return {id:zone.id,x:Number.isFinite(ndc.x)?Math.max(0,Math.min(100,(ndc.x*0.5+0.5)*100)):0,
+        y:Number.isFinite(ndc.y)?Math.max(0,Math.min(100,(0.5-ndc.y*0.5)*100)):0,visible:cache.get(key)};
+    });
+    post('zonePositions',{positions,stateRevision});zonesDirty=false;
+  }
+  function render(time) {
+    frameId=0;if(!active||failed||disposed)return;
+    const changed=controls.update();renderer.render(scene,camera);
+    if(zonesDirty&&(time-lastProjection>=120||!changed)){projectPins();lastProjection=time;}
+    frames=Math.max(0,frames-1);if(changed||frames||(zonesDirty&&model))requestRender(1);
+  }
+  controls.addEventListener('change',()=>{zonesDirty=true;requestRender();});
+  function fit(direction) {
+    if(!bounds)return;
+    const fitted=core.fitCamera(bounds,camera.aspect,camera.fov,direction);
+    const longest=Math.max(...config.bounds.size);
+    camera.position.copy(fitted.position);camera.near=Math.max(0.01,longest/500);camera.far=Math.max(100,longest*50);
+    controls.target.copy(fitted.target);controls.minDistance=longest*0.3;controls.maxDistance=fitted.distance*3;
+    camera.lookAt(fitted.target);camera.updateProjectionMatrix();camera.updateMatrixWorld(true);controls.update();
+    zonesDirty=true;requestRender();
+  }
+  const transfer=core.createTransfer(config,buffer=>new GLTFLoader().parse(buffer,'',gltf=>{
+    if(disposed||failed)return;
+    try {model=gltf.scene;bounds=core.validateScene(config,model);scene.add(model);fit(new THREE.Vector3(...directions.overview));
+      if(status)status.style.display='none';post('modelReady',{threeRevision:THREE.REVISION});projectPins();
+    }catch(error){fail('MODEL_LOAD_FAILED');}
+  },()=>fail('MODEL_LOAD_FAILED')),()=>fail('MODEL_LOAD_FAILED'));
+  const same=session=>session===config.sessionId&&!disposed&&!failed;
+  window.CMReference={
+    beginModel:(...args)=>transfer.beginModel(...args),appendModelChunk:(...args)=>transfer.appendModelChunk(...args),finishModel:(...args)=>transfer.finishModel(...args),
+    setState(session,state){
+      if(!same(session)||!state||!Array.isArray(state.pins)||state.pins.length>100||typeof state.editable!=='boolean'
+        ||!Number.isSafeInteger(state.revision)||state.revision<0||state.revision<stateRevision)return false;
+      const ids=new Set();
+      if(!state.pins.every(pin=>pin&&typeof pin.id==='string'&&pin.id.length>0&&pin.id.length<=128&&!ids.has(pin.id)&&ids.add(pin.id)
+        &&pin.referenceSchemaVersion===2&&pin.referenceModelId===config.modelId&&config.panels.some(panel=>panel.id===pin.zoneId)
+        &&[pin.fx,pin.fy,pin.fz].every(core.unit)))return false;
+      zones=state.pins.map(pin=>({...pin}));editable=state.editable;stateRevision=state.revision;gesture.cancel();zonesDirty=true;requestRender();return true;
+    },
+    setView(session,view){if(!same(session)||!directions[view])return false;gesture.cancel();fit(new THREE.Vector3(...directions[view]));return true;},
+    zoom(session,factor){if(!same(session)||!model||!Number.isFinite(factor)||factor<0.5||factor>2)return false;gesture.cancel();
+      const offset=camera.position.clone().sub(controls.target),distance=THREE.MathUtils.clamp(offset.length()*factor,controls.minDistance,controls.maxDistance);
+      camera.position.copy(controls.target).add(offset.normalize().multiplyScalar(distance));controls.update();zonesDirty=true;requestRender();return true;
+    },
+    setActive(session,value){if(!same(session)||typeof value!=='boolean')return false;active=value;gesture.cancel();
+      if(!active&&frameId){cancelAnimationFrame(frameId);frameId=0;}if(active){zonesDirty=true;requestRender();}return true;
+    },
+    dispose(session){if(session!==config.sessionId||disposed)return false;disposed=true;gesture.cancel();transfer.dispose();if(frameId)cancelAnimationFrame(frameId);
+      controls.dispose();if(model)model.traverse(item=>{if(item.isMesh){item.geometry.dispose();for(const material of Array.isArray(item.material)?item.material:[item.material])material.dispose();}});
+      renderer.dispose();zones=[];return true;
+    },
+  };
+  const canvas=renderer.domElement;
+  canvas.addEventListener('pointerdown',event=>gesture.begin(event.pointerId,event.clientX,event.clientY,event.button),true);
+  canvas.addEventListener('pointermove',event=>gesture.move(event.pointerId,event.clientX,event.clientY),true);
+  canvas.addEventListener('pointercancel',()=>gesture.cancel(),true);
+  canvas.addEventListener('lostpointercapture',event=>gesture.lostCapture(event.pointerId),true);
+  canvas.addEventListener('pointerup',event=>{
+    gesture.end(event.pointerId,event.clientX,event.clientY);
+    if(!gesture.consume()||!editable||!model||failed||disposed||!active)return;
+    const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return;
+    camera.updateMatrixWorld(true);model.updateMatrixWorld(true);
+    ray.near=0;ray.far=Infinity;
+    ray.setFromCamera(new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2),camera);
+    const hit=ray.intersectObject(model,true).find(item=>core.visibleMesh(item.object,item.face&&item.face.materialIndex));
+    if(!hit)return;const tap=core.surfaceHit(config,hit.object,hit.point);if(tap)post('surfaceTap',{...tap,stateRevision});
+  },true);
+  window.addEventListener('blur',()=>gesture.cancel());
+  window.addEventListener('pagehide',()=>window.CMReference.dispose(config.sessionId));
+  document.addEventListener('visibilitychange',()=>window.CMReference.setActive(config.sessionId,!document.hidden));
+  window.addEventListener('resize',()=>{
+    camera.aspect=Math.max(1,window.innerWidth)/Math.max(1,window.innerHeight);camera.updateProjectionMatrix();
+    renderer.setSize(Math.max(1,window.innerWidth),Math.max(1,window.innerHeight));
+    fit(bounds?camera.position.clone().sub(bounds.getCenter(new THREE.Vector3())):new THREE.Vector3(...directions.overview));
+  });
+  canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();gesture.cancel();fail('CONTEXT_LOST');});
+  window.reportReferenceViewerReady=()=>{if(!failed&&!disposed)post('viewerReady',{threeRevision:THREE.REVISION});};
+  window.reportReferenceViewerReady();
+} catch(error) { fail(); }
+</script>
+</body>
+</html>

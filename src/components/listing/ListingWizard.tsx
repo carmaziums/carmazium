@@ -25,8 +25,8 @@ import { PendingReviewModal } from "@/components/listing/PendingReviewModal"
 /** Confirmation page after an auction submission (has its own URL for trackers). */
 const AUCTION_SUBMITTED_URL = "/sell/auction-submitted"
 import {
-    createListing, formatPrice, getDamageRecords,
-    type CreateListingRequest, type ListingMotHistoryEntry, type BodyTypeValue,
+    createListing, formatPrice,
+    type CreateListingRequest, type Listing, type ListingMotHistoryEntry, type BodyTypeValue,
     type EuroStandardValue, type VehicleTypeValue,
     createHpiCheckoutSession, createListingCheckoutSession, publishListing,
     getRetailConversionCandidate, convertAuctionToRetail, alsoListRetail,
@@ -48,9 +48,9 @@ import { useAuth } from "@/context/AuthContext"
 import { useAnalytics } from "@/hooks/useAnalytics"
 import { SELLER_FUNNEL, listingTypeLabel } from "@/lib/gtm"
 import { VehicleDamageMapper, type DamageRecord } from "./VehicleDamageMapper"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter, useSearchParams, usePathname } from "next/navigation"
 import { parseSellPricingIntent } from "@/lib/sellPricingIntent"
-import { apiClient } from "@/lib/apiClient"
+import { apiClient, type ApiRequestScope } from "@/lib/apiClient"
 import { getAuctionOpeningBid, getAuctionReserveGuide } from "@/lib/auctionPricing"
 import { getVehicleValuation, type VehicleValuation } from "@/lib/valuationApi"
 import { computeExteriorGradeFromDefectCount } from "@/lib/exteriorGrade"
@@ -60,10 +60,17 @@ import { saveSellerHandoff, readSellerHandoff, clearSellerHandoff } from "@/lib/
 import { sellerDraftKeys, discardUnownedLegacySellerDraft, createHpiBinding, parseHpiBinding, matchesHpiReturn } from "@/lib/sellerDraftIsolation"
 import { getMissingSellerDeclarations, sellerDeclarationErrorMessage } from "@/lib/sellerDeclarationValidation"
 import { EMPTY_SELLER_AUCTION_DRAFT, parseSellerAuctionDraft, sellerAuctionDraftReady } from "@/lib/sellerAuctionDraft"
+import { getDamageCapabilities, getDamageReport } from "@/lib/damageApi"
+import { damageSchemaKind, readDamageDraftProvenance, resolveDamageDraftProvenance, type DamageCapabilities, type DamageDraftProvenance } from "@/lib/damageModelContract"
+import { assertSellerDamageBinding, hydrateSellerDamageRecords, prepareSellerDamageSave, restoreSellerDamageDraft, buildSellerDamageDraft, getSellerDamageCreateFields, type SellerDamageDraftState } from "@/lib/sellerDamageEvidence"
+import { assertSellerDraftVehicleIdentity, readBoundSellerDraftId } from "@/lib/sellerDraftVehicleIdentity"
+import { getSellerDraftWorkspace, sellerWorkspaceDraftKeys } from "@/lib/sellerDraftWorkspace"
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
-interface FormData {
+interface FormData extends DamageDraftProvenance {
+    /** Browser snapshot binding only; never included in listing PATCH fields. */
+    damageBoundListingId?: string
     // Step 1 — Vehicle Details (merged Identity + Specs)
     vehicleType: VehicleTypeValue
     vrm: string
@@ -187,6 +194,7 @@ const NOT_OWNER_RELATIONSHIP_OPTIONS = [
 ] as const
 
 const INITIAL_FORM: FormData = {
+    damageSchemaVersion: 1, damageModelId: null,
     vehicleType: "CAR", vrm: "", vin: "", make: "", model: "", year: "", bodyType: "", location: "",
     mileage: "", fuelType: "", transmission: "", color: "",
     doors: "", seats: "", engineSize: "", bhp: "",
@@ -338,6 +346,8 @@ function HpiBaitSection({ isUnlocked, onUnlock }: { isUnlocked: boolean, onUnloc
 
 export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }) {
     const { user, profile, loading: authLoading } = useAuth()
+    const pathname = usePathname()
+    const damageWorkspace = getSellerDraftWorkspace(user?.id || '', pathname || '')
     const [accountNoticeState, setAccountNoticeState] = React.useState<{userId:string;accepted:boolean}|null>(null);
     const accountNoticeRoute = accountNoticeState?.userId === user?.id && !!accountNoticeState;
     React.useEffect(() => {
@@ -428,23 +438,105 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
     const [damageEditTarget, setDamageEditTarget] = React.useState<{ editId: string; bodyType: string } | null>(null)
     const [damageLoading, setDamageLoading] = React.useState(false)
     const [damageRetryCount, setDamageRetryCount] = React.useState(0)
-    // One canonical serializer shared across edit, new auction, new retail
-    // and auction→retail conversion. The previous four separate mappings
-    // discarded stable IDs, typed categories and precise 3D hit positions.
-    const buildDamageDetections = () => damageRecords.map(record => ({
-        id: record.id,
-        part: record.zone,
-        type: record.type
-            ? (record.description.trim() ? `${record.type} - ${record.description.trim()}` : record.type)
-            : record.description,
-        size: "MEDIUM",
-        coords: {
-            x: record.x, y: record.y, view: record.view,
-            ...(record.bodyType ? { referenceBodyType: record.bodyType } : {}),
-            ...(record.surfacePoint ? { surfacePoint: record.surfacePoint } : {}),
-        },
-        imageUrl: record.photoUrl?.startsWith("https://") ? record.photoUrl : "",
-    }))
+    const [damageCapabilities, setDamageCapabilities] = React.useState<DamageCapabilities | null>(null)
+    const [damageCapabilitiesLoaded, setDamageCapabilitiesLoaded] = React.useState(false)
+    const [damageCapabilitiesError, setDamageCapabilitiesError] = React.useState<string | null>(null)
+    const [damageCapabilitiesRetry, setDamageCapabilitiesRetry] = React.useState(0)
+    const [damageOrigin, setDamageOrigin] = React.useState<'pending' | 'fresh' | 'restored' | 'server'>('pending')
+    const [damageVersionChosen, setDamageVersionChosen] = React.useState(false)
+    const [damageServerBinding, setDamageServerBinding] = React.useState<DamageDraftProvenance | null>(null)
+    const [damageReadOnlyReason, setDamageReadOnlyReason] = React.useState<string | undefined>()
+    const [damageRawProvenance, setDamageRawProvenance] = React.useState<SellerDamageDraftState['rawProvenance']>({})
+    const [resumeDamageDraftId, setResumeDamageDraftId] = React.useState<string | null>(null)
+    const [damageEditorKey, setDamageEditorKey] = React.useState(0)
+    const [hpiReturnEditId, setHpiReturnEditId] = React.useState<string | null>(null)
+    const [hpiReturnEditSlug, setHpiReturnEditSlug] = React.useState<string | null>(null)
+    const hasLocalDamageEvidenceRef = React.useRef(false)
+    const damageBoundListingIdRef = React.useRef<string | null>(null)
+    const damageSubmissionCompleteRef = React.useRef(false)
+    const damageJourneyGenerationRef = React.useRef(0)
+    const currentDamageOwnerRef = React.useRef(user?.id ?? null)
+    const currentDamageWorkspaceRef = React.useRef(damageWorkspace)
+    currentDamageOwnerRef.current = user?.id ?? null
+    currentDamageWorkspaceRef.current = damageWorkspace
+    const damageState: SellerDamageDraftState = {
+        damageSchemaVersion: formData.damageSchemaVersion,
+        damageModelId: formData.damageModelId,
+        records: damageRecords,
+        rawProvenance: damageRawProvenance,
+        readOnlyReason: damageReadOnlyReason,
+    }
+
+    // A response started for another account or abandoned vehicle cannot attach
+    // its evidence, draft ID or checkout to the new form.
+    const captureDamageJourney = () => {
+        const owner = currentDamageOwnerRef.current
+        const workspace = currentDamageWorkspaceRef.current
+        const generation = damageJourneyGenerationRef.current
+        const current = () => Boolean(owner && currentDamageOwnerRef.current === owner
+            && activeDraftOwnerRef.current === owner && damageJourneyGenerationRef.current === generation
+            && currentDamageWorkspaceRef.current === workspace && activeDraftWorkspaceRef.current === workspace
+            && getSellerDraftWorkspace(owner) === workspace)
+        const assertCurrent = () => { if (!current()) throw new Error('This listing session changed. Reopen your current draft before continuing.') }
+        const requestScope: ApiRequestScope = { ownerId: owner ?? '', workspace, isCurrent: current }
+        return {
+            current, assertCurrent, requestScope,
+            run: async <T,>(operation: () => Promise<T>): Promise<T> => {
+                assertCurrent()
+                const result = await operation()
+                assertCurrent()
+                return result
+            },
+        }
+    }
+
+    const resetDamageJourney = () => {
+        damageJourneyGenerationRef.current += 1
+        lookupRequestRef.current += 1
+        hasLocalDamageEvidenceRef.current = false
+        damageBoundListingIdRef.current = null
+        damageSubmissionCompleteRef.current = false
+        setDamageRecords([])
+        setDamageEntryPending(false)
+        setDamageEditLoaded(false)
+        setDamageEditTarget(null)
+        setDamageLoading(false)
+        setDamageServerBinding(null)
+        setDamageReadOnlyReason(undefined)
+        setDamageRawProvenance({})
+        setDamageOrigin('pending')
+        setDamageVersionChosen(false)
+        setDamageEditorKey(value => value + 1)
+        setResumeDamageDraftId(null)
+        setRetailConversion(null)
+        setRetailActionError(null)
+        setIsConvertingToRetail(false)
+        setIsCreatingLinkedRetail(false)
+        setIsSubmitting(false)
+        setPendingReview(null)
+        setDraftListingId(null)
+        setIsHpiUnlocked(false)
+        setExistingAuctionStatus(null)
+        setIsProcessingPayment(false)
+        setIsVerifyingHpiPayment(false)
+        setShowHpiModal(false)
+        setHpiVerifyError(null)
+        setHpiReturnEditId(null)
+        setHpiReturnEditSlug(null)
+    }
+
+    React.useEffect(() => {
+        let cancelled = false
+        setDamageCapabilitiesLoaded(false)
+        setDamageCapabilitiesError(null)
+        getDamageCapabilities().then(value => { if (!cancelled) setDamageCapabilities(value) })
+            .catch(() => { if (!cancelled) {
+                setDamageCapabilities(null)
+                setDamageCapabilitiesError('The vehicle condition form could not be prepared. Your details are kept; please retry.')
+            } })
+            .finally(() => { if (!cancelled) setDamageCapabilitiesLoaded(true) })
+        return () => { cancelled = true }
+    }, [damageCapabilitiesRetry])
     const [hasAttemptedNext, setHasAttemptedNext] = React.useState(false)
     const [auctionSchedule, setAuctionSchedule] = React.useState({ ...EMPTY_SELLER_AUCTION_DRAFT })
 
@@ -453,20 +545,26 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
     const searchParams = useSearchParams()
     const draftRestoreAttemptedRef = React.useRef(false)
     const activeDraftOwnerRef = React.useRef<string | null>(null)
+    const activeDraftWorkspaceRef = React.useRef<string | null>(null)
     const [readyDraftOwner, setReadyDraftOwner] = React.useState<string | null>(null)
+    const [readyDraftWorkspace, setReadyDraftWorkspace] = React.useState<string | null>(null)
     const draftKeys = React.useMemo(
-        () => sellerDraftKeys(user?.id || "") ?? sellerDraftKeys("not-authenticated")!,
-        [user?.id],
+        () => sellerWorkspaceDraftKeys(user?.id || "", damageWorkspace) ?? sellerWorkspaceDraftKeys("not-authenticated", damageWorkspace)!,
+        [user?.id, damageWorkspace],
     )
     // Reset in-memory details *before* another authenticated account can restore
     // or autosave a draft. Unattributable legacy drafts cannot be assigned safely.
     React.useEffect(() => {
         if (authLoading) return
         const nextOwner = user?.id || null
-        if (activeDraftOwnerRef.current === nextOwner) return
+        if (activeDraftOwnerRef.current === nextOwner && activeDraftWorkspaceRef.current === damageWorkspace) return
         activeDraftOwnerRef.current = nextOwner
+        activeDraftWorkspaceRef.current = damageWorkspace
         setReadyDraftOwner(nextOwner)
+        setReadyDraftWorkspace(damageWorkspace)
         draftRestoreAttemptedRef.current = false
+        resetDamageJourney()
+        quickSellModeAppliedRef.current = null
         setFormData({ ...INITIAL_FORM })
         setAuctionSchedule({ ...EMPTY_SELLER_AUCTION_DRAFT })
         setSellingMethod(null)
@@ -478,13 +576,39 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
         valuationJourneyIdRef.current = null
         valuationJourneyBaseKeyRef.current = null
         if (nextOwner) discardUnownedLegacySellerDraft(localStorage)
-    }, [user?.id, authLoading])
+    }, [user?.id, authLoading, damageWorkspace])
     const quickSellModeAppliedRef = React.useRef<string | null>(null)
-    const editId = searchParams.get('editId')
-    const editSlug = searchParams.get('editSlug')
+    const editId = searchParams.get('editId') || hpiReturnEditId
+    const editSlug = searchParams.get('editSlug') || hpiReturnEditSlug
     const [editLoading, setEditLoading] = React.useState(false)
     const [videoUrlInput, setVideoUrlInput] = React.useState("")
     const [videoUrlError, setVideoUrlError] = React.useState("")
+
+    React.useEffect(() => {
+        if (!damageCapabilitiesLoaded || editId || damageOrigin === 'pending' || damageOrigin === 'server') return
+        if (damageOrigin === 'fresh' && !damageVersionChosen) {
+            if (!damageCapabilities) return
+            setFormData(previous => ({ ...previous, ...resolveDamageDraftProvenance({
+                kind: 'fresh', capabilities: damageCapabilities,
+                vehicleType: previous.vehicleType, bodyType: previous.bodyType,
+            }) }))
+            setDamageVersionChosen(true)
+            return
+        }
+        // The schema of a restored browser draft is fixed. An unbound local v2
+        // draft may finish choosing its shape before it has any damage evidence.
+        if (formData.damageSchemaVersion !== 2 || damageServerBinding || damageRecords.length || !damageCapabilities || damageReadOnlyReason) return
+        const selected = resolveDamageDraftProvenance({ kind: 'fresh',
+            capabilities: { ...damageCapabilities, activeSchemaVersion: 2 },
+            vehicleType: formData.vehicleType, bodyType: formData.bodyType,
+        })
+        if (selected.damageModelId !== formData.damageModelId) {
+            setFormData(previous => ({ ...previous, damageModelId: selected.damageModelId }))
+            setDamageRawProvenance({ ...selected })
+        }
+    }, [damageCapabilitiesLoaded, damageCapabilities, editId, damageOrigin, damageVersionChosen,
+        formData.damageSchemaVersion, formData.damageModelId, formData.vehicleType, formData.bodyType,
+        damageServerBinding, damageRecords.length, damageReadOnlyReason])
 
     // Departed sale — ephemeral UI state for dropdown + freetext
     const [departedRelSelect, setDepartedRelSelect] = React.useState<string>('')
@@ -496,20 +620,32 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
 
     // Pre-fill form when editing an existing listing
     React.useEffect(() => {
-        if (!editId || authLoading || !user?.id) return
+        if (!editId || authLoading || !user?.id || searchParams.get('hpi_success') === 'true') return
         let cancelled = false
         setEditLoading(true)
         setDamageEditLoaded(false)
         setDamageEditTarget(null)
         setDamageRecords([])
         setDamageEntryPending(false)
+        setDamageServerBinding(null)
+        setDamageOrigin('server')
+        setDamageReadOnlyReason(undefined)
+        setDamageRawProvenance({})
+        hasLocalDamageEvidenceRef.current = false
+        setDamageEditorKey(value => value + 1)
         apiClient<{ data: any }>(`/listings/${editSlug || editId}`, { cache: 'no-store' })
             .then(res => {
                 if (cancelled) return
                 const l = res.data
                 if (!l || l.id !== editId) throw new Error('Listing identity mismatch')
+                assertSellerDamageBinding(l, l)
+                const binding = readDamageDraftProvenance(l)
+                setDamageServerBinding(binding)
+                setDamageVersionChosen(true)
+                setDamageEditorKey(value => value + 1)
                 setFormData(prev => ({
                     ...prev,
+                    ...binding,
                     declarationAcknowledged: false,
                     declarationVersion: undefined,
                     vrm: l.vrm || '',
@@ -628,39 +764,19 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
         const loadedBodyType = damageEditTarget.bodyType
         setDamageLoading(true)
         setDamageEditLoaded(false)
-        getDamageRecords(damageEditTarget.editId)
-            .then(damageData => {
+        getDamageReport(damageEditTarget.editId)
+            .then(report => {
                 if (cancelled) return
-                if (!Array.isArray(damageData)) throw new Error('Existing damage information is unavailable')
-                const mapped = damageData.map((r: any) => {
-                    const originalType = String(r.type ?? '')
-                    const match = originalType.match(/^(SCRATCH|SCUFF|DENT|CRACK|OTHER)(?: - (.*))?$/i)
-                    const hit = r.coords?.surfacePoint
-                    const validHit = hit && ['fx', 'fy', 'fz'].every(key =>
-                        typeof hit[key] === 'number' && Number.isFinite(hit[key])
-                        && hit[key] >= 0 && hit[key] <= 1)
-                    return {
-                        id: typeof r.id === 'string' && /^[0-9a-f-]{36}$/i.test(r.id)
-                            ? r.id : crypto.randomUUID(),
-                        zone: r.part,
-                        type: match ? match[1].toUpperCase() as DamageRecord['type'] : 'OTHER' as const,
-                        description: match ? match[2] || '' : originalType,
-                        photoUrl: typeof r.imageUrl === 'string' && r.imageUrl.startsWith('https://')
-                            ? r.imageUrl : undefined,
-                        bodyType: r.coords?.referenceBodyType || r.bodyType || loadedBodyType,
-                        view: (r.coords?.view ?? 'TOP') as 'TOP' | 'FRONT',
-                        x: r.coords?.x ?? 0,
-                        y: r.coords?.y ?? 0,
-                        ...(validHit ? { surfacePoint: { fx: hit.fx, fy: hit.fy, fz: hit.fz } } : {}),
-                    }
-                })
+                assertSellerDamageBinding(damageServerBinding ?? formData, report)
+                const mapped = hydrateSellerDamageRecords(report.records, loadedBodyType)
                 setDamageRecords(mapped)
+                setDamageReadOnlyReason(mapped.find(record => record.readOnlyReason)?.readOnlyReason)
                 setDamageEditLoaded(true)
             })
             .catch(err => { if (!cancelled) console.error('Failed to load existing damage records:', err) })
             .finally(() => { if (!cancelled) setDamageLoading(false) })
         return () => { cancelled = true }
-    }, [damageEditTarget, damageRetryCount, editId, authLoading, user?.id])
+    }, [damageEditTarget, damageRetryCount, editId, authLoading, user?.id, damageServerBinding])
 
     // Restore an ordinary browser draft after refresh/navigation, not only
     // after returning from HPI checkout. Edit mode owns its own server-backed
@@ -675,18 +791,39 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
         draftRestoreAttemptedRef.current = true
 
         const saved = localStorage.getItem(draftKeys.draft)
-        if (!saved) return
+        if (!saved) {
+            setDamageOrigin('fresh')
+            const previousKeys = sellerDraftKeys(user.id)
+            if (previousKeys && localStorage.getItem(previousKeys.draft)) {
+                setSubmitError('An earlier browser draft is still saved. It has not been assigned to this workspace. Open its saved listing from your dashboard, or continue with a new listing here.')
+                setResumeDamageDraftId(localStorage.getItem(previousKeys.hpiDraftId))
+            }
+            return
+        }
 
         try {
             const parsed = JSON.parse(saved) as Partial<FormData>
-            if (!hasSellerDraftIdentity(parsed)) return
+            if (!hasSellerDraftIdentity(parsed)) { setDamageOrigin('fresh'); return }
 
             const urlVrm = searchParams.get('vrm')
             const normaliseVrm = (value: string) => value.replace(/\s/g, '').toUpperCase()
-            if (urlVrm && normaliseVrm(urlVrm) !== normaliseVrm(parsed.vrm || '')) return
+            if (urlVrm && normaliseVrm(urlVrm) !== normaliseVrm(parsed.vrm || '')) { setDamageOrigin('fresh'); return }
 
+            const savedDamage = restoreSellerDamageDraft(parsed)
+            const boundListingId = readBoundSellerDraftId(parsed)
+            const savedDraftId = localStorage.getItem(draftKeys.hpiDraftId)
+            if (boundListingId && savedDraftId && boundListingId !== savedDraftId) throw new Error('The saved draft identifiers do not match. Reopen the correct vehicle from your dashboard.')
+            damageBoundListingIdRef.current = boundListingId ?? null
+            hasLocalDamageEvidenceRef.current = Object.prototype.hasOwnProperty.call(parsed, 'damageRecords')
+            setDamageOrigin('restored')
+            setDamageVersionChosen(true)
+            setDamageRecords(savedDamage.records)
+            setDamageRawProvenance(savedDamage.rawProvenance)
+            setDamageReadOnlyReason(savedDamage.readOnlyReason)
+            setDamageEditorKey(value => value + 1)
             setFormData(prev => ({
                 ...prev, ...parsed,
+                ...readDamageDraftProvenance(savedDamage),
                 declarationAcknowledged: parsed.declarationVersion === PARTNER_DISCLOSURE.version && parsed.declarationAcknowledged === true,
                 transmission: normalizeSellerTransmission(parsed.transmission),
                 bodyType: normalizeSellerBodyType(parsed.bodyType, getBodyTypeKeysForVehicleType(parsed.vehicleType || 'CAR')),
@@ -709,81 +846,178 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
             setCurrentStep(!specsValid ? 1 : (!auctionReady && wantedStep > 3 ? 4 : wantedStep))
             if (!specsValid || (!auctionReady && wantedStep > 3)) setHasAttemptedNext(true)
 
-            const savedDraftId = localStorage.getItem(draftKeys.hpiDraftId)
-            if (savedDraftId) setDraftListingId(savedDraftId)
+            if (boundListingId || savedDraftId) setDraftListingId(boundListingId || savedDraftId)
         } catch (error) {
             console.error('Failed to restore saved listing draft:', error)
-            localStorage.removeItem(draftKeys.draft)
-            localStorage.removeItem(draftKeys.auctionSchedule)
-            localStorage.removeItem(draftKeys.step)
+            setDamageOrigin('restored')
+            setDamageVersionChosen(true)
+            setDamageReadOnlyReason('Your saved draft could not be read. Start fresh only if you want to discard its browser copy.')
+            // Keep every unreadable draft field available for recovery.
         }
     }, [editId, searchParams, isDashboard, draftKeys, user?.id, authLoading])
 
-    // HPI return requires the checkout, draft and URL to refer to the same
-    // account and vehicle; backend payment verification is still mandatory.
+    // Checkout returns omit editId. An edit therefore has its own tab-local
+    // snapshot; it must never become an ordinary new-listing browser draft.
     React.useEffect(() => {
-        if (authLoading || !user?.id || activeDraftOwnerRef.current !== user.id) return
+        if (authLoading || !user?.id || activeDraftOwnerRef.current !== user.id
+            || activeDraftWorkspaceRef.current !== damageWorkspace) return
         if (searchParams.get('hpi_success') !== 'true') return
+        const journey = captureDamageJourney()
         const sessionId = searchParams.get('session_id')
         const urlVrm = searchParams.get('vrm')
-        const saved = localStorage.getItem(draftKeys.draft)
-        const savedDraftId = localStorage.getItem(draftKeys.hpiDraftId)
-        const binding = parseHpiBinding(sessionStorage.getItem(draftKeys.hpiCheckout))
+        const editSnapshotRaw = sessionStorage.getItem(`${draftKeys.hpiCheckout}:edit`)
+        let editSnapshot: { ownerId: string; workspace: string; editId: string; editSlug?: string | null;
+            form: Partial<FormData>; auctionSchedule?: unknown } | null = null
         let parsed: Partial<FormData> | null = null
-        try { parsed = saved ? JSON.parse(saved) as Partial<FormData> : null } catch {}
-        if (!parsed?.vrm || !matchesHpiReturn(binding, parsed.vrm, urlVrm, savedDraftId)) {
-            setHpiVerifyError("This checkout does not match your saved vehicle. Your payment has not been reapplied. Please contact support with the checkout reference.")
+        let savedDraftId: string | null = null
+        try {
+            if (editSnapshotRaw) {
+                editSnapshot = JSON.parse(editSnapshotRaw)
+                if (!editSnapshot || editSnapshot.ownerId !== user.id || editSnapshot.workspace !== damageWorkspace
+                    || typeof editSnapshot.editId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(editSnapshot.editId)
+                    || !editSnapshot.form || typeof editSnapshot.form !== 'object') throw new Error('Invalid edit checkout snapshot.')
+                parsed = editSnapshot.form
+                savedDraftId = editSnapshot.editId
+            } else {
+                const saved = localStorage.getItem(draftKeys.draft)
+                parsed = saved ? JSON.parse(saved) as Partial<FormData> : null
+                savedDraftId = localStorage.getItem(draftKeys.hpiDraftId)
+            }
+        } catch {
+            setHpiVerifyError('Your saved checkout details could not be read. They have been kept; reopen the original listing or contact support.')
+            setSellingMethod('list')
+            return
+        }
+        const binding = parseHpiBinding(sessionStorage.getItem(draftKeys.hpiCheckout))
+        if (!parsed?.vrm || !savedDraftId || !matchesHpiReturn(binding, parsed.vrm, urlVrm, savedDraftId)) {
+            setHpiVerifyError('This checkout does not match your saved vehicle. Your payment has not been reapplied. Please contact support with the checkout reference.')
             setSellingMethod('list')
             setCurrentStep(1)
             return
         }
-        const verifiedDraft = parsed
-        setFormData({
-            ...INITIAL_FORM, ...verifiedDraft,
-            declarationAcknowledged: verifiedDraft.declarationVersion === PARTNER_DISCLOSURE.version && verifiedDraft.declarationAcknowledged === true,
-            transmission: normalizeSellerTransmission(verifiedDraft.transmission),
-            bodyType: normalizeSellerBodyType(verifiedDraft.bodyType, getBodyTypeKeysForVehicleType(verifiedDraft.vehicleType || 'CAR')),
-            motHistory: normalizeMotHistorySnapshot(verifiedDraft.motHistory),
-        })
-        setSellingMethod('list')
-        setDraftListingId(savedDraftId)
-        const returnedAuction = verifiedDraft.listingType === 'AUCTION'
-            ? parseSellerAuctionDraft(localStorage.getItem(draftKeys.auctionSchedule))
-            : null
-        setAuctionSchedule(returnedAuction ?? { ...EMPTY_SELLER_AUCTION_DRAFT })
-        const specsValid = hasCompleteSellerVehicleSpecs(verifiedDraft, getBodyTypeKeysForVehicleType(verifiedDraft.vehicleType || 'CAR'))
-        setCurrentStep(specsValid ? 2 : 1)
-        if (!specsValid) setHasAttemptedNext(true)
         if (!sessionId) {
             setHpiVerifyError("Couldn't verify your payment — no session reference found.")
+            setSellingMethod('list')
             return
         }
+        const verifiedDraft = parsed
+        const verifiedListingId = savedDraftId
+        const verifiedEditSnapshot = editSnapshot
         let cancelled = false
         setIsVerifyingHpiPayment(true)
+        setDamageLoading(true)
         setHpiVerifyError(null)
-        getSessionStatus(sessionId)
-            .then(status => {
-                if (cancelled) return
-                if (status.paymentStatus !== 'paid'
-                    || status.metadata?.listingId !== savedDraftId
-                    || normalizeVehicleRegistration(status.metadata?.vrm) !== binding?.vrm) {
-                    setHpiVerifyError("This vehicle history check payment could not be verified for your saved vehicle. If you were charged, please contact support.")
-                    return
-                }
-                return applyHpiFee(sessionId).then(result => {
-                    if (cancelled) return
-                    if (!result.applied) {
-                        setHpiVerifyError("Your payment was received, but the vehicle history report request has not been confirmed. Please contact support. Do not pay again.")
-                        return
-                    }
-                    setIsHpiUnlocked(true)
-                    sessionStorage.removeItem(draftKeys.hpiCheckout)
-                })
+        setSellingMethod('list')
+        journey.run(() => Promise.all([
+            getSessionStatus(sessionId, journey.requestScope),
+            apiClient<{ data: Listing }>(`/listings/${verifiedListingId}`, { cache: 'no-store' }, journey.requestScope),
+            getDamageReport(verifiedListingId, journey.requestScope),
+        ])).then(async ([status, listing, report]) => {
+            if (cancelled || !journey.current()) return
+            if (status.paymentStatus !== 'paid'
+                || status.metadata?.listingId !== verifiedListingId
+                || normalizeVehicleRegistration(status.metadata?.vrm) !== binding?.vrm) {
+                throw new Error('This vehicle history check payment could not be verified for your saved vehicle. If you were charged, please contact support.')
+            }
+            assertSellerDraftVehicleIdentity(verifiedDraft, listing.data, verifiedListingId)
+            assertSellerDamageBinding(listing.data, listing.data)
+            const canonical = readDamageDraftProvenance(listing.data)
+            assertSellerDamageBinding(canonical, report)
+            const savedDamage = restoreSellerDamageDraft(verifiedDraft)
+            const hasSnapshotEvidence = Object.prototype.hasOwnProperty.call(verifiedDraft, 'damageRecords')
+            if (hasSnapshotEvidence) assertSellerDamageBinding(savedDamage, canonical, savedDamage.records)
+            const records = hasSnapshotEvidence ? savedDamage.records
+                : hydrateSellerDamageRecords(report.records, listing.data.bodyType || '')
+            hasLocalDamageEvidenceRef.current = hasSnapshotEvidence
+            damageBoundListingIdRef.current = verifiedListingId
+            setDamageOrigin('server')
+            setDamageVersionChosen(true)
+            setDamageServerBinding(canonical)
+            setDamageRecords(records)
+            setDamageRawProvenance(hasSnapshotEvidence ? savedDamage.rawProvenance : {})
+            setDamageReadOnlyReason(savedDamage.readOnlyReason || records.find(record => record.readOnlyReason)?.readOnlyReason)
+            setDamageEditLoaded(true)
+            setDamageEditTarget(null)
+            setDamageEditorKey(value => value + 1)
+            if (verifiedEditSnapshot) {
+                setHpiReturnEditId(verifiedListingId)
+                setHpiReturnEditSlug(verifiedEditSnapshot.editSlug || null)
+                setDraftListingId(null)
+            } else {
+                setDraftListingId(verifiedListingId)
+            }
+            setExistingAuctionStatus(listing.data.auction?.status ?? null)
+            setFormData({
+                ...INITIAL_FORM, ...verifiedDraft, ...canonical,
+                declarationAcknowledged: verifiedDraft.declarationVersion === PARTNER_DISCLOSURE.version && verifiedDraft.declarationAcknowledged === true,
+                transmission: normalizeSellerTransmission(verifiedDraft.transmission),
+                bodyType: normalizeSellerBodyType(verifiedDraft.bodyType, getBodyTypeKeysForVehicleType(verifiedDraft.vehicleType || 'CAR')),
+                motHistory: normalizeMotHistorySnapshot(verifiedDraft.motHistory),
             })
-            .catch(() => { if (!cancelled) setHpiVerifyError("Couldn't verify your payment. Please refresh or contact support if you were charged.") })
-            .finally(() => { if (!cancelled) setIsVerifyingHpiPayment(false) })
+            const returnedAuction = verifiedDraft.listingType === 'AUCTION'
+                ? parseSellerAuctionDraft(verifiedEditSnapshot
+                    ? JSON.stringify(verifiedEditSnapshot.auctionSchedule ?? null)
+                    : localStorage.getItem(draftKeys.auctionSchedule)) : null
+            setAuctionSchedule(returnedAuction ?? { ...EMPTY_SELLER_AUCTION_DRAFT })
+            const specsValid = hasCompleteSellerVehicleSpecs(verifiedDraft, getBodyTypeKeysForVehicleType(verifiedDraft.vehicleType || 'CAR'))
+            setCurrentStep(specsValid ? 2 : 1)
+            if (!specsValid) setHasAttemptedNext(true)
+            const result = await journey.run(() => applyHpiFee(sessionId, journey.requestScope))
+            if (cancelled || !journey.current()) return
+            if (!result.applied) throw new Error('Your payment was received, but the vehicle history report request has not been confirmed. Please contact support. Do not pay again.')
+            setIsHpiUnlocked(true)
+            // Retain the owner/workspace-bound snapshot until submission. A
+            // refresh of this return URL must still recover unsaved edit evidence.
+        }).catch(error => {
+            if (!cancelled && journey.current()) setHpiVerifyError(error instanceof Error ? error.message : "Couldn't verify your payment. Please refresh or contact support if you were charged.")
+        }).finally(() => {
+            if (!cancelled && journey.current()) { setIsVerifyingHpiPayment(false); setDamageLoading(false) }
+        })
         return () => { cancelled = true }
-    }, [searchParams, draftKeys, user?.id, authLoading])
+        // Checkout restoration runs once for this URL/owner/workspace, not on form edits.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchParams, draftKeys, user?.id, authLoading, damageWorkspace])
+
+    // A browser copy of an HPI or interrupted-submit draft cannot choose the
+    // server model. Check the authoritative listing AND empty-report binding.
+    React.useEffect(() => {
+        if (!draftListingId || editId || authLoading || !user?.id) return
+        let cancelled = false
+        setDamageLoading(true)
+        setDamageEditLoaded(false)
+        Promise.all([
+            apiClient<{ data: Listing }>(`/listings/${draftListingId}`, { cache: 'no-store' }),
+            getDamageReport(draftListingId),
+        ]).then(([listing, report]) => {
+            if (cancelled) return
+            assertSellerDraftVehicleIdentity({ ...formData,
+                ...(damageBoundListingIdRef.current ? { damageBoundListingId: damageBoundListingIdRef.current } : {}),
+            }, listing.data, draftListingId)
+            assertSellerDamageBinding(listing.data, listing.data)
+            const canonical = readDamageDraftProvenance(listing.data)
+            assertSellerDamageBinding(canonical, report)
+            if (hasLocalDamageEvidenceRef.current) {
+                assertSellerDamageBinding(damageState, canonical, damageRecords)
+            } else {
+                const records = hydrateSellerDamageRecords(report.records, listing.data.bodyType || '')
+                setDamageRecords(records)
+                setDamageReadOnlyReason(records.find(record => record.readOnlyReason)?.readOnlyReason)
+                setDamageRawProvenance({})
+            }
+            setFormData(previous => ({ ...previous, ...canonical }))
+            setDamageServerBinding(canonical)
+            setDamageOrigin('server')
+            setDamageVersionChosen(true)
+            setDamageEditLoaded(true)
+            damageBoundListingIdRef.current = draftListingId
+        }).catch(error => {
+            if (cancelled) return
+            setDamageReadOnlyReason(error instanceof Error ? error.message : 'The saved condition report is unavailable. Reopen this draft before continuing.')
+        }).finally(() => { if (!cancelled) setDamageLoading(false) })
+        return () => { cancelled = true }
+        // Do not refetch and overwrite a seller's unsubmitted edits on each keystroke.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [draftListingId, editId, user?.id, authLoading, damageRetryCount])
 
     // Persist the form and the seller's current step so a normal browser
     // refresh resumes where they were instead of dropping back to method choice.
@@ -792,8 +1026,13 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
         // the new-listing draft, where it could be published as a duplicate.
         if (editId) return
         if (!authLoading && user?.id && readyDraftOwner === user.id && activeDraftOwnerRef.current === user.id
+            && readyDraftWorkspace === damageWorkspace && activeDraftWorkspaceRef.current === damageWorkspace
+            && !damageSubmissionCompleteRef.current
+            && damageOrigin !== 'pending' && damageVersionChosen && !damageReadOnlyReason
             && sellingMethod === 'list' && hasSellerDraftIdentity(formData)) {
-            localStorage.setItem(draftKeys.draft, JSON.stringify(formData))
+            localStorage.setItem(draftKeys.draft, JSON.stringify(buildSellerDamageDraft({ ...formData,
+                ...(damageBoundListingIdRef.current ? { damageBoundListingId: damageBoundListingIdRef.current } : {}),
+            }, damageState)))
             localStorage.setItem(draftKeys.step, String(currentStep))
             if (formData.listingType === 'AUCTION') {
                 localStorage.setItem(draftKeys.auctionSchedule, JSON.stringify(auctionSchedule))
@@ -801,7 +1040,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 localStorage.removeItem(draftKeys.auctionSchedule)
             }
         }
-    }, [editId, formData, auctionSchedule, sellingMethod, currentStep, draftKeys, user?.id, authLoading, readyDraftOwner])
+    }, [editId, formData, damageRecords, damageRawProvenance, damageReadOnlyReason, damageOrigin, damageVersionChosen, auctionSchedule, sellingMethod, currentStep, draftKeys, user?.id, authLoading, readyDraftOwner, readyDraftWorkspace, damageWorkspace, draftListingId])
 
     const handleStartFresh = () => {
         const confirmed = window.confirm(
@@ -817,6 +1056,8 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
         localStorage.removeItem(draftKeys.hpiDraftId)
         draftRestoreAttemptedRef.current = true
 
+        resetDamageJourney()
+        setDamageOrigin('fresh')
         // Reset the listing itself and all wizard-only state. Existing server
         // drafts are deliberately not deleted here; this action clears the
         // current unsaved form without silently destroying a saved listing.
@@ -900,6 +1141,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
         const listingType: FormData['listingType'] = pricingIntent.listingType
         quickSellModeAppliedRef.current = pricingIntent.key
         draftRestoreAttemptedRef.current = true
+        if (damageOrigin === 'pending') setDamageOrigin('fresh')
         setFormData(prev => ({
             ...prev,
             listingType,
@@ -931,12 +1173,78 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
     const set = <K extends keyof FormData>(key: K, val: FormData[K]) =>
         setFormData(prev => ({ ...prev, [key]: val, ...(key === "declarationAcknowledged" ? { declarationVersion: val === true ? PARTNER_DISCLOSURE.version : undefined } : {}) }))
 
+    const expectedShape = formData.damageSchemaVersion === 2 && damageCapabilities
+        ? resolveDamageDraftProvenance({ kind: 'fresh', capabilities: { ...damageCapabilities, activeSchemaVersion: 2 },
+            vehicleType: formData.vehicleType, bodyType: formData.bodyType }).damageModelId
+        : formData.damageModelId
+    const damageClassificationIssue = formData.damageSchemaVersion === 2 && expectedShape !== formData.damageModelId
+        ? 'The vehicle shape no longer matches its saved damage map. Restore the original shape or start a fresh listing with newly entered damage.' : null
+
+    const canChangeDamageClassification = (vehicleType: VehicleTypeValue, bodyType: string) => {
+        if ((editId || draftListingId) && !damageEditLoaded) { alert('Wait for this saved vehicle and its condition report to load before changing details.'); return false }
+        if (damageEntryPending) { alert('Save or cancel the current damage entry before changing the vehicle shape.'); return false }
+        if (formData.damageSchemaVersion !== 2 || (!damageServerBinding && !damageRecords.length)) return true
+        const target = damageCapabilities ? resolveDamageDraftProvenance({ kind: 'fresh',
+            capabilities: { ...damageCapabilities, activeSchemaVersion: 2 }, vehicleType, bodyType }).damageModelId : undefined
+        if (target === formData.damageModelId) return true
+        alert('This damage map belongs to the original vehicle shape. Keep that shape, or start a fresh listing and enter its damage separately.')
+        return false
+    }
+
+    const checkedDamagePayload = (target = damageServerBinding ?? formData) => {
+        if (!damageVersionChosen || damageOrigin === 'pending') throw new Error(damageCapabilitiesError || 'Please wait for the condition form to finish loading.')
+        if ((editId || draftListingId) && !damageEditLoaded) throw new Error('Wait for the existing damage information to load before continuing.')
+        if (damageEntryPending) throw new Error('Save or cancel the current damage entry before continuing.')
+        if (damageReadOnlyReason) throw new Error(damageReadOnlyReason)
+        if (damageClassificationIssue) throw new Error(damageClassificationIssue)
+        return prepareSellerDamageSave({ records: damageRecords, sourceBinding: damageState, targetBinding: target })
+    }
+
+    const acceptCreatedDamageDraft = (data: { id: string; reusedExistingDraft?: boolean; damageSchemaVersion?: number | null; damageModelId?: string | null }) => {
+        // An idempotent response is an existing draft, including one with the
+        // same schema/model. Never replace its report using a fresh form.
+        if (data.reusedExistingDraft !== false) {
+            setResumeDamageDraftId(data.id)
+            throw new Error('An existing draft was found for this vehicle. Your current form has been kept. Open the saved draft to review its condition report before continuing.')
+        }
+        assertSellerDamageBinding(data, data)
+        const canonical = readDamageDraftProvenance(data)
+        setDraftListingId(data.id)
+        damageBoundListingIdRef.current = data.id
+        localStorage.setItem(draftKeys.hpiDraftId, data.id)
+        hasLocalDamageEvidenceRef.current = true
+        if (damageRecords.length) assertSellerDamageBinding(damageState, canonical, damageRecords)
+        else assertSellerDamageBinding(canonical, canonical)
+        setDamageServerBinding(canonical)
+        setFormData(previous => ({ ...previous, ...canonical }))
+        setDamageRawProvenance({})
+        setDamageOrigin('server')
+        setDamageVersionChosen(true)
+        setDamageEditLoaded(true)
+        localStorage.setItem(draftKeys.draft, JSON.stringify(buildSellerDamageDraft({ ...formData, ...canonical, damageBoundListingId: data.id }, {
+            ...damageState, ...canonical, rawProvenance: {},
+        })))
+        return canonical
+    }
+
+    const clearCompletedSellerDraft = () => {
+        damageSubmissionCompleteRef.current = true
+        damageBoundListingIdRef.current = null
+        localStorage.removeItem(draftKeys.draft)
+        localStorage.removeItem(draftKeys.auctionSchedule)
+        localStorage.removeItem(draftKeys.step)
+        localStorage.removeItem(draftKeys.hpiDraftId)
+        sessionStorage.removeItem(draftKeys.hpiCheckout)
+        sessionStorage.removeItem(`${draftKeys.hpiCheckout}:edit`)
+    }
+
     const isAuction = formData.listingType === 'AUCTION'
     const isCaravan = formData.bodyType === 'CARAVAN'
-    const isLeisure = isCaravan || formData.bodyType === 'CAMPERVAN'
+    const isLeisure = isCaravan || ['CAMPERVAN', 'MOTORHOME'].includes(formData.bodyType)
     // A touring caravan is a VIN/CRiS-identified trailer, not a DVLA-registered motor vehicle.
     const chooseBodyType = (key: BodyTypeValue) => {
         if (formData.bodyType === key) return
+        if (!canChangeDamageClassification(['CARAVAN', 'CAMPERVAN', 'MOTORHOME'].includes(key) ? 'CAR' : formData.vehicleType, key)) return
         if (key === 'CARAVAN' && damageRecords.length > 0) {
             alert('This listing has saved vehicle damage declarations. Keep the original vehicle type or review and remove those declarations before changing it to a caravan.')
             return
@@ -1314,6 +1622,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
     const getStepValidationError = (step = currentStep): string | null => {
         switch (step) {
             case 1: {
+                if (!damageVersionChosen || damageOrigin === 'pending') return damageCapabilitiesError || 'Preparing the vehicle condition form. Please wait a moment.'
                 const inputIssue = listingDetailsInputIssue(formData)
                 if (inputIssue) return inputIssue.message
                 if (isCaravan) {
@@ -1354,7 +1663,10 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                     : null
             }
             case 2: {
-                if (editId && !damageEditLoaded) return 'Existing damage information has not loaded. Wait or select Retry loading damage on this step; your saved records have not been changed.'
+                if (!damageVersionChosen || damageOrigin === 'pending') return damageCapabilitiesError || 'Preparing the vehicle condition form. Please wait a moment.'
+                if (damageReadOnlyReason) return damageReadOnlyReason
+                if (damageClassificationIssue) return damageClassificationIssue
+                if ((editId || draftListingId) && !damageEditLoaded) return 'Existing damage information has not loaded. Wait or select Retry loading damage on this step; your saved records have not been changed.'
                 if (damageEntryPending) {
                     return 'Please save or cancel the open damage entry before leaving Photos. Wait for any photo upload to finish.'
                 }
@@ -1681,6 +1993,13 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
             // Explicit vehicle selection wins over a stale browser draft.
             draftRestoreAttemptedRef.current = true
             clearSellerHandoff(sessionStorage)
+            const sameLandingVehicle = Boolean(normalizeVehicleRegistration(formData.vrm)
+                && normalizeVehicleRegistration(formData.vrm) === normalizeVehicleRegistration(detail.vehicle.vrm))
+            if (!sameLandingVehicle) {
+                resetDamageJourney()
+                setDamageOrigin('fresh')
+                localStorage.removeItem(draftKeys.hpiDraftId)
+            } else if (damageOrigin === 'pending') setDamageOrigin('fresh')
             setFormData(prev => {
                 const sameVehicle = !!normalizeVehicleRegistration(prev.vrm)
                     && normalizeVehicleRegistration(prev.vrm) === normalizeVehicleRegistration(detail.vehicle?.vrm)
@@ -1693,6 +2012,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 return {
                     ...(sameVehicle ? prev : INITIAL_FORM),
                     ...detail.vehicle,
+                    ...(sameVehicle ? readDamageDraftProvenance(prev) : readDamageDraftProvenance(INITIAL_FORM)),
                     title: sameVehicle && prev.title ? prev.title : [
                         detail.vehicle?.year,
                         detail.vehicle?.make,
@@ -1770,6 +2090,13 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
         const resumeBadgeTier = pending.listingType === "AUCTION" ? "FREE"
             : chosenPricing?.listingType === "CLASSIFIED" ? chosenPricing.badgeTier : "BASIC"
         draftRestoreAttemptedRef.current = true
+        const samePendingVehicle = Boolean(normalizeVehicleRegistration(formData.vrm)
+            && normalizeVehicleRegistration(formData.vrm) === normalizeVehicleRegistration(vehicle.vrm))
+        if (!samePendingVehicle) {
+            resetDamageJourney()
+            setDamageOrigin('fresh')
+            localStorage.removeItem(draftKeys.hpiDraftId)
+        } else if (damageOrigin === 'pending') setDamageOrigin('fresh')
         setFormData(prev => {
             const sameVehicle = !!normalizeVehicleRegistration(prev.vrm)
                 && normalizeVehicleRegistration(prev.vrm) === normalizeVehicleRegistration(vehicle.vrm)
@@ -1782,6 +2109,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
             return {
                 ...(sameVehicle ? prev : INITIAL_FORM),
                 ...vehicle,
+                ...(sameVehicle ? readDamageDraftProvenance(prev) : readDamageDraftProvenance(INITIAL_FORM)),
                 ...specs,
                 title: sameVehicle && prev.title ? prev.title : [
                     vehicle.year, vehicle.make, vehicle.model, vehicle.variant,
@@ -1863,7 +2191,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
         }
     }
 
-    const ensureAuctionScheduled = async (listingId: string) => {
+    const ensureAuctionScheduled = async (listingId: string, journey: ReturnType<typeof captureDamageJourney>) => {
         if (formData.listingType !== 'AUCTION') return
 
         // Existing scheduled auctions are already complete. Cancelled/ended
@@ -1878,7 +2206,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
             ? new Date().toISOString()
             : new Date(auctionSchedule.startTime).toISOString()
 
-        await apiClient('/auctions', {
+        await journey.run(() => (apiClient('/auctions', {
             method: 'POST',
             body: JSON.stringify({
                 listingId,
@@ -1890,7 +2218,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                     ? { buyItNowPrice: parseFloat(auctionSchedule.buyItNowPrice) }
                     : {}),
             }),
-        })
+        }, journey.requestScope)))
         setExistingAuctionStatus('SCHEDULED')
     }
 
@@ -1914,10 +2242,13 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
             }
         }
 
+        const journey = captureDamageJourney()
         setIsSubmitting(true)
         setSubmitError(null)
 
         try {
+            journey.assertCurrent()
+            checkedDamagePayload()
             const priceAsking = parseFloat(formData.priceAsking)
             const isAuctionListing = formData.listingType === 'AUCTION'
             const priceMin = formData.priceMin ? parseFloat(formData.priceMin) : priceAsking
@@ -1926,6 +2257,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
             const validMotHistory = normalizeMotHistorySnapshot<ListingMotHistoryEntry>(formData.motHistory)
 
             const payload: CreateListingRequest = {
+                ...getSellerDamageCreateFields(damageState, { vehicleType: formData.vehicleType, bodyType: formData.bodyType }) as Pick<CreateListingRequest, 'vehicleType' | 'bodyType' | 'damageModelIntent'>,
                 title: formData.title,
                 // For auctions this single price field is the seller's Estimated
                 // Market Value / guide price. Retail-only offer bounds are omitted.
@@ -2016,33 +2348,36 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 status: _status,
                 listingType: _listingType,
                 badgeTier: _badgeTier,
+                damageModelIntent: _damageModelIntent,
                 ...editablePayload
             } = payload;
 
             if (editId) {
+                const damagePayload = checkedDamagePayload(damageServerBinding ?? formData)
                 // Update existing listing
-                await apiClient<{ data: any }>(`/listings/${editId}`, {
+                await journey.run(() => (apiClient<{ data: any }>(`/listings/${editId}`, {
                     method: 'PATCH',
                     body: JSON.stringify(editablePayload),
-                })
+                }, journey.requestScope)))
 
                 // Save damage records (overwrites previous damage for this listing)
                 try {
-                    const detections = buildDamageDetections()
-                    await apiClient(`/damage/${editId}/save`, {
+                    await journey.run(() => (apiClient(`/damage/${editId}/save`, {
                         method: 'POST',
-                        body: JSON.stringify({ detections }),
-                    })
+                        body: JSON.stringify(damagePayload),
+                    }, journey.requestScope)))
                 } catch (e) {
                     console.error('Failed to save damage records:', e)
                     throw new Error('Damage evidence was not saved. Listing remains a draft; retry before proceeding to publication or payment.')
                 }
 
-                await ensureAuctionScheduled(editId)
+                sessionStorage.removeItem(`${draftKeys.hpiCheckout}:edit`)
+                sessionStorage.removeItem(draftKeys.hpiCheckout)
+                await journey.run(() => (ensureAuctionScheduled(editId, journey)))
 
                 if (payload.badgeTier !== 'FREE') {
                     // Check if this listing already has a completed payment — avoid double-charging
-                    const publish = await publishListing(editId)
+                    const publish = await journey.run(() => (publishListing(editId, journey.requestScope)))
                     if (publish.activated) {
                         router.push('/dashboard/seller/listings')
                         return
@@ -2058,60 +2393,57 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                         throw new Error('Your earlier £1 listing payment could not be verified yet. Please do not pay again. Check your payment receipt or contact CarMazium support with this listing.')
                     }
                     trackListingSubmitted(payload, editId, 'awaiting_payment')
-                    const checkout = await createListingCheckoutSession(editId, payload.badgeTier as string)
+                    const checkout = await journey.run(() => (createListingCheckoutSession(editId, payload.badgeTier as string, journey.requestScope)))
                     window.location.href = checkout.url
                     return
                 }
 
                 // FREE tier (auctions) — no payment step, so publishing (DRAFT/REJECTED
                 // -> PENDING_REVIEW) is the whole submission, not something a webhook does.
-                const auctionSubmission = await publishListing(editId)
+                const auctionSubmission = await journey.run(() => (publishListing(editId, journey.requestScope)))
                 trackListingSubmitted(payload, editId, auctionSubmission.pendingReview ? 'pending_review' : 'published')
                 setPendingReview({ title: payload.title, onContinue: () => router.push('/dashboard/seller/listings') })
             } else if (draftListingId) {
                 // User returned from HPI payment — update the existing draft listing instead of creating a new one
-                const response = await apiClient<{ data: any }>(`/listings/${draftListingId}`, {
+                const damagePayload = checkedDamagePayload(damageServerBinding ?? formData)
+                const response = await journey.run(() => (apiClient<{ data: any }>(`/listings/${draftListingId}`, {
                     method: 'PATCH',
                     body: JSON.stringify(editablePayload),
-                })
+                }, journey.requestScope)))
                 const finalListingId = response.data.id
                 const finalSlug = response.data.slug
 
                 try {
-                    const detections = buildDamageDetections()
-                    await apiClient(`/damage/${finalListingId}/save`, {
+                    await journey.run(() => (apiClient(`/damage/${finalListingId}/save`, {
                         method: 'POST',
-                        body: JSON.stringify({ detections }),
-                    })
+                        body: JSON.stringify(damagePayload),
+                    }, journey.requestScope)))
                 } catch (e) {
                     console.error('Failed to save damage records:', e)
                     throw new Error('Damage evidence was not saved. Listing remains a draft; retry before proceeding to publication or payment.')
                 }
 
-                localStorage.removeItem(draftKeys.draft)
-            localStorage.removeItem(draftKeys.auctionSchedule)
-            localStorage.removeItem(draftKeys.step)
-                localStorage.removeItem(draftKeys.hpiDraftId)
-
-                await ensureAuctionScheduled(finalListingId)
+                await journey.run(() => (ensureAuctionScheduled(finalListingId, journey)))
 
                 if (payload.badgeTier !== 'FREE') {
                     // Check if this draft already has a completed payment — avoid double-charging
-                    const publish = await publishListing(finalListingId)
+                    const publish = await journey.run(() => (publishListing(finalListingId, journey.requestScope)))
                     if (publish.activated) {
-                        setFormData(INITIAL_FORM)
+                        clearCompletedSellerDraft()
+                        resetDamageJourney(); setDamageOrigin('fresh'); setFormData({ ...INITIAL_FORM })
                         setCurrentStep(1)
                         setSellingMethod(null)
                         router.push(`/buy-cars/${finalSlug}`)
                         return
                     }
                     if (publish.pendingReview) {
+                        clearCompletedSellerDraft()
                         // Already paid (e.g. resubmitting after a rejection) — no need to charge again
                         trackListingSubmitted(payload, finalListingId, 'pending_review')
                         setPendingReview({
                             title: payload.title,
                             onContinue: () => {
-                                setFormData(INITIAL_FORM)
+                                resetDamageJourney(); setDamageOrigin('fresh'); setFormData({ ...INITIAL_FORM })
                                 setCurrentStep(1)
                                 setSellingMethod(null)
                                 router.push('/dashboard/seller/listings')
@@ -2124,16 +2456,17 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                         throw new Error('Your earlier £1 listing payment could not be verified yet. Please do not pay again. Check your payment receipt or contact CarMazium support with this listing.')
                     }
                     trackListingSubmitted(payload, finalListingId, 'awaiting_payment')
-                    const checkout = await createListingCheckoutSession(finalListingId, payload.badgeTier as string)
+                    const checkout = await journey.run(() => (createListingCheckoutSession(finalListingId, payload.badgeTier as string, journey.requestScope)))
                     window.location.href = checkout.url
                     return
                 }
 
                 // FREE tier (auctions) — no payment step, so publishing (DRAFT -> PENDING_REVIEW)
                 // is the whole submission, not something a webhook does.
-                const auctionSubmission = await publishListing(finalListingId)
+                const auctionSubmission = await journey.run(() => (publishListing(finalListingId, journey.requestScope)))
                 trackListingSubmitted(payload, finalListingId, auctionSubmission.pendingReview ? 'pending_review' : 'published')
-                setFormData(INITIAL_FORM)
+                clearCompletedSellerDraft()
+                resetDamageJourney(); setDamageOrigin('fresh'); setFormData({ ...INITIAL_FORM })
                 setCurrentStep(1)
                 setSellingMethod(null)
                 if (payload.listingType === 'AUCTION') {
@@ -2179,7 +2512,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 // to confirm the channel switch first; the backend re-checks all
                 // auction safety rules again when they confirm.
                 if (payload.listingType === 'CLASSIFIED') {
-                    const conversion = await getRetailConversionCandidate(payload.vrm)
+                    const conversion = await journey.run(() => (getRetailConversionCandidate(payload.vrm, journey.requestScope)))
                     if (conversion.candidate) {
                         if (!conversion.candidate.canConvert) {
                             if (conversion.candidate.existingRetailSlug) {
@@ -2211,26 +2544,20 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                     }
                 }
 
-                const response = await createListing(createPayload)
+                const response = await journey.run(() => (createListing(createPayload, journey.requestScope)))
                 const newListingId = response.data.id
-
-                // Save damage records separately (not part of listing DTO to avoid validation issues)
-                if (damageRecords.length > 0) {
-                    try {
-                        const detections = buildDamageDetections()
-                        await apiClient(`/damage/${newListingId}/save`, {
-                            method: 'POST',
-                            body: JSON.stringify({ detections }),
-                        })
-                    } catch (e) {
-                        console.error('Failed to save damage records:', e)
-                        // A new DRAFT listing already exists. Retain its ID so
-                        // retrying never creates a second record/auction.
-                        setDraftListingId(newListingId)
-                        localStorage.setItem(draftKeys.hpiDraftId, newListingId)
-                        if (isAuctionListing) setExistingAuctionStatus('SCHEDULED')
-                        throw new Error('Damage details were not saved. The listing remains a draft; retry before publishing or paying.')
-                    }
+                const canonical = acceptCreatedDamageDraft(response.data)
+                // Explicit empty reports also carry schema/model identity. Reuse
+                // was rejected above, so this cannot erase an older draft report.
+                try {
+                    const damagePayload = prepareSellerDamageSave({ records: damageRecords,
+                        sourceBinding: damageRecords.length ? damageState : canonical, targetBinding: canonical })
+                    await journey.run(() => (apiClient(`/damage/${newListingId}/save`, {
+                        method: 'POST', body: JSON.stringify(damagePayload),
+                    }, journey.requestScope)))
+                } catch (error) {
+                    if (isAuctionListing) setExistingAuctionStatus('SCHEDULED')
+                    throw new Error('Damage details were not saved. Your existing draft and form have been kept; retry before publishing or paying.')
                 }
 
                 // No second /auctions request for a brand-new auction: it was
@@ -2241,27 +2568,23 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                     // them straight to ACTIVE — without this call an admin hits checkout and
                     // the payments service rejects them with "Admin listings are free",
                     // leaving them stuck on this step with no way forward.
-                    const publish = await publishListing(newListingId)
+                    const publish = await journey.run(() => (publishListing(newListingId, journey.requestScope)))
                     if (publish.activated) {
+                        clearCompletedSellerDraft()
                         trackListingSubmitted(payload, newListingId, 'published')
-                        setFormData(INITIAL_FORM)
-                        localStorage.removeItem(draftKeys.draft)
-            localStorage.removeItem(draftKeys.auctionSchedule)
-                        localStorage.removeItem(draftKeys.step)
+                        resetDamageJourney(); setDamageOrigin('fresh'); setFormData({ ...INITIAL_FORM })
                         setCurrentStep(1)
                         setSellingMethod(null)
                         router.push(response.data.slug ? `/buy-cars/${response.data.slug}` : '/dashboard/seller/listings')
                         return
                     }
                     if (publish.pendingReview) {
+                        clearCompletedSellerDraft()
                         trackListingSubmitted(payload, newListingId, 'pending_review')
                         setPendingReview({
                             title: payload.title,
                             onContinue: () => {
-                                setFormData(INITIAL_FORM)
-                                localStorage.removeItem(draftKeys.draft)
-            localStorage.removeItem(draftKeys.auctionSchedule)
-                        localStorage.removeItem(draftKeys.step)
+                                resetDamageJourney(); setDamageOrigin('fresh'); setFormData({ ...INITIAL_FORM })
                                 setCurrentStep(1)
                                 setSellingMethod(null)
                                 router.push('/dashboard/seller/listings')
@@ -2274,7 +2597,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                         throw new Error('Your earlier £1 listing payment could not be verified yet. Please do not pay again. Check your payment receipt or contact CarMazium support with this listing.')
                     }
                     trackListingSubmitted(payload, newListingId, 'awaiting_payment')
-                    const checkout = await createListingCheckoutSession(newListingId, payload.badgeTier as string)
+                    const checkout = await journey.run(() => (createListingCheckoutSession(newListingId, payload.badgeTier as string, journey.requestScope)))
                     window.location.href = checkout.url
                     return
                 }
@@ -2282,12 +2605,10 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 // FREE tier (auctions) — no payment step, so publishing (DRAFT -> PENDING_REVIEW)
                 // is the whole submission. Show the same "under review" messaging as the
                 // paid-tier checkout-success flow before sending them onward.
-                const auctionSubmission = await publishListing(newListingId)
+                const auctionSubmission = await journey.run(() => (publishListing(newListingId, journey.requestScope)))
                 trackListingSubmitted(payload, newListingId, auctionSubmission.pendingReview ? 'pending_review' : 'published')
+                clearCompletedSellerDraft()
                 if (payload.listingType === 'AUCTION') {
-                    localStorage.removeItem(draftKeys.draft)
-                    localStorage.removeItem(draftKeys.auctionSchedule)
-                    localStorage.removeItem(draftKeys.step)
                     // Full page load so every tracker sees the confirmation URL.
                     window.location.assign(AUCTION_SUBMITTED_URL)
                     return
@@ -2295,10 +2616,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 setPendingReview({
                     title: payload.title,
                     onContinue: () => {
-                        setFormData(INITIAL_FORM)
-                        localStorage.removeItem(draftKeys.draft)
-            localStorage.removeItem(draftKeys.auctionSchedule)
-                        localStorage.removeItem(draftKeys.step)
+                        resetDamageJourney(); setDamageOrigin('fresh'); setFormData({ ...INITIAL_FORM })
                         setCurrentStep(1)
                         setSellingMethod(null)
                         router.push(payload.listingType === 'AUCTION' ? '/dashboard/seller/auctions' : '/dashboard/seller/listings')
@@ -2306,6 +2624,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 })
             }
         } catch (error: any) {
+            if (!journey.current()) return
             console.error("Submission error:", error)
             // A seller who got all the way to Submit and then hit an error is
             // the most expensive kind of drop-off — surface it in the funnel.
@@ -2324,7 +2643,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 setSubmitError(error.message || "Failed to create listing. Please try again.")
             }
         } finally {
-            setIsSubmitting(false)
+            if (journey.current()) setIsSubmitting(false)
         }
     }
 
@@ -2341,21 +2660,35 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
             setRetailActionError('Enter a valid Retail asking price before continuing.')
             return
         }
+        const journey = captureDamageJourney()
         setRetailActionError(null)
         setIsCreatingLinkedRetail(true)
         let linkedListingId: string | null = null
         try {
-            const result = await alsoListRetail(candidate.listingId, price, tier)
-            linkedListingId = result.linkedListingId
-            const checkout = await createListingCheckoutSession(linkedListingId, tier)
+            const sourceReport = await journey.run(() => (getDamageReport(candidate.listingId, journey.requestScope)))
+            assertSellerDamageBinding(sourceReport, sourceReport)
+            const ownsSourceForm = (editId || draftListingId) === candidate.listingId
+            if (damageRecords.length && !ownsSourceForm) {
+                setResumeDamageDraftId(candidate.listingId)
+                throw new Error('Open the existing auction to update its condition report before adding Retail. Your newly entered damage remains in this form.')
+            }
+            if (ownsSourceForm && hasLocalDamageEvidenceRef.current) {
+                const report = checkedDamagePayload(readDamageDraftProvenance(sourceReport))
+                await journey.run(() => (apiClient(`/damage/${candidate.listingId}/save`, { method: 'POST', body: JSON.stringify(report) }, journey.requestScope)))
+            }
+            const result = await journey.run(() => (alsoListRetail(candidate.listingId, price, tier, journey.requestScope)))
+            const savedLinkedId = result.linkedListingId
+            linkedListingId = savedLinkedId
+            const checkout = await journey.run(() => (createListingCheckoutSession(savedLinkedId, tier, journey.requestScope)))
             if (!checkout.url) throw new Error('Checkout did not return a payment link.')
             window.location.href = checkout.url
         } catch (error: any) {
+            if (!journey.current()) return
             setRetailActionError(linkedListingId
                 ? 'Your linked Retail draft was saved, but payment could not start. Open My Auctions and choose Resume Retail Payment. Do not upload the car or pay for a second listing.'
                 : (error?.message || 'Could not add this vehicle to Retail. Please try again.'))
         } finally {
-            setIsCreatingLinkedRetail(false)
+            if (journey.current()) setIsCreatingLinkedRetail(false)
         }
     }
 
@@ -2363,33 +2696,35 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
         if (!retailConversion) return
         if (editId && !damageEditLoaded) { setSubmitError('Reopen the listing to load its existing damage information before converting.'); return }
 
+        const journey = captureDamageJourney()
         setIsConvertingToRetail(true)
         setSubmitError(null)
 
         try {
             const { candidate, payload } = retailConversion
-            const result = await convertAuctionToRetail(candidate.listingId, {
+            const sourceReport = await journey.run(() => (getDamageReport(candidate.listingId, journey.requestScope)))
+            assertSellerDamageBinding(sourceReport, sourceReport)
+            const ownsSourceForm = (editId || draftListingId) === candidate.listingId
+            if (damageRecords.length && !ownsSourceForm) {
+                setResumeDamageDraftId(candidate.listingId)
+                throw new Error('Open the saved auction to edit its condition report before changing its listing channel. Your current damage entries have been kept.')
+            }
+            const changedDamage = ownsSourceForm && hasLocalDamageEvidenceRef.current
+                ? checkedDamagePayload(readDamageDraftProvenance(sourceReport)) : null
+            const result = await journey.run(() => (convertAuctionToRetail(candidate.listingId, {
                 ...payload,
                 listingType: 'CLASSIFIED',
                 status: 'DRAFT',
                 badgeTier: payload.badgeTier === 'FREE' ? 'BASIC' : payload.badgeTier,
                 confirmAuctionCancellation: true,
-            })
+            }, journey.requestScope)))
 
-            // Preserve the same damage-save behaviour as a normal new listing.
-            // If the seller did not edit damage in this form, existing damage
-            // records on the reused listing are left untouched.
-            if (damageRecords.length > 0) {
-                try {
-                    const detections = buildDamageDetections()
-                    await apiClient(`/damage/${result.listingId}/save`, {
-                        method: 'POST',
-                        body: JSON.stringify({ detections }),
-                    })
-                } catch (e) {
-                    console.error('Failed to save damage records during Retail conversion:', e)
-                    throw new Error('The Retail listing was created but its damage details could not be saved. Open the saved draft and retry; no fee or publication has been started.')
-                }
+            // An untouched conversion retains its inherited report. Explicit
+            // edits to that same loaded source include intentional empty reports.
+            if (changedDamage) {
+                const destination = await journey.run(() => (getDamageReport(result.listingId, journey.requestScope)))
+                assertSellerDamageBinding(sourceReport, destination)
+                await journey.run(() => (apiClient(`/damage/${result.listingId}/save`, { method: 'POST', body: JSON.stringify(changedDamage) }, journey.requestScope)))
             }
 
             setRetailConversion(null)
@@ -2397,7 +2732,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
             // Use the normal Retail publish/payment gate after conversion. This
             // prevents the channel switch from bypassing either the listing fee
             // or admin review.
-            const publish = await publishListing(result.listingId)
+            const publish = await journey.run(() => (publishListing(result.listingId, journey.requestScope)))
             if (publish.activated) {
                 trackListingSubmitted(payload, result.listingId, 'published')
                 localStorage.removeItem(draftKeys.draft)
@@ -2419,17 +2754,18 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                 throw new Error('Your earlier £1 listing payment could not be verified yet. Please do not pay again. Check your payment receipt or contact CarMazium support with this listing.')
             }
             trackListingSubmitted(payload, result.listingId, 'awaiting_payment')
-            const checkout = await createListingCheckoutSession(
+            const checkout = await journey.run(() => (createListingCheckoutSession(
                 result.listingId,
-                (payload.badgeTier === 'FREE' ? 'BASIC' : payload.badgeTier) as string,
-            )
+                (payload.badgeTier === 'FREE' ? 'BASIC' : payload.badgeTier) as string, journey.requestScope,
+            )))
             window.location.href = checkout.url
         } catch (error: any) {
+            if (!journey.current()) return
             console.error("Auction to Retail conversion error:", error)
             setSubmitError(error?.message || "Could not switch this auction to a Retail listing. Please try again.")
             setRetailConversion(null)
         } finally {
-            setIsConvertingToRetail(false)
+            if (journey.current()) setIsConvertingToRetail(false)
         }
     }
 
@@ -2655,17 +2991,28 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                  alert("Please enter a VRM first.")
                                  return
                              }
+                             const journey = captureDamageJourney()
                              setIsProcessingPayment(true)
                              try {
+                                 journey.assertCurrent()
+                                 checkedDamagePayload()
                                  // Need a listing ID for HPI checkout — create a draft first if we don't have one.
                                  // Do not create that draft ahead of an auction → Retail switch:
                                  // the final submit flow owns the destructive confirmation and reuses
                                  // the existing listing row instead of producing a duplicate.
-                                 let listingId = draftListingId
+                                 let listingId = editId || draftListingId
                                  if (!user?.id || activeDraftOwnerRef.current !== user.id) throw new Error("Please sign in before requesting a vehicle history report.")
+                                 if (listingId) {
+                                     const existingHistoryListingId = listingId
+                                     const report = await journey.run(() => (getDamageReport(existingHistoryListingId, journey.requestScope)))
+                                     assertSellerDamageBinding(damageState, report, damageRecords)
+                                 }
                                  if (!listingId) {
+                                     if (formData.vehicleType !== 'MOTORCYCLE' && !normalizeSellerBodyType(formData.bodyType, bodyTypeKeys)) {
+                                         throw new Error('Choose the vehicle body shape before requesting its history report.')
+                                     }
                                      if (formData.listingType === 'CLASSIFIED') {
-                                         const conversion = await getRetailConversionCandidate(formData.vrm)
+                                         const conversion = await journey.run(() => (getRetailConversionCandidate(formData.vrm, journey.requestScope)))
                                          if (conversion.candidate) {
                                              alert(
                                                  conversion.candidate.canConvert
@@ -2677,7 +3024,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                          }
                                      }
 
-                                     const draft = await createListing({
+                                     const draft = await journey.run(() => (createListing({
                                          title: formData.title || `${formData.make || ''} ${formData.model || ''} ${formData.year || ''}`.trim() || formData.vrm,
                                          price: parseFloat(formData.priceAsking) || 1,
                                          mileage: parseInt(formData.mileage) || 0,
@@ -2689,18 +3036,31 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                          model: formData.model || undefined,
                                          status: 'DRAFT',
                                          badgeTier: (formData.listingType === 'CLASSIFIED' && formData.badgeTier === 'FREE') ? 'BASIC' : formData.badgeTier,
-                                         vehicleType: formData.vehicleType,
-                                     })
+                                         ...getSellerDamageCreateFields(damageState, { vehicleType: formData.vehicleType, bodyType: formData.bodyType }) as Pick<CreateListingRequest, 'vehicleType' | 'bodyType' | 'damageModelIntent'>,
+                                     }, journey.requestScope)))
+                                     acceptCreatedDamageDraft(draft.data)
                                      listingId = draft.data.id
-                                     setDraftListingId(listingId)
                                  }
-                                 const binding = createHpiBinding(formData.vrm, listingId)
+                                 const historyListingId = listingId
+                                 if (!historyListingId) throw new Error('A saved vehicle is required before checkout.')
+                                 const binding = createHpiBinding(formData.vrm, historyListingId)
                                  if (!binding) throw new Error("Please confirm a valid registration before checkout.")
-                                 localStorage.setItem(draftKeys.hpiDraftId, listingId)
-                                 const checkout = await createHpiCheckoutSession(formData.vrm, listingId)
+                                 const checkout = await journey.run(() => (createHpiCheckoutSession(formData.vrm, historyListingId, journey.requestScope)))
+                                 if (editId) {
+                                     sessionStorage.setItem(`${draftKeys.hpiCheckout}:edit`, JSON.stringify({
+                                         ownerId: user.id, workspace: damageWorkspace,
+                                         editId, editSlug,
+                                         form: buildSellerDamageDraft({ ...formData, damageBoundListingId: historyListingId }, damageState),
+                                         auctionSchedule,
+                                     }))
+                                 } else {
+                                     localStorage.setItem(draftKeys.hpiDraftId, historyListingId)
+                                     sessionStorage.removeItem(`${draftKeys.hpiCheckout}:edit`)
+                                 }
                                  sessionStorage.setItem(draftKeys.hpiCheckout, JSON.stringify(binding))
                                  window.location.href = checkout.url
                              } catch (err: any) {
+                                 if (!journey.current()) return
                                  console.error("HPI Checkout error:", err)
                                  alert(err.message || "Failed to start checkout. Please try again.")
                                  setIsProcessingPayment(false)
@@ -2928,6 +3288,17 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                         <p className="text-sm text-[var(--text-secondary)]"><strong>Why we ask:</strong> {stepGuide.why}</p>
                         <p className="text-xs text-[var(--text-muted)]">{stepGuide.reminder}</p>
                     </section>
+                    {damageOrigin === 'fresh' && !damageVersionChosen && <div role="status" className="mb-6 rounded-xl border border-sky-500/30 p-4 text-sm">
+                        <p>{damageCapabilitiesError || 'Preparing the vehicle condition form…'}</p>
+                        {damageCapabilitiesError && <button type="button" className="mt-2 min-h-[44px] font-bold underline" onClick={() => setDamageCapabilitiesRetry(value => value + 1)}>Retry condition form</button>}
+                    </div>}
+                    {(damageReadOnlyReason || damageClassificationIssue) && <div role="alert" className="mb-6 rounded-xl border border-amber-500/40 p-4 text-sm">
+                        {damageReadOnlyReason || damageClassificationIssue}
+                    </div>}
+                    {resumeDamageDraftId && <div role="alert" className="mb-6 rounded-xl border border-amber-500/40 p-4 text-sm">
+                        <p>Your current form is kept separately from the existing draft.</p>
+                        <Link className="mt-2 inline-flex min-h-[44px] items-center font-bold underline" href={`/sell?editId=${encodeURIComponent(resumeDamageDraftId)}`}>Open the saved draft</Link>
+                    </div>}
                     {/* ── STEP 1: Identity ──────────────────────────────────────────────── */}
                     {currentStep === 1 && (
                         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4">
@@ -2938,12 +3309,15 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                 <label className="text-sm font-bold uppercase text-[var(--text-muted)]">Vehicle Type *</label>
                                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                     {(["CAR", "LEISURE", "HGV", "MOTORCYCLE"] as const).map((vt) => {
-                                        const labels: Record<string, string> = { CAR: "Car", LEISURE: "Caravan / Campervan", HGV: "HGV / Commercial", MOTORCYCLE: "Motorcycle" }
+                                        const labels: Record<string, string> = { CAR: "Car", LEISURE: "Caravan / Campervan / Motorhome", HGV: "HGV / Commercial", MOTORCYCLE: "Motorcycle" }
                                         const active = vt === 'LEISURE' ? isLeisure : formData.vehicleType === vt && !isLeisure
                                         return (
                                             <button key={vt} type="button"
                                                 onClick={() => {
                                                     if (vt === 'LEISURE') { chooseBodyType('CARAVAN'); return }
+                                                    const allowed = getBodyTypeKeysForVehicleType(vt)
+                                                    const nextBody = !isLeisure && formData.bodyType && allowed.includes(formData.bodyType) ? formData.bodyType : ''
+                                                    if (!canChangeDamageClassification(vt, nextBody)) return
                                                     setFormData(prev => {
                                                     const allowedBodyTypes = getBodyTypeKeysForVehicleType(vt)
                                                     const bodyType = !isLeisure && prev.bodyType && allowedBodyTypes.includes(prev.bodyType)
@@ -2960,15 +3334,15 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                 </div>
                             </div>
 
-                            {isLeisure && <div className="space-y-3" aria-label="Caravan or campervan">
+                            {isLeisure && <div className="space-y-3" aria-label="Leisure vehicle shape">
                                 <div className="grid grid-cols-2 gap-3">
-                                    {(['CARAVAN', 'CAMPERVAN'] as const).map(body => <button key={body} type="button"
+                                    {(['CARAVAN', 'CAMPERVAN', 'MOTORHOME'] as const).map(body => <button key={body} type="button"
                                         aria-pressed={formData.bodyType === body} onClick={() => chooseBodyType(body)}
                                         className={`rounded-xl border p-3 font-bold ${formData.bodyType === body ? 'border-primary text-primary bg-primary/10' : 'border-[var(--border-default)]'}`}>
-                                        {body === 'CARAVAN' ? 'Caravan (towable)' : 'Campervan (motorised)'}
+                                        {body === 'CARAVAN' ? 'Caravan (towable)' : body === 'CAMPERVAN' ? 'Campervan (van conversion)' : 'Motorhome (motorised)'}
                                     </button>)}
                                 </div>
-                                <p className="text-sm text-[var(--text-secondary)]">{isCaravan ? 'Manual caravan listing. No registration, VIN or CRiS number is required. Add your photos and your own price.' : 'Enter the campervan registration and motor-vehicle details, add photos and set your own price.'}</p>
+                                <p className="text-sm text-[var(--text-secondary)]">{isCaravan ? 'Manual caravan listing. No registration, VIN or CRiS number is required. Add your photos and your own price.' : 'Enter the campervan or motorhome registration and motor-vehicle details, add photos and set your own price.'}</p>
                             </div>}
 
                             {!isCaravan && (
@@ -2978,6 +3352,11 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                     <Input id="listing-required-registration" placeholder="e.g. AB12 CDE" value={formData.vrm}
                                         onChange={(e) => {
                                             const nextVrm = e.target.value.toUpperCase()
+                                            if ((editId || draftListingId || damageRecords.length || damageEntryPending || damageServerBinding)
+                                                && normalizeVehicleRegistration(nextVrm) !== normalizeVehicleRegistration(formData.vrm)) {
+                                                alert('This form already has a saved vehicle or damage report. Use Start fresh to list a different registration.')
+                                                return
+                                            }
                                             lookupRequestRef.current += 1
                                             // The obsolete request's finally block cannot release loading.
                                             setDvlaLoading(false)
@@ -3245,6 +3624,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                             <div className="space-y-2">
                                 <label htmlFor="listing-required-vin" className="text-sm font-bold uppercase text-[var(--text-muted)] flex items-center gap-1.5">{isCaravan ? 'Caravan VIN / CRiS' : 'VIN'} <span className="text-[var(--text-secondary)] normal-case font-normal text-xs">(optional)</span></label>
                                 <Input id="listing-required-vin" placeholder={isCaravan ? "Optional 17-character caravan VIN/CRiS" : "17-character VIN"} value={formData.vin}
+                                    disabled={Boolean((editId || draftListingId) && !damageEditLoaded)}
                                     maxLength={17}
                                     onChange={(e) => set("vin", e.target.value.toUpperCase())}
                                     className={`${inputCls} font-mono tracking-wider ${hasAttemptedNext && Boolean(formData.vin.trim()) && !/^[A-HJ-NPR-Z0-9]{17}$/i.test(formData.vin.trim()) ? 'border-red-500' : ''}`} />
@@ -3542,7 +3922,7 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                         {formData.vehicleType === 'HGV' ? 'HGV Body Type *' : 'Body Type *'}
                                     </label>
                                     <div className={`grid gap-2.5 ${formData.vehicleType === 'HGV' ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-5' : 'grid-cols-3 md:grid-cols-5'}`}>
-                                        {bodyTypeKeys.filter(key => isLeisure ? ['CARAVAN', 'CAMPERVAN'].includes(key) : !['CARAVAN', 'CAMPERVAN'].includes(key)).map((key) => {
+                                        {bodyTypeKeys.filter(key => isLeisure ? ['CARAVAN', 'CAMPERVAN', 'MOTORHOME'].includes(key) : !['CARAVAN', 'CAMPERVAN', 'MOTORHOME'].includes(key)).map((key) => {
                                             const Icon = BODY_TYPE_ICONS[key]
                                             return (
                                                 <button
@@ -3647,19 +4027,19 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                 />
                             </div>
 
-                            {editId && !damageEditLoaded && (
+                            {(editId || draftListingId) && !damageEditLoaded && (
                                 <div role="status" className="rounded-xl border border-amber-500/30 p-4 text-sm">
                                     <p>{editLoading || damageLoading ? 'Loading existing damage information…' : 'Existing damage information is unavailable. Your saved records have not been changed.'}</p>
-                                    {!editLoading && !damageLoading && damageEditTarget?.editId === editId && (
+                                    {!editLoading && !damageLoading && (draftListingId || damageEditTarget?.editId === editId) && (
                                         <button type="button" className="mt-3 underline font-bold" onClick={() => setDamageRetryCount(count => count + 1)}>Retry loading damage</button>
                                     )}
                                     {!editLoading && !damageLoading && !damageEditTarget && <p>Reopen this listing to reload its details.</p>}
                                 </div>
                             )}
                             {/* Use photos instead of a car-shaped model for leisure vehicles. */}
-                            {isLeisure ? (
+                            {isLeisure && damageSchemaKind(formData.damageSchemaVersion) === 'legacy' ? (
                                 <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-[var(--text-secondary)]">
-                                    Photograph every damaged area of your caravan or campervan and describe any known faults.
+                                    Photograph every damaged area of your caravan, campervan or motorhome and describe any known faults.
                                 </p>
                             ) : (
                             <div className="pt-8 border-t border-[var(--border-default)]">
@@ -3672,13 +4052,17 @@ export function ListingWizard({ isDashboard = false }: { isDashboard?: boolean }
                                         <p className="text-xs text-[var(--text-muted)] uppercase tracking-widest font-bold">Select damaged areas on your vehicle</p>
                                     </div>
                                 </div>
-                                {(!editId || damageEditLoaded) && (
+                                {damageVersionChosen && (!(editId || draftListingId) || damageEditLoaded) && (
                                     <>
-                                        {damageRecords.length === 0 && <p className="mb-3 text-sm text-[var(--text-muted)]">No damage recorded. If there is no damage to declare, you can continue without adding a damage entry.</p>}
+                                        {!damageReadOnlyReason && !damageClassificationIssue && damageSchemaKind(formData.damageSchemaVersion) !== 'unsupported' && damageRecords.length === 0 && <p className="mb-3 text-sm text-[var(--text-muted)]">No damage recorded. If there is no damage to declare, you can continue without adding a damage entry.</p>}
                                         <VehicleDamageMapper
+                                            key={`${user?.id}:${editId || draftListingId || 'new'}:${damageEditorKey}`}
+                                            damageSchemaVersion={formData.damageSchemaVersion}
+                                            damageModelId={formData.damageModelId}
+                                            readOnly={Boolean(damageReadOnlyReason || damageClassificationIssue) || !damageVersionChosen}
                                             bodyType={formData.bodyType || undefined}
                                             existingRecords={damageRecords}
-                                            onComplete={(records) => setDamageRecords(records)}
+                                            onComplete={(records) => { hasLocalDamageEvidenceRef.current = true; setDamageRecords(records) }}
                                             onPendingChange={setDamageEntryPending}
                                         />
                                     </>

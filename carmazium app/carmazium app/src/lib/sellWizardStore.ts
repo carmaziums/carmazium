@@ -5,13 +5,31 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { captureWorkspace, useWorkspaceStore, workspaceChangedError, workspaceIsCurrent } from '../store/workspaceStore';
 import { apiClient } from './apiClient';
 import { getDealerAccess } from './dealerAccessApi';
+import { readDamageDraftProvenance, restoreDamageDraft } from './damageModelContract';
+import { restoreNativeDamageDraft } from './nativeDamageRecords';
+import type { SellerDamageRawProvenance } from './sellerDamageEvidence';
+import type { NativeMotTest, OfficialVehicleData } from '../data/listings';
 
 export interface SellWizardDraft {
   vrm: string;
+  vin: string;
   vehicleType: 'CAR' | 'HGV' | 'MOTORCYCLE';
   make: string; model: string; year: string; mileage: string; title: string;
   fuelType: string; transmission: string; bodyType: string; colour: string;
   doors: string; seats: string;
+  variant: string; driveType: string; engineSize: string; bhp: string;
+  zeroTo60: string; topSpeed: string; torque: string; combinedMpg: string; extraUrbanMpg: string;
+  ulezCompliant: boolean | null; euroStandard: string; co2Emissions: string;
+  features: string[]; videoUrls: string[];
+  isImported: boolean; markedForExport: boolean | null;
+  bannerLabel: string; deliveryAvailable: boolean; deliveryMaxMiles: string; deliveryPricePerMile: string;
+  /** Absent on older drafts; the screen applies its channel-specific default. */
+  badgeTier?: 'FREE' | 'BASIC' | 'STANDARD' | 'PREMIUM';
+  motStatus: string; motExpiry: string; taxStatus: string; taxDue: string;
+  firstRegistered: string; firstUsedDate: string; lastV5C: string; wheelplan: string; typeApproval: string;
+  officialVehicleData?: OfficialVehicleData;
+  motHistory: NativeMotTest[];
+  dvlaFetched: boolean;
   price: string; priceMin: string; listingType: 'CLASSIFIED' | 'AUCTION' | '';
   // Retain every mandatory Step 1 answer across app restarts.
   location: string; description: string; condition: string; owners: string;
@@ -26,6 +44,13 @@ export interface SellWizardDraft {
   exteriorImages: string[]; interiorImages: string[]; damageImages: string[];
   photoOrder: string[];
   damageRecords: DamageEntry[];
+  damageSchemaVersion: number;
+  damageModelId: string | null;
+  damageRawProvenance?: SellerDamageRawProvenance;
+  damageReadOnlyReason?: string;
+  damageRawRecords?: unknown;
+  damageDraftWasChosen?: boolean;
+  damageBoundListingId?: string;
   auctionStartMode: 'NOW' | 'SCHEDULED'; auctionStartDate: string;
   reservePrice: string; startingBid: string; minIncrement: string;
   buyItNowPrice: string;
@@ -37,9 +62,20 @@ export interface SellWizardDraft {
 }
 
 export const EMPTY_SELL_DRAFT = {
-  vrm: '', vehicleType: 'CAR' as const,
+  vrm: '', vin: '', vehicleType: 'CAR' as const,
   make: '', model: '', year: '', mileage: '', title: '',
   fuelType: '', transmission: '', bodyType: '', colour: '', doors: '', seats: '',
+  variant: '', driveType: '', engineSize: '', bhp: '',
+  zeroTo60: '', topSpeed: '', torque: '', combinedMpg: '', extraUrbanMpg: '',
+  ulezCompliant: null as boolean | null, euroStandard: '', co2Emissions: '',
+  features: [] as string[], videoUrls: [] as string[],
+  isImported: false, markedForExport: null as boolean | null,
+  bannerLabel: '', deliveryAvailable: false, deliveryMaxMiles: '', deliveryPricePerMile: '',
+  badgeTier: undefined as SellWizardDraft['badgeTier'],
+  motStatus: '', motExpiry: '', taxStatus: '', taxDue: '', firstRegistered: '', firstUsedDate: '',
+  lastV5C: '', wheelplan: '', typeApproval: '',
+  officialVehicleData: undefined as OfficialVehicleData | undefined,
+  motHistory: [] as NativeMotTest[], dvlaFetched: false,
   price: '', priceMin: '', listingType: '' as '' | 'CLASSIFIED' | 'AUCTION',
   location: '', description: '', condition: '', owners: '',
   serviceHistory: '', numberOfKeys: '', mechanicalIssues: '', electricalIssues: '',
@@ -51,6 +87,13 @@ export const EMPTY_SELL_DRAFT = {
   exteriorImages: [] as string[], interiorImages: [] as string[], damageImages: [] as string[],
   photoOrder: [] as string[],
   damageRecords: [] as DamageEntry[],
+  damageSchemaVersion: 1,
+  damageModelId: null as string | null,
+  damageRawProvenance: undefined as SellerDamageRawProvenance | undefined,
+  damageReadOnlyReason: undefined as string | undefined,
+  damageRawRecords: undefined as unknown,
+  damageDraftWasChosen: false,
+  damageBoundListingId: undefined as string | undefined,
   auctionStartMode: 'NOW' as const, auctionStartDate: '',
   reservePrice: '', startingBid: '', minIncrement: '100', buyItNowPrice: '',
   savedListingId: undefined as string | undefined,
@@ -76,12 +119,39 @@ export const useSellWizardStore = create<SellWizardDraft>()(
       name: 'czm-sell-wizard-unbound',
       skipHydration: true,
       storage: createJSONStorage(() => AsyncStorage),
+      merge: (persisted, current) => {
+        const value = persisted && typeof persisted === 'object' && !Array.isArray(persisted)
+          ? persisted as Partial<SellWizardDraft> : {};
+        const evidence = restoreNativeDamageDraft(value);
+        return { ...restoreDamageDraft(current, value),
+          damageSchemaVersion: evidence.damageSchemaVersion, damageModelId: evidence.damageModelId,
+          damageRawProvenance: evidence.rawProvenance, damageReadOnlyReason: evidence.readOnlyReason,
+          damageRawRecords: evidence.rawDamageRecords,
+          // Keep the stored entries themselves intact; the screen restores their
+          // editor snapshots after the owning workspace is bound.
+          damageRecords: Array.isArray(value.damageRecords) ? value.damageRecords : [],
+          damageDraftWasChosen: value.damageDraftWasChosen === true || hasNativeSellerDraft(value),
+        };
+      },
       partialize: (state) => ({
-        vrm: state.vrm, vehicleType: state.vehicleType,
+        vrm: state.vrm, vin: state.vin, vehicleType: state.vehicleType,
         make: state.make, model: state.model, year: state.year, mileage: state.mileage,
         title: state.title, fuelType: state.fuelType,
         transmission: state.transmission, bodyType: state.bodyType,
         doors: state.doors, seats: state.seats,
+        variant: state.variant, driveType: state.driveType, engineSize: state.engineSize, bhp: state.bhp,
+        zeroTo60: state.zeroTo60, topSpeed: state.topSpeed, torque: state.torque,
+        combinedMpg: state.combinedMpg, extraUrbanMpg: state.extraUrbanMpg,
+        ulezCompliant: state.ulezCompliant, euroStandard: state.euroStandard, co2Emissions: state.co2Emissions,
+        features: state.features, videoUrls: state.videoUrls,
+        isImported: state.isImported, markedForExport: state.markedForExport,
+        bannerLabel: state.bannerLabel, deliveryAvailable: state.deliveryAvailable,
+        deliveryMaxMiles: state.deliveryMaxMiles, deliveryPricePerMile: state.deliveryPricePerMile,
+        badgeTier: state.badgeTier,
+        motStatus: state.motStatus, motExpiry: state.motExpiry, taxStatus: state.taxStatus, taxDue: state.taxDue,
+        firstRegistered: state.firstRegistered, firstUsedDate: state.firstUsedDate, lastV5C: state.lastV5C,
+        wheelplan: state.wheelplan, typeApproval: state.typeApproval,
+        officialVehicleData: state.officialVehicleData, motHistory: state.motHistory, dvlaFetched: state.dvlaFetched,
         colour: state.colour, price: state.price, priceMin: state.priceMin,
         listingType: state.listingType,
         location: state.location, description: state.description,
@@ -98,6 +168,12 @@ export const useSellWizardStore = create<SellWizardDraft>()(
         exteriorImages: state.exteriorImages,
         photoOrder: state.photoOrder,
         damageRecords: state.damageRecords,
+        ...readDamageDraftProvenance(state),
+        damageRawProvenance: state.damageRawProvenance,
+        damageReadOnlyReason: state.damageReadOnlyReason,
+        damageRawRecords: state.damageRawRecords,
+        damageDraftWasChosen: state.damageDraftWasChosen,
+        ...(state.damageBoundListingId !== undefined ? { damageBoundListingId: state.damageBoundListingId } : {}),
         interiorImages: state.interiorImages, damageImages: state.damageImages,
         auctionStartMode: state.auctionStartMode, auctionStartDate: state.auctionStartDate,
         reservePrice: state.reservePrice, startingBid: state.startingBid,
@@ -150,14 +226,30 @@ export async function loadSellWizardDraftForUser(userId: string): Promise<boolea
       return;
     }
     activeDraftOwner = storageKey;
-    // Cannot attribute old drafts to their rightful account. Purge legacy key.
-    await AsyncStorage.removeItem('czm-sell-wizard-draft');
+    // The old unowned key is quarantined: never hydrate or attribute it, and
+    // never erase evidence merely because another account signed in.
   });
   return activeDraftOwner === storageKey && workspaceIsCurrent(snapshot);
 }
 
 function hasSavedDraft(draft: Partial<SellWizardDraft>): boolean {
-  return !!(draft.vrm || draft.make || draft.model || draft.title || draft.savedListingId || (draft.lastStep ?? 1) > 1);
+  return hasNativeSellerDraft(draft);
+}
+
+export function hasNativeSellerDraft(draft: Partial<SellWizardDraft>): boolean {
+  return !!(draft.vrm || draft.vin || draft.make || draft.model || draft.title || draft.bodyType
+    || draft.savedListingId || (draft.lastStep ?? 1) > 1 || draft.damageRecords?.length
+    || draft.exteriorImages?.length || draft.interiorImages?.length || draft.damageImages?.length
+    || draft.damageDraftWasChosen || draft.damageReadOnlyReason || draft.damageRawRecords !== undefined
+    || (draft.damageSchemaVersion != null && draft.damageSchemaVersion !== 1)
+    || draft.damageModelId != null || draft.damageBoundListingId !== undefined
+    || [draft.variant, draft.driveType, draft.engineSize, draft.bhp, draft.zeroTo60, draft.topSpeed, draft.torque,
+      draft.combinedMpg, draft.extraUrbanMpg, draft.euroStandard, draft.co2Emissions, draft.bannerLabel,
+      draft.deliveryMaxMiles, draft.deliveryPricePerMile, draft.motStatus, draft.motExpiry, draft.taxStatus,
+      draft.taxDue, draft.firstRegistered, draft.firstUsedDate, draft.lastV5C, draft.wheelplan, draft.typeApproval].some(Boolean)
+    || draft.features?.length || draft.videoUrls?.length || draft.motHistory?.length
+    || draft.officialVehicleData !== undefined || draft.ulezCompliant != null || draft.markedForExport != null
+    || draft.isImported || draft.deliveryAvailable || draft.dvlaFetched || draft.badgeTier !== undefined);
 }
 
 /** Old account-owned drafts have no workplace. Claim one only after an explicit choice. */
@@ -180,16 +272,29 @@ export async function recoverPreviousSellerDraftForUser(userId: string,
   for (const [key, empty] of Object.entries(EMPTY_SELL_DRAFT)) {
     const value = previous[key];
     if (Array.isArray(empty)) {
-      if (Array.isArray(value) && value.length <= 100) {
-        recovered[key] = key === 'damageRecords'
-          ? value.filter(item => item && typeof item === 'object' && !Array.isArray(item))
-          : value.filter(item => typeof item === 'string' && item.startsWith('https://'));
+      if (Array.isArray(value)) {
+        if (key === 'damageRecords') recovered[key] = value.slice();
+        else if (key === 'features') recovered[key] = value.filter(item => typeof item === 'string');
+        else if (key === 'motHistory') recovered[key] = value.filter(item => item !== null && typeof item === 'object' && !Array.isArray(item));
+        else if (key === 'videoUrls') recovered[key] = value.filter(item => typeof item === 'string' && /^https?:\/\//i.test(item));
+        else if (value.length <= 100) recovered[key] = value.filter(item => typeof item === 'string' && item.startsWith('https://'));
       }
     } else if (typeof empty === 'string' && typeof value === 'string' && value.length <= 20_000) recovered[key] = value;
     else if (typeof empty === 'boolean' && typeof value === 'boolean') recovered[key] = value;
     else if (empty === null && (value === null || typeof value === 'boolean')) recovered[key] = value;
   }
+  if (previous.officialVehicleData !== null && typeof previous.officialVehicleData === 'object'
+    && !Array.isArray(previous.officialVehicleData)) recovered.officialVehicleData = previous.officialVehicleData;
+  if (typeof previous.badgeTier === 'string' && ['FREE', 'BASIC', 'STANDARD', 'PREMIUM'].includes(previous.badgeTier)) recovered.badgeTier = previous.badgeTier;
   if (Number.isInteger(previous.lastStep) && Number(previous.lastStep) >= 1 && Number(previous.lastStep) <= 5) recovered.lastStep = previous.lastStep;
+  const damage = restoreNativeDamageDraft(previous);
+  if (Array.isArray(previous.damageRecords) && previous.damageRecords.length > 100) {
+    damage.readOnlyReason ??= 'This saved report contains more than 100 entries. Its evidence is preserved for review.';
+  }
+  Object.assign(recovered, readDamageDraftProvenance(previous), {
+    damageRawProvenance: damage.rawProvenance, damageReadOnlyReason: damage.readOnlyReason,
+    damageRawRecords: damage.rawDamageRecords, damageDraftWasChosen: true,
+  });
   if (!['CAR', 'HGV', 'MOTORCYCLE'].includes(String(recovered.vehicleType))) recovered.vehicleType = 'CAR';
   if (!['CLASSIFIED', 'AUCTION', ''].includes(String(recovered.listingType))) recovered.listingType = '';
   if (previous.savedListingId !== undefined && previous.savedListingId !== null) {
@@ -239,6 +344,6 @@ export async function detachSellWizardDraft(): Promise<void> {
     useSellWizardStore.persist.setOptions({ name: 'czm-sell-wizard-unbound' });
     useSellWizardStore.setState({ ...EMPTY_SELL_DRAFT });
     activeDraftOwner = null;
-    await AsyncStorage.removeItem('czm-sell-wizard-draft');
+    // Keep any unowned legacy storage quarantined; detaching clears RAM only.
   });
 }

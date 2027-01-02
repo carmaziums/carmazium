@@ -1,6 +1,7 @@
 import { collectHistory } from "./completeHistory";
 import { apiClient } from './apiClient';
 import type { OfficialVehicleData } from './dvlaApi';
+import type { DamageModelProvenance } from './damageModelContract';
 
 const API = '';
 
@@ -43,7 +44,7 @@ export interface AuctionSeller {
     } | null;
 }
 
-export interface AuctionListing {
+export interface AuctionListing extends DamageModelProvenance {
     id: string;
     title: string;
     slug: string;

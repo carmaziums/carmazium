@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CarMazium original vehicle model review</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;color:#172c3d;background:#edf2f6}header{padding:18px 24px;background:#fff;border-bottom:1px solid #d3dee7}h1{font-size:22px;margin:0 0 6px}p{margin:0;line-height:1.5;color:#40576a}main{padding:20px;max-width:1400px;margin:auto}.tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}select,button{font:inherit;padding:11px 15px;min-height:44px;border:1px solid #a4b7c6;border-radius:8px;background:#fff;color:#172c3d}button:focus-visible,select:focus-visible{outline:3px solid #007f95;outline-offset:3px}#viewport{height:min(66vh,640px);min-height:350px;background:#dbe5ed;border:1px solid #b9cbd8;border-radius:16px;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none}.facts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}.facts>div{background:#fff;padding:16px;border:1px solid #ccd9e2;border-radius:10px}h2{font-size:16px;margin:0 0 8px}#status,#hit{font-family:ui-monospace,monospace;font-size:13px;white-space:pre-wrap}#error{color:#aa1d16;font-weight:600;margin:10px 0}@media(max-width:600px){main{padding:12px}.facts{grid-template-columns:1fr}}
+  </style>
+  <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head>
+<body>
+  <header><h1>CarMazium original vehicle model review</h1><p>Review of the actual 3D assets. Drag to rotate; click a surface to inspect its saved location.</p></header>
+  <main>
+    <div class="tools"><label for="model">Vehicle shape</label><select id="model"></select><button type="button" data-view="front">Front</button><button type="button" data-view="side">Side</button><button type="button" data-view="rear">Rear</button><button type="button" data-view="threeQuarter">Three-quarter</button><button type="button" id="clear">Clear marker</button></div>
+    <p id="error" role="alert"></p><div id="viewport" aria-label="Interactive original vehicle reference model"></div>
+    <div class="facts"><div><h2>Asset evidence</h2><p id="status" aria-live="polite">Loading the selected model…</p></div><div><h2>Surface selection</h2><p id="hit" aria-live="polite">Choose a point on the model.</p></div></div>
+  </main>
+  <script type="module" src="/preview-entry.js"></script>
+</body>
+</html>

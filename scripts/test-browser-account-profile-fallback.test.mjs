@@ -11,6 +11,10 @@ const read = file => readFileSync(path.join(root, file), 'utf8')
 const routeSource = read('src/app/api/account-profile/route.ts')
 const apiSource = read('src/lib/apiClient.ts')
 const authSource = read('src/context/AuthContext.tsx')
+const damageContract = {}
+vm.runInNewContext(ts.transpileModule(read('src/lib/damageModelContract.ts'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: damageContract })
 
 function routeWith(fetchWithRetry) {
   const compiled = ts.transpileModule(routeSource, {
@@ -93,6 +97,7 @@ function browserClient({ fetchWithRetry, fetch = async () => { throw new Error('
   }).outputText
   vm.runInNewContext(source, {
     exports, require: name => name === './dashboardWorkspace' ? { workspaceRequestHeader: () => ({}) }
+      : name === './damageModelContract' ? damageContract
       : name === './workspaceCompatibility' ? { ensureWorkspaceSupport: async () => {} }
       : name === './supabase'
       ? { getAccessToken: async () => token, refreshAccessToken: refresh, supabase: { auth: { signOut: async () => {} } } }

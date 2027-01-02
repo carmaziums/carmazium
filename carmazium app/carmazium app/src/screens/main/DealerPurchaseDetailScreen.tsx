@@ -12,7 +12,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@/components/BrandIcon';
 import { BottomSheet } from '../../components/BottomSheet';
 import { ImageLightbox } from '../../components/ImageLightbox';
-import { BuyerDamageViewer } from '../../components/damage/BuyerDamageViewer';
+import { BuyerDamageViewer, useNativeBuyerScope } from '../../components/damage/BuyerDamageViewer';
+import { presentBuyerDamage } from '../../lib/buyerDamagePresentation';
 import { PurchaseInspectionNotes } from '../../components/dealer/PurchaseInspectionNotes';
 import { SaleCancellationSheet } from '../../components/SaleCancellationSheet';
 import { apiClient } from '../../lib/apiClient';
@@ -64,6 +65,7 @@ interface PurchaseDetail {
     images: string[]; description: string | null;
     variant: string | null; fuelType: string | null; transmission: string | null;
     bodyType: string | null; engineSize: number | null; color: string | null;
+    damageSchemaVersion?: number | null; damageModelId?: string | null;
     vin: string | null; firstRegistered: string | null; owners: string | null;
     numberOfKeys: number | null; serviceHistory: string | null;
     motStatus: string | null; motExpiryDate: string | null; exteriorGrade: number | null;
@@ -72,7 +74,8 @@ interface PurchaseDetail {
       hasOutstandingFinance: boolean | null; stolenRecovered: boolean | null;
       isLegalRegisteredKeeper: boolean | null;
     };
-    damage: { id: string; part: string; type: string; size: string; imageUrl: string | null }[];
+    /** Keep the saved container intact; the presentation helper validates every row. */
+    damage?: unknown;
   };
 }
 
@@ -123,9 +126,12 @@ const DetailSection = ({
 /** Never request seller PII outside the fee-gated /:id/seller endpoint. */
 export const DealerPurchaseDetailScreen: React.FC = () => {
   const { params } = useRoute<DetailRoute>();
-  return params.reconciled ? <ReconciledPurchaseScreen id={params.saleId} /> : <RecordedPurchaseDetailScreen />;
+  const scope = useNativeBuyerScope('purchase:' + params.saleId);
+  if (scope.pending) return <View style={styles.loading}><ActivityIndicator color={Colors.accent} /><Text>Checking your account…</Text></View>;
+  return params.reconciled ? <ReconciledPurchaseScreen key={scope.identityKey} id={params.saleId} />
+    : <RecordedPurchaseDetailScreen key={scope.identityKey} identityKey={scope.identityKey} isCurrent={scope.isCurrent} />;
 };
-const RecordedPurchaseDetailScreen: React.FC = () => {
+const RecordedPurchaseDetailScreen: React.FC<{ identityKey: string; isCurrent: () => boolean }> = ({ identityKey, isCurrent }) => {
   // Paused while a finger is on the 3D damage viewer (lib/scrollLock.ts).
   const scrollLocked = useScrollLocked();
   const navigation = useNavigation<Nav>();
@@ -141,11 +147,16 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
   const [sellerError, setSellerError] = useState(false);
   const [actions, setActions] = useState(false);
   const [showSeller, setShowSeller] = useState(false);
-  const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null);
+  const [lightbox, setLightbox] = useState<{ images: string[]; index: number; record: PurchaseDetail['listingRecord'] } | null>(null);
   // The 3D viewer is a WebView, so it only mounts when the dealer asks for it.
   const [show3d, setShow3d] = useState(false);
   // Gallery photos are not kept forever (only damage evidence is).
   const [missingPhotos, setMissingPhotos] = useState<Set<number>>(() => new Set());
+  const damagePresentation = presentBuyerDamage({ source: 'purchase', snapshot: detail?.listingRecord });
+  useEffect(() => {
+    setLightbox(null); setShow3d(false); setMissingPhotos(new Set());
+  }, [detail?.listingRecord]);
+
   // Same emergency switch as the website (NEXT_PUBLIC_FEATURE_DELIVERY),
   // read from the backend that enforces it. Viewing an existing job is
   // always allowed; only new delivery jobs are blocked.
@@ -159,7 +170,10 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
   }, []);
   const [cancelOpen, setCancelOpen] = useState(false);
 
+  const purchaseRequest = useRef(0);
   const load = useCallback(async () => {
+    if (!isCurrent()) return;
+    const request = ++purchaseRequest.current;
     setLoading(true);
     setError(null);
     setSellerError(false);
@@ -167,19 +181,21 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
       apiClient<{ data: PurchaseDetail }>(`/dealers/purchases/${encodeURIComponent(saleId)}`),
       apiClient<{ data: Seller }>(`/dealers/purchases/${encodeURIComponent(saleId)}/seller`),
     ]);
-    if (purchaseResult.status === 'fulfilled') {
+    if (!isCurrent() || request !== purchaseRequest.current) return;
+    const verified = purchaseResult.status === 'fulfilled' && purchaseResult.value.data?.id === saleId;
+    if (verified && purchaseResult.status === 'fulfilled') {
       setDetail(purchaseResult.value.data);
     } else {
       setDetail(null);
-      setError(purchaseResult.reason instanceof Error
+      setError(purchaseResult.status === 'rejected' && purchaseResult.reason instanceof Error
         ? purchaseResult.reason.message : 'Purchase not found or access denied.');
     }
-    if (sellerResult.status === 'fulfilled') setSeller(sellerResult.value.data);
+    if (verified && sellerResult.status === 'fulfilled') setSeller(sellerResult.value.data);
     else { setSeller(null); setSellerError(true); }
     setLoading(false);
-  }, [saleId]);
+  }, [saleId, isCurrent]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); return () => { purchaseRequest.current++; }; }, [load]);
 
   const openAction = (action: 'summary' | 'seller' | 'delivery' | 'adjustments') => {
     setActions(false);
@@ -296,8 +312,7 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
             {detail.listingRecord && (() => {
               const r = detail.listingRecord;
               const engineDisplacement = formatEngineDisplacement(r.engineSize);
-              const photos = r.images.filter(Boolean).map(photoSrc);
-              const damagePhotos = r.damage.map(x => x.imageUrl).filter((u): u is string => !!u);
+              const photos = Array.isArray(r.images) ? r.images.filter((image): image is string => typeof image === 'string' && !!image).map(photoSrc) : [];
               return (
                 <DetailSection title="Listing record" icon="clipboard-outline">
                   {/* Honest provenance: the purchase-time snapshot, or the
@@ -314,7 +329,7 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
                       {photos.map((uri, i) => (
                         <TouchableOpacity key={uri + i} accessibilityRole="imagebutton"
                           accessibilityLabel={`Open photo ${i + 1} of ${photos.length}`}
-                          onPress={() => setLightbox({ images: photos, index: i })}>
+                          onPress={() => setLightbox({ images: photos, index: i, record: r })}>
                           {missingPhotos.has(i) ? (
                             <View style={[styles.recordPhoto, styles.recordPhotoMissing]}>
                               <Text style={styles.recordPhotoMissingText}>Photo no longer available</Text>
@@ -340,34 +355,22 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
                   {!!r.serviceHistory && <LabelValue label="Service history" value={r.serviceHistory} />}
                   {!!(r.motStatus || r.motExpiryDate) && <LabelValue label="MOT"
                     value={[r.motStatus, r.motExpiryDate ? `expires ${date(r.motExpiryDate)}` : null].filter(Boolean).join(', ')} />}
-                  {r.exteriorGrade != null && <LabelValue label="Condition grade" value={`Grade ${r.exteriorGrade}`} />}
+                  {damagePresentation.canGrade && <LabelValue label={damagePresentation.viewerProvenance.damageSchemaVersion === 2 ? 'Reported damage grade' : 'Condition grade'} value={`Grade ${damagePresentation.grade}`} />}
                   <LabelValue label="Known mechanical issues" value={r.sellerDeclarations.mechanicalIssues || 'None declared'} />
                   <LabelValue label="Known electrical issues" value={r.sellerDeclarations.electricalIssues || 'None declared'} />
                   <LabelValue label="Outstanding finance" value={yesNo(r.sellerDeclarations.hasOutstandingFinance)} />
                   <LabelValue label="Stolen and recovered" value={yesNo(r.sellerDeclarations.stolenRecovered)} />
                   <LabelValue label="Seller is registered keeper" value={yesNo(r.sellerDeclarations.isLegalRegisteredKeeper)} />
-                  <Text style={styles.recordSubhead}>Declared damage ({r.damage.length})</Text>
-                  {r.damage.length > 0 && (
+                  <Text style={styles.recordSubhead}>{damagePresentation.availability === 'ready'
+                    ? `Declared damage (${damagePresentation.records.length})` : 'Declared damage'}</Text>
+                  {damagePresentation.canRenderModel && damagePresentation.pins.length > 0 && (
                     <TouchableOpacity style={styles.show3dButton} onPress={() => setShow3d(v => !v)}
                       accessibilityRole="button" accessibilityState={{ expanded: show3d }}>
                       <Ionicons name="cube-outline" size={16} color={Colors.accent} />
                       <Text style={styles.show3dText}>{show3d ? 'Hide 3D damage markers' : 'Show damage markers in 3D'}</Text>
                     </TouchableOpacity>
                   )}
-                  {show3d && r.damage.length > 0 && (
-                    <BuyerDamageViewer records={r.damage} isLoading={false} bodyTypeLabel={r.bodyType ?? undefined} />
-                  )}
-                  {r.damage.length === 0 ? <Text style={styles.fieldLabel}>No damage was declared on the listing.</Text>
-                    : r.damage.map(item => (
-                      <TouchableOpacity key={item.id} style={styles.damageRow} disabled={!item.imageUrl}
-                        accessibilityRole={item.imageUrl ? 'imagebutton' : undefined}
-                        onPress={() => item.imageUrl && setLightbox({ images: damagePhotos, index: Math.max(0, damagePhotos.indexOf(item.imageUrl)) })}>
-                        {item.imageUrl
-                          ? <Image source={{ uri: item.imageUrl }} style={styles.damagePhoto} contentFit="cover" />
-                          : <View style={styles.damagePhoto} />}
-                        <Text style={styles.recordText}>{item.part} · {item.type} · {item.size}</Text>
-                      </TouchableOpacity>
-                    ))}
+                  <BuyerDamageViewer presentation={damagePresentation} identityKey={identityKey} showModel={show3d} />
                 </DetailSection>
               );
             })()}
@@ -460,7 +463,7 @@ const RecordedPurchaseDetailScreen: React.FC = () => {
             </DetailSection>
             <View style={{ height: 110 }} />
           </ScrollView>
-          {lightbox && (
+          {lightbox && lightbox.record === detail.listingRecord && (
             <ImageLightbox visible images={lightbox.images} initialIndex={lightbox.index}
               onClose={() => setLightbox(null)} />
           )}

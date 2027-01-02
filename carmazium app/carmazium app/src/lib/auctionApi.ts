@@ -1,6 +1,7 @@
 import { apiClient } from './apiClient';
 import { CarListing } from '../data/listings';
 import { mapTransmission, mapCategory } from './listingsApi';
+import type { DamageModelProvenance, DamageVehicleType } from './damageModelContract';
 
 /**
  * Grace period a declared auction winner has to pay the £125 buyer fee before
@@ -34,7 +35,8 @@ export interface AuctionBid {
   };
 }
 
-export interface AuctionListingDetail {
+export interface AuctionListingDetail extends DamageModelProvenance {
+  vehicleType?: DamageVehicleType | null;
   videoUrls?: string[] | null;
   officialVehicleData?: import('../data/listings').OfficialVehicleData | null;
   motHistory?: import('../data/listings').NativeMotTest[] | null;
@@ -196,6 +198,9 @@ export function auctionToListingParam(a: AuctionDetail): CarListing & { auctionI
     transmission: mapTransmission(l?.transmission),
     category: mapCategory(l?.bodyType ?? l?.category),
       bodyTypeRaw: l?.bodyType ?? null,
+    vehicleType: l?.vehicleType ?? null,
+    damageSchemaVersion: l?.damageSchemaVersion ?? null,
+    damageModelId: l?.damageModelId ?? null,
     condition: 'Used',
     colour: l?.colour ?? l?.color ?? '',
     bhp: l?.bhp ?? 0,

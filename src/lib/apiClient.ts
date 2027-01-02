@@ -2,8 +2,37 @@ import { workspaceRequestHeader } from './dashboardWorkspace';
 import { ensureWorkspaceSupport } from './workspaceCompatibility';
 import { getAccessToken, refreshAccessToken, supabase } from './supabase';
 import { fetchWithRetry } from './fetchWithRetry';
+import { damageSchemaReadHeaders } from './damageModelContract';
+import { isSessionTokenForUser } from './supabaseSessionIdentity';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://carmazium-hjoh9w.fly.dev';
+
+/** Optional transaction scope for forms that must not cross an account/workspace change. */
+export type ApiRequestScope = Readonly<{
+    ownerId: string;
+    workspace: string;
+    isCurrent: () => boolean;
+}>;
+
+const SCOPE_CHANGED = 'Your account or workspace changed. Reopen the listing form before continuing.';
+
+function assertRequestScope(scope: ApiRequestScope | undefined, token: string | null, headers?: HeadersInit): void {
+    if (!scope) return;
+    // This is a consistency check, not authentication. The server still verifies
+    // the token and authorises the action. Do not trust a React owner ref alone:
+    // token acquisition can complete for the next account before React commits.
+    if (!scope.isCurrent() || !token || !isSessionTokenForUser(token, scope.ownerId)
+        || (workspaceRequestHeader(token)['X-Carmazium-Workspace'] ?? 'default') !== scope.workspace) {
+        throw new Error(SCOPE_CHANGED);
+    }
+    if (headers) {
+        const outgoing = new Headers(headers);
+        if (outgoing.get('Authorization') !== `Bearer ${token}`
+            || (outgoing.get('X-Carmazium-Workspace') ?? 'default') !== scope.workspace) {
+            throw new Error(SCOPE_CHANGED);
+        }
+    }
+}
 
 /**
  * Redirect unauthenticated users to the login page,
@@ -73,9 +102,13 @@ function normalizeErrorMessage(body: any, status: number, statusText: string): s
 
 export async function apiClient<T>(
     endpoint: string,
-    options: RequestInit = {}
+    options: RequestInit = {},
+    requestScope?: ApiRequestScope,
 ): Promise<T> {
+    const scope = requestScope ? { ...requestScope } : undefined;
+    if (scope && !scope.isCurrent()) throw new Error(SCOPE_CHANGED);
     const token = await getAccessToken();
+    assertRequestScope(scope, token);
 
     // FormData has to set its own Content-Type — it carries the multipart
     // boundary, and forcing application/json here leaves the server unable to
@@ -87,12 +120,15 @@ export async function apiClient<T>(
         ...workspaceRequestHeader(token),
         ...(token && { 'Authorization': `Bearer ${token}` }),
         ...options.headers,
+        ...damageSchemaReadHeaders(endpoint, options.method),
     };
 
     const workspace = workspaceRequestHeader(token)['X-Carmazium-Workspace'];
+    assertRequestScope(scope, token, headers);
     if (token && workspace && endpoint !== '/users/me' && !endpoint.startsWith('/auth/')) {
         await ensureWorkspaceSupport(API_URL, token, workspace, options.signal);
     }
+    assertRequestScope(scope, token, headers);
     const method = (options.method || 'GET').toUpperCase();
     const config: RequestInit = {
         ...options,
@@ -114,11 +150,17 @@ export async function apiClient<T>(
         credentials: 'same-origin',
         cache: 'no-store',
         signal: options.signal,
-    }, { timeoutMs: 16000, retries: 0 });
+    }, {
+        timeoutMs: 16000, retries: 0,
+        beforeAttempt: scope ? () => assertRequestScope(scope, accessToken) : undefined,
+    });
     let triedDirectProfile = false;
     const readProfileDirectly = () => {
         triedDirectProfile = true;
-        return fetchWithRetry(requestUrl, config, { timeoutMs: 4000, retries: 0 });
+        return fetchWithRetry(requestUrl, config, {
+            timeoutMs: 4000, retries: 0,
+            beforeAttempt: scope ? () => assertRequestScope(scope, token, headers) : undefined,
+        });
     };
 
     let response: Response;
@@ -138,6 +180,7 @@ export async function apiClient<T>(
                 retries: isReadOnlyDvlaLookup || isQuoteHistory || isValuationReport ? 1 : 2,
                 retryDelayMs: 400,
                 retryReadOnlyPost: isReadOnlyDvlaLookup,
+                beforeAttempt: scope ? () => assertRequestScope(scope, token, headers) : undefined,
             });
         } else {
             // Keep mutations single-attempt. The optional browser cookie bridge
@@ -151,6 +194,7 @@ export async function apiClient<T>(
             );
 
             try {
+                assertRequestScope(scope, token, headers);
                 response = await fetch(requestUrl, {
                     ...config,
                     signal: controller.signal,
@@ -160,6 +204,7 @@ export async function apiClient<T>(
             }
         }
     } catch (err: any) {
+        if (err?.message === SCOPE_CHANGED) throw err;
         let recovered: Response | null = null;
         if (canRecoverProfile && !options.signal?.aborted) {
             try {
@@ -178,6 +223,7 @@ export async function apiClient<T>(
         }
         response = recovered;
     }
+    assertRequestScope(scope, token, headers);
 
     // An upstream gateway error is also a transport outage, not a 401 or
     // permission denial. Try the read-only alternate network path once.
@@ -211,6 +257,8 @@ export async function apiClient<T>(
 
     if (response.status === 401 && (isAdminMutation || isIdempotentRead)) {
         const freshToken = await refreshAccessToken();
+        const retryHeaders = { ...headers, Authorization: `Bearer ${freshToken}` };
+        assertRequestScope(scope, freshToken, retryHeaders);
         if (freshToken) {
             const retryController = new AbortController();
             const retryTimer = setTimeout(
@@ -219,14 +267,12 @@ export async function apiClient<T>(
             );
 
             try {
+                assertRequestScope(scope, freshToken, retryHeaders);
                 response = canRecoverProfile
                     ? await readProfileFromSameOrigin(freshToken)
                     : await fetch(requestUrl, {
                     ...config,
-                    headers: {
-                        ...headers,
-                        Authorization: `Bearer ${freshToken}`,
-                    },
+                    headers: retryHeaders,
                     signal: retryController.signal,
                 });
             } catch (err: any) {
@@ -244,6 +290,7 @@ export async function apiClient<T>(
 
     if (!response.ok) {
         const rawBody = await response.text().catch(() => '');
+        assertRequestScope(scope, token, headers);
         let parsedBody: any = rawBody;
         try {
             parsedBody = rawBody ? JSON.parse(rawBody) : null;

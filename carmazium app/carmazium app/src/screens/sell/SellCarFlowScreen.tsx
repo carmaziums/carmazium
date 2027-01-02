@@ -1,7 +1,7 @@
 import { PARTNER_DISCLOSURE, PARTNER_DISCLOSURE_SHA256 } from '../../lib/partnerDisclosure';
 import { orderedVehicleImages, selectAutomaticVehicleCover } from '../../lib/vehicleCoverSelection';
 import { faultDeclarationError, isNoKnownFaults, isUndeclaredFaults, NO_KNOWN_FAULTS } from '../../lib/sellerFaultDeclaration';
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useScrollLocked } from '../../lib/scrollLock';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
@@ -25,18 +25,26 @@ import { KeyboardStickyView } from '../../components/KeyboardStickyView';
 import { apiClient } from '../../lib/apiClient';
 import { createNativeWorkspaceScope, bindNativeWorkspaceOperations, bindNativeWorkspaceAlert } from '../../lib/nativeWorkspaceScope';
 import { useAuthStore } from '../../store/authStore';
+import { useWorkspaceStore } from '../../store/workspaceStore';
 import { convertAndCompress, deletePublicStorageObject, uploadToStorage } from '../../lib/storageHelper';
-import { useSellWizardStore, loadSellWizardDraftForUser, recoverPreviousSellerDraftForUser, bindSellWizardDraftToWorkspace } from '../../lib/sellWizardStore';
+import { useSellWizardStore, loadSellWizardDraftForUser, recoverPreviousSellerDraftForUser, bindSellWizardDraftToWorkspace, hasNativeSellerDraft, EMPTY_SELL_DRAFT, type SellWizardDraft } from '../../lib/sellWizardStore';
 import { nativeDraftStepOneComplete } from '../../lib/nativeSellerDraftReadiness';
 import { parseNativeAuctionLocalStart, nativeScheduledStartIsValid, nativeAuctionDraftReady } from '../../lib/nativeAuctionDraft';
 import { haptics } from '../../lib/haptics';
 import { useStripe } from '@stripe/stripe-react-native';
 import { createPaymentSheet } from '../../lib/paymentsApi';
-import { ThreeDVehicleViewer } from '../../components/damage/ThreeDVehicleViewer';
-import { buildBuyerDamagePins, type DamagePoint } from '../../lib/damageMarkers';
-import { damageEntryToRecord, damageRecordToEntry, suggestDamageZone, type DamageEntry } from '../../lib/nativeDamageRecords';
-import { DamageViewerErrorBoundary } from '../../components/damage/DamageViewerErrorBoundary';
-import { DAMAGE_ZONES_3D, DAMAGE_ZONE_SECTIONS } from '../../components/damage/damageZones';
+import { SellerDamageEditor } from '../../components/damage/SellerDamageEditor';
+import {
+  restoreNativeDamageDraft, nativeDamageDraftFields,
+  assertNativeDamageBinding, prepareNativeDamageSave, getNativeDamageCreateFields,
+  type DamageEntry, type NativeDamageDraftState,
+} from '../../lib/nativeDamageRecords';
+import { getDamageCapabilities, getDamageReport } from '../../lib/damageApi';
+import {
+  resolveDamageDraftProvenance, damageSchemaKind, withoutDamageCreateIntent,
+  type DamageCapabilities,
+} from '../../lib/damageModelContract';
+import { validateNativeSellerCanonicalDamage, inspectNativeSellerCreateResponse, resolveNativeSellerCreatedDamage, buildNativeSellerSavedDraft } from '../../lib/nativeSellerDamageFlow';
 import {
   convertAuctionToRetail,
   getRawListingById,
@@ -49,7 +57,6 @@ import { BottomSheet } from '../../components/BottomSheet';
 import * as Location from 'expo-location';
 import { getAuctionOpeningBid, getAuctionReserveGuide } from '../../lib/auctionPricing';
 import { getVehicleValuation, type VehicleValuation } from '../../lib/valuationApi';
-import { computeExteriorGradeFromDefectCount, EXTERIOR_GRADE_OPTIONS } from '../../lib/exteriorGrade';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Layout } from '../../constants/layout';
 import {
@@ -219,7 +226,6 @@ const HGV_BODY_TYPES = [
   { v: 'HGV_REFRIGERATED', l: 'Refrigerated', icon: 'van-utility' },
   { v: 'HGV_CAR_TRANSPORTER', l: 'Car Transporter', icon: 'car-pickup' },
 ];
-const DAMAGE_TYPES = ['SCRATCH', 'SCUFF', 'DENT', 'CRACK', 'OTHER'];
 
 const BADGES = [
   {
@@ -479,208 +485,62 @@ function SectionBox({ title, children, accent, action, onLayout }: {
   );
 }
 
-// ─── Interactive Damage Map ───────────────────────────────────────────────────
-
-function Damage3DMapper({ records, onAdd, onRemove, onPhoto, bodyTypeLabel, onPendingChange }: {
- records: DamageEntry[]; onAdd:(entry:DamageEntry)=>void; onRemove:(id:string)=>void;
- onPhoto:(uri:string)=>Promise<string>; bodyTypeLabel?:string; onPendingChange:(pending:boolean)=>void;
-}) {
-  const [addingZone, setAddingZone] = useState<string | null>(null);
-  const [dmgType, setDmgType] = useState<DamageEntry["type"]>("SCRATCH");
-  const [dmgDesc, setDmgDesc] = useState("");
-  const [customZoneText, setCustomZoneText] = useState("");
-  const [point, setPoint] = useState<DamagePoint>();
-  const [photo, setPhoto] = useState<string>();
-  const [editing, setEditing] = useState<DamageEntry | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [photoUploadFailed, setPhotoUploadFailed] = useState(false);
-  const [manualOpen,setManualOpen]=useState(false);
-  const reset=()=>{setAddingZone(null);setPoint(undefined);setPhoto(undefined);setEditing(null);setDmgType("SCRATCH");setDmgDesc("");setPhotoUploadFailed(false);onPendingChange(false);};
-  const start=(zone:string,p?:DamagePoint,record?:DamageEntry)=>{
-    if(uploading)return;
-    if(addingZone){Alert.alert("Finish the current damage report","Save or cancel the current report before adding another.");return;}
-    if(!record && records.length>=100){Alert.alert("Damage report limit","A listing can have up to 100 damage records.");return;}
-    setAddingZone(zone);setPoint(p);setEditing(record??null);setPhoto(record?.imageUrl);setDmgType(record?.type??"SCRATCH");setDmgDesc(record?.description??"");setManualOpen(false);onPendingChange(true);
-  };
-  const editRecord=(id:string)=>{const item=records.find(r=>r.id===id);if(item)start(item.zone,item.surfacePoint,item);};
-  const pickPhoto=async()=>{if(uploading)return;setUploading(true);try{
-    const options={mediaTypes:ImagePicker.MediaTypeOptions.Images,quality:0.85};
-    const result=await ImagePicker.launchImageLibraryAsync(options);
-    const uri=result.assets?.[0]?.uri;
-    if(!result.canceled&&uri){const uploaded=await onPhoto(uri);if(!uploaded?.startsWith('https://'))throw new Error('Photo upload did not return a durable URL');setPhoto(uploaded);setPhotoUploadFailed(false);}
-  }catch{setPhotoUploadFailed(true);Alert.alert('Photo upload failed','Retry the photo upload before saving this damage report.');}finally{setUploading(false);}};
-  function confirmAdd(){
-    if(!addingZone||uploading)return;
-    if(photoUploadFailed){Alert.alert('Photo upload incomplete','Retry the upload or explicitly continue without the failed photo before saving.');return;}
-    const unchanged=editing && editing.type===dmgType && editing.description===dmgDesc.trim();
-    onAdd({id:editing?.id??createValuationJourneyId(),zone:addingZone,type:dmgType,description:dmgDesc.trim(),surfacePoint:point,referenceBodyType:editing?.surfacePoint?editing.referenceBodyType:bodyTypeLabel,imageUrl:photo,size:editing?.size,coords:editing?.zone===addingZone?editing?.coords:undefined,originalType:unchanged?editing?.originalType:undefined});
-    reset();
-  }
-  const markedLabels = records.map(r => r.zone);
-  const pins = buildBuyerDamagePins(records.map(damageEntryToRecord),bodyTypeLabel);
-  const grade = computeExteriorGradeFromDefectCount(records.length);
-  const gradeLabel = EXTERIOR_GRADE_OPTIONS.find(item => item.value === grade)?.label ?? 'Unknown';
-
-  return (
-    <View>
-      <View style={{ marginBottom: 14, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: Colors.borderMuted, backgroundColor: Colors.darkBlue_2a2a35 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <View>
-            <Text style={{ color: Colors.white, fontFamily: FontFamily.bold, fontSize: FontSize.sm }}>Grade {grade} — {gradeLabel}</Text>
-            <Text style={[s.fieldHint, { marginTop: 3 }]}>Automatically calculated from {records.length} reported defect{records.length === 1 ? '' : 's'}.</Text>
-          </View>
-          <Text style={{ color: Colors.warning, fontFamily: FontFamily.bold, fontSize: FontSize.lg }}>{grade}</Text>
-        </View>
-      </View>
-
-      <DamageViewerErrorBoundary height={280}><ThreeDVehicleViewer
-        pins={pins} selectedDamageId={editing?.id} onSurfaceTap={p=>start(suggestDamageZone(p),p)}
-        onDamagePinPress={editRecord} bodyTypeLabel={bodyTypeLabel}
-      /></DamageViewerErrorBoundary>
-      {/* Inline add form */}
-      {addingZone && (
-        <View style={s.dmgForm}>
-          <Text style={s.dmgFormTitle}>{editing ? "Edit damage:" : "Mark damage:"} <Text style={{ color: Colors.accent }}>{addingZone}</Text></Text>
-          <Text style={s.fieldHint}>{point?"Suggested panel from the 3D reference. Confirm or change the panel below.":"Manually selected area."}</Text>
-          <TouchableOpacity style={s.pill} onPress={()=>setManualOpen(v=>!v)} disabled={uploading}><Text style={s.pillText}>Change panel</Text></TouchableOpacity>
-          <SL label="DAMAGE TYPE" />
-          <ScrollView horizontal
-        style={Layout.hScroll} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginBottom: 12 }}>
-            {DAMAGE_TYPES.map(t => (
-              <TouchableOpacity
-                key={t}
-                style={[s.pill, dmgType === t && s.pillActive]}
-                onPress={() => setDmgType(t as DamageEntry['type'])}
-                activeOpacity={0.7}
-              >
-                <Text style={[s.pillText, dmgType === t && s.pillTextActive]}>{t}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-          <SL label="DESCRIPTION (optional)" />
-          <TextInput
-            style={[s.input, { marginBottom: 12 }]}
-            value={dmgDesc}
-            onChangeText={setDmgDesc}
-            placeholder="e.g. Small scratch on lower section"
-            placeholderTextColor={Colors.inputPlaceholder}
-          />
-          {photo && <ExpoImage source={{uri:photo}} style={{width:100,height:76,borderRadius:8,marginBottom:8}} />}
-          <View style={{flexDirection:"row",gap:8,flexWrap:"wrap",marginBottom:12}}><TouchableOpacity style={s.pill} disabled={uploading} onPress={()=>void pickPhoto()}><Text style={s.pillText}>{uploading?"Uploading...":photo?"Replace photo":"Attach photo"}</Text></TouchableOpacity>{photo&&<TouchableOpacity style={s.pill} disabled={uploading} onPress={()=>setPhoto(undefined)}><Text style={s.pillText}>Remove photo</Text></TouchableOpacity>}</View>
-          {photoUploadFailed && <View><Text style={s.fieldHint}>The photo was not uploaded. Retry, or choose to keep this report without the failed photo.</Text><TouchableOpacity style={s.pill} onPress={()=>setPhotoUploadFailed(false)}><Text style={s.pillText}>{photo?'Keep existing photo':'Continue without photo'}</Text></TouchableOpacity></View>}
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <TouchableOpacity style={[s.pill, { flex: 1, justifyContent: 'center', paddingVertical: 12 }]} onPress={reset} disabled={uploading} activeOpacity={0.8}>
-              <Text style={s.pillText}>CANCEL</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[s.pill, s.pillActive, { flex: 2, justifyContent: 'center', paddingVertical: 12 }]} onPress={confirmAdd} disabled={uploading} activeOpacity={0.8}>
-              <Text style={s.pillTextActive}>MARK DAMAGE</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      )}
-
-      {!addingZone && <TouchableOpacity style={[s.pill,{marginTop:12}]} onPress={()=>setManualOpen(v=>!v)}><Text style={s.pillText}>{manualOpen?"Hide manual selection":"Select a damage area manually"}</Text></TouchableOpacity>}
-      {/* Quick-add button list — every zone the web app offers, for faster
-          input than hunting for a precise spot on the 3D model */}
-      {manualOpen && <View style={{ marginTop: 16 }}>
-        {DAMAGE_ZONE_SECTIONS.map(section => (
-          <View key={section} style={{ marginBottom: 14 }}>
-            <SL label={section.toUpperCase()} />
-            <View style={s.zoneChipRow}>
-              {DAMAGE_ZONES_3D.filter(z => z.section === section).map(zone => {
-                const isMarked = markedLabels.includes(zone.label);
-                // Selected (currently being marked, form not yet confirmed)
-                // gets the same red treatment as marked — the pill previously
-                // gave zero feedback on tap, only turning red after the
-                // inline form was filled in and confirmed.
-                const isSelected = addingZone === zone.label;
-                return (
-                  <TouchableOpacity
-                    key={zone.id}
-                    style={[s.pill, (isMarked || isSelected) && s.pillActive]}
-                    onPress={() => { if(addingZone){setAddingZone(zone.label);setManualOpen(false);}else start(zone.label); }}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[s.pillText, (isMarked || isSelected) && s.pillTextActive]}>{zone.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-        ))}
-
-        {/* Free-text zone for anything not covered above */}
-        <View>
-          <SL label="OTHER DAMAGE AREA" />
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <TextInput
-              style={[s.input, { flex: 1 }]}
-              value={customZoneText}
-              onChangeText={setCustomZoneText}
-              placeholder="e.g. Interior — Driver Seat, Engine Bay..."
-              placeholderTextColor={Colors.iconMuted}
-            />
-            <TouchableOpacity
-              style={[s.pill, { justifyContent: 'center', paddingHorizontal: 18 }, !customZoneText.trim() && { opacity: 0.5 }]}
-              disabled={!customZoneText.trim()}
-              onPress={() => {
-                if(addingZone){setAddingZone(customZoneText.trim());setManualOpen(false);}else start(customZoneText.trim());
-                setCustomZoneText('');
-              }}
-              activeOpacity={0.7}
-            >
-              <Text style={s.pillText}>Mark</Text>
-            </TouchableOpacity>
-          </View>
-          <Text style={s.zoneHint}>Not in the list above? Type any area and press Mark to describe the damage.</Text>
-        </View>
-      </View>}
-
-      {/* Damage list */}
-      {records.length > 0 && (
-        <View style={{ marginTop: 16 }}>
-          <SL label={`DAMAGE RECORDS (${records.length})`} />
-          {records.map(r => (
-            <View key={r.id} style={s.dmgRecord}>
-              {r.imageUrl && <ExpoImage source={{uri:r.imageUrl}} style={{width:56,height:48,borderRadius:6}} />}
-              <View style={{ flex: 1 }}>
-                <Text style={s.dmgRecordZone}>{records.indexOf(r)+1}. {r.zone}</Text>
-                <Text style={s.dmgRecordMeta}>{r.type}{r.description ? ` · ${r.description}` : ''}</Text>
-              </View>
-              <IconButton icon={<Ionicons name="pencil" size={16} color={Colors.accent}/>} accessibilityLabel={"Edit damage report for "+r.zone} onPress={()=>editRecord(r.id)} />
-              <IconButton
-                icon={<Ionicons name="trash-outline" size={16} color={Colors.accent} />}
-                accessibilityLabel={`Remove damage record for ${r.zone}`}
-                onPress={() => {if(!addingZone&&!uploading)onRemove(r.id);}}
-              />
-            </View>
-          ))}
-        </View>
-      )}
-    </View>
-  );
-}
-
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
 const SELL_NATIVE_ALERT = Alert;
 const SELL_WORKSPACE_OPERATIONS = { apiClient, convertAndCompress, uploadToStorage,
   deletePublicStorageObject, convertAuctionToRetail, getRawListingById,
-  getRetailConversionCandidate, createPaymentSheet, selectAutomaticVehicleCover };
+  getRetailConversionCandidate, createPaymentSheet, selectAutomaticVehicleCover, getDamageCapabilities, getDamageReport };
 
-export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({ navigation, route }) => {
+export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = props => {
+  const ownerId = useAuthStore(state => state.isAuthenticated ? state.user?.id ?? null : null);
+  const authLoading = useAuthStore(state => state.isLoading);
+  const generation = useWorkspaceStore(state => state.generation);
+  const workspaceOwner = useWorkspaceStore(state => state.userId);
+  if (authLoading || !ownerId || workspaceOwner !== ownerId) return <View style={s.editLoadingWrap}>
+    <ActivityIndicator color={Colors.accent} /><Text style={s.editLoadingText}>Preparing your listing workspace…</Text>
+  </View>;
+  const identityKey = JSON.stringify([ownerId, generation, props.route?.key, props.route?.params?.listingId ?? 'fresh']);
+  return <SellCarFlowContent key={identityKey} {...props} />;
+};
+
+const SellCarFlowContent: React.FC<{ navigation?: any; route?: any }> = ({ navigation, route }) => {
   const workspaceScope = useRef(createNativeWorkspaceScope()).current;
-  const Alert = useMemo(() => bindNativeWorkspaceAlert(workspaceScope, SELL_NATIVE_ALERT), [workspaceScope]);
+  const sellerMountedRef = useRef(true);
+  useLayoutEffect(() => {
+    sellerMountedRef.current = true;
+    return () => { sellerMountedRef.current = false; };
+  }, []);
+  const sellerIsCurrent = useCallback(() => {
+    const auth = useAuthStore.getState();
+    return sellerMountedRef.current && workspaceScope.isCurrent() && auth.isAuthenticated && !auth.isLoading
+      && auth.user?.id === workspaceScope.snapshot.userId;
+  }, [workspaceScope]);
+  const assertSellerCurrent = useCallback(() => {
+    workspaceScope.assertCurrent();
+    if (!sellerIsCurrent()) throw new Error('This listing form or account has changed. Reopen the saved draft to continue.');
+  }, [workspaceScope, sellerIsCurrent]);
+  const sellerScope = useMemo(() => ({ ...workspaceScope, isCurrent: sellerIsCurrent, assertCurrent: assertSellerCurrent }),
+    [workspaceScope, sellerIsCurrent, assertSellerCurrent]);
+  const Alert = useMemo(() => {
+    const bound = bindNativeWorkspaceAlert(sellerScope, SELL_NATIVE_ALERT);
+    return { ...bound, alert: (...args: Parameters<typeof SELL_NATIVE_ALERT.alert>) => {
+      const [alertTitle, message, buttons, options] = args;
+      bound.alert(alertTitle, message, buttons?.map(button => ({ ...button,
+        onPress: button.onPress ? () => { if (sellerScope.isCurrent()) button.onPress?.(); } : undefined,
+      })), options);
+    } };
+  }, [sellerScope]);
   const { apiClient, convertAndCompress, uploadToStorage, deletePublicStorageObject,
-    convertAuctionToRetail, getRawListingById, getRetailConversionCandidate, createPaymentSheet, selectAutomaticVehicleCover } =
-    useMemo(() => bindNativeWorkspaceOperations(workspaceScope, SELL_WORKSPACE_OPERATIONS), [workspaceScope]);
+    convertAuctionToRetail, getRawListingById, getRetailConversionCandidate, createPaymentSheet, selectAutomaticVehicleCover, getDamageCapabilities, getDamageReport } =
+    useMemo(() => bindNativeWorkspaceOperations(sellerScope, SELL_WORKSPACE_OPERATIONS), [sellerScope]);
   // Paused while a finger is on the 3D damage viewer (lib/scrollLock.ts).
   const scrollLocked = useScrollLocked();
   const insets = useSafeAreaInsets();
   const stripe = useStripe();
-  const { initPaymentSheet, presentPaymentSheet } = useMemo(() => bindNativeWorkspaceOperations(workspaceScope, {
+  const { initPaymentSheet, presentPaymentSheet } = useMemo(() => bindNativeWorkspaceOperations(sellerScope, {
     initPaymentSheet: stripe.initPaymentSheet, presentPaymentSheet: stripe.presentPaymentSheet,
-  }), [workspaceScope, stripe.initPaymentSheet, stripe.presentPaymentSheet]);
+  }), [sellerScope, stripe.initPaymentSheet, stripe.presentPaymentSheet]);
   const [step, setStep] = useState<Step>(1);
   const [showDvlaDetails, setShowDvlaDetails] = useState(false);
   // Show the same two safe choices as web when this registration already has
@@ -755,17 +615,15 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
     () => normalizeNativeBodyType(landingPrefill?.bodyType, 'CAR') || '',
   );
   const isCaravan = bodyType === 'CARAVAN';
-  const isLeisure = isCaravan || bodyType === 'CAMPERVAN';
+  const isLeisure = isCaravan || bodyType === 'CAMPERVAN' || bodyType === 'MOTORHOME';
 
   const selectCaravanBodyType = () => {
     if (bodyType === 'CARAVAN') return;
-    if (damageRecords.length > 0) {
-      Alert.alert('Review existing damage first', 'Keep the original vehicle type or review and remove its saved damage declarations before changing it to a caravan.');
+    if (editListingId || hpiDraftListingId) {
+      Alert.alert('Saved vehicle identity', 'Start a fresh listing to enter a different vehicle.');
       return;
     }
-    setVehicleType('CAR');
-    vehicleTypeRef.current = 'CAR';
-    setBodyType('CARAVAN');
+    if (!chooseVehicleShape('CAR', 'CARAVAN')) return;
     // Clear motor-vehicle lookup data; never invent a caravan registration.
     setVrm('');
     setVin('');
@@ -840,6 +698,15 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   const [interiorImages, setInteriorImages] = useState<string[]>([]);
   const [damageImages, setDamageImages] = useState<string[]>([]);
   const [damageRecords, setDamageRecords] = useState<DamageEntry[]>([]);
+  const [damageDraft, setDamageDraft] = useState<NativeDamageDraftState>(() => restoreNativeDamageDraft({}));
+  const [damageReady, setDamageReady] = useState(false);
+  const [damageSetupError, setDamageSetupError] = useState<string | null>(null);
+  const [damageInitAttempt, setDamageInitAttempt] = useState(0);
+  const [damageCapabilities, setDamageCapabilities] = useState<DamageCapabilities | null>(null);
+  const damageBoundListingIdRef = useRef<string | undefined>(undefined);
+  const damageCompletedRef = useRef(false);
+  const currentDamageState: NativeDamageDraftState = { ...damageDraft, records: damageRecords };
+
   const [damageLoadFailed,setDamageLoadFailed]=useState(false);
   const [damageEditorPending,setDamageEditorPending]=useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -894,6 +761,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   const [hpiDraftListingId, setHpiDraftListingId] = useState<string | null>(null);
   const savedAuctionCreatedRef = useRef(false);
   const [hpiUnlocking, setHpiUnlocking] = useState(false);
+  const hpiUnlockingRef = useRef(false);
   const [hpiUnlocked, setHpiUnlocked] = useState(false);
   const [hpiSummary, setHpiSummary] = useState<{ isClear?: boolean } | null>(null);
 
@@ -905,7 +773,6 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   const [minIncrement, setMinIncrement] = useState('100');
   const [buyItNowPrice, setBuyItNowPrice] = useState('');
 
-  const automaticExteriorGrade = computeExteriorGradeFromDefectCount(damageRecords.length);
 
   const auctionMarketValue = listingType === 'AUCTION'
     ? (parseFloat(priceAsking.replace(/[^0-9.]/g, '')) || 0)
@@ -1078,6 +945,304 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   // ── Draft persistence ──
   const { updateDraft, clearDraft } = useMemo(() => bindSellWizardDraftToWorkspace(workspaceScope.snapshot), [workspaceScope]);
 
+  function captureSellerDraft(nextStep: number = step): Partial<SellWizardDraft> {
+    return {
+      vrm, vin, vehicleType, make, model, year, mileage, title, fuelType, transmission, bodyType, colour, doors, seats,
+      variant, driveType, engineSize, bhp, zeroTo60, topSpeed, torque, combinedMpg, extraUrbanMpg,
+      ulezCompliant, euroStandard, co2Emissions, features, videoUrls, isImported, markedForExport,
+      bannerLabel, deliveryAvailable, deliveryMaxMiles, deliveryPricePerMile, badgeTier,
+      motStatus, motExpiry, taxStatus, taxDue, firstRegistered, firstUsedDate, lastV5C, wheelplan, typeApproval,
+      officialVehicleData, motHistory, dvlaFetched,
+      price: priceAsking, priceMin, listingType, location, description, condition, owners, writeOffCat,
+      serviceHistory, numberOfKeys, mechanicalIssues, electricalIssues,
+      stolenRecovered, outstandingFinance, isLegalKeeper, notOwnerRelationship, notOwnerRelSelect, notOwnerRelOther,
+      isDepartedSale, departedRelationship, departedRelSelect, departedRelOther, declAcknowledged,
+      exteriorImages, interiorImages, damageImages, photoOrder: allImages,
+      auctionStartMode, auctionStartDate, reservePrice, startingBid, minIncrement, buyItNowPrice,
+      ...nativeDamageDraftFields(currentDamageState), damageDraftWasChosen: true,
+      savedListingId: hpiDraftListingId ?? undefined,
+      savedAuctionCreated: savedAuctionCreatedRef.current,
+      ...(damageBoundListingIdRef.current !== undefined ? { damageBoundListingId: damageBoundListingIdRef.current } : {}),
+      lastStep: nextStep,
+    };
+  }
+
+  function applySavedSellerForm(store: Omit<SellWizardDraft, 'clearDraft' | 'updateDraft'>, restored: NativeDamageDraftState, savedId?: string) {
+    const normalizedVrm = normalizeNativeRegistration(store.vrm);
+    currentVrmRef.current = normalizedVrm;
+    setVrm(normalizedVrm);
+    setVin(store.vin ?? '');
+    setVariant(store.variant ?? ''); setDriveType(store.driveType ?? '');
+    setEngineSize(store.engineSize ?? ''); setBhp(store.bhp ?? '');
+    setZeroTo60(store.zeroTo60 ?? ''); setTopSpeed(store.topSpeed ?? ''); setTorque(store.torque ?? '');
+    setCombinedMpg(store.combinedMpg ?? ''); setExtraUrbanMpg(store.extraUrbanMpg ?? '');
+    setUlezCompliant(store.ulezCompliant ?? null); setEuroStandard(store.euroStandard ?? ''); setCo2Emissions(store.co2Emissions ?? '');
+    setFeatures(store.features ?? []); setVideoUrls(store.videoUrls ?? []);
+    setIsImported(store.isImported ?? false); setMarkedForExport(store.markedForExport ?? null);
+    setBannerLabel(store.bannerLabel ?? ''); setDeliveryAvailable(store.deliveryAvailable ?? false);
+    setDeliveryMaxMiles(store.deliveryMaxMiles ?? ''); setDeliveryPricePerMile(store.deliveryPricePerMile ?? '');
+    setBadgeTier(store.badgeTier ?? (store.listingType === 'AUCTION' ? 'FREE' : 'BASIC'));
+    setMotStatus(store.motStatus ?? ''); setMotExpiry(store.motExpiry ?? ''); setTaxStatus(store.taxStatus ?? ''); setTaxDue(store.taxDue ?? '');
+    setFirstRegistered(store.firstRegistered ?? ''); setFirstUsedDate(store.firstUsedDate ?? ''); setLastV5C(store.lastV5C ?? '');
+    setWheelplan(store.wheelplan ?? ''); setTypeApproval(store.typeApproval ?? '');
+    setOfficialVehicleData(store.officialVehicleData); setMotHistory(store.motHistory ?? []); setDvlaFetched(store.dvlaFetched ?? false);
+    const draftVehicleType = store.vehicleType || 'CAR';
+    vehicleTypeRef.current = draftVehicleType;
+    setVehicleType(draftVehicleType);
+    setMake(store.make);
+    setModel(store.model);
+    setYear(store.year);
+    setMileage(store.mileage);
+    setTitle(store.title);
+    setHpiDraftListingId(store.savedListingId ?? null);
+    savedAuctionCreatedRef.current = store.savedAuctionCreated === true;
+    setFuelType(store.fuelType);
+    setTransmission(normalizeNativeTransmission(store.transmission));
+    setBodyType(normalizeNativeBodyType(store.bodyType, draftVehicleType));
+    setColour(store.colour);
+    setDoors(store.doors ?? '');
+    setSeats(store.seats ?? '');
+    setPriceAsking(store.price);
+    setPriceMin(store.priceMin);
+    setListingType(store.listingType === 'AUCTION' ? 'AUCTION' : 'CLASSIFIED');
+    setLocation(store.location);
+    setDescription(store.description);
+    setCondition(store.condition);
+    setOwners(store.owners);
+    setServiceHistory(store.serviceHistory ?? '');
+    setNumberOfKeys(store.numberOfKeys ?? '');
+    setMechanicalIssues(store.mechanicalIssues ?? '');
+    setElectricalIssues(store.electricalIssues ?? '');
+    setWriteOffCat(store.writeOffCat);
+    setStolenRecovered(store.stolenRecovered);
+    setOutstandingFinance(store.outstandingFinance);
+    setIsLegalKeeper(store.isLegalKeeper);
+    setNotOwnerRelSelect(store.notOwnerRelSelect);
+    setNotOwnerRelOther(store.notOwnerRelOther);
+    setIsDepartedSale(store.isDepartedSale);
+    setDepartedRelSelect(store.departedRelSelect);
+    setDepartedRelOther(store.departedRelOther);
+    setDeclAcknowledged(false); // A restored draft must review the current disclosure.
+    setExteriorImages(store.exteriorImages ?? []);
+    setPhotoOrder(store.photoOrder ?? []);
+    setInteriorImages(store.interiorImages ?? []);
+    setDamageImages(store.damageImages ?? []);
+    applyCanonicalDamage(restored, savedId);
+    setAuctionStartMode(store.auctionStartMode || 'NOW');
+    setAuctionStartDate(store.auctionStartDate || '');
+    setReservePrice(store.reservePrice || '');
+    setStartingBid(store.startingBid || '');
+    setMinIncrement(store.minIncrement || '100');
+    setBuyItNowPrice(store.buyItNowPrice || '');
+    const detailsReady = nativeDraftStepOneComplete(store,
+      normalizeNativeTransmission, normalizeNativeBodyType);
+    const wantedStep = Math.min(Math.max(store.lastStep || 1, 1), store.listingType === 'AUCTION' ? 5 : 4);
+    const auctionReady = store.listingType !== 'AUCTION' || nativeAuctionDraftReady(store);
+    if (!detailsReady) {
+      setStep(1);
+      setTouched(prev => ({
+        ...prev, vrm: true, make: true, model: true, year: true,
+        mileage: true, title: true, location: true, fuelType: true,
+        transmission: true, bodyType: draftVehicleType !== 'MOTORCYCLE',
+        condition: true, owners: true, description: true,
+        serviceHistory: true, numberOfKeys: true, mechanicalIssues: true, electricalIssues: true,
+        writeOffCat: true, stolenRecovered: true, outstandingFinance: true,
+        isLegalKeeper: true, notOwnerRelationship: true,
+        departedRelationship: true, declAcknowledged: true,
+      }));
+    } else if (!auctionReady && wantedStep > 3) {
+      setStep(4);
+      setTouched(prev => ({
+        ...prev, auctionStartDate: true, reservePrice: true,
+        startingBid: true, minIncrement: true, buyItNowPrice: true,
+      }));
+    } else {
+      setStep(wantedStep as Step);
+    }
+
+  }
+
+  function persistSellerDraft(nextStep: number = step) {
+    assertSellerCurrent();
+    if (editMode || damageCompletedRef.current || !damageReady) return;
+    updateDraft(captureSellerDraft(nextStep));
+  }
+
+  function requireDamageReady() {
+    assertSellerCurrent();
+    if (!damageReady || damageLoadFailed || editLoading) {
+      throw new Error(damageSetupError || 'Wait for this vehicle’s saved condition report to load before continuing.');
+    }
+    if (damageEditorPending || uploadingPhoto) throw new Error('Save or cancel the current damage entry and finish photo uploads before continuing.');
+    // Even an empty report must have a verified model identity.
+    prepareNativeDamageSave(damageRecords, currentDamageState, currentDamageState);
+    getNativeDamageCreateFields(currentDamageState, { vehicleType, bodyType });
+  }
+
+  function chooseVehicleShape(nextVehicleType: NativeVehicleType, nextBodyType: string): boolean {
+    if (nextVehicleType === vehicleType && nextBodyType === bodyType) return true;
+    if (!sellerIsCurrent() || !damageReady || damageLoadFailed || damageEditorPending || uploadingPhoto || hpiUnlocking || isPublishing) {
+      Alert.alert('Finish the current step', 'Wait for the saved report and uploads, then save or cancel any open damage entry.');
+      return false;
+    }
+    try {
+      if (damageDraft.readOnlyReason) throw new Error(damageDraft.readOnlyReason);
+      const bound = !!(editListingId || hpiDraftListingId || damageBoundListingIdRef.current);
+      if (damageSchemaKind(damageDraft.damageSchemaVersion) === 'v2') {
+        if (bound || damageRecords.length) {
+          getNativeDamageCreateFields(currentDamageState, { vehicleType: nextVehicleType, bodyType: nextBodyType });
+        } else {
+          if (!damageCapabilities) throw new Error('The vehicle shape catalogue could not be loaded. Reopen the draft before changing its shape.');
+          const next = resolveDamageDraftProvenance({ kind: 'fresh',
+            capabilities: { ...damageCapabilities, activeSchemaVersion: 2 },
+            vehicleType: nextVehicleType, bodyType: nextBodyType });
+          setDamageDraft(restoreNativeDamageDraft({ ...next, damageRecords: [] }));
+        }
+      } else if (damageRecords.length) {
+        throw new Error('This vehicle already has a condition report. Keep its existing shape, or start a fresh listing for a different vehicle.');
+      }
+      setVehicleType(nextVehicleType);
+      vehicleTypeRef.current = nextVehicleType;
+      setBodyType(nextBodyType);
+      return true;
+    } catch (error) {
+      Alert.alert('Keep the saved vehicle shape', error instanceof Error ? error.message : 'Review the condition report before changing this shape.');
+      return false;
+    }
+  }
+
+  function handleVinChange(value: string) {
+    if (value === vin) return;
+    if (editListingId || hpiDraftListingId || damageBoundListingIdRef.current || damageEditorPending || uploadingPhoto) {
+      Alert.alert('Saved vehicle identity', 'Keep this saved vehicle’s VIN or chassis number. Start a fresh listing for a different vehicle.');
+      return;
+    }
+    setVin(value);
+  }
+
+  async function loadCanonicalDamage(listingId: string, snapshot: Partial<SellWizardDraft> = captureSellerDraft(), sourceState?: NativeDamageDraftState) {
+    assertSellerCurrent();
+    const listing = await getRawListingById(listingId);
+    assertSellerCurrent();
+    if (!listing || listing.id !== listingId) throw new Error('The saved listing could not be verified. Reopen it before changing its condition report.');
+    const report = await getDamageReport(listingId);
+    assertSellerCurrent();
+    const state = validateNativeSellerCanonicalDamage({ listingId, snapshot, listing, report, sourceState, assertCurrent: assertSellerCurrent });
+    return { listing, report, state };
+  }
+
+  function applyCanonicalDamage(state: NativeDamageDraftState, listingId?: string) {
+    assertSellerCurrent();
+    setDamageDraft(state);
+    setDamageRecords(state.records);
+    damageBoundListingIdRef.current = listingId;
+    setDamageLoadFailed(false);
+    setDamageSetupError(null);
+    setDamageReady(true);
+  }
+
+  async function acceptCreatedDraft(response: unknown, snapshot: Partial<SellWizardDraft>, sourceState: NativeDamageDraftState,
+    savedAuctionCreated: boolean): Promise<{ listingId: string; state: NativeDamageDraftState } | null> {
+    assertSellerCurrent();
+    const receipt = inspectNativeSellerCreateResponse(response);
+    const listing = await getRawListingById(receipt.listingId);
+    assertSellerCurrent();
+    const report = await getDamageReport(receipt.listingId);
+    assertSellerCurrent();
+    const result = resolveNativeSellerCreatedDamage({ receipt, snapshot, listing, report, sourceState, assertCurrent: assertSellerCurrent });
+    if (result.kind === 'review') {
+      // Preserve this new form separately. A reused draft is never authority to
+      // replace the condition report already attached to the saved vehicle.
+      updateDraft(snapshot);
+      Alert.alert('Review the saved vehicle', 'An existing condition report was found. Your current form is preserved. Open the saved listing to review its original report before continuing.', [
+        { text: 'Keep current form', style: 'cancel' },
+        { text: 'Open saved listing', onPress: () => { if (sellerIsCurrent()) navigation?.replace('SellCarFlow', { listingId: receipt.listingId }); } },
+      ]);
+      return null;
+    }
+    applyCanonicalDamage(result.state, receipt.listingId);
+    setHpiDraftListingId(receipt.listingId);
+    savedAuctionCreatedRef.current = savedAuctionCreated;
+    updateDraft(buildNativeSellerSavedDraft(snapshot, receipt.listingId, result.state, { savedAuctionCreated }));
+    return { listingId: receipt.listingId, state: result.state };
+  }
+
+  async function saveVerifiedDamage(listingId: string, state: NativeDamageDraftState, snapshot: Partial<SellWizardDraft>) {
+    const canonical = await loadCanonicalDamage(listingId, snapshot, state);
+    assertSellerCurrent();
+    const payload = prepareNativeDamageSave(state.records, state, canonical.state);
+    const result = await apiClient<{ success: boolean }>(`/damage/${encodeURIComponent(listingId)}/save`, {
+      method: 'POST', body: JSON.stringify(payload),
+    });
+    assertSellerCurrent();
+    if (!result?.success) throw new Error('The condition report was not saved. Your draft is preserved; retry before publishing.');
+  }
+
+  function editCheckoutDraftKey(listingId: string): string {
+    const owner = workspaceScope.snapshot.userId;
+    if (!owner || !listingId) throw new Error('A signed-in owner and saved listing are required.');
+    return `czm-seller-edit-checkout-v1:${encodeURIComponent(owner)}:${encodeURIComponent(workspaceScope.snapshot.id ?? 'personal')}:${encodeURIComponent(listingId)}`;
+  }
+
+  async function preserveEditCheckout(listingId: string, snapshot: Partial<SellWizardDraft>) {
+    assertSellerCurrent();
+    await AsyncStorage.setItem(editCheckoutDraftKey(listingId), JSON.stringify(snapshot));
+    assertSellerCurrent();
+  }
+
+  async function readEditCheckout(listingId: string): Promise<Omit<SellWizardDraft, 'clearDraft' | 'updateDraft'> | null> {
+    assertSellerCurrent();
+    const raw = await AsyncStorage.getItem(editCheckoutDraftKey(listingId));
+    assertSellerCurrent();
+    if (!raw) return null;
+    let value: unknown;
+    try { value = JSON.parse(raw); } catch { throw new Error('The saved checkout edit could not be read. Its local copy is preserved.'); }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('The saved checkout edit is unreadable. Its local copy is preserved.');
+    const saved = value as Record<string, unknown>;
+    // Damage metadata has its own lossless reader. Validate the surrounding
+    // UI field shapes without coercing malformed saved data into empty values.
+    for (const [key, empty] of Object.entries(EMPTY_SELL_DRAFT)) {
+      if (key.startsWith('damage') || saved[key] === undefined) continue;
+      if ((typeof empty === 'string' && typeof saved[key] !== 'string')
+        || (typeof empty === 'boolean' && typeof saved[key] !== 'boolean')
+        || (Array.isArray(empty) && !Array.isArray(saved[key]))) {
+        throw new Error('The saved checkout edit contains unreadable fields. Its local copy is preserved.');
+      }
+    }
+    const unreadable = () => { throw new Error('The saved checkout edit contains unreadable fields. Its local copy is preserved.'); };
+    for (const key of ['exteriorImages', 'interiorImages', 'damageImages', 'photoOrder', 'features', 'videoUrls']) {
+      if (saved[key] !== undefined && (!Array.isArray(saved[key]) || (saved[key] as unknown[]).some(item => typeof item !== 'string'))) unreadable();
+    }
+    if (saved.motHistory !== undefined && (!Array.isArray(saved.motHistory)
+      || saved.motHistory.some(item => !item || typeof item !== 'object' || Array.isArray(item)))) unreadable();
+    if (saved.officialVehicleData !== undefined && (!saved.officialVehicleData
+      || typeof saved.officialVehicleData !== 'object' || Array.isArray(saved.officialVehicleData))) unreadable();
+    for (const key of ['ulezCompliant', 'markedForExport', 'stolenRecovered', 'outstandingFinance', 'isLegalKeeper']) {
+      if (saved[key] !== undefined && saved[key] !== null && typeof saved[key] !== 'boolean') unreadable();
+    }
+    if (saved.badgeTier !== undefined && (typeof saved.badgeTier !== 'string' || !['FREE', 'BASIC', 'STANDARD', 'PREMIUM'].includes(saved.badgeTier))) unreadable();
+    return { ...EMPTY_SELL_DRAFT, ...saved } as Omit<SellWizardDraft, 'clearDraft' | 'updateDraft'>;
+  }
+
+  function clearCompletedDraft() {
+    assertSellerCurrent();
+    damageCompletedRef.current = true;
+    damageBoundListingIdRef.current = undefined;
+    clearDraft();
+  }
+
+  useEffect(() => {
+    if (!damageReady || damageLoadFailed || damageEditorPending || !damageCapabilities
+      || damageDraft.damageSchemaVersion !== 2 || damageDraft.readOnlyReason
+      || editListingId || hpiDraftListingId || damageBoundListingIdRef.current || damageRecords.length) return;
+    const selected = resolveDamageDraftProvenance({ kind: 'fresh',
+      capabilities: { ...damageCapabilities, activeSchemaVersion: 2 }, vehicleType, bodyType });
+    if (selected.damageModelId !== damageDraft.damageModelId) {
+      setDamageDraft(restoreNativeDamageDraft({ ...selected, damageRecords: [] }));
+    }
+  }, [damageReady, damageLoadFailed, damageEditorPending, damageCapabilities, damageDraft.damageSchemaVersion,
+    damageDraft.damageModelId, damageDraft.readOnlyReason, editListingId, hpiDraftListingId, damageRecords.length, vehicleType, bodyType]);
+
   // ── Inline validation (Step 1 user-entered fields, Step 3 pricing) ──
   // Touched tracks whether user has interacted with a field (blur or change after focus)
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -1125,117 +1290,69 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
     }, 100);
   };
 
-  // Hydrate only after the authenticated user is known. A previous user's
-  // in-memory draft is detached before reading this account's separate key.
+  // Choose provenance once per genuinely fresh draft. A recovered draft keeps
+  // its saved version even when the server activates new models later.
   useEffect(() => {
-    if (!currentUserId) return;
+    if (!currentUserId || editMode) return;
     let cancelled = false;
+    const current = () => !cancelled && sellerIsCurrent();
+    setDamageReady(false);
+    setDamageSetupError(null);
     void (async () => {
       const loaded = await loadSellWizardDraftForUser(currentUserId);
-      if (!loaded || cancelled || editMode || landingPrefill?.vrm) return;
-      try {
-        await recoverPreviousSellerDraftForUser(currentUserId, ({ workspaceLabel, vehicle }) => new Promise(resolve => {
-          if (cancelled) { resolve(false); return; }
-          Alert.alert('Previous saved draft', `${vehicle}\n\nThis draft was saved before Personal and Work were separate. Use it in ${workspaceLabel}?`, [
-            { text: 'Keep for later', style: 'cancel', onPress: () => resolve(false) },
-            { text: 'Use previous draft', onPress: () => resolve(!cancelled) },
-          ], { cancelable: true, onDismiss: () => resolve(false) });
-        }));
-      } catch (error) {
-        if (!cancelled) Alert.alert('Previous draft preserved', error instanceof Error ? error.message : 'The previous draft could not be restored.', [
-          { text: 'Close', style: 'cancel' },
-          { text: 'Open My Cars', onPress: () => navigation.navigate('MyCars') },
-        ]);
+      if (!loaded || !current()) return;
+      await recoverPreviousSellerDraftForUser(currentUserId, ({ workspaceLabel, vehicle }) => new Promise(resolve => {
+        if (!current()) { resolve(false); return; }
+        Alert.alert('Previous saved draft', `${vehicle}\n\nThis draft was saved before Personal and Work were separate. Use it in ${workspaceLabel}?`, [
+          { text: 'Keep for later', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Use previous draft', onPress: () => resolve(current()) },
+        ], { cancelable: true, onDismiss: () => resolve(false) });
+      }));
+      if (!current()) return;
+      // Detach the snapshot: an asynchronous read must never pick up a second
+      // vehicle or another workspace's later store contents.
+      const store = { ...useSellWizardStore.getState() };
+      const resume = hasNativeSellerDraft(store) ? await new Promise<boolean>(resolve => {
+        Alert.alert('Resume draft?', 'Continue with the saved vehicle details and condition report?', [
+          { text: 'Start fresh', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Resume', onPress: () => resolve(true) },
+        ], { cancelable: false });
+      }) : false;
+      if (!current()) return;
+      if (!resume) {
+        clearDraft();
+        const capabilities = await getDamageCapabilities();
+        if (!current()) return;
+        setDamageCapabilities(capabilities);
+        const fresh = restoreNativeDamageDraft({ ...resolveDamageDraftProvenance({ kind: 'fresh', capabilities, vehicleType, bodyType }), damageRecords: [] });
+        applyCanonicalDamage(fresh);
+        damageCompletedRef.current = false;
+        updateDraft({ ...nativeDamageDraftFields(fresh), damageDraftWasChosen: true });
+        return;
       }
-      if (cancelled) return;
-      const store = useSellWizardStore.getState();
-      if (!store.make && !store.model && store.bodyType !== 'CARAVAN' && store.lastStep <= 1) return;
-      Alert.alert('Resume draft?', 'You have an unsaved listing. Continue where you left off?', [
-        { text: 'Start fresh', onPress: clearDraft, style: 'cancel' },
-        { text: 'Resume', onPress: () => {
-            if (cancelled || !workspaceScope.isCurrent()) return;
-            const normalizedVrm = normalizeNativeRegistration(store.vrm);
-            currentVrmRef.current = normalizedVrm;
-            setVrm(normalizedVrm);
-            const draftVehicleType = store.vehicleType || 'CAR';
-            vehicleTypeRef.current = draftVehicleType;
-            setVehicleType(draftVehicleType);
-            setMake(store.make);
-            setModel(store.model);
-            setYear(store.year);
-            setMileage(store.mileage);
-            setTitle(store.title);
-            setHpiDraftListingId(store.savedListingId ?? null);
-            savedAuctionCreatedRef.current = store.savedAuctionCreated === true;
-            setFuelType(store.fuelType);
-            setTransmission(normalizeNativeTransmission(store.transmission));
-            setBodyType(normalizeNativeBodyType(store.bodyType, draftVehicleType));
-            setColour(store.colour);
-            setDoors(store.doors ?? '');
-            setSeats(store.seats ?? '');
-            setPriceAsking(store.price);
-            setPriceMin(store.priceMin);
-            setListingType(store.listingType === 'AUCTION' ? 'AUCTION' : 'CLASSIFIED');
-            setLocation(store.location);
-            setDescription(store.description);
-            setCondition(store.condition);
-            setOwners(store.owners);
-            setServiceHistory(store.serviceHistory ?? '');
-            setNumberOfKeys(store.numberOfKeys ?? '');
-            setMechanicalIssues(store.mechanicalIssues ?? '');
-            setElectricalIssues(store.electricalIssues ?? '');
-            setWriteOffCat(store.writeOffCat);
-            setStolenRecovered(store.stolenRecovered);
-            setOutstandingFinance(store.outstandingFinance);
-            setIsLegalKeeper(store.isLegalKeeper);
-            setNotOwnerRelSelect(store.notOwnerRelSelect);
-            setNotOwnerRelOther(store.notOwnerRelOther);
-            setIsDepartedSale(store.isDepartedSale);
-            setDepartedRelSelect(store.departedRelSelect);
-            setDepartedRelOther(store.departedRelOther);
-            setDeclAcknowledged(false); // A restored draft must review the current disclosure.
-            setExteriorImages(store.exteriorImages ?? []);
-            setPhotoOrder(store.photoOrder ?? []);
-            setInteriorImages(store.interiorImages ?? []);
-            setDamageImages(store.damageImages ?? []);
-            setDamageRecords((store.damageRecords ?? []).map(r=>({...r,referenceBodyType:r.referenceBodyType??store.bodyType})));
-            setAuctionStartMode(store.auctionStartMode || 'NOW');
-            setAuctionStartDate(store.auctionStartDate || '');
-            setReservePrice(store.reservePrice || '');
-            setStartingBid(store.startingBid || '');
-            setMinIncrement(store.minIncrement || '100');
-            setBuyItNowPrice(store.buyItNowPrice || '');
-            const detailsReady = nativeDraftStepOneComplete(store,
-              normalizeNativeTransmission, normalizeNativeBodyType);
-            const wantedStep = Math.min(Math.max(store.lastStep || 1, 1), store.listingType === 'AUCTION' ? 5 : 4);
-            const auctionReady = store.listingType !== 'AUCTION' || nativeAuctionDraftReady(store);
-            if (!detailsReady) {
-              setStep(1);
-              setTouched(prev => ({
-                ...prev, vrm: true, make: true, model: true, year: true,
-                mileage: true, title: true, location: true, fuelType: true,
-                transmission: true, bodyType: draftVehicleType !== 'MOTORCYCLE',
-                condition: true, owners: true, description: true,
-                serviceHistory: true, numberOfKeys: true, mechanicalIssues: true, electricalIssues: true,
-                writeOffCat: true, stolenRecovered: true, outstandingFinance: true,
-                isLegalKeeper: true, notOwnerRelationship: true,
-                departedRelationship: true, declAcknowledged: true,
-              }));
-            } else if (!auctionReady && wantedStep > 3) {
-              setStep(4);
-              setTouched(prev => ({
-                ...prev, auctionStartDate: true, reservePrice: true,
-                startingBid: true, minIncrement: true, buyItNowPrice: true,
-              }));
-            } else {
-              setStep(wantedStep as Step);
-            }
-          },
-        },
-      ]);
-    })().catch(error => console.warn('Unable to restore seller draft:', error));
-    return () => { cancelled = true };
-  }, [editMode, currentUserId, clearDraft]);
+      const restored = restoreNativeDamageDraft(store);
+      const savedId = store.savedListingId;
+      if (savedId !== undefined) {
+        if (typeof savedId !== 'string' || !savedId || /\s/.test(savedId)) throw new Error('This draft has an unreadable saved listing identity. Its data is still preserved.');
+        const canonical = await loadCanonicalDamage(savedId, store, restored);
+        if (!current()) return;
+        // A bound local draft may contain deliberate unsaved edits. Validate
+        // against the canonical envelope without replacing those edits.
+        assertNativeDamageBinding(restored, canonical.state, restored.records);
+      } else if (store.damageBoundListingId !== undefined) {
+        throw new Error('This draft has a saved model identity without its listing. Reopen the correct listing.');
+      }
+      if (!current()) return;
+      applySavedSellerForm(store, restored, savedId);
+      // Catalogue refresh never changes a restored draft's schema or binding.
+      void getDamageCapabilities().then(value => { if (current()) setDamageCapabilities(value); }).catch(() => {});
+    })().catch(error => {
+      if (!current()) return;
+      setDamageLoadFailed(true);
+      setDamageSetupError(error instanceof Error ? error.message : 'This saved draft could not be restored. Its data is preserved.');
+    });
+    return () => { cancelled = true; };
+  }, [editMode, currentUserId, clearDraft, damageInitAttempt]);
 
   // ── Edit mode — prefill the form from the existing listing ─────────────────
   // Mirrors ListingWizard.tsx's edit-prefill effect (web). Without this, opening
@@ -1244,11 +1361,40 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   useEffect(() => {
     if (!editMode || !editListingId) return;
     let cancelled = false;
+    const current = () => !cancelled && sellerIsCurrent();
+    setEditLoading(true);
+    setDamageReady(false);
+    setDamageSetupError(null);
 
     (async () => {
       try {
         const l = await getRawListingById(editListingId);
-        if (!l || cancelled) return;
+        if (!current()) return;
+        if (!l || l.id !== editListingId) throw new Error('The saved listing could not be verified.');
+        const report = await getDamageReport(editListingId);
+        if (!current()) return;
+        const canonical = validateNativeSellerCanonicalDamage({ listingId: editListingId,
+          snapshot: { vrm: l.vrm, vin: l.vin, bodyType: l.bodyType, damageBoundListingId: editListingId },
+          listing: l, report, assertCurrent: assertSellerCurrent });
+        applyCanonicalDamage(canonical, editListingId);
+        const checkoutDraft = await readEditCheckout(editListingId);
+        if (!current()) return;
+        if (checkoutDraft) {
+          const checkoutDamage = restoreNativeDamageDraft(checkoutDraft);
+          validateNativeSellerCanonicalDamage({ listingId: editListingId, snapshot: checkoutDraft,
+            listing: l, report, sourceState: checkoutDamage, assertCurrent: assertSellerCurrent });
+          const resumeCheckout = await new Promise<boolean>(resolve => Alert.alert('Resume saved edit?',
+            'An unfinished history-check checkout kept your vehicle details and condition report. Resume those edits?', [
+              { text: 'Use current saved listing', style: 'cancel', onPress: () => resolve(false) },
+              { text: 'Resume edit', onPress: () => resolve(true) },
+            ], { cancelable: false }));
+          if (!current()) return;
+          if (resumeCheckout) {
+            applySavedSellerForm(checkoutDraft, checkoutDamage, editListingId);
+            void getDamageCapabilities().then(value => { if (current()) setDamageCapabilities(value); }).catch(() => {});
+            return;
+          }
+        }
 
         if (l.vin) setVin(String(l.vin));
         const editVrm = normalizeNativeRegistration(l.vrm);
@@ -1352,24 +1498,22 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
         if (l.badgeTier && l.badgeTier !== 'FREE') setBadgeTier(l.badgeTier);
         if (l.linkedListing?.type === 'AUCTION' || (l as any).type === 'AUCTION') setListingType('AUCTION');
 
-        // Preserve every existing record, including its unique ID, exact point and photo.
-        try {
-          const dmgRes=await apiClient<{success:boolean;data:any[]}>(`/damage/${editListingId}`);
-          if(!dmgRes?.success || !Array.isArray(dmgRes.data)) throw Error("Invalid damage response");
-          if(!cancelled){setDamageRecords(dmgRes.data.map(r=>damageRecordToEntry(r,l.bodyType)));setDamageLoadFailed(false);}
-        } catch(err){ if(!cancelled)setDamageLoadFailed(true); console.warn("Failed to load existing damage records",err); }
+        // The whole report was checked before any editable field was exposed.
+        void getDamageCapabilities().then(value => { if (current()) setDamageCapabilities(value); }).catch(() => {});
 
         setStep(1);
       } catch (err) {
-        console.error('Failed to load listing for edit:', err);
-        Alert.alert('Could not load listing', 'Failed to load this listing for editing. Please try again.');
+        if (current()) {
+          setDamageLoadFailed(true);
+          setDamageSetupError(err instanceof Error ? err.message : 'This listing could not be loaded safely.');
+        }
       } finally {
-        if (!cancelled) setEditLoading(false);
+        if (current()) setEditLoading(false);
       }
     })();
 
     return () => { cancelled = true; };
-  }, [editMode, editListingId]);
+  }, [editMode, editListingId, damageInitAttempt]);
 
   // Core per-field validation — returns null (valid) or an error string
   // (invalid), regardless of touched state. Split out from fieldError() so
@@ -1529,6 +1673,11 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   const handlePlateChange = (raw: string) => {
     const cleaned = normalizeNativeRegistration(raw);
     const registrationChanged = cleaned !== currentVrmRef.current;
+    if (registrationChanged && (editListingId || hpiDraftListingId || damageBoundListingIdRef.current
+      || damageRecords.length || damageEditorPending || uploadingPhoto || !damageReady)) {
+      Alert.alert('Keep this vehicle’s condition report', 'Start a fresh listing to enter a different vehicle. The saved report remains attached to this registration.');
+      return;
+    }
     if (registrationChanged) {
       // Changing a previously complete registration means this is no longer
       // the same vehicle. Keeping its DVLA model/MOT/specification or a prior
@@ -1582,7 +1731,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
         setStartingBid('');
       }
       setTransmission('');
-      setBodyType(prev => prev === 'CAMPERVAN' ? prev : '');
+      setBodyType(prev => ['CAMPERVAN', 'MOTORHOME'].includes(prev) ? prev : '');
       setDvlaFetched(false);
       // The old in-flight request has been invalidated; do not leave Analyse disabled
       // if its stale finally block correctly refrains from touching a new request.
@@ -1630,7 +1779,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
       if (data.bodyType) {
         const currentType = vehicleTypeRef.current;
         const incomingBodyType = normalizeNativeBodyType(data.bodyType, currentType);
-        if (incomingBodyType) setBodyType(prev => normalizeNativeBodyType(prev, currentType) || incomingBodyType);
+        if (incomingBodyType && !editListingId && !hpiDraftListingId && !damageRecords.length && !damageEditorPending) setBodyType(prev => normalizeNativeBodyType(prev, currentType) || incomingBodyType);
       }
       if (data.driveType) setDriveType(String(data.driveType));
       if (data.doors != null) setDoors(String(data.doors));
@@ -2055,10 +2204,18 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   }
 
   async function handleUnlockHpi() {
+    if (hpiUnlockingRef.current || publishingInFlightRef.current) return;
+    try { requireDamageReady(); } catch (error) {
+      Alert.alert('Review condition report', error instanceof Error ? error.message : 'The condition report is not ready.');
+      return;
+    }
+    const snapshot = captureSellerDraft();
+    let paymentDamageState = currentDamageState;
     if (!vrm.trim()) {
       Alert.alert('Registration required', 'Enter the vehicle\'s registration (VRM) above first.');
       return;
     }
+    hpiUnlockingRef.current = true;
     setHpiUnlocking(true);
     try {
       let listingId = editListingId ?? hpiDraftListingId;
@@ -2078,7 +2235,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
           }
         }
 
-        const draft = await apiClient<{ success: boolean; data: { id: string } }>('/listings', {
+        const draft = await apiClient<unknown>('/listings', {
           method: 'POST',
           body: JSON.stringify({
             title: title.trim() || `${make} ${model} ${year}`.trim() || vrm,
@@ -2096,19 +2253,28 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
             model: model || undefined,
             status: 'DRAFT',
             badgeTier,
-            vehicleType,
+            ...getNativeDamageCreateFields(currentDamageState, { vehicleType, bodyType }),
+            vin: vin.trim() || undefined,
           }),
         });
-        listingId = draft?.data?.id ?? null;
-        if (!listingId) throw new Error('Could not save a draft listing to run the check against.');
-        setHpiDraftListingId(listingId);
+        const accepted = await acceptCreatedDraft(draft, snapshot, currentDamageState, false);
+        if (!accepted) return;
+        listingId = accepted.listingId;
+        paymentDamageState = accepted.state;
         allImages.forEach(imageUrl => {
           const source = parseVehicleImageMetadata(imageUrl).src;
           if (source) backendReferencedPhotoSourcesRef.current.add(source);
         });
       }
 
+      const paymentSnapshot = buildNativeSellerSavedDraft(snapshot, listingId, paymentDamageState,
+        { savedAuctionCreated: savedAuctionCreatedRef.current });
+      await saveVerifiedDamage(listingId, paymentDamageState, paymentSnapshot);
+      assertSellerCurrent();
+      if (!editMode) updateDraft(paymentSnapshot);
+      else await preserveEditCheckout(listingId, paymentSnapshot);
       const paid = await triggerHpiPayment(listingId, vrm);
+      assertSellerCurrent();
       if (!paid) return; // user cancelled — not an error
 
       // Report generation happens async off the Stripe webhook — poll briefly
@@ -2118,6 +2284,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
       let found = false;
       for (let attempt = 0; attempt < 6; attempt++) {
         await new Promise(r => setTimeout(r, 2000));
+        assertSellerCurrent();
         try {
           const res = await apiClient<{ success: boolean; data: { isClear?: boolean } }>(
             `/hpi/listing/${listingId}/summary`,
@@ -2140,7 +2307,8 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
     } catch (err: any) {
       Alert.alert('Vehicle history check failed', err?.message ?? 'Please try again.');
     } finally {
-      setHpiUnlocking(false);
+      hpiUnlockingRef.current = false;
+      if (sellerIsCurrent()) setHpiUnlocking(false);
     }
   }
 
@@ -2183,8 +2351,11 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   // ─── Publish ─────────────────────────────────────────────────────────────────
 
   async function handlePublish() {
-    if (publishingInFlightRef.current) return;
-    if(damageLoadFailed||damageEditorPending||uploadingPhoto){Alert.alert("Review damage information","Finish the damage report or reopen the listing if existing records could not be loaded.");return;}
+    if (publishingInFlightRef.current || hpiUnlockingRef.current) return;
+    try { requireDamageReady(); } catch (error) {
+      Alert.alert('Review condition report', error instanceof Error ? error.message : 'The condition report is not ready.');
+      return;
+    }
     // A restored review screen may not have passed Step 1 in this session.
     // Validate before any mutation, checkout or fee/grant consumption.
     if (!validateStep(1)) {
@@ -2216,11 +2387,13 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
     publishingInFlightRef.current = true;
     setIsPublishing(true);
     try {
+      let writeSnapshot = captureSellerDraft();
+      let writeState = currentDamageState;
       const vinTrimmed = vin.trim().toUpperCase();
       const isValidVin = /^[A-Z0-9]{17}$/.test(vinTrimmed);
 
       const payload: Record<string, any> = {
-        vehicleType,
+        ...getNativeDamageCreateFields(writeState, { vehicleType, bodyType }),
         vrm: isCaravan ? '' : vrm.replace(/\s/g, '').toUpperCase(),
         vin: isValidVin ? vinTrimmed : undefined, make, model, year: year ? parseInt(year) : undefined,
         bodyType, location,
@@ -2275,30 +2448,28 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
       // Remove undefined values
       Object.keys(payload).forEach(k => payload[k] === undefined && delete payload[k]);
 
-      // Damage records are saved via a dedicated endpoint, not the /listings payload.
-      // Returns whether the save succeeded — failures must be surfaced to the seller,
-      // not silently swallowed (mobile-audit.md W7: publish used to succeed while the
-      // damage details vanished with no indication anything went wrong).
-      const saveDamageRecords = (listingId: string): Promise<boolean> => {
-        return apiClient(`/damage/${listingId}/save`, {
-          method: 'POST',
-          body: JSON.stringify({
-            detections: damageRecords.map(damageEntryToRecord),
-          }),
-        }).then((result:any) => {if(!result?.success)throw Error("Damage save rejected");return true;}).catch((err) => {
-          console.error(`Failed to save damage records for listing ${listingId}:`, err);
+      const saveDamageRecords = async (listingId: string): Promise<boolean> => {
+        try {
+          await saveVerifiedDamage(listingId, writeState, writeSnapshot);
+          return true;
+        } catch (error) {
+          Alert.alert('Condition report needs retry', error instanceof Error ? error.message : 'The condition report could not be saved. Your draft is preserved.');
           return false;
-        });
+        }
       };
-      const DAMAGE_SAVE_FAILED_MSG =
-        'Listing published, but damage details couldn\'t be saved — edit the listing to retry.';
-
-      // Seller PATCH must not mutate protected commercial or lifecycle fields.
-      const { badgeTier: _badgeTier, listingType: _listingType, ...editablePayload } = payload;
+      const DAMAGE_SAVE_FAILED_MSG = 'The condition report was not saved. Your draft is preserved; retry before publishing.';
+      const { badgeTier: _badgeTier, listingType: _listingType, ...unprotectedPayload } = payload;
+      const editablePayload = withoutDamageCreateIntent(unprotectedPayload);
 
       if (editMode && editListingId) {
+        await loadCanonicalDamage(editListingId, writeSnapshot, writeState);
+        assertSellerCurrent();
         await apiClient(`/listings/${editListingId}`, { method: 'PATCH', body: JSON.stringify(editablePayload) });
         const damageSaved = await saveDamageRecords(editListingId);
+        if (!damageSaved) return;
+        assertSellerCurrent();
+        await AsyncStorage.removeItem(editCheckoutDraftKey(editListingId));
+        assertSellerCurrent();
         haptics.success();
         Alert.alert(
           damageSaved ? 'Updated!' : 'Updated — damage details not saved',
@@ -2319,6 +2490,8 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
         let newListingId: string | null | undefined;
         let initialAuctionCreatedAtomically = savedAuctionCreatedRef.current;
         if (hpiDraftListingId) {
+          await loadCanonicalDamage(hpiDraftListingId, writeSnapshot, writeState);
+          assertSellerCurrent();
           await apiClient(`/listings/${hpiDraftListingId}`, { method: 'PATCH', body: JSON.stringify(editablePayload) });
           newListingId = hpiDraftListingId;
         } else if (!isAuction) {
@@ -2343,7 +2516,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
             }
 
             const choice = await confirmAuctionToRetail(conversion.candidate);
-            workspaceScope.assertCurrent();
+            assertSellerCurrent();
             if (choice === null) return;
             if (choice === 'KEEP_BOTH') {
               // Reuse the existing native Auction → Retail payment flow, opening
@@ -2357,20 +2530,55 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
               return;
             }
 
-            const converted = await convertAuctionToRetail(conversion.candidate.listingId, {
-              ...payload,
-              listingType: 'CLASSIFIED',
-              status: 'DRAFT',
+            const source = await loadCanonicalDamage(conversion.candidate.listingId, writeSnapshot);
+            if (writeState.records.length) {
+              persistSellerDraft();
+              Alert.alert('Review the existing auction report', 'Your current draft contains new damage entries. Its local copy is preserved. Open the existing auction to review its saved condition report before switching it to retail.', [
+                { text: 'Keep current form', style: 'cancel' },
+                { text: 'View Auctions', onPress: () => { if (sellerIsCurrent()) navigation?.navigate('SellerAuctions'); } },
+              ]);
+              return;
+            }
+            // Conversion retains the source model and its full condition report.
+            const conversionPayload = withoutDamageCreateIntent({ ...payload,
+              vehicleType: source.listing.vehicleType ?? 'CAR',
+              bodyType: source.listing.bodyType,
+              vrm: source.listing.vrm,
+              vin: source.listing.vin,
+              listingType: 'CLASSIFIED', status: 'DRAFT',
               badgeTier: badgeTier === 'FREE' ? 'BASIC' : badgeTier,
-              confirmAuctionCancellation: true,
+              confirmAuctionCancellation: true as const,
             });
-            newListingId = converted.listingId;
+            const converted = await convertAuctionToRetail(conversion.candidate.listingId, conversionPayload);
+            assertSellerCurrent();
+            const inheritedSnapshot = { ...writeSnapshot,
+              vehicleType: source.listing.vehicleType ?? 'CAR',
+              bodyType: source.listing.bodyType ?? '', vrm: source.listing.vrm ?? '', vin: source.listing.vin ?? '',
+              damageBoundListingId: source.listing.id,
+            };
+            const inherited = await loadCanonicalDamage(converted.listingId, inheritedSnapshot, source.state);
+            applyCanonicalDamage(inherited.state, converted.listingId);
+            setVehicleType(source.listing.vehicleType ?? 'CAR');
+            vehicleTypeRef.current = source.listing.vehicleType ?? 'CAR';
+            setBodyType(normalizeNativeBodyType(source.listing.bodyType, source.listing.vehicleType ?? 'CAR'));
+            setVrm(source.listing.vrm ?? '');
+            currentVrmRef.current = source.listing.vrm ?? '';
+            setVin(source.listing.vin ?? '');
+            setHpiDraftListingId(converted.listingId);
+            savedAuctionCreatedRef.current = false;
+            updateDraft(buildNativeSellerSavedDraft(inheritedSnapshot, converted.listingId, inherited.state, { savedAuctionCreated: false }));
+            setStep(2);
+            Alert.alert('Retail draft ready for review', 'The auction was switched to retail. Its existing vehicle shape, damage entries and photos have been retained. Review them before submitting the retail listing.');
+            return;
           } else {
-            const res = await apiClient<{ success: boolean; data: { id: string } }>('/listings', {
+            const res = await apiClient<unknown>('/listings', {
               method: 'POST',
               body: JSON.stringify(payload),
             });
-            newListingId = res?.data?.id;
+            const accepted = await acceptCreatedDraft(res, writeSnapshot, writeState, false);
+            if (!accepted) return;
+            newListingId = accepted.listingId;
+            writeState = accepted.state;
           }
         } else {
           const auctionStartTime = auctionStartMode === 'NOW'
@@ -2389,17 +2597,21 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
           };
           initialAuctionCreatedAtomically = true;
 
-          const res = await apiClient<{ success: boolean; data: { id: string } }>('/listings', {
+          const res = await apiClient<unknown>('/listings', {
             method: 'POST',
             body: JSON.stringify(createPayload),
           });
-          newListingId = res?.data?.id;
+          const accepted = await acceptCreatedDraft(res, writeSnapshot, writeState, true);
+          if (!accepted) return;
+          newListingId = accepted.listingId;
+          writeState = accepted.state;
         }
 
         if (!newListingId) throw new Error('No saved listing was returned. Publication has not started.');
         setHpiDraftListingId(newListingId);
         savedAuctionCreatedRef.current = initialAuctionCreatedAtomically;
-        updateDraft({ savedListingId: newListingId, savedAuctionCreated: initialAuctionCreatedAtomically, damageRecords });
+        writeSnapshot = buildNativeSellerSavedDraft(writeSnapshot, newListingId, writeState, { savedAuctionCreated: initialAuctionCreatedAtomically });
+        updateDraft(writeSnapshot);
         const damageSaved = await saveDamageRecords(newListingId);
         if (!damageSaved) {
           Alert.alert('Draft saved - damage details need retry', DAMAGE_SAVE_FAILED_MSG);
@@ -2475,7 +2687,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
             return;
           }
           haptics.success();
-          clearDraft();
+          clearCompletedDraft();
           Alert.alert(
             damageSaved ? 'Auction Scheduled!' : 'Auction scheduled — damage details not saved',
             // Auctions require admin review before going live in every case
@@ -2554,7 +2766,6 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
             } catch (secondErr: any) {
               // Charged but not submitted — this is the one state the seller
               // must never be told is fine.
-              clearDraft();
               Alert.alert(
                 'Payment received — listing not submitted',
                 `${secondErr?.message || 'The listing could not be submitted for review.'} Your payment went through; publish it again from My Listings and you will not be charged twice.`,
@@ -2589,7 +2800,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
           // failed. The auction branch above was already corrected for exactly
           // this; the classified branch had been left behind.
           haptics.success();
-          clearDraft();
+          clearCompletedDraft();
           Alert.alert(
             damageSaved ? 'Submitted for review' : 'Submitted — damage details not saved',
             damageSaved
@@ -2603,7 +2814,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
       Alert.alert('Failed', err.message || 'Could not publish listing.');
     } finally {
       publishingInFlightRef.current = false;
-      setIsPublishing(false);
+      if (sellerIsCurrent()) setIsPublishing(false);
     }
   }
 
@@ -2611,7 +2822,10 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
 
   function handleNext() {
     if (uploadingPhoto) return;
-    if(damageEditorPending||damageLoadFailed){Alert.alert("Review damage information","Save or cancel the damage report, or reopen the listing to load existing records.");return;}
+    try { requireDamageReady(); } catch (error) {
+      Alert.alert('Review damage information', error instanceof Error ? error.message : 'The condition report is not ready.');
+      return;
+    }
     // Touch pricing fields on step 3 so errors become visible before validateStep runs
     if (step === 3) {
       setTouched(prev => ({ ...prev, priceAsking: true, priceMin: priceMin.trim() ? true : prev.priceMin }));
@@ -2620,24 +2834,13 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
     setValidationIssue(null);
     validationSectionYRef.current = {};
     const nextStep = Math.min(step + 1, totalSteps) as Step;
-    // Persist current state to draft before advancing
-    if (!editMode) updateDraft({
-      vrm, vehicleType, make, model, year, mileage, title, fuelType, transmission, bodyType, colour, doors, seats,
-      price: priceAsking, priceMin, listingType,
-      location, description, condition, owners, writeOffCat,
-      serviceHistory, numberOfKeys, mechanicalIssues, electricalIssues,
-      stolenRecovered, outstandingFinance, isLegalKeeper,
-      notOwnerRelationship, notOwnerRelSelect, notOwnerRelOther,
-      isDepartedSale, departedRelationship, departedRelSelect, departedRelOther, declAcknowledged,
-      exteriorImages, interiorImages, damageImages, damageRecords, photoOrder: allImages,
-      auctionStartMode, auctionStartDate, reservePrice, startingBid, minIncrement, buyItNowPrice,
-      lastStep: nextStep,
-    });
+    // Persist the complete, owner-bound snapshot before changing steps.
+    persistSellerDraft(nextStep);
     if (step < totalSteps) setStep(nextStep);
   }
 
   function handleBack() {
-    if (uploadingPhoto) return;
+    if (uploadingPhoto || hpiUnlockingRef.current || publishingInFlightRef.current) return;
     if(damageEditorPending){Alert.alert("Finish damage report","Save or cancel the current report before leaving.");return;}
     setValidationIssue(null);
     validationSectionYRef.current = {};
@@ -2646,7 +2849,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   }
 
   function handleStartFresh() {
-    if (editMode || !workspaceScope.isCurrent()) return;
+    if (editMode || !workspaceScope.isCurrent() || hpiUnlockingRef.current || publishingInFlightRef.current) return;
     Alert.alert(
       'Start a fresh listing?',
       'This clears the unsaved vehicle details, photos, pricing and auction settings from this form. Existing server-side drafts are not deleted.',
@@ -2670,21 +2873,14 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   // resume-draft prompt above); this just surfaces an explicit exit point on
   // any step beyond the first instead of only auto-saving on Next (SE8).
   function handleSaveDraftExit() {
-    if (uploadingPhoto || !workspaceScope.isCurrent()) return;
+    if (uploadingPhoto || !workspaceScope.isCurrent() || hpiUnlockingRef.current || publishingInFlightRef.current) return;
     if(damageEditorPending){Alert.alert("Finish damage report","Save or cancel the current report before leaving.");return;}
     if (editMode) { navigation?.goBack(); return; }
-    updateDraft({
-      vrm, vehicleType, make, model, year, mileage, title, fuelType, transmission, bodyType, colour, doors, seats,
-      price: priceAsking, priceMin, listingType,
-      location, description, condition, owners, writeOffCat,
-      serviceHistory, numberOfKeys, mechanicalIssues, electricalIssues,
-      stolenRecovered, outstandingFinance, isLegalKeeper,
-      notOwnerRelationship, notOwnerRelSelect, notOwnerRelOther,
-      isDepartedSale, departedRelationship, departedRelSelect, departedRelOther, declAcknowledged,
-      exteriorImages, interiorImages, damageImages, damageRecords, photoOrder: allImages,
-      auctionStartMode, auctionStartDate, reservePrice, startingBid, minIncrement, buyItNowPrice,
-      lastStep: step,
-    });
+    if (!damageReady) {
+      Alert.alert('Draft still loading', damageSetupError || 'Wait for the saved draft before replacing its local copy.');
+      return;
+    }
+    persistSellerDraft();
     haptics.light();
     navigation?.goBack();
   }
@@ -2694,7 +2890,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { handleBack(); return true; });
     return () => sub.remove();
-  }, [step, uploadingPhoto]));
+  }, [step, uploadingPhoto, damageEditorPending]));
 
   // ─── Stepper ─────────────────────────────────────────────────────────────────
 
@@ -2706,6 +2902,11 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
   // uses the same handler, so listing type and eligible badge tier never drift.
   function chooseListingMethod(method: 'CLASSIFIED' | 'AUCTION') {
     if (listingType === method) return;
+    if (editListingId || hpiDraftListingId || damageBoundListingIdRef.current) {
+      Alert.alert('This vehicle has a saved draft', 'Use My Cars to change the selling method for this saved vehicle. Its condition report will stay with it.');
+      return;
+    }
+    if (damageEditorPending || uploadingPhoto || publishingInFlightRef.current || hpiUnlockingRef.current) return;
     setListingType(method);
     setBadgeTier(method === 'AUCTION' ? 'FREE' : 'BASIC');
   }
@@ -2879,32 +3080,31 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
                 onPress={() => {
                   if (t === 'LEISURE') { selectCaravanBodyType(); return; }
                   vehicleTypeRef.current = t;
-                  setVehicleType(t);
-                  setBodyType(prev => isLeisure ? '' : normalizeNativeBodyType(prev, t));
+                  if (!chooseVehicleShape(t, isLeisure ? '' : normalizeNativeBodyType(bodyType, t))) return;
                 }}
                 activeOpacity={0.7}
               >
                 <Text style={[s.pillText, (t === 'LEISURE' ? isLeisure : vehicleType === t && !isLeisure) && s.pillTextActive]}>
-                  {t === 'HGV' ? 'HGV / Commercial' : t === 'MOTORCYCLE' ? 'Motorcycle' : t === 'LEISURE' ? 'Caravan / Campervan' : 'Car'}
+                  {t === 'HGV' ? 'HGV / Commercial' : t === 'MOTORCYCLE' ? 'Motorcycle' : t === 'LEISURE' ? 'Caravan / Campervan / Motorhome' : 'Car'}
                 </Text>
               </TouchableOpacity>
             ))}
           </View>
         </SectionBox>
 
-        {isLeisure && <SectionBox title="Caravan / Campervan">
+        {isLeisure && <SectionBox title="Caravan / Campervan / Motorhome">
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            {(['CARAVAN', 'CAMPERVAN'] as const).map(body => <TouchableOpacity key={body}
+            {(['CARAVAN', 'CAMPERVAN', 'MOTORHOME'] as const).map(body => <TouchableOpacity key={body}
               accessibilityRole="radio" accessibilityState={{ checked: bodyType === body }}
               style={[s.pill, { flex: 1 }, bodyType === body && s.pillActive]}
-              onPress={() => body === 'CARAVAN' ? selectCaravanBodyType() : setBodyType('CAMPERVAN')}>
-              <Text style={[s.pillText, bodyType === body && s.pillTextActive]}>{body === 'CARAVAN' ? 'Caravan (towable)' : 'Campervan (motorised)'}</Text>
+              onPress={() => body === 'CARAVAN' ? selectCaravanBodyType() : chooseVehicleShape('CAR', body)}>
+              <Text style={[s.pillText, bodyType === body && s.pillTextActive]}>{body === 'CARAVAN' ? 'Caravan (towable)' : body === 'MOTORHOME' ? 'Motorhome (motorised)' : 'Campervan (van conversion)'}</Text>
             </TouchableOpacity>)}
           </View>
         </SectionBox>}
         {isCaravan && <SectionBox title="Caravan details (manual entry)">
           <Text style={s.fieldHint}>Enter what you know and set your own price. Add dimensions, berths, equipment and damage in the description and photos. No registration, VIN or mileage is required.</Text>
-          <FieldInput label="VIN / CRiS (optional)" value={vin} onChange={setVin} placeholder="17 characters, if known" />
+          <FieldInput label="VIN / CRiS (optional)" value={vin} onChange={handleVinChange} placeholder="17 characters, if known" />
         </SectionBox>}
 
         {/* Registration */}
@@ -2979,7 +3179,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
           <FieldInput label="TAX DUE DATE" value={taxDue} onChange={setTaxDue} placeholder="YYYY-MM-DD" />
           <FieldInput label="TYPE APPROVAL" value={typeApproval} onChange={setTypeApproval} placeholder="e.g. M1" />
           <FieldInput label="WHEELPLAN" value={wheelplan} onChange={setWheelplan} placeholder="e.g. 2 AXLE RIGID BODY" />
-          <FieldInput label="VIN" value={vin} onChange={setVin} placeholder="17-character VIN" hint="Optional — from VIN database" />
+          <FieldInput label="VIN" value={vin} onChange={handleVinChange} placeholder="17-character VIN" hint="Optional — from VIN database" />
           {motHistory.length > 0 && (
             <View style={s.motHistoryBox}>
               <Text style={s.motHistoryTitle}>MOT HISTORY</Text>
@@ -3090,11 +3290,11 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
         {/* Body Type — no hidden mandatory choice for motorcycles. */}
         {vehicleType !== 'MOTORCYCLE' && <SectionBox title="Body Type *" onLayout={rememberValidationSection("body")}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {(vehicleType === 'HGV' ? HGV_BODY_TYPES : BODY_TYPES).filter(bt => isLeisure ? ['CARAVAN', 'CAMPERVAN'].includes(bt.v) : !['CARAVAN', 'CAMPERVAN'].includes(bt.v)).map(bt => (
+            {(vehicleType === 'HGV' ? HGV_BODY_TYPES : BODY_TYPES).filter(bt => isLeisure ? ['CARAVAN', 'CAMPERVAN', 'MOTORHOME'].includes(bt.v) : !['CARAVAN', 'CAMPERVAN', 'MOTORHOME'].includes(bt.v)).map(bt => (
               <TouchableOpacity
                 key={bt.v}
                 style={[s.pill, s.bodyTypePill, bodyType === bt.v && s.pillActive]}
-                onPress={() => bt.v === 'CARAVAN' ? selectCaravanBodyType() : setBodyType(bt.v)}
+                onPress={() => bt.v === 'CARAVAN' ? selectCaravanBodyType() : chooseVehicleShape(vehicleType, bt.v)}
                 activeOpacity={0.7}
               >
                 <MaterialCommunityIcons name={bt.icon as any} size={18} color={bodyType === bt.v ? Colors.onAccent : Colors.textSecondary} />
@@ -3672,14 +3872,16 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
         )}
 
         {/* Separate damage declaration, matching the website Media step. */}
-        {!isLeisure ? (
+        {(!isLeisure || damageDraft.damageSchemaVersion === 2) ? (
           <View>
             <SectionBox title="Damage Map — Select Damaged Areas" accent={Colors.warning}>
               <Text style={s.fieldHint}>
                 Drag to rotate. Touch the exact location to add a description and photo.
               </Text>
-              {damageLoadFailed ? <Text style={s.fieldHint}>Existing damage records could not be loaded. Reopen this listing before editing.</Text> : <Damage3DMapper
+              {damageLoadFailed ? <Text style={s.fieldHint}>Existing damage records could not be loaded. Reopen this listing before editing.</Text> : <SellerDamageEditor
                 records={damageRecords}
+                binding={damageDraft}
+                readOnlyReason={damageDraft.readOnlyReason}
                 onAdd={entry => setDamageRecords(p => p.some(r=>r.id===entry.id)?p.map(r=>r.id===entry.id?entry:r):[...p,entry])}
                 onRemove={id => setDamageRecords(p => p.filter(r => r.id !== id))}
                 onPhoto={handleDamagePhoto}
@@ -3688,7 +3890,7 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
               />}
             </SectionBox>
           </View>
-        ) : <Text style={s.fieldHint}>Photograph every damaged area of your caravan or campervan and describe any known faults.</Text>}
+        ) : <Text style={s.fieldHint}>Photograph every damaged area of your caravan, campervan or motorhome and describe any known faults.</Text>}
 
         {/* Video Links */}
         <SectionBox title="Video Links (optional)">
@@ -4430,10 +4632,20 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
         )}
       </View>
 
-      {editLoading ? (
+      {(editLoading || !damageReady) ? (
         <View style={s.editLoadingWrap}>
-          <ActivityIndicator color={Colors.accent} size="large" />
-          <Text style={s.editLoadingText}>Loading your listing…</Text>
+          {damageSetupError ? <>
+            <Text style={s.editLoadingText}>{damageSetupError}</Text>
+            <TouchableOpacity style={[s.pill, { minHeight: 44 }]} onPress={() => setDamageInitAttempt(value => value + 1)}>
+              <Text style={s.pillText}>Retry loading this draft</Text>
+            </TouchableOpacity>
+            {!editMode && <TouchableOpacity style={[s.pill, { minHeight: 44 }]} onPress={handleStartFresh}>
+              <Text style={s.pillText}>Start a fresh listing</Text>
+            </TouchableOpacity>}
+          </> : <>
+            <ActivityIndicator size="large" color={Colors.accent} />
+            <Text style={s.editLoadingText}>Loading your vehicle and condition report…</Text>
+          </>}
         </View>
       ) : (
         <>
@@ -4450,11 +4662,13 @@ export const SellCarFlowScreen: React.FC<{ navigation?: any; route?: any }> = ({
             behavior="padding"
             keyboardVerticalOffset={insets.top + 14}
           >
+            <View style={{ flex: 1 }} pointerEvents={isPublishing || hpiUnlocking ? 'none' : 'auto'}>
             {step === 1 && renderStep1()}
             {step === 2 && renderStep2()}
             {step === 3 && renderStep3()}
             {step === 4 && isAuction && renderAuctionSchedule()}
             {((step === 4 && !isAuction) || step === 5) && renderStep4()}
+            </View>
           </KeyboardStickyView>
 
           {/* Validation stays visible by the Next button while the page moves

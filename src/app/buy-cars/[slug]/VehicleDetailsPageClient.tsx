@@ -15,10 +15,14 @@ import dynamic from "next/dynamic"
 const FinanceCalculator = dynamic(() => import("@/components/features/FinanceCalculator").then(mod => mod.FinanceCalculator), { ssr: false })
 const ThreeDVehicleViewer = dynamic(() => import("@/components/listing/ThreeDVehicleViewer").then(m => m.ThreeDVehicleViewer), { ssr: false })
 import { ThreeDErrorBoundary } from "@/components/listing/ThreeDErrorBoundary"
-import { buildBuyerDamagePins } from "@/lib/damageMarkers"
+import type { PublicDamageRecord } from "@/lib/damageMarkers"
+import { getDamageReport } from "@/lib/damageApi"
+import { damageSchemaKind, type DamageReport } from "@/lib/damageModelContract"
+import { presentBuyerDamage } from "@/lib/buyerDamagePresentation"
+import { getSellerDraftWorkspace as getRetailViewerWorkspace } from "@/lib/sellerDraftWorkspace"
 import { ArrowLeft, ArrowRight, Camera, CheckCircle, ShieldCheck, Cog, Music, Car as CarIcon, MapPin, Share2, Heart, Scale, Loader2, MessageCircle, Tag, X, Clock, ThumbsUp, XCircle, AlertTriangle, BadgeCheck, Star, Sparkles, Info, Globe, Fuel, Gavel, Truck, Phone, ChevronLeft, ChevronRight, ZoomIn } from "lucide-react"
 import { ImageLightbox } from "@/components/features/ImageLightbox"
-import { getListingBySlug, makeOffer, amendOffer, getMyOfferForListing, addToWatchlist, removeFromWatchlist, isInWatchlist as checkWatchlist, getDamageRecords, type Listing, type LatestOffer, formatPrice } from "@/lib/listingApi"
+import { getListingBySlug, makeOffer, amendOffer, getMyOfferForListing, addToWatchlist, removeFromWatchlist, isInWatchlist as checkWatchlist, type Listing, type LatestOffer, formatPrice } from "@/lib/listingApi"
 import { triggerBuyItNow } from "@/lib/auctionApi"
 import { createChatRoom } from "@/lib/chatApi"
 import { useAuth } from "@/context/AuthContext"
@@ -39,6 +43,55 @@ import { trackMetaEvent } from '@/components/analytics/MetaPixel'
 import { SellerVerificationBadge } from "@/components/listing/SellerVerificationBadge"
 import { parseVehicleImagePresentation } from "@/lib/vehicleImagePresentation"
 import { trackDealerPhoneClick } from "@/lib/dealerApi"
+
+interface RetailDamageResponse {
+    listingId: string
+    routeKey: string
+    status: 'loading' | 'success' | 'error'
+    value?: DamageReport<PublicDamageRecord>
+}
+
+/** Keep successful evidence during a same-listing retry, never across owners. */
+export function useRetailDamageReport(listingId: string | undefined, routeKey: string, isScopeCurrent: () => boolean, listingSnapshot: unknown) {
+    const [response, setResponse] = React.useState<RetailDamageResponse | null>(null)
+    const [retryCount, setRetryCount] = React.useState(0)
+    const listingRef = React.useRef(listingSnapshot)
+    React.useLayoutEffect(() => { listingRef.current = listingSnapshot }, [listingSnapshot])
+    React.useEffect(() => {
+        if (!listingId || !isScopeCurrent()) return
+        let cancelled = false
+        setResponse(previous => ({ listingId, routeKey, status: 'loading',
+            ...(previous?.listingId === listingId && previous.routeKey === routeKey ? { value: previous.value } : {}) }))
+        getDamageReport(listingId)
+            .then(value => {
+                if (cancelled || !isScopeCurrent()) return
+                const incoming = presentBuyerDamage({ source: 'listing', snapshot: listingRef.current,
+                    report: { status: 'success', value } })
+                const invalidReport = ['unsupported', 'mismatch', 'malformed', 'unavailable'].includes(incoming.availability)
+                setResponse(previous => {
+                    if (!isScopeCurrent()) return previous
+                    // A bad refresh is not evidence that previously saved rows
+                    // disappeared. Keep them with an explicit failed/stale state.
+                    if (invalidReport && previous?.listingId === listingId && previous.routeKey === routeKey && previous.value !== undefined) {
+                        return { listingId, routeKey, status: 'error', value: previous.value }
+                    }
+                    return { listingId, routeKey, status: 'success', value }
+                })
+            })
+            .catch(() => {
+                if (!cancelled && isScopeCurrent()) setResponse(previous => ({ listingId, routeKey, status: 'error',
+                    ...(previous?.listingId === listingId && previous.routeKey === routeKey ? { value: previous.value } : {}) }))
+            })
+        return () => { cancelled = true }
+    }, [listingId, routeKey, retryCount, isScopeCurrent])
+    const current = response?.listingId === listingId && response?.routeKey === routeKey ? response : undefined
+    const status: RetailDamageResponse['status'] = current?.status ?? 'loading'
+    return {
+        report: { status, value: current?.value,
+            stale: current?.value !== undefined && current.status !== 'success' },
+        retry: () => setRetryCount(count => count + 1),
+    }
+}
 
 // ─── Offer Status Chip ───────────────────────────────────────────────────────
 // viewerRole: 'buyer' = the person who made the offer
@@ -230,7 +283,9 @@ function getVideoPlatform(url: string): 'youtube' | 'instagram' | 'facebook' | '
     return 'other'
 }
 
-function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ slug: string }>; initialListing: Listing | null }) {
+function VehicleDetailsContent({ params, initialListing, isScopeCurrent }: {
+    params: Promise<{ slug: string }>; initialListing: Listing | null; isScopeCurrent: () => boolean
+}) {
     const { slug } = React.use(params)
     const router = useRouter()
     const searchParams = useSearchParams()
@@ -238,6 +293,7 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
     const { user, loading: authLoading } = useAuth()
     const hasInitialListing = initialListing != null && initialListing.slug === slug
     const [listing, setListing] = React.useState<Listing | null>(hasInitialListing ? initialListing : null)
+    const [listingRouteKey, setListingRouteKey] = React.useState<string | null>(hasInitialListing ? slug : null)
     const [loading, setLoading] = React.useState(!hasInitialListing)
     const [error, setError] = React.useState<string | null>(null)
     const [activeImage, setActiveImage] = React.useState(0)
@@ -245,7 +301,9 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
     // Damage photos get their own lightbox rather than reusing the gallery's —
     // they aren't part of vehicle.images, so they can't be addressed by index
     // into that array.
-    const [damagePhotoUrl, setDamagePhotoUrl] = React.useState<string | null>(null)
+    const [damagePhoto, setDamagePhoto] = React.useState<{ listingId: string; routeKey: string; url: string } | null>(null)
+    const damagePhotoUrl = damagePhoto?.listingId === listing?.id && damagePhoto?.routeKey === slug ? damagePhoto.url : null
+    const setDamagePhotoUrl = (url: string | null) => setDamagePhoto(url && listing ? { listingId: listing.id, routeKey: slug, url } : null)
     const touchStartXRef = React.useRef<number | null>(null)
     const [isDescExpanded, setIsDescExpanded] = React.useState(false)
     const descriptionNeedsTruncation = Boolean(
@@ -262,14 +320,18 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
     const [watchlistLoading, setWatchlistLoading] = React.useState(false)
     const [shareOpen, setShareOpen] = React.useState(false)
     const [showHpiModal, setShowHpiModal] = React.useState(false)
-    const [damageRecords, setDamageRecords] = React.useState<any[]>([])
-    // A failed load must not read as "No damage reported" to a buyer.
-    const [damageLoadFailed, setDamageLoadFailed] = React.useState(false)
-    // Until the request settles, an empty list means "not known yet", not "no damage".
-    const [damageLoading, setDamageLoading] = React.useState(true)
-    const [selectedDamageId, setSelectedDamageId] = React.useState<string | null>(null)
-    const selectedDamageZone = damageRecords.find((r: any) => r.id === selectedDamageId)?.part ?? null
-    const buyerDamagePins = buildBuyerDamagePins(damageRecords, listing?.bodyType)
+    const damageListing = listingRouteKey === slug ? listing : null
+    const damageRequest = useRetailDamageReport(damageListing?.id, slug, isScopeCurrent, damageListing)
+    const damagePresentation = presentBuyerDamage({ source: 'listing', snapshot: damageListing, report: damageRequest.report })
+    const damageRecords = damagePresentation.records
+    const buyerDamagePins = damagePresentation.pins
+    const [damageSelection, setDamageSelection] = React.useState<{ listingId: string; routeKey: string; id: string } | null>(null)
+    const selectedDamageId = damageSelection?.listingId === listing?.id && damageSelection?.routeKey === slug ? damageSelection.id : null
+    const setSelectedDamageId = (value: React.SetStateAction<string | null>) => setDamageSelection(previous => {
+        const current = previous?.listingId === listing?.id && previous?.routeKey === slug ? previous.id : null
+        const next = typeof value === 'function' ? value(current) : value
+        return next && listing ? { listingId: listing.id, routeKey: slug, id: next } : null
+    })
     const [deliveryDistanceInfo, setDeliveryDistanceInfo] = React.useState<{ distanceMiles: number } | null>(null)
 
     const handleDealerPhoneClick = React.useCallback(() => {
@@ -315,24 +377,34 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
         // Server already fetched this exact listing (see page.tsx) and passed
         // it down as initialListing — skip the redundant client-side refetch
         // that used to fire on every mount regardless.
+        if (!isScopeCurrent()) return
         if (hasInitialListing) {
+            setListing(initialListing)
+            setListingRouteKey(slug)
+            setError(null)
+            setLoading(false)
             return
         }
+        let cancelled = false
         async function fetchListing() {
             try {
                 setLoading(true)
+                setError(null)
                 const data = await getListingBySlug(slug)
+                if (cancelled || !isScopeCurrent()) return
                 setListing(data)
+                setListingRouteKey(slug)
             } catch (err) {
+                if (cancelled || !isScopeCurrent()) return
                 console.error('Failed to fetch listing:', err)
                 setError('Failed to load vehicle details')
             } finally {
-                setLoading(false)
+                if (!cancelled && isScopeCurrent()) setLoading(false)
             }
         }
         if (slug) fetchListing()
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [slug])
+        return () => { cancelled = true }
+    }, [slug, hasInitialListing, initialListing, isScopeCurrent])
 
     // The server-side fetch in page.tsx has no access to the viewer's session
     // cookie (and its response is cached for 60s, shared across every visitor),
@@ -343,13 +415,25 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
     // fields, merged over the existing listing so there's no loading flash.
     const refetchedForUserId = React.useRef<string | null>(null)
     React.useEffect(() => {
-        if (authLoading || !user || !slug) return
-        if (refetchedForUserId.current === user.id) return
-        refetchedForUserId.current = user.id
+        if (authLoading || !user || !slug || !isScopeCurrent()) return
+        const requestKey = `${user.id}:${slug}`
+        if (refetchedForUserId.current === requestKey) return
+        refetchedForUserId.current = requestKey
+        let cancelled = false
+        let completed = false
         getListingBySlug(slug)
-            .then(data => setListing(prev => prev ? { ...prev, ...data } : data))
+            .then(data => {
+                if (cancelled || !isScopeCurrent()) return
+                completed = true
+                setListing(prev => prev?.id === data.id ? { ...prev, ...data } : data)
+                setListingRouteKey(slug)
+            })
             .catch(() => { })
-    }, [user, authLoading, slug])
+        return () => {
+            cancelled = true
+            if (!completed && refetchedForUserId.current === requestKey) refetchedForUserId.current = null
+        }
+    }, [user, authLoading, slug, isScopeCurrent])
 
     // Fetch only the authenticated viewer's own offer. Retail negotiations
     // are private, so no other buyer's offer is loaded into this page.
@@ -385,22 +469,6 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
         if (!user || !listing) return
         checkWatchlist(listing.id).then(setIsWatchlisted).catch(() => { })
     }, [user, listing])
-
-    // Fetch damage records (publicly visible — builds buyer trust)
-    // Keyed on the id, so a refetch of the same listing doesn't blank the list.
-    const damageListingId = listing?.id
-    React.useEffect(() => {
-        if (!damageListingId) return
-        let cancelled = false
-        setDamageRecords([])
-        setDamageLoadFailed(false)
-        setDamageLoading(true)
-        getDamageRecords(damageListingId)
-            .then(records => { if (!cancelled) setDamageRecords(records) })
-            .catch(() => { if (!cancelled) setDamageLoadFailed(true) })
-            .finally(() => { if (!cancelled) setDamageLoading(false) })
-        return () => { cancelled = true }
-    }, [damageListingId])
 
     // Delivery distance check — informational only, used to show greyed out-of-radius hint
     React.useEffect(() => {
@@ -1108,40 +1176,45 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
                         </div>
 
                         {/* Condition & Damage — always shown, even with zero reported damage */}
-                        {!['CARAVAN', 'CAMPERVAN'].includes(listing.bodyType || '') && (() => {
+                        {(damageSchemaKind(listing.damageSchemaVersion) !== 'legacy'
+                            || !['CARAVAN', 'CAMPERVAN'].includes(listing.bodyType || '') || damageRecords.length > 0) && (() => {
                             // exteriorGrade is computed automatically by the platform from the
                             // seller's reported damage zones (see backend DamageAnalysisService) —
                             // not seller-chosen. Same value drives the "Grade N" chip on the card.
                             // No grade on record must not be shown as "Grade 1 — Excellent".
-                            const grade = typeof listing.exteriorGrade === 'number' ? listing.exteriorGrade : null
+                            const grade = damagePresentation.canGrade ? damagePresentation.grade : null
+                            const versionedReport = listing.damageSchemaVersion === 2
                             const gradeColor = ['', 'text-emerald-400', 'text-green-400', 'text-yellow-400', 'text-orange-400', 'text-red-400'][grade ?? 0]
                             const gradeBg = ['', 'bg-emerald-500/10 border-emerald-500/20', 'bg-green-500/10 border-green-500/20', 'bg-yellow-500/10 border-yellow-500/20', 'bg-orange-500/10 border-orange-500/20', 'bg-red-500/10 border-red-500/20'][grade ?? 0]
                             return (
                             <div className="bg-[var(--bg-card)] backdrop-blur-md border border-[var(--border-default)] rounded-xl p-8">
                                 <div className="flex items-start justify-between mb-2">
-                                    <h3 className="text-xl font-bold border-l-4 border-amber-500 pl-4">Seller-reported exterior damage</h3>
+                                    <h3 className="text-xl font-bold border-l-4 border-amber-500 pl-4">Seller-reported damage</h3>
                                     {grade !== null && (
                                         <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-bold ${gradeBg} ${gradeColor}`}>
-                                            Exterior grade {grade}
+                                            {versionedReport ? 'Damage grade' : 'Exterior grade'} {grade}
                                         </span>
                                     )}
                                 </div>
-                                <p className="text-sm text-[var(--text-secondary)] my-3">This grade reflects exterior damage reported by the seller. It is not an inspection or a mechanical condition assessment. Read the seller’s declared faults separately.</p>
+                                {grade !== null && <p className="text-sm text-[var(--text-secondary)] my-3">{versionedReport
+                                    ? 'This grade reflects the number of damage entries reported by the seller, including any interior entries.'
+                                    : 'This grade reflects exterior damage reported by the seller.'} It is not an inspection or a mechanical condition assessment. Read the seller’s declared faults separately.</p>}
                                 <p className="text-xs text-[var(--text-muted)] mb-4 pl-5">
-                                    {damageRecords.length > 0
-                                        ? `${damageRecords.length} damage${damageRecords.length !== 1 ? 's' : ''} reported by seller · ${buyerDamagePins.length} positioned on 3D — click a number or record to inspect`
-                                        : damageLoading
-                                            ? "Loading the seller's damage details…"
-                                        : damageLoadFailed
-                                            ? 'Damage details could not be loaded. Refresh the page to see them.'
-                                            : 'No damage reported by the seller'}
+                                    {damagePresentation.canSayNoDamage ? 'No damage reported by the seller'
+                                        : damageRecords.length > 0
+                                            ? `${damageRecords.length} saved damage ${damageRecords.length === 1 ? 'entry' : 'entries'} · ${buyerDamagePins.length} positioned on 3D — select an entry to inspect`
+                                            : damagePresentation.reason}
                                 </p>
+                                {damageRecords.length > 0 && damagePresentation.availability !== 'ready' && <p role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-[var(--text-secondary)]">{damagePresentation.reason}</p>}
+                                {damageRequest.report.status === 'error' && <button type="button" onClick={damageRequest.retry}
+                                    className="mb-4 min-h-11 rounded-lg border border-[var(--border-default)] px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Retry loading damage</button>}
 
                                 {/* WebGL isn't guaranteed on every device (in-app
                                     browsers, low-power mode, older phones) — wrap
                                     in an error boundary so a renderer init failure
                                     here can't crash the whole listing page. */}
-                                <ThreeDErrorBoundary
+                                {damagePresentation.canRenderModel ? <ThreeDErrorBoundary
+                                    key={`${listing.id}:${damagePresentation.viewerProvenance.damageSchemaVersion}:${damagePresentation.viewerProvenance.damageModelId}`}
                                     fallback={
                                         <div className="w-full rounded-2xl border border-white/8 bg-slate-950/80 flex flex-col items-center justify-center gap-2 text-center px-6" style={{ height: 400 }}>
                                             <AlertTriangle className="text-amber-400" size={22} />
@@ -1151,26 +1224,25 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
                                     }
                                 >
                                     <ThreeDVehicleViewer
+                                        key={`${listing.id}:${damagePresentation.viewerProvenance.damageSchemaVersion}:${damagePresentation.viewerProvenance.damageModelId}`}
                                         bodyType={listing.bodyType ?? undefined}
-                                        markedZones={damageRecords.map((r: any) => r.part)}
-                                        selectedZone={selectedDamageZone}
-                                        onZoneClick={part => {
-                                            const match = damageRecords.find((record: any) => record.part === part)
-                                            setSelectedDamageId(prev => prev === match?.id ? null : match?.id ?? null)
-                                        }}
+                                        {...damagePresentation.viewerProvenance}
                                         damagePins={buyerDamagePins}
                                         selectedDamageId={selectedDamageId}
                                         onDamagePinPress={id => setSelectedDamageId(prev => prev === id ? null : id)}
                                     />
-                                </ThreeDErrorBoundary>
+                                </ThreeDErrorBoundary> : <div role="status" className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-input)] p-5 text-sm text-[var(--text-secondary)]">
+                                    <p className="font-semibold">3D reference unavailable</p>
+                                    <p className="mt-1">{damagePresentation.reason || 'Saved damage details and photographs remain in the report below.'}</p>
+                                </div>}
 
                                 {/* Damage list */}
                                 {damageRecords.length > 0 && (
                                     <div className="mt-4 space-y-2">
-                                        {damageRecords.map((record: any, i: number) => (
+                                        {damageRecords.map(record => (
                                             <div
-                                                key={record.id ?? i}
-                                                className={`w-full flex items-start gap-3 p-3 rounded-lg border transition-colors ${selectedDamageId === record.id ? 'bg-amber-500/10 border-amber-500/30' : 'bg-[var(--bg-input)] border-[var(--border-default)]'}`}
+                                                key={record.key}
+                                                className={`w-full flex items-start gap-3 p-3 rounded-lg border transition-colors ${selectedDamageId === (record.id ?? record.key) ? 'bg-amber-500/10 border-amber-500/30' : 'bg-[var(--bg-input)] border-[var(--border-default)]'}`}
                                             >
                                                 {/* The photo opens full size; the rest of the row
                                                     still selects the zone on the 3D model. These were
@@ -1181,7 +1253,7 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
                                                     <button
                                                         type="button"
                                                         onClick={() => setDamagePhotoUrl(record.imageUrl)}
-                                                        aria-label={`View ${record.part.replace(/-/g, ' ')} damage photo full size`}
+                                                        aria-label={`View ${record.part} damage photo full size`}
                                                         className="group relative w-12 h-12 rounded-md overflow-hidden flex-shrink-0 border border-[var(--border-default)] hover:border-primary focus:outline-none focus:ring-2 focus:ring-primary/50 transition-colors cursor-zoom-in"
                                                     >
                                                         <Image src={record.imageUrl} alt={record.part} fill className="object-cover" sizes="48px" />
@@ -1192,17 +1264,18 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
                                                 )}
                                                 <button
                                                     type="button"
-                                                    onClick={() => setSelectedDamageId(prev => prev === record.id ? null : record.id)}
-                                                    aria-pressed={selectedDamageId === record.id}
-                                                    className="min-w-0 text-left flex-1"
+                                                    onClick={() => setSelectedDamageId(prev => prev === (record.id ?? record.key) ? null : record.id ?? record.key)}
+                                                    aria-pressed={selectedDamageId === (record.id ?? record.key)}
+                                                    className="min-h-11 min-w-0 text-left flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                                                 >
-                                                    <p className="text-sm font-semibold text-[var(--text-primary)]">#{i + 1} · {record.part.replace(/-/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase())}</p>
-                                                    <p className="text-xs text-[var(--text-muted)]">{String(record.type || 'OTHER').split(' - ')[0]}{record.size ? ` — ${record.size}` : ''}</p>
-                                                    {String(record.type ?? '').includes(' - ') && (
+                                                    <p className="text-sm font-semibold text-[var(--text-primary)]">#{record.number} · {record.part}</p>
+                                                    <p className="text-xs text-[var(--text-muted)]">{record.type}{record.size ? ` — ${record.size}` : ''}{record.view ? ` · ${record.view}` : ''}</p>
+                                                    {record.description && (
                                                         <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                                                            {String(record.type).split(' - ').slice(1).join(' - ')}
+                                                            {record.description}
                                                         </p>
                                                     )}
+                                                    {record.issue && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{record.issue}</p>}
                                                 </button>
                                             </div>
                                         ))}
@@ -1612,13 +1685,28 @@ function VehicleDetailsContent({ params, initialListing }: { params: Promise<{ s
 }
 
 export function VehicleDetailsPageClient({ params, initialListing }: { params: Promise<{ slug: string }>; initialListing?: Listing | null }) {
+    const { user, loading: authLoading } = useAuth()
+    const ownerId = user?.id ?? ''
+    const workspace = getRetailViewerWorkspace(ownerId)
+    const viewerScope = JSON.stringify([ownerId, workspace])
+    const activeScopeRef = React.useRef<string | null>(null)
+    React.useLayoutEffect(() => {
+        activeScopeRef.current = authLoading ? null : viewerScope
+        return () => { activeScopeRef.current = null }
+    }, [authLoading, viewerScope])
+    const isScopeCurrent = React.useCallback(() => !authLoading && activeScopeRef.current === viewerScope
+        && getRetailViewerWorkspace(ownerId) === workspace, [authLoading, viewerScope, ownerId, workspace])
+    // Contact details, private management fields and offers belong to this
+    // account and workspace. Reset retained state before new-scope rendering.
     return (
         <React.Suspense fallback={
             <div className="min-h-screen flex items-center justify-center">
                 <Loader2 className="w-10 h-10 text-primary animate-spin" />
             </div>
         }>
-            <VehicleDetailsContent params={params} initialListing={initialListing ?? null} />
+            {authLoading ? <div role="status" className="min-h-screen flex items-center justify-center">
+                <Loader2 className="w-10 h-10 text-primary animate-spin" aria-label="Loading vehicle details" />
+            </div> : <VehicleDetailsContent key={viewerScope} params={params} initialListing={initialListing ?? null} isScopeCurrent={isScopeCurrent} />}
         </React.Suspense>
     )
 }

@@ -59,7 +59,11 @@ function wizardFunction(file, name, context) {
   const js = ts.transpileModule(`const result = ${initializer.getText(tree)}; result`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText
-  return vm.runInNewContext(js, { isCaravan: false, ...context })
+  return vm.runInNewContext(js, {
+    isCaravan: false, damageVersionChosen: true, damageOrigin: 'fresh',
+    damageReadOnlyReason: undefined, damageClassificationIssue: null, damageCapabilitiesError: null,
+    draftListingId: null, canChangeDamageClassification: () => true, ...context,
+  })
 }
 const wizardFile = '../src/components/listing/ListingWizard.tsx'
 const completeForm = {
@@ -216,13 +220,15 @@ test('native validates blank or bare Yes answers, and accepts explicit no or des
 });
 
 
-test('campervan selection survives new registration entry while old motor facts are cleared', () => {
-  const reset = registrationLookupReset('', 'AB12CDE', 'CAMPERVAN');
-  assert.equal(reset.bodyType, 'CAMPERVAN');
-  assert.equal(reset.vin, '');
-  assert.equal(reset.make, '');
-  assert.equal(reset.year, '');
-  assert.equal(reset.motHistory.length, 0);
+test('campervan and motorhome selections survive new registration entry while old motor facts are cleared', () => {
+  for (const bodyType of ['CAMPERVAN', 'MOTORHOME']) {
+    const reset = registrationLookupReset('', 'AB12CDE', bodyType);
+    assert.equal(reset.bodyType, bodyType);
+    assert.equal(reset.vin, '');
+    assert.equal(reset.make, '');
+    assert.equal(reset.year, '');
+    assert.equal(reset.motHistory.length, 0);
+  }
   assert.equal(registrationLookupReset('AB12CDE', 'CD34EFG', 'SUV').bodyType, '');
 });
 test('campervans retain registration, year, mileage and motor photo minimum in both listing methods', () => {
@@ -247,7 +253,7 @@ test('manual caravan drafts can be saved and resumed without a registration or t
   assert.equal(hasSellerDraftIdentity({ ...draft, bodyType: 'CAMPERVAN' }), false);
   assert.equal(hasCompleteSellerVehicleSpecs({ ...draft, bodyType: 'CAMPERVAN' }, ['CARAVAN', 'CAMPERVAN']), false);
   const source = readFileSync(new URL(wizardFile, import.meta.url), 'utf8');
-  assert.match(source, /if \(!hasSellerDraftIdentity\(parsed\)\) return/);
+  assert.match(source, /if \(!hasSellerDraftIdentity\(parsed\)\) \{ setDamageOrigin\('fresh'\); return \}/);
   assert.match(source, /sellingMethod === 'list' && hasSellerDraftIdentity\(formData\)/);
 });
 

@@ -4,6 +4,57 @@ on:
   pull_request:
     paths:
       - "carmazium app/carmazium app/src/screens/sell/SellCarFlowScreen.tsx"
+      - "carmazium app/carmazium app/index.js"
+      - "carmazium app/carmazium app/src/lib/nativeDamageQaGate.ts"
+      - "carmazium app/carmazium app/src/qa/**"
+      - "carmazium app/carmazium app/eas.json"
+      - "carmazium app/carmazium app/src/lib/apiClient.ts"
+      - "carmazium app/carmazium app/src/lib/dashboardNavigation.ts"
+      - "carmazium app/carmazium app/src/components/GlobalDrawer.tsx"
+      - "carmazium app/carmazium app/src/components/WebsiteTopBar.tsx"
+      - "scripts/ci/prepare-android-qa.mjs"
+      - "scripts/ci/android-qa-3d-fixture-smoke.py"
+      - "scripts/ci/android-qa-emulator-smoke.sh"
+      - ".github/workflows/carmazium-android-offline-qa-apk.yml"
+      - "scripts/test-native-3d-qa-fixture.test.mjs"
+      - "scripts/test-native-3d-qa-navigation.py"
+      - "scripts/test-native-app-audit-block7.test.mjs"
+      - "scripts/test-native-app-audit-block8.test.mjs"
+      - "scripts/test-native-app-audit-block9.test.mjs"
+      - "carmazium app/carmazium app/src/components/damage/**"
+      - "carmazium app/carmazium app/src/assets/3d/**"
+      - "carmazium app/carmazium app/src/lib/nativeDamage*.ts"
+      - "carmazium app/carmazium app/src/lib/nativeSellerDamageFlow.ts"
+      - "carmazium app/carmazium app/src/lib/sellerDamageEvidence.ts"
+      - "carmazium app/carmazium app/src/lib/sellerDraftVehicleIdentity.ts"
+      - "carmazium app/carmazium app/src/lib/buyerDamagePresentation.ts"
+      - "carmazium app/carmazium app/src/lib/damage*.ts"
+      - "carmazium app/carmazium app/src/constants/bodyTypes.ts"
+      - "carmazium app/carmazium app/src/screens/vehicle/VehicleDetailScreen.tsx"
+      - "carmazium app/carmazium app/src/screens/main/DealerPurchaseDetailScreen.tsx"
+      - "scripts/test-native-reference-viewer.test.mjs"
+      - "scripts/test-reference-viewer-recovery-layout.test.mjs"
+      - "scripts/test-import-damage-drafts.test.mjs"
+      - "src/lib/damageMarkerLayout.ts"
+      - "src/lib/importDamageDraft.ts"
+      - "src/components/dealer/BulkImportModal.tsx"
+      - "carmazium app/carmazium app/src/components/BulkImportModal.tsx"
+      - "carmazium app/carmazium app/src/lib/importDamageDraft.ts"
+      - "scripts/test-native-seller-damage-*.test.mjs"
+      - "scripts/test-native-seller-draft-store.test.mjs"
+      - "scripts/test-native-buyer-damage-callers.test.mjs"
+      - "scripts/test-damage-model-contract.test.mjs"
+      - "src/lib/damageModelContract.ts"
+      - "backend/src/damage/damage-model-version.ts"
+      - "src/lib/damageMarkers.ts"
+      - "src/lib/buyerDamagePresentation.ts"
+      - "src/lib/sellerDamageEvidence.ts"
+      - "src/lib/sellerDraftVehicleIdentity.ts"
+      - "public/assets/3D/v2/**"
+      - "package.json"
+      - "package-lock.json"
+      - "carmazium app/carmazium app/package.json"
+      - "carmazium app/carmazium app/package-lock.json"
       - "scripts/test-native-web-vehicle-parity-20261015.test.mjs"
       - "carmazium app/carmazium app/src/screens/seller/SellerAuctionsScreen.tsx"
       - "carmazium app/carmazium app/src/screens/seller/SellerListingsScreen.tsx"
@@ -147,3 +198,41 @@ jobs:
           echo
           echo "Full mobile TypeScript has pre-existing errors outside the listing scope."
           echo "No TypeScript errors were reported in the mobile listing/auction files changed by this PR."
+
+  vehicle-damage-contract:
+    name: Native vehicle models and condition evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            carmazium app/carmazium app/package-lock.json
+      - name: Install exact web test and native storage dependencies
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund --prefix 'carmazium app/carmazium app'
+      - name: Verify original assets, native viewer, seller storage, buyer scope and isolated QA entry
+        run: >-
+          node --test
+          scripts/test-damage-model-contract.test.mjs
+          scripts/test-native-reference-viewer.test.mjs
+          scripts/test-native-3d-qa-fixture.test.mjs
+          scripts/test-native-app-audit-block7.test.mjs
+          scripts/test-native-app-audit-block8.test.mjs
+          scripts/test-native-app-audit-block9.test.mjs
+          scripts/test-reference-viewer-recovery-layout.test.mjs
+          scripts/test-import-damage-drafts.test.mjs
+          scripts/test-native-seller-damage-editor.test.mjs
+          scripts/test-native-seller-damage-evidence.test.mjs
+          scripts/test-native-seller-damage-flow.test.mjs
+          scripts/test-native-seller-draft-store.test.mjs
+          scripts/test-native-seller-damage-callers.test.mjs
+          scripts/test-native-buyer-damage-callers.test.mjs
+      - name: Typecheck the complete native application
+        working-directory: 'carmazium app/carmazium app'
+        run: npm run typescript

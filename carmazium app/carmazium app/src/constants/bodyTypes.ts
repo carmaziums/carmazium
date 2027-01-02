@@ -38,6 +38,7 @@ export const BODY_TYPE_ICONS: BodyTypeIcon[] = [
   { value: 'VAN', label: 'Van', icon: 'van-utility' },
   { value: 'CARAVAN', label: 'Caravan', icon: 'caravan' },
   { value: 'CAMPERVAN', label: 'Campervan', icon: 'rv-truck' },
+  { value: 'MOTORHOME', label: 'Motorhome', icon: 'rv-truck' },
   { value: 'PICKUP_TRUCK', label: 'Pickup Truck', icon: 'car-pickup' },
 ];
 
