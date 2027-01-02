@@ -175,7 +175,9 @@ test('auction goal only follows confirmed publish-to-review result, not merely w
     assert.match(wizardSource, /listing_type === 'auction' && outcome === 'pending_review'/)
     assert.match(wizardSource, /SELLER_FUNNEL\.QUALIFIED_SELLER_LISTING/)
     assert.match(wizardSource, /googleAdsUserData: \{ email: user\?\.email \|\| undefined \}/)
-    assert.equal((wizardSource.match(/const auctionSubmission = await publishListing\(/g) || []).length, 3)
+    const scopedPublishes = [...wizardSource.matchAll(/const auctionSubmission = await journey\.run\(\(\) => \(publishListing\((\w+), journey\.requestScope\)\)\)/g)]
+    assert.deepEqual(scopedPublishes.map(match => match[1]), ['editId', 'finalListingId', 'newListingId'],
+        'all three auction paths must publish inside the captured account/workspace journey')
     assert.equal((wizardSource.match(/auctionSubmission\.pendingReview \? 'pending_review' : 'published'/g) || []).length, 3)
 })
 

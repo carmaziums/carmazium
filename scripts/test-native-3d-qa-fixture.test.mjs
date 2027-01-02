@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import ts from 'typescript';
+import yaml from 'js-yaml';
 import { prepareAndroidQa } from './ci/prepare-android-qa.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -251,4 +254,38 @@ test('actual QA preparation rejects automatic fixture builds, unreviewed source,
     { reviewedSha: 'b'.repeat(40) }, { readOnlyFlag: '0' }, { mode: 'unknown' }]) {
     assert.throws(() => prepareAndroidQa({ ...preparation, mode: '3d-reference', ...patch }));
   }
+});
+
+test('actual emulator action input dispatches modes and propagates failures in separate POSIX shells', () => {
+  const workflow = yaml.load(readFileSync(resolve(root, '.github/workflows/carmazium-android-offline-qa-apk.yml'), 'utf8'));
+  const action = workflow.jobs['emulator-smoke'].steps.find(step => step.uses === 'reactivecircus/android-emulator-runner@v2');
+  const input = action.with.script;
+  const temporary = mkdtempSync(resolve(tmpdir(), 'carmazium-qa-shell-'));
+  const output = resolve(temporary, 'invocations.txt');
+  try {
+    // Replace only the dispatched runners. Never execute Python, ADB or a device action.
+    for (const executable of ['python3', 'bash']) writeFileSync(resolve(temporary, executable),
+      `#!/bin/sh\nprintf '%s|%s\\n' '${executable}' "$*" >> "$QA_TEST_OUTPUT"\nexit "\${QA_TEST_EXIT:-0}"\n`, { mode: 0o755 });
+    const cases = [
+      ['baseline', 'bash|scripts/ci/android-qa-emulator-smoke.sh', 0, 0],
+      ['3d-reference', 'python3|scripts/ci/android-qa-3d-fixture-smoke.py', 0, 0],
+      [undefined, 'bash|scripts/ci/android-qa-emulator-smoke.sh', 0, 0],
+      ['', 'bash|scripts/ci/android-qa-emulator-smoke.sh', 0, 0],
+      ['unrecognized', '', 0, 1],
+      ['baseline', 'bash|scripts/ci/android-qa-emulator-smoke.sh', 42, 42],
+      ['3d-reference', 'python3|scripts/ci/android-qa-3d-fixture-smoke.py', 43, 43],
+    ];
+    for (const [mode, expected, runnerExit, expectedExit] of cases) {
+      writeFileSync(output, '');
+      const env = { ...process.env, PATH: `${temporary}:${process.env.PATH}`, QA_TEST_OUTPUT: output,
+        QA_TEST_EXIT: String(runnerExit) };
+      if (mode === undefined) delete env.CARMAZIUM_QA_MODE;
+      else env.CARMAZIUM_QA_MODE = mode;
+      for (const line of input.split(/\r?\n/).filter(value => value.trim())) {
+        const result = spawnSync('/bin/sh', ['-c', line], { encoding: 'utf8', env });
+        assert.equal(result.status, expectedExit, `${mode}: ${result.stderr}`);
+      }
+      assert.equal(readFileSync(output, 'utf8').trim(), expected);
+    }
+  } finally { rmSync(temporary, { recursive: true, force: true }); }
 });

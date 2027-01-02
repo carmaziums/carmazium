@@ -15,6 +15,15 @@ runInNewContext(compiled.outputText, { exports: helpers }, { filename: 'nativeSe
 const { normalizeNativeTransmission, normalizeNativeRegistration,
   normalizeNativeBodyType, preserveNativeLookupSpecs, allowedNativeBodyTypes } = helpers;
 
+function actualNode(source, predicate) {
+  const tree = ts.createSourceFile('SellCarFlowScreen.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let selected;
+  const visit = node => { if (!selected && predicate(node, tree)) selected = node; if (!selected) ts.forEachChild(node, visit); };
+  visit(tree);
+  assert.ok(selected, 'the actual implementation node must be present');
+  return selected.getText(tree);
+}
+
 test('backend enum-compatible gearbox spellings survive lookup and draft hydration', () => {
   for (const value of ['manual', 'MANUAL']) assert.equal(normalizeNativeTransmission(value), 'MANUAL');
   assert.equal(normalizeNativeTransmission('auto'), 'AUTOMATIC');
@@ -53,7 +62,8 @@ test('native screen uses request guards, valid edit/draft specs and inline contr
   assert.match(screen, /if \(key === 'bodyType' && vehicleType !== 'MOTORCYCLE'/);
   assert.match(screen, /if \(key === 'transmission' && !normalizeNativeTransmission\(transmission\)\)/);
   assert.match(screen, /const detailsReady = nativeDraftStepOneComplete\(store,/);
-  assert.match(screen, /vrm, vehicleType, make, model/);
+  const capture = actualNode(screen, node => ts.isFunctionDeclaration(node) && node.name?.text === 'captureSellerDraft');
+  assert.match(capture, /vrm, vin, vehicleType, make, model/);
 });
 
 
@@ -98,11 +108,33 @@ test('native uses account-scoped hydration and never stores editing an existing 
   assert.match(store, /skipHydration: true/);
   assert.match(store, /czm-sell-wizard-v2:/);
   assert.match(store, /persist\.setOptions\(\{ name: storageKey \}\)/);
-  assert.match(store, /AsyncStorage\.removeItem\('czm-sell-wizard-draft'\)/);
+  assert.doesNotMatch(store, /AsyncStorage\.(?:getItem|removeItem)\('czm-sell-wizard-draft'\)/,
+    'unowned evidence must remain quarantined without being attributed or erased');
+  assert.match(store, /nativeSellerDraftKey\(userId, snapshot\.id \?\? 'personal'\)/);
+  assert.match(store, /if \(snapshot\.userId !== userId\) return false/);
   assert.match(auth, /detachSellWizardDraft\(\)/);
   assert.match(screen, /loadSellWizardDraftForUser\(currentUserId\)/);
   assert.match(screen, /nativeDraftStepOneComplete\(store,/);
-  assert.match(screen, /if \(!editMode\) updateDraft\(/);
+  assert.match(screen, /bindSellWizardDraftToWorkspace\(workspaceScope\.snapshot\)/);
+  const persist = actualNode(screen, node => ts.isFunctionDeclaration(node) && node.name?.text === 'persistSellerDraft');
+  const persistJs = ts.transpileModule(persist, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  for (const state of [
+    { editMode: false, complete: false, ready: true, current: true, writes: 1 },
+    { editMode: true, complete: false, ready: true, current: true, writes: 0 },
+    { editMode: false, complete: true, ready: true, current: true, writes: 0 },
+    { editMode: false, complete: false, ready: false, current: true, writes: 0 },
+    { editMode: false, complete: false, ready: true, current: false, writes: 0 },
+  ]) {
+    const updates = [];
+    const run = () => runInNewContext(persistJs + '\npersistSellerDraft(3);', {
+      editMode: state.editMode, damageCompletedRef: { current: state.complete }, damageReady: state.ready,
+      assertSellerCurrent: () => { if (!state.current) throw Error('scope changed'); },
+      captureSellerDraft: nextStep => ({ lastStep: nextStep }), updateDraft: value => updates.push(value),
+    });
+    if (state.current) run(); else assert.throws(run, /scope changed/);
+    assert.equal(updates.length, state.writes);
+    if (state.writes) assert.equal(updates[0].lastStep, 3);
+  }
   assert.match(screen, /if \(editMode\) \{ navigation\?\.goBack\(\); return; \}/);
   for (const name of ['serviceHistory', 'numberOfKeys', 'mechanicalIssues', 'electricalIssues', 'location', 'description', 'condition', 'owners', 'stolenRecovered', 'outstandingFinance', 'isLegalKeeper']) {
     assert.match(store, new RegExp(name + ': state\\.' + name));
@@ -193,10 +225,13 @@ test('native Auction-to-Retail conversion offers the same keep-both primary choi
   assert.match(screen, /alsoRetailPrice: priceAsking/);
   assert.match(screen, /if \(choice === null\) return/);
   // The linked flow must never pass a cancellation flag.
-  const keep = screen.split("if (choice === 'KEEP_BOTH') {")[1].split('const converted = await convertAuctionToRetail')[0];
+  const keep = actualNode(screen, (node, tree) => ts.isIfStatement(node) && node.expression.getText(tree) === "choice === 'KEEP_BOTH'");
   assert.doesNotMatch(keep, /confirmAuctionCancellation/);
-  const conversion = screen.split('const converted = await convertAuctionToRetail')[1];
+  assert.match(keep, /return;/, 'keeping both listings exits before the conversion mutation');
+  const conversion = actualNode(screen, (node, tree) => ts.isVariableDeclaration(node) && node.name.getText(tree) === 'conversionPayload');
   assert.match(conversion, /confirmAuctionCancellation: true/);
+  const converted = actualNode(screen, (node, tree) => ts.isVariableDeclaration(node) && node.name.getText(tree) === 'converted');
+  assert.match(converted, /await convertAuctionToRetail\(conversion\.candidate\.listingId, conversionPayload\)/);
 });
 
 test('native Auction screen reopens the existing vehicle at its entered Retail price and tier', () => {

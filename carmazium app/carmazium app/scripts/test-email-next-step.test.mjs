@@ -50,6 +50,7 @@ async function mount({ intro = true, fail = false, readOnly = false, dealer = fa
     assert.equal(options.method, 'POST');
     assert.equal(options.headers.has('Authorization'), false);
     assert.equal(options.headers.has('X-Carmazium-Workspace'), false);
+    assert.equal(options.headers.has('X-CarMazium-Damage-Schema'), false);
     requests.push([new URL(url).pathname, JSON.parse(options.body)]);
     return new Response('{}', { status: fail ? 429 : 200 });
   };
@@ -60,6 +61,7 @@ async function mount({ intro = true, fail = false, readOnly = false, dealer = fa
       require: id => modules[id] ?? {}, setTimeout, clearTimeout });
     return exports;
   }
+  modules['./damageModelContract'] = load(compile('lib/damageModelContract.ts'));
   modules['../../lib/apiClient'] = load(api);
   modules['../screens/auth/VerifyEmailScreen'] = load(verify);
   const { RootNavigator } = load(root);

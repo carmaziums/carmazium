@@ -88,7 +88,16 @@ test('automatic 1–5 exterior grades match between seller uploads and web/nativ
     assert.match(content, /exteriorGrades/);
     assert.match(content, /writeOffCategories/);
   }
-  assert.match(read('carmazium app/carmazium app/src/screens/sell/SellCarFlowScreen.tsx'), /EXTERIOR_GRADE_OPTIONS/);
+  const sellerScreen = read('carmazium app/carmazium app/src/screens/sell/SellCarFlowScreen.tsx');
+  const sellerEditor = read('carmazium app/carmazium app/src/components/damage/SellerDamageEditor.tsx');
+  assert.match(sellerScreen, /import \{ SellerDamageEditor \} from '\.\.\/\.\.\/components\/damage\/SellerDamageEditor'/);
+  assert.match(sellerScreen, /<SellerDamageEditor\s+records=\{damageRecords\}\s+binding=\{damageDraft\}\s+readOnlyReason=\{damageDraft\.readOnlyReason\}/);
+  assert.match(sellerEditor, /import \{ computeExteriorGradeFromDefectCount, EXTERIOR_GRADE_OPTIONS \} from '\.\.\/\.\.\/lib\/exteriorGrade'/);
+  assert.match(sellerEditor, /const editable = !unavailableReason/);
+  assert.match(sellerEditor, /presentation\.availability !== 'ready'/);
+  assert.match(sellerEditor, /const grade = editable \? computeExteriorGradeFromDefectCount\(records\.length\) : null/);
+  assert.match(sellerEditor, /EXTERIOR_GRADE_OPTIONS\.find\(option => option\.value === grade\)/);
+  assert.match(sellerEditor, /grade !== null[\s\S]*Damage grade unavailable/);
   for (const file of [
     'backend/src/listings/dto/listing-filter.dto.ts',
     'backend/src/listings/listings.service.ts',

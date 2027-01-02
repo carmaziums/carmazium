@@ -184,12 +184,8 @@ jobs:
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: |
-            if [[ "$CARMAZIUM_QA_MODE" == '3d-reference' ]]; then
-              python3 scripts/ci/android-qa-3d-fixture-smoke.py
-            else
-              bash scripts/ci/android-qa-emulator-smoke.sh
-            fi
+          # This action runs each input line separately through /bin/sh.
+          script: case "${CARMAZIUM_QA_MODE:-baseline}" in 3d-reference) python3 scripts/ci/android-qa-3d-fixture-smoke.py;; baseline) bash scripts/ci/android-qa-emulator-smoke.sh;; *) echo 'Unknown Android QA mode.' >&2; exit 1;; esac
       - name: Store synthetic fixture or unauthenticated launch evidence
         if: always()
         uses: actions/upload-artifact@v4
